@@ -103,6 +103,8 @@ public final class ApiaryHarvestGameTests {
             case "id" -> new java.util.UUID(0, 42);
             case "delegation" -> PastureContent.APIARY;
             case "settings" -> settings;
+            case "parcelSettings" -> io.github.izakyl.folkways.core.parcel.api.ParcelSettings
+                .wrapping(settings);
             case "cells" -> java.util.Set.of(pos(helper));
             case "at" -> WorldPos.of(level, (BlockPos) args[0]);
             default -> throw new AssertionError(method);

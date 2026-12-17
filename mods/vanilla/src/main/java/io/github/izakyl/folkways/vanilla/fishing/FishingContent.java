@@ -14,6 +14,7 @@ import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.Shape;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
 import io.github.izakyl.folkways.core.vocation.api.VocationGroup;
 import io.github.izakyl.folkways.core.vocation.api.VocationSpec;
@@ -84,6 +85,7 @@ public final class FishingContent {
     }
 
     public static void enroll(Registering registering) {
+        registering.defaultParcelRole(FISHERY, ParcelRoles.WATER);
         registering.holding(FISHERY,
             colony -> colony.service(ID, FishingPresence.class).map(HoldingKind.class::cast));
         registering.enrollment(ID,

@@ -700,6 +700,8 @@ public final class PastureBreedingGameTests {
                 case "at" -> WorldPos.of(level, (BlockPos) args[0]);
                 case "cells" -> cells;
                 case "settings" -> settings;
+                case "parcelSettings" -> io.github.izakyl.folkways.core.parcel.api.ParcelSettings
+                    .wrapping(settings);
                 default -> throw new AssertionError(method.getName());
             });
         }

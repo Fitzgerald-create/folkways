@@ -11,6 +11,7 @@ import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.Shape;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
 import io.github.izakyl.folkways.core.vocation.api.VocationGroup;
 import io.github.izakyl.folkways.core.vocation.api.VocationSpec;
@@ -121,6 +122,8 @@ public final class PastureContent {
     }
 
     public static void enroll(Registering registering) {
+        registering.defaultParcelRole(PASTURE, ParcelRoles.PEN);
+        registering.defaultParcelRole(APIARY, ParcelRoles.SHELTER);
         registering.holding(PASTURE,
             colony -> colony.service(ID, PasturePresence.class).map(HoldingKind.class::cast));
         registering.holding(APIARY,

@@ -83,7 +83,7 @@ public final class FarmPresence implements HoldingKind {
         return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
             .map(zone -> {
                 List<Line> lines = new ArrayList<>(made.lines(zone, view));
-                int cap = zone.settings().count(FarmingContent.BONE_MEAL_PER_DAY.key());
+                int cap = zone.parcelSettings().count(FarmingContent.BONE_MEAL_PER_DAY.key());
                 if (cap > 0) {
                     BonemealBudget budget = budgets.get(zone.id());
                     lines.add(Line.text(Component.translatable(
@@ -98,7 +98,7 @@ public final class FarmPresence implements HoldingKind {
         Set<Cell> fence = Districts.all(colony).stream().filter(district -> district.id().equals(zone.id()))
             .findFirst().map(FieldFence::ring).orElseGet(Set::of);
         painted.stream().filter(level::isLoaded).findFirst()
-            .flatMap(at -> Crop.of(level, at, zone.settings().choice(FarmingContent.CROP)))
+            .flatMap(at -> Crop.of(level, at, zone.parcelSettings().choice(FarmingContent.CROP)))
             .ifPresent(crop -> FieldPrinting.complete(level, zone, painted, crop, fence));
         sweep.nudge();
     }
@@ -182,7 +182,7 @@ public final class FarmPresence implements HoldingKind {
                 if (!zone.delegation().equals(FarmingContent.PLOT)) continue;
                 ZoneKey key = new ZoneKey(zone.id(), level.dimension());
                 present.add(key);
-                ResourceLocation crop = zone.settings().choice(FarmingContent.CROP);
+                ResourceLocation crop = zone.parcelSettings().choice(FarmingContent.CROP);
                 Capacity cached = capacities.get(key);
                 boolean same = cached != null && cached.cells().equals(zone.cells())
                     && java.util.Objects.equals(cached.crop(), crop);
@@ -279,7 +279,7 @@ public final class FarmPresence implements HoldingKind {
         if (anywhere.isEmpty()) {
             return Optional.empty();
         }
-        ResourceLocation chosen = zone.settings().choice(FarmingContent.CROP);
+        ResourceLocation chosen = zone.parcelSettings().choice(FarmingContent.CROP);
         Optional<Crop> crop = Crop.of(level, anywhere.get(), chosen);
         if (crop.isEmpty()) {
             return Optional.empty();
@@ -293,7 +293,7 @@ public final class FarmPresence implements HoldingKind {
                 .orElse(seeds.getFirst());
             crop = Optional.of(crop.get().using(preferred));
         }
-        Settings settings = zone.settings();
+        Settings settings = zone.parcelSettings();
         ResourceLocation harvest = settings.choice(FarmingContent.HARVEST_MODE);
         if (harvest == null) harvest = HarvestMethods.PICK;
         crop = Optional.of(crop.get().harvesting(harvest));

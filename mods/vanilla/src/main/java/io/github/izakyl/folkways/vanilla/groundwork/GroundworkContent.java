@@ -14,6 +14,7 @@ import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.Shape;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -64,6 +65,7 @@ public final class GroundworkContent {
     }
 
     public static void enroll(Registering registering) {
+        registering.defaultParcelRole(ZONE, ParcelRoles.DEFAULT_ROLE);
         ZoneDrafts.demolition(ZONE, settings -> settings.flag(CLEAR) && !settings.flag(FILL));
         registering.holding(ZONE,
             colony -> colony.service(ID, GroundPresence.class).map(HoldingKind.class::cast));

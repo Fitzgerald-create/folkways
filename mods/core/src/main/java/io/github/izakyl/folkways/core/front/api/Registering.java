@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.front.api;
 
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRole;
 import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
@@ -23,6 +24,10 @@ public final class Registering extends Event implements IModBusEvent {
         void holding(ResourceLocation delegation, Function<Colony, Optional<HoldingKind>> kind);
 
         void panel(ResourceLocation owner, Function<Colony, Optional<ColonyPanel>> panel);
+
+        void parcelRole(ParcelRole role);
+
+        void defaultParcelRole(ResourceLocation delegation, ResourceLocation role);
     }
 
     private final Registry registry;
@@ -78,5 +83,17 @@ public final class Registering extends Event implements IModBusEvent {
     public void panel(ResourceLocation owner, Function<Colony, Optional<ColonyPanel>> panel) {
         writing(owner);
         registry.panel(owner, panel);
+    }
+
+    /** A kind of parcel other modules may give a zone's parts. */
+    public void parcelRole(ParcelRole role) {
+        writing(role);
+        registry.parcelRole(role);
+    }
+
+    /** The parcel role a zone of this delegation takes for its implicit default parcel. */
+    public void defaultParcelRole(ResourceLocation delegation, ResourceLocation role) {
+        writing(delegation);
+        registry.defaultParcelRole(delegation, role);
     }
 }

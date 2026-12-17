@@ -56,7 +56,7 @@ record Pen(UUID zone, Livestock keeps, int target, boolean shear, WorldPos ancho
         if (!zone.delegation().equals(PastureContent.PASTURE) || zone.cells().isEmpty()) {
             return Optional.empty();
         }
-        Settings filled = zone.settings();
+        Settings filled = zone.parcelSettings();
         return Livestock.named(filled.choice(PastureContent.ANIMAL.key())).map(keeps -> of(zone, keeps,
             filled.count(PastureContent.TARGET.key()), filled.flag(PastureContent.SHEAR.key())));
     }

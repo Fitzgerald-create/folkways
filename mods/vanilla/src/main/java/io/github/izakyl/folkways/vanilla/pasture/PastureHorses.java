@@ -25,7 +25,7 @@ public final class PastureHorses {
         List<AbstractHorse> available = new ArrayList<>();
         for (ZoneView zone : Fronts.of(colony).zonesIn(level)) {
             if (!zone.delegation().equals(PastureContent.PASTURE) || zone.cells().isEmpty()
-                    || !zone.settings().choice(PastureContent.ANIMAL.key())
+                    || !zone.parcelSettings().choice(PastureContent.ANIMAL.key())
                         .equals(BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.HORSE))) {
                 continue;
             }

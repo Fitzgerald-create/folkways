@@ -68,7 +68,7 @@ final class GroundPresence implements HoldingKind {
         }
 
         void scan(ServerLevel level, ZoneView view) {
-            Settings settings = view.settings();
+            Settings settings = view.parcelSettings();
             boolean grass = settings.flag(GroundworkContent.WEED);
             boolean flowers = settings.flag(GroundworkContent.FLOWERS);
             if (!weeding.equals(new Weeding(grass, flowers))) {
@@ -155,7 +155,7 @@ final class GroundPresence implements HoldingKind {
         }
 
         void update(ServerLevel level, ZoneView zone) {
-            Settings settings = zone.settings();
+            Settings settings = zone.parcelSettings();
             String configured = List.of(GroundworkContent.CLEAR, GroundworkContent.FILL, GroundworkContent.WEED,
                     GroundworkContent.FLOWERS, GroundworkContent.FELL, GroundworkContent.HAUL, GroundworkContent.FORAGE).stream()
                 .map(key -> key + "=" + settings.flag(key)).collect(java.util.stream.Collectors.joining(","))
@@ -185,8 +185,8 @@ final class GroundPresence implements HoldingKind {
             scan(level, zone);
             initialized.add(this.zone);
             targets.keySet().removeIf(work -> work.equals(GroundworkContent.WEED)
-                ? !zone.settings().flag(GroundworkContent.WEED) && !zone.settings().flag(GroundworkContent.FLOWERS)
-                : !zone.settings().flag(work));
+                ? !zone.parcelSettings().flag(GroundworkContent.WEED) && !zone.parcelSettings().flag(GroundworkContent.FLOWERS)
+                : !zone.parcelSettings().flag(work));
             discovering = false;
             scan(level, zone);
             works.forEach((kind, chores) -> {
@@ -198,7 +198,7 @@ final class GroundPresence implements HoldingKind {
         }
 
         private void order(ServerLevel level, ZoneView view) {
-            boolean fill = view.settings().flag(GroundworkContent.FILL);
+            boolean fill = view.parcelSettings().flag(GroundworkContent.FILL);
             Set<BlockPos> cells = view.cells();
             if (cells.isEmpty()) {
                 initialized.add(zone);
@@ -206,7 +206,7 @@ final class GroundPresence implements HoldingKind {
             }
             BlockState state = Blocks.AIR.defaultBlockState();
             if (fill) {
-                Optional<BlockItem> item = view.settings().items(GroundworkContent.BLOCK)
+                Optional<BlockItem> item = view.parcelSettings().items(GroundworkContent.BLOCK)
                     .flatMap(ItemSpec::item).map(BuiltInRegistries.ITEM::get)
                     .filter(BlockItem.class::isInstance).map(BlockItem.class::cast);
                 if (item.isEmpty()) {

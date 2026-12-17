@@ -8,6 +8,9 @@ import io.github.izakyl.folkways.core.colony.api.Claimed;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelCodec;
+import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.api.ToolPolicy;
 import io.github.izakyl.folkways.core.world.api.Realm;
@@ -28,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -48,6 +52,9 @@ public final class ColonyFront implements FrontView {
 
     private static final String TAG_HOLDINGS = "holdings";
     private static final String TAG_COLONY = "colony";
+    private static final String TAG_PARCELS = "parcels";
+    private static final String TAG_ZONE = "zone";
+    private static final String TAG_DIMENSION = "dimension";
     private long keptRevision;
 
     private static final Map<UUID, ColonyFront> HELD = new ConcurrentHashMap<>();
@@ -57,17 +64,18 @@ public final class ColonyFront implements FrontView {
     private record ZoneKey(UUID id, ResourceKey<Level> dimension) {
     }
 
-    private record CachedZone(Claim holding, ColonySettings settings,
+    private record CachedZone(Claim holding, ColonySettings settings, List<Parcel> parcels,
         Map<Realm, Optional<BlockPos>> origins, Optional<ColonyZone> zone) {
-        static CachedZone of(Claim holding, ColonySettings settings, ServerLevel level) {
+        static CachedZone of(Claim holding, ColonySettings settings, List<Parcel> parcels, ServerLevel level) {
             Map<Realm, Optional<BlockPos>> origins = new LinkedHashMap<>();
             ((Claimed.Area) holding.what()).covered().forEach(at -> origins.computeIfAbsent(at.realm(),
                 realm -> WorldSpaces.storage(level, new WorldPos(realm, BlockPos.ZERO))));
-            return new CachedZone(holding, settings, Map.copyOf(origins), ColonyZone.in(holding, level, settings));
+            return new CachedZone(holding, settings, List.copyOf(parcels), Map.copyOf(origins),
+                ColonyZone.in(holding, level, settings, parcels));
         }
 
-        boolean matches(Claim current, ColonySettings chosen, ServerLevel level) {
-            return holding == current && settings.equals(chosen)
+        boolean matches(Claim current, ColonySettings chosen, List<Parcel> stored, ServerLevel level) {
+            return holding == current && settings.equals(chosen) && parcels.equals(List.copyOf(stored))
                 && origins.entrySet().stream()
                 .allMatch(entry -> entry.getValue().equals(
                     WorldSpaces.storage(level, new WorldPos(entry.getKey(), BlockPos.ZERO))));
@@ -78,6 +86,7 @@ public final class ColonyFront implements FrontView {
     private final Colony colony;
     private final Map<UUID, ColonySettings> drawn = new LinkedHashMap<>();
     private final Map<ResourceLocation, ColonySettings> settings = new LinkedHashMap<>();
+    private final Map<ZoneKey, List<Parcel>> parcels = new LinkedHashMap<>();
 
     private ColonyFront(Colony colony) {
         this.colony = colony;
@@ -149,12 +158,58 @@ public final class ColonyFront implements FrontView {
     private Optional<ColonyZone> zoneIn(Claim holding, ServerLevel level) {
         ColonySettings chosen = settingsOf(holding);
         ZoneKey key = new ZoneKey(holding.id(), level.dimension());
+        List<Parcel> stored = parcels.getOrDefault(key, List.of());
         CachedZone cached = zoneCache.get(key);
-        if (cached == null || !cached.matches(holding, chosen, level)) {
-            cached = CachedZone.of(holding, chosen, level);
+        if (cached == null || !cached.matches(holding, chosen, stored, level)) {
+            cached = CachedZone.of(holding, chosen, stored, level);
             zoneCache.put(key, cached);
         }
         return cached.zone();
+    }
+
+    /** The parcels of a zone, resolved in the level its first cell lies in. */
+    public Optional<ZoneParts> parts(UUID zoneId) {
+        return zone(zoneId).map(ColonyZone::parts);
+    }
+
+    /** The parcels of a zone in one level. */
+    public Optional<ZoneParts> parts(ServerLevel level, UUID zoneId) {
+        return colony.claim(zoneId)
+            .filter(holding -> holding.what() instanceof Claimed.Area)
+            .flatMap(holding -> zoneIn(holding, level))
+            .map(ColonyZone::parts);
+    }
+
+    /** Adds a parcel to a zone; overlapping cells, cells outside the zone and unknown roles are refused. */
+    public Optional<ZoneParts> addParcel(ServerLevel level, UUID zoneId, Parcel parcel) {
+        return editParcels(level, zoneId, parts -> parts.createParcel(parcel));
+    }
+
+    public Optional<ZoneParts> replaceParcel(ServerLevel level, UUID zoneId, Parcel parcel) {
+        return editParcels(level, zoneId, parts -> parts.replaceParcel(parcel));
+    }
+
+    /** Removes a parcel; the cells it covered return to the zone's implicit default parcel. */
+    public Optional<ZoneParts> removeParcel(ServerLevel level, UUID zoneId, String parcelId) {
+        return editParcels(level, zoneId, parts -> parts.removeParcel(parcelId));
+    }
+
+    private Optional<ZoneParts> editParcels(ServerLevel level, UUID zoneId, java.util.function.UnaryOperator<ZoneParts> edit) {
+        Optional<ColonyZone> zone = colony.claim(zoneId)
+            .filter(holding -> holding.what() instanceof Claimed.Area)
+            .flatMap(holding -> zoneIn(holding, level));
+        if (zone.isEmpty()) {
+            return Optional.empty();
+        }
+        ZoneParts next = edit.apply(zone.get().parts());
+        ZoneKey key = new ZoneKey(zoneId, level.dimension());
+        if (next.explicitParcels().isEmpty()) {
+            parcels.remove(key);
+        } else {
+            parcels.put(key, next.explicitParcels());
+        }
+        write();
+        return colony.claim(zoneId).flatMap(holding -> zoneIn(holding, level)).map(ColonyZone::parts);
     }
 
     public Optional<ColonyZone> addZone(ServerLevel level, ResourceLocation delegation, Set<BlockPos> cells,
@@ -175,6 +230,21 @@ public final class ColonyFront implements FrontView {
         cells.forEach(cell -> covered.add(WorldPos.of(level, cell)));
         colony.putArea(id, delegation, new Claimed.Area(covered));
         drawn.put(id, ColonySchemas.conformDelegation(delegation, chosen));
+        ZoneKey key = new ZoneKey(id, level.dimension());
+        List<Parcel> stored = parcels.get(key);
+        if (stored != null) {
+            Set<BlockPos> kept = colony.claim(id)
+                .map(holding -> ColonyZone.storageCells(holding, level)).orElseGet(Set::of);
+            List<Parcel> clipped = new ArrayList<>();
+            for (Parcel parcel : stored) {
+                parcel.clipTo(kept).ifPresent(clipped::add);
+            }
+            if (clipped.isEmpty()) {
+                parcels.remove(key);
+            } else {
+                parcels.put(key, List.copyOf(clipped));
+            }
+        }
         write();
     }
 
@@ -233,6 +303,7 @@ public final class ColonyFront implements FrontView {
         }
         colony.release(id, ClaimRelease.LET_GO);
         drawn.remove(id);
+        parcels.keySet().removeIf(key -> key.id().equals(id));
         write();
         return true;
     }
@@ -292,6 +363,8 @@ public final class ColonyFront implements FrontView {
     private void write() {
         toolRules = null;
         drawn.keySet().removeIf(id -> colony.claim(id).isEmpty());
+        parcels.keySet().removeIf(key -> colony.claim(key.id())
+            .filter(held -> held.what() instanceof Claimed.Area).isEmpty());
         colony.keep(KEEP, save());
         keptRevision = colony.keptRevision(KEEP);
         ColonyOverviews.forget(colony.id());
@@ -306,6 +379,18 @@ public final class ColonyFront implements FrontView {
         Writer scopes = writer.child(TAG_COLONY);
         settings.forEach((scope, held) -> scopes.blob(scope.toString(),
             io.github.izakyl.folkways.core.facility.api.control.Value.saveAll(held.parameters())));
+        List<CompoundTag> parcelEntries = new ArrayList<>();
+        parcels.forEach((key, held) -> {
+            if (held.isEmpty()) {
+                return;
+            }
+            Writer entry = Writer.of();
+            entry.uuid(TAG_ZONE, key.id());
+            entry.id(TAG_DIMENSION, key.dimension().location());
+            entry.children(TAG_PARCELS, held, ParcelCodec::encode);
+            parcelEntries.add(entry.tag());
+        });
+        writer.children(TAG_PARCELS, parcelEntries, tag -> tag);
         return writer.tag();
     }
 
@@ -338,6 +423,22 @@ public final class ColonyFront implements FrontView {
                 .loadAll(parameters(kept.getCompound(TAG_COLONY), key))));
         }
         loaded.forEach((scope, held) -> front.settings.put(scope, ColonySchemas.conform(scope, held)));
+        for (Reader entry : reader.children(TAG_PARCELS)) {
+            UUID zoneId = entry.uuid(TAG_ZONE).orElseThrow(
+                () -> new IllegalArgumentException("malformed parcel entry: missing zone"));
+            ResourceLocation dimension = entry.id(TAG_DIMENSION).orElseThrow(
+                () -> new IllegalArgumentException("malformed parcel entry: missing dimension"));
+            ZoneKey key = new ZoneKey(zoneId, ResourceKey.create(Registries.DIMENSION, dimension));
+            List<Parcel> decoded = new ArrayList<>();
+            for (Reader part : entry.children(TAG_PARCELS)) {
+                decoded.add(ParcelCodec.decode(part));
+            }
+            if (!decoded.isEmpty() && front.parcels.putIfAbsent(key, List.copyOf(decoded)) != null) {
+                throw new IllegalArgumentException("duplicate parcels for zone " + zoneId);
+            }
+        }
+        front.parcels.keySet().removeIf(key -> colony.claim(key.id())
+            .filter(held -> held.what() instanceof Claimed.Area).isEmpty());
         return front;
     }
 

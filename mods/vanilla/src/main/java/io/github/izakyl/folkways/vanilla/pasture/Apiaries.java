@@ -61,7 +61,7 @@ final class Apiaries {
             if (!zone.delegation().equals(PastureContent.APIARY)) continue;
             zones.add(zone.id());
             dimensions.put(zone.id(), view.dimension());
-            boolean bottles = zone.settings().choice(PastureContent.PRODUCT.key())
+            boolean bottles = zone.parcelSettings().choice(PastureContent.PRODUCT.key())
                 .equals(ResourceLocation.withDefaultNamespace("honey_bottle"));
             int hives = 0;
             int ripe = 0;

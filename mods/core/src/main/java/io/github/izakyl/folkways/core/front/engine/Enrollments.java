@@ -13,6 +13,8 @@ import io.github.izakyl.folkways.core.front.api.ResidentLines;
 import io.github.izakyl.folkways.core.front.api.Shape;
 import io.github.izakyl.folkways.core.inventory.api.port.StoreAccess;
 import io.github.izakyl.folkways.core.mechanics.api.Mechanics;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRole;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -78,6 +80,12 @@ public final class Enrollments {
             }
             public void holding(ResourceLocation delegation, Function<Colony, Optional<HoldingKind>> kind) {
                 KINDS.computeIfAbsent(delegation, ignored -> new java.util.ArrayList<>()).add(kind);
+            }
+            public void parcelRole(ParcelRole role) {
+                ParcelRoles.register(role);
+            }
+            public void defaultParcelRole(ResourceLocation delegation, ResourceLocation role) {
+                ParcelRoles.registerDefaultRole(delegation, role);
             }
         });
         try {

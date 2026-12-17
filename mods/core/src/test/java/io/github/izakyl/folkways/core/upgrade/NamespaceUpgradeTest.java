@@ -37,7 +37,7 @@ public final class NamespaceUpgradeTest {
 
     @Test
     public void versionFourRewritesOnlyDeclaredIdsOnEverySurface() {
-        assertEquals(8, DataVersion.CURRENT);
+        assertEquals(9, DataVersion.CURRENT);
         for (Surface surface : Surface.values()) {
             CompoundTag raw = new CompoundTag();
             raw.putInt("folkways_carving:resolution", 8);
@@ -230,6 +230,29 @@ public final class NamespaceUpgradeTest {
         }
         assertEquals("folkways_core:textures/gui/handoff_tool.png",
             NamespaceIds.current("folkways_create:textures/gui/handoff_tool.png"));
+    }
+
+    @Test
+    public void versionEightUpgradeGivesFacilityKeepsAnEmptyParcelList() {
+        CompoundTag raw = new CompoundTag();
+        CompoundTag colony = new CompoundTag();
+        CompoundTag keeps = new CompoundTag();
+        CompoundTag facilities = new CompoundTag();
+        facilities.put("holdings", new CompoundTag());
+        facilities.put("colony", new CompoundTag());
+        keeps.put("folkways_core:facilities", facilities);
+        colony.put("keeps", keeps);
+        ListTag colonies = new ListTag();
+        colonies.add(colony);
+        raw.put("colonies", colonies);
+
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 8);
+
+        CompoundTag upgraded = colonies.getCompound(0).getCompound("keeps")
+            .getCompound("folkways_core:facilities");
+        assertEquals(0, upgraded.getList("parcels", Tag.TAG_COMPOUND).size());
+        assertTrue(upgraded.contains("holdings", Tag.TAG_COMPOUND));
+        assertTrue(upgraded.contains("colony", Tag.TAG_COMPOUND));
     }
 
 }
