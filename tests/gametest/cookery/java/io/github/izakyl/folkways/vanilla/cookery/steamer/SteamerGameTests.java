@@ -24,6 +24,7 @@ import io.github.izakyl.folkways.core.world.api.Reach;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.cookery.testing.RecoveryAsking;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
@@ -304,6 +305,24 @@ public final class SteamerGameTests {
                     helper.assertTrue(ready.level.getBlockState(ready.cell).is(ModBlocks.STEAMER.get()), id + ": native serving never dismantles the station");
                 });
             })).toList();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 1500)
+    public static void premiumRawDoughSteamsIntoPremiumMantou(GameTestHelper helper) {
+        Rig rig = new Rig(helper, true, false, 2,
+            QualityStacks.premium(new ItemStack(ModItems.RAW_DOUGH.get())), new ItemStack(ModItems.MANTOU.get()));
+        SteamerWork work = rig.load(2);
+        afterCooking(rig, ready -> {
+            helper.assertTrue(ready.step(work) instanceof Outcome.Done, "the native steamer takeFood serves the cooked slots");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.MANTOU.get(), true), 2L,
+                "every steamed mantou inherits premium from the Cookery raw dough inputs");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.MANTOU.get(), false), 0L,
+                "no ordinary duplicate is delivered beside the premium buns");
+            helper.assertValueEqual(ready.count(ModItems.RAW_DOUGH.get()), 0L, "both premium doughs are spent once");
+            helper.assertTrue(ready.steamer().getItems().stream().allMatch(ItemStack::isEmpty),
+                "the native slots clear once after delivery");
+            helper.assertTrue(ready.drops().isEmpty(), "no output leaks as a loose duplicate");
+        });
     }
 
     private static void afterCooking(Rig rig, Consumer<Rig> check) {

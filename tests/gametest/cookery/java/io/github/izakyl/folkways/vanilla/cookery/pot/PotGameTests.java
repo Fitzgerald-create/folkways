@@ -36,6 +36,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.testing.KitchenRecoveryWanted;
 import io.github.izakyl.folkways.vanilla.cookery.testing.NativeCookingMatrix;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.ArrayList;
@@ -439,6 +440,90 @@ public final class PotGameTests {
                 helper.assertValueEqual(rig.count(Items.COOKED_BEEF), 6L, "two real native batches provide all six products");
                 helper.assertValueEqual(rig.count(Items.BEEF) + rig.count(ModItems.OIL.get()), 0L, "both batches spend exactly the preflighted foods and oils");
                 helper.assertValueEqual(rig.count(ModItems.KITCHEN_SHOVEL.get()), 1L, "continuous cooking reuses the same physical shovel");
+            } finally { rig.close(); }
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 600)
+    public static void premiumBeefInputsCookIntoPremiumBeefPortions(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "pot/beef_to_cooked_beef_3", 1);
+        rig.put(QualityStacks.premium(new ItemStack(Items.BEEF, 3)));
+        rig.put(new ItemStack(ModItems.OIL.get()));
+        rig.start();
+        afterCooking(rig, ready -> {
+            ready.finish(true);
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.COOKED_BEEF, true), 3L,
+                "all three beef portions inherit the premium quality of every consumed beef");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.COOKED_BEEF, false), 0L,
+                "no ordinary duplicate is produced beside the premium result");
+            helper.assertValueEqual(ready.count(Items.BEEF) + ready.count(ModItems.OIL.get()), 0L,
+                "the premium food and ordinary oil are spent once");
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 600)
+    public static void mixedPremiumAndOrdinaryBeefCooksIntoOrdinaryBeef(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "pot/beef_to_cooked_beef_3", 1);
+        rig.put(QualityStacks.premium(new ItemStack(Items.BEEF, 2)));
+        rig.put(new ItemStack(Items.BEEF));
+        rig.put(new ItemStack(ModItems.OIL.get()));
+        rig.start();
+        afterCooking(rig, ready -> {
+            ready.finish(true);
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.COOKED_BEEF, false), 3L,
+                "one ordinary beef makes the whole batch ordinary under all_eligible");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.COOKED_BEEF, true), 0L,
+                "mixed inputs never declare premium on any portion");
+            helper.assertValueEqual(ready.count(Items.BEEF), 0L, "both premium and ordinary beef are consumed");
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 600)
+    public static void premiumCookeryInputsCookEggFriedRiceWhileOrdinaryOilAndBowlDoNotBlock(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "pot/egg_fried_rice", 1);
+        rig.put(QualityStacks.premium(new ItemStack(Items.EGG, 2)));
+        rig.put(QualityStacks.premium(new ItemStack(ModItems.COOKED_RICE.get())));
+        rig.put(new ItemStack(Items.BOWL));
+        rig.put(new ItemStack(ModItems.OIL.get()));
+        Item eggFriedRice = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+            ResourceLocation.fromNamespaceAndPath("kaleidoscope_cookery", "egg_fried_rice"));
+        helper.assertTrue(eggFriedRice != Items.AIR, "Cookery exposes its egg fried rice dish");
+        rig.start();
+        afterCooking(rig, ready -> {
+            ready.finish(true);
+            helper.assertValueEqual(QualityStacks.count(ready.pack, eggFriedRice, true), 1L,
+                "premium eggs and premium Cookery cooked rice produce a premium dish");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, eggFriedRice, false), 0L,
+                "the delivered dish is not duplicated as an ordinary portion");
+            helper.assertValueEqual(ready.count(Items.EGG) + ready.count(ModItems.COOKED_RICE.get())
+                    + ready.count(ModItems.OIL.get()), 0L, "the food ingredients and oil are consumed once");
+            helper.assertValueEqual(ready.count(Items.BOWL), 0L, "the bowl carrier is spent and does not return as food");
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void twoPremiumPotBatchesDeclarePremiumOnEveryPortionOnce(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "pot/beef_to_cooked_beef_3", 2);
+        rig.put(QualityStacks.premium(new ItemStack(Items.BEEF, 6)));
+        rig.put(new ItemStack(ModItems.OIL.get(), 2));
+        rig.start();
+        helper.startSequence().thenWaitUntil(rig::finished).thenExecute(() -> {
+            for (int step = 0; step < 8; step++) {
+                rig.step();
+                if (rig.pot.getStatus() == IPot.COOKING && PotBatch.stirs(rig.pot, rig.level) == 0) {
+                    return;
+                }
+            }
+            throw new AssertionError("the actual second batch did not reach native cooking");
+        }).thenWaitUntil(rig::finished).thenExecute(() -> {
+            try {
+                rig.finish(true);
+                helper.assertValueEqual(QualityStacks.count(rig.pack, Items.COOKED_BEEF, true), 6L,
+                    "both real batches deliver three premium portions each");
+                helper.assertValueEqual(QualityStacks.count(rig.pack, Items.COOKED_BEEF, false), 0L,
+                    "batch reuse neither loses quality nor creates ordinary duplicates");
+                helper.assertValueEqual(rig.count(Items.BEEF) + rig.count(ModItems.OIL.get()), 0L,
+                    "six premium beef and two ordinary oils are spent exactly once");
             } finally { rig.close(); }
         }).thenSucceed();
     }

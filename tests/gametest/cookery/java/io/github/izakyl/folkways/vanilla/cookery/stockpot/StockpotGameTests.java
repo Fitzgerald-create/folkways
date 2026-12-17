@@ -52,6 +52,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.testing.KitchenRecoveryWanted;
 import io.github.izakyl.folkways.vanilla.cookery.testing.NativeCookingMatrix;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
@@ -943,6 +944,50 @@ public final class StockpotGameTests {
                     + drops.stream().map(drop -> drop.getItem() + " at " + drop.position()).toList());
         });
     }
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 450)
+    public static void premiumTeaEggInputsServeTwoPremiumTeaEggs(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "tea_egg_count_2", false);
+        rig.put(QualityStacks.premium(new ItemStack(ModItems.DRIED_TEA_LEAVES.get(), 2)));
+        rig.put(QualityStacks.premium(new ItemStack(Items.EGG, 2)));
+        rig.put(new ItemStack(Items.WATER_BUCKET));
+        rig.put(new ItemStack(ModItems.STOCKPOT_LID.get()));
+        rig.load();
+        afterCooking(rig, ready -> {
+            ready.take();
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.TEA_EGG.get(), true), 2L,
+                "both tea eggs inherit premium from the premium tea leaves and eggs");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.TEA_EGG.get(), false), 0L,
+                "no ordinary duplicate is delivered beside the premium tea eggs");
+            helper.assertValueEqual(ready.count(ModItems.DRIED_TEA_LEAVES.get()) + ready.count(Items.EGG), 0L,
+                "the premium ingredients are spent once");
+            helper.assertValueEqual(ready.count(Items.BUCKET), 1L, "the soup base bucket returns once");
+            helper.assertValueEqual(ready.count(ModItems.STOCKPOT_LID.get()), 1L, "the lid returns once");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.BUCKET, true), 0L,
+                "the returned bucket is not declared premium");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.STOCKPOT_LID.get(), true), 0L,
+                "the returned lid is not declared premium");
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 450)
+    public static void mixedPremiumLeavesAndOrdinaryEggsServeOrdinaryTeaEggs(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "tea_egg_count_2", false);
+        rig.put(QualityStacks.premium(new ItemStack(ModItems.DRIED_TEA_LEAVES.get(), 2)));
+        rig.put(new ItemStack(Items.EGG, 2));
+        rig.put(new ItemStack(Items.WATER_BUCKET));
+        rig.put(new ItemStack(ModItems.STOCKPOT_LID.get()));
+        rig.load();
+        afterCooking(rig, ready -> {
+            ready.take();
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.TEA_EGG.get(), false), 2L,
+                "ordinary eggs make both dishes ordinary under all_eligible");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, ModItems.TEA_EGG.get(), true), 0L,
+                "a mixed batch declares no premium on any serving");
+            helper.assertValueEqual(ready.count(ModItems.DRIED_TEA_LEAVES.get()) + ready.count(Items.EGG), 0L,
+                "premium leaves and ordinary eggs are both consumed");
+        });
+    }
+
     private static void afterCooking(Rig rig, Consumer<Rig> assertion) {
         rig.helper.startSequence().thenWaitUntil(rig::finished).thenExecute(() -> {
             try {

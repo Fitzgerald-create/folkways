@@ -102,6 +102,12 @@ record PotBatch(UUID colony, UUID id, PotPlan plan, CompoundTag inputs, ItemStac
         return carrier.isEmpty() ? List.of() : PotPlan.goods(carrier).map(goods -> List.of(new Need(goods, count, true))).orElseGet(List::of);
     }
 
+    List<ItemStack> consumedInputs(ServerLevel level, int slots) {
+        NonNullList<ItemStack> saved = NonNullList.withSize(slots, ItemStack.EMPTY);
+        ContainerHelper.loadAllItems(inputs, saved, level.registryAccess());
+        return saved.stream().filter(stack -> !stack.isEmpty()).toList();
+    }
+
     static void clear(PotBlockEntity pot) { pot.getPersistentData().remove(KEY); pot.setChanged(); }
 
     private static CompoundTag inputs(PotBlockEntity pot, ServerLevel level) {

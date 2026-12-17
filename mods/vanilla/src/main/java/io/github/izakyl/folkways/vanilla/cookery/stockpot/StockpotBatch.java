@@ -5,6 +5,7 @@ import com.github.ysbbbbbb.kaleidoscopecookery.blockentity.kitchen.StockpotBlock
 import io.github.izakyl.folkways.core.work.api.Readiness;
 import io.github.izakyl.folkways.core.world.api.BlockEntities;
 import io.github.izakyl.folkways.vanilla.cookery.stockpot.mixin.StockpotTimer;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.NonNullList;
@@ -114,6 +115,12 @@ record StockpotBatch(UUID colony, UUID id, StockpotPlan plan, CompoundTag inputs
         NonNullList<ItemStack> saved = NonNullList.withSize(9, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(inputs, saved, level.registryAccess());
         return plan.expectedResult(level, saved);
+    }
+
+    List<ItemStack> consumedInputs(ServerLevel level) {
+        NonNullList<ItemStack> saved = NonNullList.withSize(9, ItemStack.EMPTY);
+        ContainerHelper.loadAllItems(inputs, saved, level.registryAccess());
+        return saved.stream().filter(stack -> !stack.isEmpty()).toList();
     }
 
     static void clear(StockpotBlockEntity pot) {

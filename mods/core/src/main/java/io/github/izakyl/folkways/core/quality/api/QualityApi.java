@@ -44,6 +44,27 @@ public final class QualityApi {
         set(stack, definition.id());
     }
 
+    /**
+     * Declares the quality a third-party processor has decided this output carries. The caller owns this exact
+     * delivered stack and must call this at most once for each delivered stack, on the stack itself rather than a
+     * copy; this writes the component on that same stack and never copies, splits or deduplicates outputs.
+     */
+    public static ItemStack declareOutput(ItemStack output, QualityId id) {
+        set(output, id);
+        return output;
+    }
+
+    /** Declares the built-in premium quality on this exact delivered output stack, at most once per stack. */
+    public static ItemStack declarePremiumOutput(ItemStack output) {
+        return declareOutput(output, QualityDefinitions.PREMIUM_ID);
+    }
+
+    /** Declares a quality definition on this exact delivered output stack, at most once per stack. */
+    public static ItemStack declareOutput(ItemStack output, QualityDefinition definition) {
+        Objects.requireNonNull(definition, "definition");
+        return declareOutput(output, definition.id());
+    }
+
     public static void clear(ItemStack stack) {
         requireItems(stack);
         stack.remove(FolkwaysDataComponents.QUALITY);

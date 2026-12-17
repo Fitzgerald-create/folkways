@@ -35,6 +35,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
 import java.nio.charset.StandardCharsets;
@@ -359,6 +360,7 @@ final class BoardWork implements KitchenWork, ProcessLoop.Steps {
             if (knife.isEmpty() || !knife.is(TagMod.KITCHEN_KNIFE)) {
                 return Outcome.failed(CookeryRefusal.NOTHING_TO_WORK_WITH);
             }
+            ItemStack input = board.getCurrentCutStack().copy();
             CompoundTag before = board.saveWithoutMetadata(level.registryAccess());
             KitchenDelivery.Result result;
             try {
@@ -381,6 +383,7 @@ final class BoardWork implements KitchenWork, ProcessLoop.Steps {
             if (!result.success()) {
                 return Outcome.failed(CookeryRefusal.STATION_CHANGED);
             }
+            KitchenQuality.propagate(result.outputs(), input.isEmpty() ? List.of() : List.of(input));
             if (board.getCurrentCutStack().isEmpty()) {
                 loop.finished();
                 BoardOwnership.clear(board);

@@ -30,6 +30,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.core.facility.api.ProcessHolding;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
@@ -231,6 +232,9 @@ final class SteamerWork implements KitchenWork {
                 return new Outcome.Done(List.of(), List.of(), Optional.empty(), input.isEmpty() ? List.of() : List.of(input));
             }
             if (!SteamerStation.ripe(steamer)) { return Outcome.failed(CookeryRefusal.STATION_BUSY); }
+            List<ItemStack> consumed = SteamerBatch.read(steamer, level)
+                .filter(owned -> owned.colony().equals(colony) && owned.id().equals(batch))
+                .map(SteamerBatch.Batch::inputs).orElse(List.of());
             var before = steamer.saveWithoutMetadata(level.registryAccess());
             KitchenDelivery.Result result;
             try { result = KitchenDelivery.run(level, part.block(level), who, ItemStack.EMPTY, () -> steamer.takeFood(level, who.body())); }
@@ -243,6 +247,7 @@ final class SteamerWork implements KitchenWork {
                 result = new KitchenDelivery.Result(true, broken.items());
             }
             if (!result.success()) { return Outcome.failed(CookeryRefusal.STATION_CHANGED); }
+            KitchenQuality.propagate(result.outputs(), consumed);
             loop.finished();
             SteamerBatch.restoreLid(steamer, level);
             SteamerBatch.clear(steamer);

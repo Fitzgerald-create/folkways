@@ -32,6 +32,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.core.facility.api.ProcessHolding;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
@@ -215,6 +216,10 @@ final class SpitWork implements KitchenWork {
                 return Outcome.done();
             }
             if (spit.cookTime > 0 || !spit.cookingItem.isEmpty()) { return Outcome.failed(CookeryRefusal.STATION_BUSY); }
+            List<ItemStack> consumed = SpitBatch.read(spit, level)
+                .filter(owned -> owned.id().equals(batch) && owned.colony().equals(colony))
+                .map(owned -> owned.input().isEmpty() ? List.<ItemStack>of() : List.of(owned.input()))
+                .orElse(List.of());
             ItemStack knife = who.held(KNIFE);
             if (knife.isEmpty() || !knife.is(TagMod.KITCHEN_KNIFE)) { return Outcome.failed(CookeryRefusal.NOTHING_TO_WORK_WITH); }
             var before = spit.saveWithoutMetadata(level.registryAccess());
@@ -232,6 +237,7 @@ final class SpitWork implements KitchenWork {
                 result = new KitchenDelivery.Result(true, broken.items());
             }
             if (!result.success()) { return Outcome.failed(CookeryRefusal.STATION_CHANGED); }
+            KitchenQuality.propagate(result.outputs(), consumed);
             loop.finished();
             SpitBatch.clear(spit);
             changed.run();

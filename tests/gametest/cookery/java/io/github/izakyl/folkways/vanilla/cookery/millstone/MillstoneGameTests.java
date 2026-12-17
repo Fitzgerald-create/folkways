@@ -32,6 +32,7 @@ import io.github.izakyl.folkways.core.work.support.WorkStances;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.cookery.testing.RecoveryAsking;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
@@ -509,6 +510,30 @@ public final class MillstoneGameTests {
             }
         }
     }
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void premiumWheatGrindsIntoPremiumFlour(GameTestHelper helper) {
+        Rig rig = new Rig(helper);
+        rig.pack.setItem(0, QualityStacks.premium(new ItemStack(Items.WHEAT, 3)));
+        MillstoneWork work = rig.plan(3);
+        rig.load(work);
+        HoldingFixture drive = rig.holding(work).prepare();
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(rig.mill().getInput().isEmpty(),
+            "the original block ticker finishes grinding")).thenWaitUntil(() -> helper.assertTrue(!drive.running(),
+                "the resident actually walks to its safe exit")).thenExecute(() -> {
+                    try {
+                        helper.assertTrue(drive.step() instanceof Outcome.Done, "driving completes only after exit");
+                        helper.assertTrue(rig.step(work) instanceof Outcome.Done, "the actual mill output is extracted");
+                        helper.assertValueEqual(QualityStacks.count(rig.pack, ModItems.FLOUR.get(), true), 3L,
+                            "all three flour inherit the premium wheat input");
+                        helper.assertValueEqual(QualityStacks.count(rig.pack, ModItems.FLOUR.get(), false), 0L,
+                            "no ordinary duplicate is extracted beside the premium flour");
+                        helper.assertValueEqual(rig.count(Items.WHEAT), 0L, "the premium wheat is spent once");
+                        helper.assertTrue(work.commit(rig.level, rig.worker) instanceof Outcome.Done,
+                            "the batch settles once");
+                    } finally { rig.close(); }
+                }).thenSucceed();
+    }
+
     static final class Rig implements AutoCloseable {
         final Worker worker;
         private final java.util.Map<Node, HoldingFixture> claims =

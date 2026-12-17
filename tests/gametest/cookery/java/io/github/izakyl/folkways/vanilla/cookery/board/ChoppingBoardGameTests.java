@@ -27,6 +27,7 @@ import io.github.izakyl.folkways.core.world.api.WorldSpaces;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import java.util.List;
 import java.util.Optional;
@@ -595,6 +596,26 @@ public final class ChoppingBoardGameTests {
         }
         throw new AssertionError("a deterministic native knife roll exists");
     }
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void premiumChickenCutsIntoPremiumSmallMeatsWhileBoneStaysOrdinary(GameTestHelper helper) {
+        try (Fixture fixture = new Fixture(helper)) {
+            fixture.pack.setItem(0, QualityStacks.premium(new ItemStack(Items.CHICKEN)));
+            BoardWork work = fixture.plan(new ItemStack(ModItems.RAW_CUT_SMALL_MEATS.get()));
+            fixture.finish(work);
+            helper.assertValueEqual(QualityStacks.count(fixture.pack, ModItems.RAW_CUT_SMALL_MEATS.get(), true), 3L,
+                "all three meat portions inherit the premium chicken input");
+            helper.assertValueEqual(QualityStacks.count(fixture.pack, ModItems.RAW_CUT_SMALL_MEATS.get(), false), 0L,
+                "no ordinary meat duplicate is delivered");
+            helper.assertValueEqual(QualityStacks.count(fixture.pack, Items.BONE, false), 1L,
+                "the bone by-product stays ordinary");
+            helper.assertValueEqual(QualityStacks.count(fixture.pack, Items.BONE, true), 0L,
+                "a non-food by-product is never declared premium");
+            helper.assertValueEqual(Goods.countIn(fixture.pack, Goods.specOf(new ItemStack(Items.CHICKEN))), 0L,
+                "the premium source ingredient is consumed once");
+        }
+        helper.succeed();
+    }
+
     private static final class Fixture implements AutoCloseable {
         final Worker worker;
         private final java.util.Map<Node, HoldingFixture> claims =

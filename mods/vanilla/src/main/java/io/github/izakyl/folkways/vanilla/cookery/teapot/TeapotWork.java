@@ -37,6 +37,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
 import java.util.ArrayList;
@@ -299,6 +300,9 @@ final class TeapotWork implements KitchenWork, ProcessLoop.Steps {
                 return new Outcome.Done(List.of(), result.outputs(), Optional.empty());
             }
             if (pot.getStatus() != ITeapot.FINISHED || !ItemStack.matches(pot.getResult(), job.output())) { return Outcome.failed(CookeryRefusal.STATION_BUSY); }
+            List<ItemStack> consumed = TeaBatch.read(pot, level)
+                .filter(owned -> owned.colony().equals(colony) && owned.id().equals(batch))
+                .map(owned -> List.of(owned.ingredient())).orElse(List.of());
             List<ItemStack> cups = new ArrayList<>();
             for (ItemStack supply : who.supplied()) {
                 if (!supply.is(ModItems.EMPTY_CUP.get())) { continue; }
@@ -331,6 +335,7 @@ final class TeapotWork implements KitchenWork, ProcessLoop.Steps {
                 level.setBlockAndUpdate(cup, Blocks.AIR.defaultBlockState()); restore(level, state, before);
                 return Outcome.failed(CookeryRefusal.STATION_CHANGED);
             }
+            KitchenQuality.propagate(result.outputs(), consumed);
             loop.finished();
             nudge();
             return new Outcome.Done(List.of(), result.outputs(), Optional.empty());

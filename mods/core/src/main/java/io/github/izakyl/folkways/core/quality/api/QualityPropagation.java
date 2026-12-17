@@ -29,10 +29,13 @@ public final class QualityPropagation {
                 || output.is(QualityTags.PREMIUM_FEED));
     }
 
-    /** True when an input item is one of the ingredients quality is read from. */
+    /**
+     * True when an input item is one of the ingredients quality is read from. Third-party resolvers answer
+     * first; without an answer the built-in ingredient tag decides.
+     */
     public static boolean eligibleIngredient(ItemStack stack) {
         Objects.requireNonNull(stack, "stack");
-        return !stack.isEmpty() && stack.is(QualityTags.PREMIUM_INGREDIENT);
+        return QualityInputResolvers.eligibleIngredient(stack);
     }
 
     /** True when a stack carries the built-in premium quality. */

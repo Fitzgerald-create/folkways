@@ -4,6 +4,8 @@ import com.github.ysbbbbbb.kaleidoscopecookery.block.kitchen.SteamerBlock;
 import com.github.ysbbbbbb.kaleidoscopecookery.blockentity.kitchen.SteamerBlockEntity;
 import io.github.izakyl.folkways.core.world.api.BlockEntities;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -18,7 +20,14 @@ import net.minecraft.world.level.block.state.BlockState;
 /** An entire native block entity is reserved: takeFood cannot select individual slots. */
 final class SteamerBatch {
     private static final String KEY = "folkways.cookery.steamer";
-    record Batch(UUID colony, UUID id, ResourceLocation recipe) { }
+    record Batch(UUID colony, UUID id, ResourceLocation recipe, List<ItemStack> inputs) {
+        Batch(UUID colony, UUID id, ResourceLocation recipe) {
+            this(colony, id, recipe, List.of());
+        }
+        Batch {
+            inputs = inputs.stream().map(ItemStack::copy).toList();
+        }
+    }
     private SteamerBatch() { }
 
     static void remember(SteamerBlockEntity steamer, ServerLevel level, WorldPos anchor, Batch batch,
@@ -78,6 +87,7 @@ final class SteamerBatch {
         ListTag outputs = tag.getList("outputs", Tag.TAG_COMPOUND);
         if (inputs.size() != 8 || outputs.size() != 8) { return Optional.empty(); }
         boolean nonempty = false;
+        List<ItemStack> consumed = new ArrayList<>();
         for (int slot = 0; slot < 8; slot++) {
             ItemStack input = ItemStack.parseOptional(level.registryAccess(), inputs.getCompound(slot));
             ItemStack output = ItemStack.parseOptional(level.registryAccess(), outputs.getCompound(slot));
@@ -89,9 +99,10 @@ final class SteamerBatch {
                 nonempty = true;
                 if (!(time == -1 && ItemStack.matches(output, actual)
                         || time == tag.getInt("time") && ItemStack.matches(input, actual))) { return Optional.empty(); }
+                consumed.add(input);
             }
         }
-        return nonempty ? Optional.of(new Batch(tag.getUUID("colony"), tag.getUUID("batch"), recipe)) : Optional.empty();
+        return nonempty ? Optional.of(new Batch(tag.getUUID("colony"), tag.getUUID("batch"), recipe, consumed)) : Optional.empty();
     }
 
     static boolean ours(SteamerBlockEntity steamer, UUID colony) {

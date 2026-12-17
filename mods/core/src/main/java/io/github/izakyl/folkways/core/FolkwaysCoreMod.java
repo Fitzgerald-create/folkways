@@ -69,6 +69,7 @@ import io.github.izakyl.folkways.core.shell.colossalchests.ChestsIntegration;
 import io.github.izakyl.folkways.core.shell.cookery.api.Appliances;
 import io.github.izakyl.folkways.core.shell.cookery.api.RackPorts;
 import io.github.izakyl.folkways.core.shell.cookery.oil.PlacedOilStore;
+import io.github.izakyl.folkways.core.shell.cookery.quality.CookeryQuality;
 import io.github.izakyl.folkways.core.shell.cookery.tavern.TavernCabinets;
 import io.github.izakyl.folkways.core.shell.cookery.upgrade.CookeryUpgrades;
 import io.github.izakyl.folkways.core.shell.crafting.NetworkPanel;
@@ -185,6 +186,7 @@ public final class FolkwaysCoreMod {
             RackPorts.register();
             Appliances.register();
             PlacedOilStore.register();
+            CookeryQuality.register();
         }
         if (OptionalIntegrations.TAVERN.enabled()) {
             TavernCabinets.register();

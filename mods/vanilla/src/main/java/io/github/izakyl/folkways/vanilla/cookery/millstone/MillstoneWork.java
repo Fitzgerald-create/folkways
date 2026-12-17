@@ -32,6 +32,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.core.facility.api.ProcessHolding;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
@@ -61,6 +62,8 @@ final class MillstoneWork implements KitchenWork {
     // Mill in, turn the stone, take out; the loop is where the work has got to.
     private final ProcessLoop loop;
     private boolean loaded;
+    // The accepted stack stays in memory so its quality survives the native tick that clears the mill input.
+    private ItemStack consumedInput = ItemStack.EMPTY;
     private final KitchenClosure closure;
 
     MillstoneWork(UUID colony, WorldPos at, Stances stances, MillstoneStation.Job job, int count,
@@ -263,6 +266,7 @@ final class MillstoneWork implements KitchenWork {
                     MillstoneDrive.interrupt(who.body());
                 }
                 loaded = true;
+                consumedInput = input.copy();
                 MillstoneBatch.remember(mill, level, new MillstoneBatch.Batch(colony, batch, job.recipe(), false));
                 changed.run();
                 return Outcome.done();
@@ -271,6 +275,9 @@ final class MillstoneWork implements KitchenWork {
             if (!owned.ready() || mill.hasEntity() && !MillstoneDrive.external(level, mill) || MillstoneDrive.exiting(who.body())) {
                 return Outcome.failed(CookeryRefusal.STATION_BUSY);
             }
+            ItemStack input = consumedInput.copy();
+            if (input.isEmpty()) { input = mill.getInput().copy(); }
+            if (input.isEmpty()) { input = owned.input().copy(); }
             var before = mill.saveWithoutMetadata(level.registryAccess());
             List<ItemStack> made = new ArrayList<>();
             try {
@@ -284,6 +291,7 @@ final class MillstoneWork implements KitchenWork {
                 mill.setChanged();
                 return Outcome.failed(CookeryRefusal.STATION_CHANGED);
             }
+            KitchenQuality.propagate(made, input.isEmpty() ? List.of() : List.of(input));
             loop.finished();
             MillstoneBatch.clear(mill);
             changed.run();
@@ -305,6 +313,7 @@ final class MillstoneWork implements KitchenWork {
                 return false;
             }
             var owned = MillstoneBatch.read(mill, level).orElseThrow();
+            if (consumedInput.isEmpty() && !owned.input().isEmpty()) { consumedInput = owned.input().copy(); }
             if (owned.ready()) { return !MillstoneDrive.leave(level, who.body()); }
             if (MillstoneDrive.exiting(who.body()) && !MillstoneDrive.leave(level, who.body())) { return true; }
             if (!mill.hasEntity() && !MillstoneDrive.bind(colony, batch, level, at, who.body(), bookings, MillstoneWork.this.id(), generation)) {

@@ -9,10 +9,18 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 
 final class MillstoneBatch {
     static final String KEY = "folkways.cookery.millstone";
-    record Batch(UUID colony, UUID id, ResourceLocation recipe, boolean ready) { }
+    record Batch(UUID colony, UUID id, ResourceLocation recipe, boolean ready, ItemStack input) {
+        Batch(UUID colony, UUID id, ResourceLocation recipe, boolean ready) {
+            this(colony, id, recipe, ready, ItemStack.EMPTY);
+        }
+        Batch {
+            input = input.copy();
+        }
+    }
 
     private MillstoneBatch() { }
 
@@ -28,7 +36,9 @@ final class MillstoneBatch {
                 || !tag.getCompound("fingerprint").equals(fingerprint(mill, level))) {
             return Optional.empty();
         }
-        return Optional.of(new Batch(tag.getUUID("colony"), tag.getUUID("batch"), recipe, tag.getBoolean("ready")));
+        ItemStack input = ItemStack.parseOptional(level.registryAccess(),
+            tag.getCompound("fingerprint").getCompound("InputItem"));
+        return Optional.of(new Batch(tag.getUUID("colony"), tag.getUUID("batch"), recipe, tag.getBoolean("ready"), input));
     }
 
     static boolean ours(MillstoneBlockEntity mill, UUID colony) {

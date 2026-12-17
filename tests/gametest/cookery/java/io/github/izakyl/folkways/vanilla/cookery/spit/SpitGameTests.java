@@ -25,6 +25,7 @@ import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.testing.NativeCookingMatrix;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.ArrayList;
@@ -197,6 +198,25 @@ public final class SpitGameTests {
             helper.assertTrue(rig.spit().cookedItem.isEmpty() && rig.spit().cookingItem.isEmpty(), "the withdrawn tower is untouched");
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 850)
+    public static void premiumBeefOnTheSpitBecomesPremiumCookedBeef(GameTestHelper helper) {
+        Rig rig = new Rig(helper, false, QualityStacks.premium(new ItemStack(Items.BEEF)),
+            new ItemStack(Items.COOKED_BEEF));
+        SpitWork work = rig.load();
+        afterCooking(rig, ready -> {
+            helper.assertTrue(ready.step(work) instanceof Outcome.Done, "the actual native knife interaction serves the batch");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.COOKED_BEEF, true), 2L,
+                "both cooked beef portions inherit the premium quality of the two spit inputs");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.COOKED_BEEF, false), 0L,
+                "no ordinary duplicate is delivered beside the premium portions");
+            helper.assertValueEqual(ready.count(Items.BEEF), 0L, "both premium raw inputs are spent once");
+            helper.assertTrue(ready.spit().cookedItem.isEmpty() && SpitBatch.read(ready.spit(), ready.level).isEmpty(),
+                "the native batch clears once after delivery");
+            helper.assertTrue(work.commit(ready.level, ready.worker) instanceof Outcome.Done,
+                "the whole production offer settles");
+        });
     }
 
     // Cookery's own campfire recipes, then vanilla's, each served through the real tower and knife.

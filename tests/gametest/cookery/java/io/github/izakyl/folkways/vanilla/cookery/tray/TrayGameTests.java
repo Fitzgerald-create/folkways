@@ -24,6 +24,7 @@ import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.testing.KitchenRecoveryWanted;
+import io.github.izakyl.folkways.vanilla.cookery.testing.QualityStacks;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.List;
@@ -345,6 +346,25 @@ public final class TrayGameTests {
             .filter(batch -> TrayBatch.ready(rig.tray(), rig.level, batch)).isPresent(), "the real native slot reaches its requested completion state"))
             .thenExecute(() -> { try { check.accept(rig); } finally { rig.close(); } }).thenSucceed();
     }
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 2200)
+    public static void premiumKelpDriesIntoPremiumDriedKelp(GameTestHelper helper) {
+        Rig rig = new Rig(helper, "drying/kelp_to_dried_kelp");
+        rig.pack.setItem(0, QualityStacks.premium(rig.input.copyWithCount(2)));
+        TrayWork work = rig.plan();
+        helper.assertTrue(rig.step(work) instanceof Outcome.Done, "the native slot accepts the two premium kelp");
+        afterProcessing(rig, ready -> {
+            helper.assertTrue(ready.step(work) instanceof Outcome.Done, "the native onTakeOut collects the completed slot");
+            helper.assertTrue(work.commit(ready.level, ready.worker) instanceof Outcome.Done,
+                "the production offer settles after real extraction");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.DRIED_KELP, true), (long) ready.output.getCount(),
+                "every dried kelp inherits the premium kelp input");
+            helper.assertValueEqual(QualityStacks.count(ready.pack, Items.DRIED_KELP, false), 0L,
+                "no ordinary duplicate is delivered beside the premium result");
+            helper.assertTrue(ready.tray().getItem(0).isEmpty() && ready.drops().isEmpty(),
+                "no product remains in the slot or on the ground");
+        });
+    }
+
     private static final class Rig implements AutoCloseable {
         final Worker worker;
         private final java.util.Map<Node, HoldingFixture> claims =

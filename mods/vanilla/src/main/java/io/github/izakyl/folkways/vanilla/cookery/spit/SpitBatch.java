@@ -12,7 +12,15 @@ import net.minecraft.world.item.ItemStack;
 
 final class SpitBatch {
     private static final String KEY = "folkways.cookery.spit";
-    record Batch(UUID colony, UUID id, ResourceLocation recipe) { }
+    record Batch(UUID colony, UUID id, ResourceLocation recipe, ItemStack input, ItemStack output) {
+        Batch(UUID colony, UUID id, ResourceLocation recipe) {
+            this(colony, id, recipe, ItemStack.EMPTY, ItemStack.EMPTY);
+        }
+        Batch {
+            input = input.copy();
+            output = output.copy();
+        }
+    }
     private SpitBatch() { }
     static void remember(ShawarmaSpitBlockEntity spit, ServerLevel level, Batch batch) {
         CompoundTag tag = new CompoundTag();
@@ -42,7 +50,7 @@ final class SpitBatch {
                 || !(ItemStack.matches(input, spit.cookingItem) || spit.cookingItem.isEmpty() && spit.cookTime <= 0)) {
             return Optional.empty();
         }
-        return Optional.of(new Batch(tag.getUUID("colony"), tag.getUUID("batch"), recipe));
+        return Optional.of(new Batch(tag.getUUID("colony"), tag.getUUID("batch"), recipe, input, output));
     }
 
     static boolean ours(ShawarmaSpitBlockEntity spit, UUID colony) {

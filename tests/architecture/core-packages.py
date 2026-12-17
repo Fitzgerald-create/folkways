@@ -42,6 +42,7 @@ NATIVE_ADAPTER_API = {
     "shell.carts.CartClearance",
     "shell.crafting.NetworkDeviceSettings",
     "shell.crafting.ColonyRecipes",
+    "shell.cookery.quality.CookeryQuality",
     "shell.create.CreateMod",
     "shell.create.FolkwaysCreateConfig",
     "shell.create.build.CreateHandoffTool",

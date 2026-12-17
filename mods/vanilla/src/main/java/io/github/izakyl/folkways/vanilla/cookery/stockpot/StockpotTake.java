@@ -21,6 +21,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryContent;
 import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
 import java.util.ArrayList;
 import java.util.List;
@@ -128,6 +129,8 @@ class StockpotTake extends StockpotAction {
         }
         StockpotBefore before = StockpotBefore.of(level, pot);
         List<ItemStack> made = new ArrayList<>();
+        List<ItemStack> dishes = new ArrayList<>();
+        List<ItemStack> consumed = batch.get().consumedInputs(level);
         try {
             KitchenDelivery.Result opened = KitchenDelivery.run(level, pot.getBlockPos(), who, ItemStack.EMPTY,
                 () -> pot.onLitClick(level, who.body(), ItemStack.EMPTY));
@@ -142,12 +145,15 @@ class StockpotTake extends StockpotAction {
                 int remaining = pot.getTakeoutCount();
                 KitchenDelivery.Result taken = KitchenDelivery.run(level, pot.getBlockPos(), who, carrier,
                     () -> pot.takeOutProduct(level, who.body(), carrier));
-                long dishes = taken.outputs().stream()
+                long served = taken.outputs().stream()
                     .filter(stack -> ItemStack.isSameItemSameComponents(stack, batch.get().result(level)))
                     .mapToInt(ItemStack::getCount).sum();
-                if (!taken.success() || pot.getTakeoutCount() != remaining - 1 || dishes != 1) {
+                if (!taken.success() || pot.getTakeoutCount() != remaining - 1 || served != 1) {
                     return rolledBack(level, before);
                 }
+                taken.outputs().stream()
+                    .filter(stack -> ItemStack.isSameItemSameComponents(stack, batch.get().result(level)))
+                    .forEach(dishes::add);
                 made.addAll(taken.outputs());
             }
             if (pot.getStatus() != IStockpot.PUT_SOUP_BASE) {
@@ -165,6 +171,7 @@ class StockpotTake extends StockpotAction {
             } else {
                 made.add(lid);
             }
+            KitchenQuality.propagate(dishes, consumed);
             StockpotBatch.clear(pot);
             changed.run();
             return new Outcome.Done(List.of(), made, Optional.of(new Xp(WaresContent.trade(), plan.portions())),

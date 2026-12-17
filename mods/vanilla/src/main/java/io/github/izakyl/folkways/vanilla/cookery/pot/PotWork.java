@@ -36,6 +36,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
 import java.nio.charset.StandardCharsets;
@@ -427,6 +428,7 @@ final class PotWork implements KitchenWork, ProcessLoop.Steps {
             if (pot.getStatus() < IPot.FINISHED || !ItemStack.matches(owner.product(pot), product)) {
                 return Outcome.failed(CookeryRefusal.STATION_CHANGED);
             }
+            List<ItemStack> consumed = owner.consumedInputs(level, pot.getInputs().size());
             List<Predicate<ItemStack>> checks = new ArrayList<>();
             for (int index = 0; index < (carrier.isEmpty() ? 0 : product.getCount()); index++) {
                 checks.add(carrier);
@@ -451,6 +453,7 @@ final class PotWork implements KitchenWork, ProcessLoop.Steps {
                 if (!taken.success() || !PotStation.empty(pot) || count != product.getCount()) {
                     return rollback(level, before);
                 }
+                KitchenQuality.propagate(taken.outputs(), consumed);
                 PotBatch.clear(pot);
                 nudge();
                 if (targetMet) WorkerTopics.items(level, who, ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "cooked"), at, taken.outputs());

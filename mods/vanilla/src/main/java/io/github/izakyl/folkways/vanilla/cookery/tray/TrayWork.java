@@ -29,6 +29,7 @@ import io.github.izakyl.folkways.vanilla.cookery.CookeryRefusal;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenBookings;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenClosure;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenDelivery;
+import io.github.izakyl.folkways.vanilla.cookery.KitchenQuality;
 import io.github.izakyl.folkways.core.facility.api.ProcessHolding;
 import io.github.izakyl.folkways.vanilla.cookery.KitchenWork;
 import io.github.izakyl.folkways.vanilla.wares.WaresContent;
@@ -229,6 +230,7 @@ final class TrayWork implements KitchenWork {
                 result = new KitchenDelivery.Result(true, broken.items());
             }
             if (!result.success()) { return Outcome.failed(CookeryRefusal.STATION_CHANGED); }
+            KitchenQuality.propagate(result.outputs(), List.of(owned.input()));
             loop.finished(); TrayBatch.clear(tray); changed.run();
             return new Outcome.Done(List.of(), result.outputs(), Optional.empty());
         }
