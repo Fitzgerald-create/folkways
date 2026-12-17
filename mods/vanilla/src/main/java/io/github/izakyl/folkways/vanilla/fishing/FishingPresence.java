@@ -70,7 +70,8 @@ final class FishingPresence implements HoldingKind {
         fisheries.forEach((zone, spot) -> {
             if (spot.water().in(view.level()) && view.level().isLoaded(spot.water().block(view.level()))
                     && view.level().getFluidState(spot.water().block(view.level())).is(net.minecraft.tags.FluidTags.WATER)) {
-                casts.add(Grown.of(new CastNode(idOf(zone, spot), spot, sweep::nudge, made)).atFacility(zone));
+                casts.add(Grown.of(new CastNode(idOf(zone, spot), spot, sweep::nudge, made, Optional.of(zone)))
+                    .atFacility(zone));
             }
         });
         return casts;

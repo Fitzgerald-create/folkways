@@ -124,7 +124,7 @@ final class Herd {
             }
             pen.keeps().lays().ifPresent(produce ->
                 work.put(Job.GLEAN, glean(level, pen, enclosure, produce)));
-            milk(level, workable, now, udders);
+            milk(level, workable, now, udders, pen.zone());
             work.put(Job.NURTURE, workable.stream().filter(Animal::isBaby)
                 .filter(beast -> !beast.getPersistentData().getBoolean(BreedingPerks.NURTURED))
                 .map(beast -> quarry(level, beast)).toList());
@@ -265,13 +265,13 @@ final class Herd {
         return List.copyOf(found);
     }
 
-    private void milk(ServerLevel level, List<Animal> workable, long now, List<Workshop> udders) {
+    private void milk(ServerLevel level, List<Animal> workable, long now, List<Workshop> udders, UUID zone) {
         for (Animal beast : workable) {
             if (!(beast instanceof Cow) || beast.isBaby() || !rested(beast.getUUID(), now)) {
                 continue;
             }
             Quarry cow = quarry(level, beast);
-            udders.add(new MilkHost(cow, this));
+            udders.add(new MilkHost(cow, this, zone));
         }
     }
 

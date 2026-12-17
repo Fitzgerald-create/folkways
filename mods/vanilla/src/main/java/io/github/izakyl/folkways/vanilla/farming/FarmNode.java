@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import io.github.izakyl.folkways.core.output.api.OutputSource;
 import io.github.izakyl.folkways.core.work.support.WorkerTopics;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
@@ -15,6 +16,7 @@ import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +29,15 @@ import net.minecraft.world.item.ItemStack;
 abstract class FarmNode implements Node {
 
     // One cell's work, done from anywhere in reach of it.
-    record Chore(UUID id, Crop crop, Job job, FieldChores tending) {
+    record Chore(UUID id, Crop crop, Job job, FieldChores tending, Optional<UUID> facility) {
+
+        Chore {
+            facility = facility == null ? Optional.empty() : facility;
+        }
+
+        Chore(UUID id, Crop crop, Job job, FieldChores tending) {
+            this(id, crop, job, tending, Optional.empty());
+        }
     }
 
     private final NodeSpec spec;
@@ -40,11 +50,13 @@ abstract class FarmNode implements Node {
 
     static NodeSpec.Builder declare(Chore chore, Workload workload) {
         Job job = chore.job();
-        return NodeSpec.of(chore.id(), FarmingContent.ID, new WorkSite.AtBlock(job.ground()), job.footings(),
-                workload)
+        NodeSpec.Builder builder = NodeSpec.of(chore.id(), FarmingContent.ID, new WorkSite.AtBlock(job.ground()),
+                job.footings(), workload)
             .vocation(FarmingContent.trade())
             .gesture(WorkGesture.SWING)
             .focus(job.cell());
+        chore.facility().ifPresent(builder::facility);
+        return builder;
     }
 
     @Override
@@ -115,6 +127,11 @@ abstract class FarmNode implements Node {
             }
         }
         return spent;
+    }
+
+    // The farm's main output is settled through M21 before it goes back to the core, keeping its entries and counts.
+    final List<ItemStack> mainOutput(ServerLevel level, OutputSource source, List<ItemStack> produced) {
+        return FacilityOutputs.settle(level, source, chore.facility(), spec.doing(), produced);
     }
 
     abstract Outcome work(ServerLevel level, Worker who, Job job);

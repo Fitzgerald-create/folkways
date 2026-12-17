@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.work.api.WorkSite;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,16 +24,25 @@ final class MilkNode extends AnimalNode {
     private final Herd herd;
 
     MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd) {
-        super(NodeSpec.of(UUID.randomUUID(), PastureContent.ID, at, stances,
+        this(at, stances, cow, herd, Optional.empty());
+    }
+
+    MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd, Optional<UUID> facility) {
+        super(declare(at, stances, facility), cow, herd.made(), facility);
+        this.herd = herd;
+    }
+
+    private static NodeSpec declare(WorkSite at, Stances stances, Optional<UUID> facility) {
+        NodeSpec.Builder builder = NodeSpec.of(UUID.randomUUID(), PastureContent.ID, at, stances,
                 Workload.Once.of(MilkHost.LABOR_TICKS, PastureContent::haste))
             .needs(new Need(MilkHost.BUCKET, 1))
             .gives(new Amount(MilkHost.MILK, 1))
             .vocation(PastureContent.trade())
             .gesture(WorkGesture.SWING)
             .focus(at.cell())
-            .doing(PastureContent.MILKING)
-            .done(), cow, herd.made());
-        this.herd = herd;
+            .doing(PastureContent.MILKING);
+        facility.ifPresent(builder::facility);
+        return builder.done();
     }
 
     @Override
@@ -42,7 +52,7 @@ final class MilkNode extends AnimalNode {
         }
         herd.milked(animal(), level.getGameTime());
         return new Outcome.Done(List.of(PastureNoise.MILKED),
-            List.of(new ItemStack(Items.MILK_BUCKET)),
+            mainOutput(level, FacilityOutputs.PASTURE, List.of(new ItemStack(Items.MILK_BUCKET))),
             Optional.of(new Xp(PastureContent.trade(), 1)));
     }
 }

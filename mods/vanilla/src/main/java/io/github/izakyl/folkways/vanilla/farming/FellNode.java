@@ -12,6 +12,7 @@ import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.work.support.Leaves;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import io.github.izakyl.folkways.core.work.support.BreakingProgress;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -93,7 +94,7 @@ final class FellNode extends FarmNode {
             logs.addAll(Yield.take(level, who.body(), leaf, state, who.held(AXE)));
             shed(heard, voiced, leaf, state);
         }
-        return new Outcome.Done(List.copyOf(heard), List.copyOf(logs),
+        return new Outcome.Done(List.copyOf(heard), mainOutput(level, FacilityOutputs.FARM, logs),
             Optional.of(new Xp(FarmingContent.trade(), Math.max(1, cut))));
     }
 

@@ -11,6 +11,7 @@ import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.work.support.Leaves;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -79,14 +80,20 @@ final class HarvestNode extends FarmNode {
     @Override
     Outcome work(ServerLevel level, Worker who, Job job) {
         if (crop.harvestMethod().isPresent()) {
-            return crop.harvestMethod().get().harvest(level, who, crop.block(), job.cells());
+            Outcome outcome = crop.harvestMethod().get().harvest(level, who, crop.block(), job.cells());
+            if (outcome instanceof Outcome.Done done) {
+                return new Outcome.Done(done.noises(),
+                    mainOutput(level, FacilityOutputs.FARM, done.made()), done.xp(), done.unused());
+            }
+            return outcome;
         }
         Optional<CropBehavior.Harvest> gathered = crop.behavior().flatMap(adapted ->
             adapted.gather(level, who, job.cells()));
         if (gathered.isPresent()) {
             CropBehavior.Harvest result = gathered.get();
             if (result.worked() == 0) return Outcome.done();
-            return new Outcome.Done(result.noises(), result.items(),
+            return new Outcome.Done(result.noises(),
+                mainOutput(level, FacilityOutputs.FARM, result.items()),
                 Optional.of(new Xp(FarmingContent.trade(), result.worked())));
         }
         List<ItemStack> taken = new ArrayList<>();
@@ -135,7 +142,7 @@ final class HarvestNode extends FarmNode {
                 yielded.add(stack);
             }
         }
-        return new Outcome.Done(List.copyOf(heard), List.copyOf(yielded),
+        return new Outcome.Done(List.copyOf(heard), mainOutput(level, FacilityOutputs.FARM, yielded),
             Optional.of(new Xp(FarmingContent.trade(), Math.max(1, broken))));
     }
 

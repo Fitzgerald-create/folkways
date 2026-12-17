@@ -19,6 +19,7 @@ import io.github.izakyl.folkways.core.work.support.Leaves;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.world.api.WorldSpaces;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,20 +45,27 @@ final class CastNode implements Node {
     private final WorldPos water;
     private final Runnable ended;
     private final PastDay made;
+    private final Optional<UUID> facility;
 
     CastNode(UUID id, Spot spot, Runnable ended, PastDay made) {
+        this(id, spot, ended, made, Optional.empty());
+    }
+
+    CastNode(UUID id, Spot spot, Runnable ended, PastDay made, Optional<UUID> facility) {
         this.water = spot.water();
         this.ended = ended;
         this.made = made;
-        this.spec = NodeSpec.of(id, FishingContent.ID, new WorkSite.AtBlock(water), spot.stances(),
+        this.facility = facility == null ? Optional.empty() : facility;
+        NodeSpec.Builder builder = NodeSpec.of(id, FishingContent.ID, new WorkSite.AtBlock(water), spot.stances(),
                 Workload.Once.of(spot.biteTicks(), FishingContent::haste))
             .tools(ToolUse.of(ROD))
             .leaves(CATCH)
             .vocation(FishingContent.trade())
             .gesture(WorkGesture.CAST)
             .doing(FishingContent.FISHING)
-            .focus(water.cell())
-            .done();
+            .focus(water.cell());
+        this.facility.ifPresent(builder::facility);
+        this.spec = builder.done();
     }
 
     @Override
@@ -102,10 +110,12 @@ final class CastNode implements Node {
         if (level.random.nextDouble() < who.effects().value(FishingContent.TREASURE_CHANCE)) {
             caught.addAll(WaterLoot.discoveries(level, params));
         }
-        Outcome done = new Outcome.Done(List.of(WorkNoise.stowed()), List.copyOf(caught),
+        List<ItemStack> products = FacilityOutputs.settle(level, FacilityOutputs.FISHERY, facility, spec.doing(),
+            caught);
+        Outcome done = new Outcome.Done(List.of(WorkNoise.stowed()), products,
             Optional.of(new Xp(FishingContent.trade(), 1)));
         made.record(spec, done, level.getGameTime());
-        WorkerTopics.items(level, who, ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "catch"), spec.site().where(), caught);
+        WorkerTopics.items(level, who, ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "catch"), spec.site().where(), products);
         return done;
     }
 }

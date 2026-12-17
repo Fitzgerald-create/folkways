@@ -7,6 +7,7 @@ import io.github.izakyl.folkways.core.work.api.ToolNeed;
 import io.github.izakyl.folkways.core.work.api.ToolUse;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Xp;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +44,7 @@ final class ShearNode extends AnimalNode {
                 break;
             }
         }
-        return new Outcome.Done(List.of(), List.copyOf(cut),
+        return new Outcome.Done(List.of(), mainOutput(level, FacilityOutputs.PASTURE, List.copyOf(cut)),
             Optional.of(new Xp(PastureContent.trade(), 1)));
     }
 }

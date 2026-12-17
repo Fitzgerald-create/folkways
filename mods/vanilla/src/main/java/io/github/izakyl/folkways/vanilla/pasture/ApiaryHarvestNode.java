@@ -19,6 +19,7 @@ import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -44,6 +45,7 @@ final class ApiaryHarvestNode implements Node {
     private final boolean bottles;
     private final PastDay made;
     private final Runnable changed;
+    private final Optional<UUID> facility;
     private final NodeSpec spec;
     private boolean claimed;
     private BlockWatch.Handle blockWatch;
@@ -52,10 +54,16 @@ final class ApiaryHarvestNode implements Node {
     private volatile boolean retired;
 
     ApiaryHarvestNode(WorldPos at, Stances stances, boolean bottles, PastDay made, Runnable changed) {
+        this(at, stances, bottles, made, changed, Optional.empty());
+    }
+
+    ApiaryHarvestNode(WorldPos at, Stances stances, boolean bottles, PastDay made, Runnable changed,
+            Optional<UUID> facility) {
         this.at = at;
         this.bottles = bottles;
         this.made = made;
         this.changed = changed;
+        this.facility = facility == null ? Optional.empty() : facility;
         var builder = NodeSpec.of(UUID.nameUUIDFromBytes(("apiary:" + at).getBytes(StandardCharsets.UTF_8)),
                 PastureContent.ID, new WorkSite.AtBlock(at), stances,
                 Workload.Once.of(40, PastureContent::haste))
@@ -64,6 +72,7 @@ final class ApiaryHarvestNode implements Node {
             .gives(new Amount(ItemSpec.of(BuiltInRegistries.ITEM.getKey(bottles ? Items.HONEY_BOTTLE : Items.HONEYCOMB)), bottles ? 1 : 3));
         if (bottles) builder.needs(new Need(ItemSpec.of(BuiltInRegistries.ITEM.getKey(Items.GLASS_BOTTLE)), 1));
         else builder.tools(SHEARS);
+        this.facility.ifPresent(builder::facility);
         spec = builder.done();
     }
 
@@ -138,7 +147,8 @@ final class ApiaryHarvestNode implements Node {
         harvested = true;
         ((BeehiveBlock) state.getBlock()).resetHoneyLevel(level, state, pos);
         Outcome done = new Outcome.Done(List.of(),
-            List.of(new ItemStack(bottles ? Items.HONEY_BOTTLE : Items.HONEYCOMB, bottles ? 1 : 3)),
+            FacilityOutputs.settle(level, FacilityOutputs.APIARY, facility, spec.doing(),
+                List.of(new ItemStack(bottles ? Items.HONEY_BOTTLE : Items.HONEYCOMB, bottles ? 1 : 3))),
             Optional.of(new Xp(PastureContent.trade(), 1)));
         made.record(spec, done, level.getGameTime());
         if (bottles) made.spent(spec, who.supplied(), level.getGameTime());

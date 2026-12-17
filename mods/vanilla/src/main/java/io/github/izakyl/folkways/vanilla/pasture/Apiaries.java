@@ -104,7 +104,8 @@ final class Apiaries {
                 if (previous == null) {
                     footings.ifPresent(stances ->
                         harvests.put(at, new Harvest(zone.id(), bottles,
-                            new ApiaryHarvestNode(at, stances, bottles, made, changed))));
+                            new ApiaryHarvestNode(at, stances, bottles, made, changed,
+                                Optional.of(zone.id())))));
                 }
             }
             tallies.put(zone.id(), new Tally(hives, ripe, unsafe));

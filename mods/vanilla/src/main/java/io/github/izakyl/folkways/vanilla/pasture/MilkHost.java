@@ -13,7 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
 
-record MilkHost(Quarry cow, Herd herd) implements Workshop {
+record MilkHost(Quarry cow, Herd herd, UUID facility) implements Workshop {
 
     static final ItemSpec BUCKET = ItemSpec.of(BuiltInRegistries.ITEM.getKey(Items.BUCKET));
     static final ItemSpec MILK = ItemSpec.of(BuiltInRegistries.ITEM.getKey(Items.MILK_BUCKET));
@@ -40,6 +40,7 @@ record MilkHost(Quarry cow, Herd herd) implements Workshop {
         if (!(intent instanceof Produce produce) || !produce.wanted().admits(MILK)) {
             return List.of();
         }
-        return List.of(Refinement.Change.of(Grown.of(new MilkNode(cow.at(), cow.stances(), cow.subject(), herd))));
+        return List.of(Refinement.Change.of(
+            Grown.of(new MilkNode(cow.at(), cow.stances(), cow.subject(), herd, java.util.Optional.of(facility)))));
     }
 }

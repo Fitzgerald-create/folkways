@@ -8,6 +8,7 @@ import io.github.izakyl.folkways.core.work.api.WorkNoise;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.work.support.Leaves;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +44,8 @@ final class GleanNode extends PenNode {
         }
         ItemStack taken = lying.getItem().copy();
         lying.discard();
-        return counted(level, new Outcome.Done(List.of(WorkNoise.stowed()), List.of(taken),
+        return counted(level, new Outcome.Done(List.of(WorkNoise.stowed()),
+            mainOutput(level, FacilityOutputs.PASTURE, List.of(taken)),
             Optional.of(new Xp(PastureContent.trade(), 1))));
     }
 

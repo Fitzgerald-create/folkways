@@ -1,8 +1,13 @@
 package io.github.izakyl.folkways.core.output.api;
 
 import io.github.izakyl.folkways.core.item.api.Containers;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityId;
+import io.github.izakyl.folkways.core.quality.api.QualityRoll;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -104,6 +109,75 @@ public final class FacilityOutput {
             }
         }
         return new OutputBatch(context, units);
+    }
+
+    /**
+     * Settles main output that a facility's own native work already produced as item stacks (a harvest, an animal
+     * product, a catch). Each produced stack is one materialized entry: count modifiers adjust its count, then every
+     * unit is rolled separately through the quality roll, and the settled units come back as stacks split by quality
+     * and stack size. Components on a produced stack are copied onto its settled pieces, so variant items keep them.
+     * Weight and high-tier chance modifiers do not apply to materialized stacks. With no modifiers, a 0% roll returns
+     * the same entries, counts and components.
+     */
+    public static List<ItemStack> settleProduced(OutputSource source, WorkContext context,
+            List<OutputModifier> modifiers, List<ItemStack> produced, QualityRoll roll, RandomSource random) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(modifiers, "modifiers");
+        Objects.requireNonNull(produced, "produced");
+        Objects.requireNonNull(roll, "roll");
+        Objects.requireNonNull(random, "random");
+        if (!source.facilityType().equals(context.facilityType())) {
+            throw new IllegalArgumentException("output source serves " + source.facilityType()
+                + " but the context is for " + context.facilityType());
+        }
+        List<Piece> pieces = new ArrayList<>(produced.size());
+        List<OutputBatch.Unit> units = new ArrayList<>();
+        for (ItemStack stack : produced) {
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            OutputProfile.Entry entry = new OutputProfile.Entry(stack.getItem(), 1, stack.getCount(),
+                stack.getCount(), false);
+            double adjusted = OutputModifier.apply(OutputModifier.Target.COUNT, stack.getCount(), modifiers,
+                context, entry, 0.0D, OutputProfile.MAX_COUNT);
+            int count = (int) Math.round(adjusted);
+            if (count <= 0) {
+                continue;
+            }
+            pieces.add(new Piece(stack, units.size(), count));
+            for (int unit = 0; unit < count; unit++) {
+                units.add(new OutputBatch.Unit(stack.getItem(), false));
+            }
+        }
+        OutputBatch rolled = new OutputBatch(context, units).roll(roll, random);
+        List<ItemStack> settled = new ArrayList<>();
+        for (Piece piece : pieces) {
+            Map<Optional<QualityId>, Integer> tally = new LinkedHashMap<>();
+            for (int index = piece.start(); index < piece.start() + piece.count(); index++) {
+                tally.merge(rolled.units().get(index).quality(), 1, Integer::sum);
+            }
+            int limit = Math.max(1, piece.template().getMaxStackSize());
+            tally.forEach((quality, count) -> {
+                int left = count;
+                while (left > 0) {
+                    int amount = Math.min(limit, left);
+                    ItemStack stack = piece.template().copyWithCount(amount);
+                    if (quality.isPresent()) {
+                        QualityApi.set(stack, quality.get());
+                    } else {
+                        QualityApi.clear(stack);
+                    }
+                    settled.add(stack);
+                    left -= amount;
+                }
+            });
+        }
+        return List.copyOf(settled);
+    }
+
+    // One produced stack and the stretch of settled units it became; the template keeps its components.
+    private record Piece(ItemStack template, int start, int count) {
     }
 
     private static OutputProfile.Entry pick(List<OutputProfile.Entry> pool, List<Double> weights,

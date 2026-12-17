@@ -6,6 +6,7 @@ import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.work.api.Readiness;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -20,6 +21,10 @@ abstract class AnimalNode extends PenNode {
 
     AnimalNode(NodeSpec spec, UUID animal, PastDay made) {
         super(spec, animal, made);
+    }
+
+    AnimalNode(NodeSpec spec, UUID animal, PastDay made, Optional<UUID> facility) {
+        super(spec, animal, made, facility);
     }
 
     final UUID animal() {

@@ -8,10 +8,13 @@ import io.github.izakyl.folkways.core.front.api.PastDay;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -27,9 +30,10 @@ final class FieldChores {
     private final Maker maker;
     private final Runnable changed;
     private final PastDay made;
+    private final Function<BlockPos, Optional<UUID>> facilityOf;
 
     // A cell in the plan, as it was asked for: its work stands until that work ends, whatever the field says since.
-    private record Busy(Crop crop, Job job, Consumer<RefusalKind> fail) {
+    private record Busy(Crop crop, Job job, Optional<UUID> facility, Consumer<RefusalKind> fail) {
     }
 
     private volatile Crop crop;
@@ -42,10 +46,16 @@ final class FieldChores {
     private final Set<BlockPos> spent = ConcurrentHashMap.newKeySet();
 
     FieldChores(String kind, Maker maker, Runnable changed, PastDay made) {
+        this(kind, maker, changed, made, cell -> Optional.empty());
+    }
+
+    FieldChores(String kind, Maker maker, Runnable changed, PastDay made,
+            Function<BlockPos, Optional<UUID>> facilityOf) {
         this.kind = kind;
         this.maker = maker;
         this.changed = changed;
         this.made = made;
+        this.facilityOf = Objects.requireNonNull(facilityOf, "facilityOf");
     }
 
     PastDay made() {
@@ -83,7 +93,7 @@ final class FieldChores {
     void goals(ServerLevel level, List<Grown> into) {
         busy.values().forEach(held -> {
             if (held.job().ground().in(level)) {
-                into.add(Grown.of(maker.make(chore(held.crop(), held.job()))));
+                into.add(Grown.of(maker.make(chore(held.crop(), held.job(), held.facility()))));
             }
         });
         Crop growing = crop;
@@ -130,7 +140,7 @@ final class FieldChores {
     }
 
     void planned(FarmNode.Chore chore, Consumer<RefusalKind> fail) {
-        busy.putIfAbsent(chore.job().key(), new Busy(chore.crop(), chore.job(), fail));
+        busy.putIfAbsent(chore.job().key(), new Busy(chore.crop(), chore.job(), chore.facility(), fail));
         changed.run();
     }
 
@@ -143,7 +153,11 @@ final class FieldChores {
     }
 
     private FarmNode.Chore chore(Crop growing, Job job) {
-        return new FarmNode.Chore(idOf(growing, job), growing, job, this);
+        return chore(growing, job, facilityOf.apply(job.cell()));
+    }
+
+    private FarmNode.Chore chore(Crop growing, Job job, Optional<UUID> facility) {
+        return new FarmNode.Chore(idOf(growing, job), growing, job, this, facility);
     }
 
     private UUID idOf(Crop growing, Job job) {

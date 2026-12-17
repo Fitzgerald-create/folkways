@@ -348,9 +348,12 @@ public final class FieldChoresGameTests {
             Outcome outcome = io.github.izakyl.folkways.core.work.internal.Commit.run(level,
                 new HarvestNode(new FarmNode.Chore(UUID.randomUUID(), crop, job,
                     new FieldChores("harvest", HarvestNode::new, () -> { }, new PastDay()))), worker);
-            helper.assertTrue(outcome instanceof Outcome.Done done && done.made().size() == 1
-                && done.made().getFirst().is(Items.SWEET_BERRIES)
-                && done.made().getFirst().getCount() >= 2 && done.made().getFirst().getCount() <= 3,
+            helper.assertTrue(outcome instanceof Outcome.Done, "the bush is picked: " + outcome);
+            Outcome.Done done = (Outcome.Done) outcome;
+            int berries = done.made().stream().filter(stack -> stack.is(Items.SWEET_BERRIES))
+                .mapToInt(stack -> stack.getCount()).sum();
+            helper.assertTrue(done.made().stream().allMatch(stack -> stack.is(Items.SWEET_BERRIES))
+                && berries >= 2 && berries <= 3,
                 "a full bush gives two or three berries, got " + outcome);
             helper.assertValueEqual(level.getBlockState(base).getValue(
                 net.minecraft.world.level.block.SweetBerryBushBlock.AGE), 1, "the picked bush stays to bear again");

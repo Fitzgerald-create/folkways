@@ -225,11 +225,10 @@ public final class FishingPerkGameTests {
             helper.assertTrue(result instanceof Outcome.Done, "catch succeeds");
             var made = ((Outcome.Done) result).made();
             helper.assertTrue(made.size() >= 2, "guaranteed discovery supplies extra local loot");
-            for (ItemStack stack : made) {
-                if (WaterLoot.fish(stack)) {
-                    helper.assertValueEqual(stack.getCount(), 3, "school adds two fish to the original catch");
-                    fishFound = true;
-                }
+            int fish = made.stream().filter(WaterLoot::fish).mapToInt(ItemStack::getCount).sum();
+            if (fish > 0) {
+                helper.assertValueEqual(fish, 3, "school adds two fish to the original catch");
+                fishFound = true;
             }
         }
         helper.assertTrue(fishFound, "ordinary fishing produces fish within repeated catches");

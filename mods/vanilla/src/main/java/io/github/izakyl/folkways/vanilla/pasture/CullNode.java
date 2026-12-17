@@ -5,6 +5,7 @@ import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.work.support.Leaves;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +61,8 @@ final class CullNode extends AnimalNode {
             taken.add(stack);
             dropped.discard();
         }
-        return new Outcome.Done(List.of(PastureNoise.STRUCK), List.copyOf(taken),
+        return new Outcome.Done(List.of(PastureNoise.STRUCK),
+            mainOutput(level, FacilityOutputs.PASTURE, taken),
             Optional.of(new Xp(PastureContent.trade(), 2)));
     }
 }

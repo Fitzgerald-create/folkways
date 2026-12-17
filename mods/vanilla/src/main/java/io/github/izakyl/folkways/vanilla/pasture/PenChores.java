@@ -53,7 +53,7 @@ final class PenChores {
                     () -> {
                         worked.add(beast.subject());
                         changed.run();
-                    }, made), nurturer)));
+                    }, made, Optional.of(zone)), nurturer)));
             }
         }
     }

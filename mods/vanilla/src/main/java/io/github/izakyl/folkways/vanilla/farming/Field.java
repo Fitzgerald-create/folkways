@@ -51,6 +51,7 @@ final class Field {
     private Crop crop;
 
     private final Set<BlockPos> allowed = new LinkedHashSet<>();
+    private final Map<BlockPos, UUID> owners = new HashMap<>();
     private final List<Job> harvest = new ArrayList<>();
     private final List<Job> till = new ArrayList<>();
     private final List<Job> plant = new ArrayList<>();
@@ -83,7 +84,7 @@ final class Field {
         this.crop = crop;
         this.clearing = clearing;
         this.realm = anchor.realm();
-        this.harvesting = new FieldChores("harvest", Field::cutOrFell, changed, made);
+        this.harvesting = new FieldChores("harvest", Field::cutOrFell, changed, made, this::ownerOf);
         this.tilling = new FieldChores("till", chore -> new TillNode(chore, clearing), changed, made);
         this.sowing = new FieldChores("sow", PlantNode::new, changed, made);
         this.framing = new FieldChores("frame", FrameNode::new, changed, made);
@@ -121,6 +122,7 @@ final class Field {
         Set<BlockPos> feedable = new LinkedHashSet<>();
         List<FieldChores> otherChores = List.of(harvesting, tilling, sowing, framing);
         for (BlockPos cell : ground) {
+            owners.put(cell, zone.id());
             if (!Loaded.around(level, cell, crop.reach())) {
                 continue;
             }
@@ -237,6 +239,7 @@ final class Field {
         inspectedRoom.clear();
         inspectedFrames.clear();
         allowed.clear();
+        owners.clear();
         harvest.clear();
         till.clear();
         plant.clear();
@@ -482,6 +485,10 @@ final class Field {
             }
         }
         return cells;
+    }
+
+    private Optional<UUID> ownerOf(BlockPos cell) {
+        return Optional.ofNullable(owners.get(cell));
     }
 
     private static Node cutOrFell(FarmNode.Chore chore) {
