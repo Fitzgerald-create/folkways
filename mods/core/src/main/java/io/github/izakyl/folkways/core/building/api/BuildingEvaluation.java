@@ -32,7 +32,9 @@ public final class BuildingEvaluation {
         STYLE,
         MODE,
         CRAFT,
-        BEAUTY
+        BEAUTY,
+        /** The facility level's own baseline effect, derived from its grade rather than a building entry. */
+        GRADE
     }
 
     public record Axis(AxisStatus status, Optional<String> matched, List<String> candidates) {

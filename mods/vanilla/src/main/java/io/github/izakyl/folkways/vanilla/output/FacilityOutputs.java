@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.output;
 
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.output.api.FacilityOutput;
 import io.github.izakyl.folkways.core.output.api.OutputCycle;
@@ -8,12 +9,14 @@ import io.github.izakyl.folkways.core.output.api.OutputSource;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -22,13 +25,14 @@ import net.minecraft.world.item.ItemStack;
 /**
  * The native facilities' main output settlement: their items come from the world (a harvest, an animal product, a
  * catch), so each produced stack is materialized into the M21 output batch instead of being drawn from a profile.
- * Every facility starts at level 0 (the 0.5% baseline) until W12 maps levels. Building effects held by the
- * facility are read from {@link FacilityEffects} for this settlement context, so only the effects whose scope
- * matches that context adjust the output count, high-tier chance or premium chance.
+ * Settlement reads the facility's mapped 0-2 level from its space; the level supplies the data-configured main
+ * output bonus and the premium chance baseline. Building effects held by the facility are read from
+ * {@link FacilityEffects} for this settlement context, so only the effects whose scope matches that context adjust
+ * the output count, high-tier chance or premium chance.
  */
 public final class FacilityOutputs {
 
-    public static final int LEVEL_BEFORE_W12 = 0;
+    public static final int DEFAULT_LEVEL = FacilityLevels.MIN_LEVEL;
 
     public static final UUID UNATTACHED = new UUID(0L, 0L);
 
@@ -48,16 +52,31 @@ public final class FacilityOutputs {
         }
     }
 
-    /** Settles produced stacks through the facility's building effects and its per-unit quality roll. */
+    /** Settles produced stacks at the default level when no space position is given. */
     public static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            ResourceLocation work, List<ItemStack> produced) {
+        return settle(level, source, facility, null, work, produced);
+    }
+
+    /**
+     * Settles produced stacks at the mapped level of the facility type's space covering {@code at}, through the
+     * facility's building effects and its per-unit quality roll.
+     */
+    public static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            BlockPos at, ResourceLocation work, List<ItemStack> produced) {
+        int facilityLevel = facility.isPresent() && at != null
+            ? HousingRooms.facilityLevel(level, at, source.facilityType()) : DEFAULT_LEVEL;
+        return settle(level, source, facility, facilityLevel, work, produced);
+    }
+
+    static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, List<ItemStack> produced) {
         WorkContext context = context(level, source, facility, work);
         List<OutputModifier> modifiers = facility.isPresent()
-            ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context) : List.of();
+            ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of();
         List<PremiumChanceModifier> premiumModifiers = facility.isPresent()
             ? FacilityEffects.premiumChanceModifiers() : List.of();
-        QualityRoll roll = QualityRoll.forFacility(context.premiumChanceContext(), LEVEL_BEFORE_W12,
-            premiumModifiers);
+        QualityRoll roll = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
         return FacilityOutput.settleProduced(source, context, modifiers, produced, roll, level.random);
     }
 

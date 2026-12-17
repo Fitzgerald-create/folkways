@@ -319,7 +319,7 @@ Folkways 还会读取 `c:foods`、`c:tools` 和 `c:tools/melee_weapon`。
 - `folkways_core-chiselsandbits-server.toml`
 
 施工限制（`[blueprints]`）、建造工的 `perks.buildingHaste`、铺装路面速度 `navigation.fastWalkMultiplier` 以及 `[districts]` 下的区划表面设置位于
-`folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。`[quality]` 设置各设施等级的精品概率基线（`levelBaselines`，默认 0.5% / 2% / 5%）、设施侧概率词条增量上限（`facilityBonusCap`，默认 +10 个百分点）以及所有来源合计上限（`totalCap`，默认 25%）。
+`folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。`buildings.tierLevels` 把空间 0–4 评分档映射为对外 0–2 设施等级（默认 0/0/1/1/2），`buildings.levelOutputBonuses` 设置各等级的主产出数量加成（默认 0 / +10% / +20%，与词条共同受主产出 +40% 上限约束）。`[quality]` 设置各设施等级的精品概率基线（`levelBaselines`，默认 0.5% / 2% / 5%）、设施侧概率词条增量上限（`facilityBonusCap`，默认 +10 个百分点）以及所有来源合计上限（`totalCap`，默认 25%）。
 
 启动时的可选联动开关位于 `config/folkways_core-integrations.toml`，适用于客户端和服务器（见[模组联动](INTEGRATIONS.zh-CN.md#关闭联动)）。
 

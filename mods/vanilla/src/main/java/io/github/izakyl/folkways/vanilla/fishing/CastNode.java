@@ -110,8 +110,8 @@ final class CastNode implements Node {
         if (level.random.nextDouble() < who.effects().value(FishingContent.TREASURE_CHANCE)) {
             caught.addAll(WaterLoot.discoveries(level, params));
         }
-        List<ItemStack> products = FacilityOutputs.settle(level, FacilityOutputs.FISHERY, facility, spec.doing(),
-            caught);
+        List<ItemStack> products = FacilityOutputs.settle(level, FacilityOutputs.FISHERY, facility,
+            spec.site().cell(), spec.doing(), caught);
         Outcome done = new Outcome.Done(List.of(WorkNoise.stowed()), products,
             Optional.of(new Xp(FishingContent.trade(), 1)));
         made.record(spec, done, level.getGameTime());

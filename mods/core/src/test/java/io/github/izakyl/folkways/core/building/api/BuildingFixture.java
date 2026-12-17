@@ -17,8 +17,13 @@ public final class BuildingFixture {
 
     /** Evaluates a building profile at grade 0 with the self metric {@code flag} at 1. */
     public static BuildingEvaluation evaluation(String json) {
+        return evaluation(json, 0);
+    }
+
+    /** Evaluates a building profile at the given grade with the self metric {@code flag} at 1. */
+    public static BuildingEvaluation evaluation(String json, int grade) {
         BuildingProfile profile = profile(json);
         BuildingMetrics self = BuildingMetrics.builder().metric("flag", 1).build();
-        return BuildingEvaluator.evaluate(profile, BuildingInput.builder(0).self(self).build());
+        return BuildingEvaluator.evaluate(profile, BuildingInput.builder(grade).self(self).build());
     }
 }

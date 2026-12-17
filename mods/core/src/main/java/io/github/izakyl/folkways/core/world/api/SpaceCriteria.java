@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.world.api;
 
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.HashMap;
@@ -369,7 +370,7 @@ final class SpaceCriteria {
             raised.put(weakest, next);
             return Component.translatable("folkways.room.advice", Component.translatable("folkways.room.advice." + weakest),
                 Component.translatable("folkways.room.card." + weakest), next,
-                HousingRooms.Grade.ofTier(HousingRooms.grade(raised.values(), true, false)).title());
+                FacilityLevels.title(HousingRooms.Grade.ofTier(HousingRooms.grade(raised.values(), true, false)).level()));
         }
 
         private final class Score {

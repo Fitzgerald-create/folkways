@@ -84,7 +84,7 @@ abstract class PenNode implements Node {
     // The pasture's main output is settled through M21 before it goes back to the core, keeping its entries and
     // counts.
     final List<ItemStack> mainOutput(ServerLevel level, OutputSource source, List<ItemStack> produced) {
-        return FacilityOutputs.settle(level, source, facility, spec.doing(), produced);
+        return FacilityOutputs.settle(level, source, facility, spec.site().cell(), spec.doing(), produced);
     }
 
     final Outcome counted(ServerLevel level, Outcome outcome) {

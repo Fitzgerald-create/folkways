@@ -3,6 +3,7 @@ package io.github.izakyl.folkways.vanilla.output;
 import io.github.izakyl.folkways.core.item.api.Containers;
 import io.github.izakyl.folkways.core.output.api.OutputCycle;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
+import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import io.github.izakyl.folkways.core.quality.api.QualityApi;
 import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
@@ -45,6 +46,26 @@ public final class FacilityOutputsGameTests {
     @SubscribeEvent
     public static void register(RegisterGameTestsEvent event) {
         event.register(FacilityOutputsGameTests.class);
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void facilityLevelsScaleMainOutputAndPremiumBaseline(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        UUID facility = new UUID(0L, 0x6A13L);
+        for (int facilityLevel = 0; facilityLevel <= 2; facilityLevel++) {
+            List<ItemStack> settled = FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(facility),
+                facilityLevel, FarmingContent.HARVESTING, List.of(new ItemStack(Items.WHEAT, 10)));
+            int total = settled.stream().mapToInt(ItemStack::getCount).sum();
+            int expected = facilityLevel == 0 ? 10 : facilityLevel == 1 ? 11 : 12;
+            helper.assertValueEqual(total, expected,
+                "level " + facilityLevel + " applies the configured main output bonus");
+            WorkContext context = new WorkContext(facility, FarmingContent.PLOT, Optional.empty(),
+                Optional.of(FarmingContent.HARVESTING), new OutputCycle(1));
+            double chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, List.of()).chance();
+            helper.assertTrue(Math.abs(chance - PremiumChance.DEFAULT_LEVEL_BASELINES.get(facilityLevel)) < 1.0E-9D,
+                "level " + facilityLevel + " uses its configured premium baseline: " + chance);
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")

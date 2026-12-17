@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core;
 
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
 import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import java.util.ArrayList;
@@ -17,6 +18,12 @@ public final class FolkwaysConfig {
     public static final Predicate<Object> CHANCE = value ->
         value instanceof Number chance && Double.isFinite(chance.doubleValue())
             && chance.doubleValue() >= 0.0D && chance.doubleValue() <= 1.0D;
+
+    public static final Predicate<Object> LEVEL = value ->
+        value instanceof Number level && Double.isFinite(level.doubleValue())
+            && level.doubleValue() == Math.rint(level.doubleValue())
+            && level.doubleValue() >= FacilityLevels.MIN_LEVEL
+            && level.doubleValue() <= FacilityLevels.MAX_LEVEL;
 
     private static final ModConfigSpec.EnumValue<Mode> MODE;
 
@@ -54,6 +61,8 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.DoubleValue EFFECT_HIGH_TIER_CHANCE_CAP;
     private static final ModConfigSpec.DoubleValue EFFECT_PREMIUM_CHANCE_CAP;
     private static final ModConfigSpec.DoubleValue EFFECT_SCENERY_CAP;
+    private static final ModConfigSpec.ConfigValue<List<? extends Number>> FACILITY_TIER_LEVELS;
+    private static final ModConfigSpec.ConfigValue<List<? extends Number>> FACILITY_LEVEL_OUTPUT_BONUSES;
 
     public static final ModConfigSpec.EnumValue<BuildingScripts> BUILDING_SCRIPTS;
 
@@ -192,6 +201,16 @@ public final class FolkwaysConfig {
         EFFECT_SCENERY_CAP = BUILDER
             .comment("Ceiling on the scenery value facility building effects may contribute. Default 100.")
             .defineInRange("sceneryCap", 100.0D, 0.0D, 1_000_000.0D);
+        FACILITY_TIER_LEVELS = BUILDER
+            .comment("Maps each space grade tier (0..4, in order) to the external facility level 0..2.",
+                "Default 0, 0, 1, 1, 2: tiers 0-1 are level 0, tiers 2-3 level 1 and tier 4 level 2.",
+                "Entries must be 0, 1 or 2; a tier past the end of the list uses its last entry.")
+            .<Number>defineList("tierLevels", List.of(0, 0, 1, 1, 2), () -> 0, LEVEL);
+        FACILITY_LEVEL_OUTPUT_BONUSES = BUILDER
+            .comment("Main output count bonus each facility level adds, as a fraction of the base count.",
+                "The first entry is level 0, the second level 1 and the third level 2; defaults 0, 0.10, 0.20.",
+                "Level bonuses join the same facility-side output cap as style and craft entries.")
+            .<Number>defineList("levelOutputBonuses", List.of(0.0D, 0.10D, 0.20D), () -> 0.0D, CHANCE);
         BUILDER.pop();
 
         BUILDER.push("quality");
@@ -322,6 +341,24 @@ public final class FolkwaysConfig {
     public static FacilityEffectSettings facilityEffectSettings() {
         return new FacilityEffectSettings(read(EFFECT_OUTPUT_COUNT_CAP), read(EFFECT_HIGH_TIER_CHANCE_CAP),
             read(EFFECT_PREMIUM_CHANCE_CAP), read(EFFECT_SCENERY_CAP));
+    }
+
+    /** The configured space-tier to facility-level mapping; falls back to the defaults if the list is empty. */
+    public static List<Integer> facilityTierLevels() {
+        List<Integer> levels = new ArrayList<>();
+        for (Number value : read(FACILITY_TIER_LEVELS)) {
+            levels.add((int) Math.round(value.doubleValue()));
+        }
+        return levels.isEmpty() ? FacilityLevels.DEFAULT_TIER_LEVELS : List.copyOf(levels);
+    }
+
+    /** The configured main output count bonus per facility level; falls back to the defaults if the list is empty. */
+    public static List<Double> facilityLevelOutputBonuses() {
+        List<Double> bonuses = new ArrayList<>();
+        for (Number value : read(FACILITY_LEVEL_OUTPUT_BONUSES)) {
+            bonuses.add(value.doubleValue());
+        }
+        return bonuses.isEmpty() ? FacilityLevels.DEFAULT_OUTPUT_BONUSES : List.copyOf(bonuses);
     }
 
     private static <T> T read(ModConfigSpec.ConfigValue<T> value) {

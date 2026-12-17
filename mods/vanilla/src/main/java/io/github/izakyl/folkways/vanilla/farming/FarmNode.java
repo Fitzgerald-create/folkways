@@ -131,7 +131,7 @@ abstract class FarmNode implements Node {
 
     // The farm's main output is settled through M21 before it goes back to the core, keeping its entries and counts.
     final List<ItemStack> mainOutput(ServerLevel level, OutputSource source, List<ItemStack> produced) {
-        return FacilityOutputs.settle(level, source, chore.facility(), spec.doing(), produced);
+        return FacilityOutputs.settle(level, source, chore.facility(), chore.job().cell(), spec.doing(), produced);
     }
 
     abstract Outcome work(ServerLevel level, Worker who, Job job);

@@ -20,6 +20,7 @@ import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
+import io.github.izakyl.folkways.core.quality.api.QualityRoll;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -313,6 +314,120 @@ public final class FacilityEffectsTest {
         assertTrue(empty.values().isEmpty());
         assertFalse(empty.capped(FacilityEffectKeys.PRIMARY_OUTPUT_COUNT));
         assertBonus(0.0D, FacilityEffects.atWork(scoped, "folkways_test:none").primaryOutputBonus());
+    }
+
+    @Test
+    public void levelBaselinesScaleMainOutputWithinTheSharedCap() {
+        FacilityEffectSettings settings = FacilityEffectSettings.defaults();
+        FacilityEffectLedger zero = FacilityEffects.query(0, evaluationContext(), settings);
+        assertBonus(0.0D, zero.primaryOutputBonus());
+        assertTrue(zero.values().isEmpty());
+
+        FacilityEffectLedger one = FacilityEffects.query(1, evaluationContext(), settings);
+        assertBonus(0.10D, one.primaryOutputBonus());
+        assertBonus(1.10D, one.outputCountFactor());
+        assertEquals(BuildingEvaluation.Layer.GRADE, one.contributions().getFirst().layer());
+
+        FacilityEffectLedger two = FacilityEffects.query(2, evaluationContext(), settings);
+        assertBonus(0.20D, two.primaryOutputBonus());
+        assertBonus(1.20D, two.outputCountFactor());
+    }
+
+    @Test
+    public void levelAndEntriesCombineAndClampTogether() {
+        String style = """
+            {
+              "facility": "folkways_test:farm",
+              "styles": [{"id": "field", "when": {"metric": "flag", "at_least": 1}}],
+              "nodes": [
+                {"id": "entry", "style": "field", "effects": [
+                  {"stat": "folkways_core:primary_output_count", "add": 0.15}
+                ]}
+              ]
+            }
+            """;
+        BuildingEvaluation grade0 = BuildingFixture.evaluation(style, 0);
+        BuildingEvaluation grade1 = BuildingFixture.evaluation(style, 1);
+        BuildingEvaluation grade2 = BuildingFixture.evaluation(style, 2);
+        assertBonus(0.15D, FacilityEffects.atFacility(grade0).primaryOutputBonus());
+        assertBonus(0.25D, FacilityEffects.atFacility(grade1).primaryOutputBonus());
+        assertBonus(0.35D, FacilityEffects.atFacility(grade2).primaryOutputBonus());
+
+        String heavy = """
+            {
+              "facility": "folkways_test:farm",
+              "styles": [{"id": "field", "when": {"metric": "flag", "at_least": 1}}],
+              "nodes": [
+                {"id": "entry", "style": "field", "effects": [
+                  {"stat": "folkways_core:primary_output_count", "add": 0.30}
+                ]}
+              ]
+            }
+            """;
+        FacilityEffectLedger combined = FacilityEffects.atFacility(BuildingFixture.evaluation(heavy, 2));
+        assertBonus(0.40D, combined.primaryOutputBonus());
+        assertTrue(combined.capped(FacilityEffectKeys.PRIMARY_OUTPUT_COUNT));
+
+        assertBonus(0.25D, FacilityEffects.query(grade0, 1, evaluationContext(),
+            FacilityEffectSettings.defaults()).primaryOutputBonus());
+    }
+
+    @Test
+    public void explicitLevelDrivesOutputModifiersWithoutDoubleCounting() {
+        WorkContext context = new WorkContext(FACILITY, FACILITY_TYPE, Optional.of(AREA), Optional.of(WORK),
+            new OutputCycle(1));
+        FacilityEffects.resetSource();
+        assertTrue(FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, 0).isEmpty());
+        List<OutputModifier> level1 = FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, 1);
+        assertEquals(1, level1.size());
+        assertEquals(OutputModifier.Target.COUNT, level1.getFirst().target());
+        assertEquals(OutputModifier.Operation.MULTIPLY, level1.getFirst().operation());
+        assertBonus(1.10D, level1.getFirst().value());
+        List<OutputModifier> level2 = FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, 2);
+        assertEquals(1, level2.size());
+        assertBonus(1.20D, level2.getFirst().value());
+
+        BuildingEvaluation style = evaluation(
+            "{\"stat\":\"folkways_core:primary_output_count\",\"add\":0.15}");
+        FacilityEffects.source(FacilityEffectSource.of(FACILITY, FACILITY_TYPE, style));
+        List<OutputModifier> combined = FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, 1);
+        assertEquals(1, combined.size());
+        assertBonus(1.25D, combined.getFirst().value());
+
+        BuildingEvaluation graded = BuildingFixture.evaluation("""
+            {
+              "facility": "folkways_test:farm",
+              "styles": [{"id": "field", "when": {"metric": "flag", "at_least": 1}}],
+              "nodes": [
+                {"id": "entry", "style": "field", "effects": [
+                  {"stat": "folkways_core:primary_output_count", "add": 0.15}
+                ]}
+              ]
+            }
+            """, 2);
+        FacilityEffects.source(FacilityEffectSource.of(FACILITY, FACILITY_TYPE, graded));
+        List<OutputModifier> existing = FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context);
+        assertEquals(1, existing.size());
+        assertBonus(1.35D, existing.getFirst().value());
+    }
+
+    @Test
+    public void premiumBaselineFollowsTheMappedLevelAndAddsEntryModifiers() {
+        WorkContext context = new WorkContext(FACILITY, FACILITY_TYPE, Optional.of(AREA), Optional.of(WORK),
+            new OutputCycle(1));
+        FacilityEffects.resetSource();
+        for (int level = 0; level <= 2; level++) {
+            double baseline = PremiumChance.DEFAULT_LEVEL_BASELINES.get(level);
+            assertEquals(baseline, QualityRoll.forFacility(context.premiumChanceContext(), level, List.of()).chance(),
+                1e-9D);
+            assertEquals(baseline + 0.02D, QualityRoll.forFacility(context.premiumChanceContext(), level,
+                List.of(context1 -> 0.02D)).chance(), 1e-9D);
+        }
+        BuildingEvaluation premium = evaluation(
+            "{\"stat\":\"folkways_core:premium_chance\",\"add\":0.02}");
+        double chance = QualityRoll.forFacility(context.premiumChanceContext(), 1,
+            List.of(FacilityEffects.premiumChanceModifier(premium))).chance();
+        assertEquals(0.04D, chance, 1e-9D);
     }
 
     private static EffectContext evaluationContext() {

@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.world.api;
 
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Comparator;
@@ -11,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -63,13 +65,23 @@ public final class HousingRooms {
         public Component title() {
             return Component.translatable("folkways.housing." + name().toLowerCase(Locale.ROOT));
         }
+
+        /** The external 0-2 facility level this grade tier maps to. */
+        public int level() {
+            return FacilityLevels.levelForTier(Math.max(0, tier));
+        }
     }
 
     public record Room(Grade grade, int area, int beds, int furnishings, boolean lit, boolean entrance,
                 boolean mixed, String problem, int completeness, int spaciousness, int comfort, BlockPos mixedBlock,
                 Component use, Component suggestion) {
+        /** The external 0-2 facility level shown on cards and used by effects. */
+        public int level() {
+            return grade.level();
+        }
+
         public Component title() {
-            return Component.translatable("folkways.housing.title", grade.title(), use);
+            return Component.translatable("folkways.housing.title", FacilityLevels.title(level()), use);
         }
 
         public Component scores() {
@@ -331,18 +343,32 @@ public final class HousingRooms {
         return result;
     }
 
-    public static int worldTier(ServerLevel level, BlockPos at, String use) {
+    /** The mapped 0-2 level of the highest space of this use covering {@code at}, or 0 when none covers it. */
+    public static int worldLevel(ServerLevel level, BlockPos at, String use) {
         return BY_COLONY.values().stream().flatMap(rooms -> rooms.spacesAt(level, at).stream())
-            .filter(space -> space.useId().equals(use)).mapToInt(space -> Math.max(0, space.room().grade().tier))
+            .filter(space -> space.useId().equals(use)).mapToInt(space -> space.room().grade().level())
             .max().orElse(0);
     }
 
-    public static double cropFactor(int tier) {
-        return new double[]{1, 1, 1.05, 1.10, 1.20}[Math.max(0, tier)];
-    }
-
-    public static double breedingFactor(int tier) {
-        return new double[]{1, 1, .95, .90, .85}[Math.max(0, tier)];
+    /**
+     * The mapped 0-2 level of the space delegated to {@code facilityType} covering {@code at}, or 0 when no space
+     * matches. Facility output settlement uses this to read the level the facility's space currently earns.
+     */
+    public static int facilityLevel(ServerLevel level, BlockPos at, ResourceLocation facilityType) {
+        Objects.requireNonNull(level, "level");
+        if (at == null || facilityType == null) {
+            return 0;
+        }
+        String delegation = facilityType.toString();
+        Set<String> spaceIds = RoomUses.spaces().stream()
+            .filter(use -> use.region().equals("facility") && use.delegation().equals(delegation))
+            .map(use -> use.id().getPath()).collect(Collectors.toSet());
+        if (spaceIds.isEmpty()) {
+            return 0;
+        }
+        return BY_COLONY.values().stream().flatMap(rooms -> rooms.spacesAt(level, at).stream())
+            .filter(space -> spaceIds.contains(space.useId()))
+            .mapToInt(space -> space.room().grade().level()).max().orElse(0);
     }
 
     public static double workFactor(int tier) {
@@ -1013,16 +1039,17 @@ public final class HousingRooms {
                     .map(holder -> holder.value()).orElse(Blocks.AIR);
                 int next = 4 * ((int) primary.needs().stream().filter(furnishings::contains).count() + 1) / primary.needs().size();
                 suggestion = Component.translatable("folkways.housing.reason.furnishings", block.getName(), next,
-                    Grade.ofTier(HousingRooms.grade(next, spaciousness, comfort, true, false)).title());
+                    FacilityLevels.title(Grade.ofTier(HousingRooms.grade(next, spaciousness, comfort, true, false)).level()));
             } else if (reason.equals("area")) {
                 int required = new int[]{4, 6, 9, 12}[spaciousness] * anchors.size() - cells.size();
                 suggestion = Component.translatable("folkways.housing.reason.area", required, spaciousness + 1,
-                    Grade.ofTier(HousingRooms.grade(completeness, spaciousness + 1, comfort, true, false)).title());
+                    FacilityLevels.title(Grade.ofTier(HousingRooms.grade(completeness, spaciousness + 1, comfort,
+                        true, false)).level()));
             } else if (reason.equals("comfort")) {
                 var improvement = Fields.improvement(level, cells, sources, comfort);
                 suggestion = Component.translatable("folkways.housing.reason.comfort", improvement.block().getName(),
-                    improvement.score(), Grade.ofTier(HousingRooms.grade(completeness, spaciousness,
-                        improvement.score(), true, false)).title());
+                    improvement.score(), FacilityLevels.title(Grade.ofTier(HousingRooms.grade(completeness,
+                        spaciousness, improvement.score(), true, false)).level()));
             }
             Vec3 center = Vec3.ZERO;
             for (BlockPos at : cells) { center = center.add(Vec3.atCenterOf(at)); }

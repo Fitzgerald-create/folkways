@@ -5,7 +5,6 @@ import io.github.izakyl.folkways.core.base.persist.upgrade.DataVersion;
 import io.github.izakyl.folkways.core.base.persist.upgrade.RawUpgrades;
 import io.github.izakyl.folkways.core.base.persist.upgrade.Surface;
 import io.github.izakyl.folkways.core.base.persist.upgrade.Upgrades;
-import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import java.util.List;
@@ -146,14 +145,6 @@ final class CropCare extends SavedData {
 
     private static void bonus(CropGrowEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) { return; }
-        double growth = HousingRooms.cropFactor(
-            HousingRooms.worldTier(level, event.getPos(), "farm")) - 1;
-        if (growth > 0 && level.random.nextDouble() < growth) {
-            BlockState crop = level.getBlockState(event.getPos());
-            if (crop.getBlock() instanceof CropBlock plant && !plant.isMaxAge(crop)) {
-                level.setBlock(event.getPos(), plant.getStateForAge(plant.getAge(crop) + 1), 3);
-            }
-        }
         CropCare care = refresh(level);
         Treatment treatment = care.crops.get(event.getPos().asLong());
         if (treatment == null) { return; }

@@ -147,7 +147,7 @@ final class ApiaryHarvestNode implements Node {
         harvested = true;
         ((BeehiveBlock) state.getBlock()).resetHoneyLevel(level, state, pos);
         Outcome done = new Outcome.Done(List.of(),
-            FacilityOutputs.settle(level, FacilityOutputs.APIARY, facility, spec.doing(),
+            FacilityOutputs.settle(level, FacilityOutputs.APIARY, facility, at.cell(), spec.doing(),
                 List.of(new ItemStack(bottles ? Items.HONEY_BOTTLE : Items.HONEYCOMB, bottles ? 1 : 3))),
             Optional.of(new Xp(PastureContent.trade(), 1)));
         made.record(spec, done, level.getGameTime());

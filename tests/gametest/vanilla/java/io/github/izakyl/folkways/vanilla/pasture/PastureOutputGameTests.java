@@ -67,9 +67,9 @@ public final class PastureOutputGameTests {
         helper.assertValueEqual(node.spec().doing(), PastureContent.MILKING, "milking activity");
         double chance = QualityRoll.forFacility(new WorkContext(facility, PastureContent.PASTURE,
             Optional.empty(), Optional.of(PastureContent.MILKING), OutputCycle.FIRST).premiumChanceContext(),
-            FacilityOutputs.LEVEL_BEFORE_W12, List.of()).chance();
+            FacilityOutputs.DEFAULT_LEVEL, List.of()).chance();
         helper.assertTrue(Math.abs(chance - PremiumChance.DEFAULT_LEVEL_BASELINES.getFirst()) < 1.0E-9D,
-            "before W12 facilities roll at the level-0 baseline: " + chance);
+            "facilities roll at the level-0 baseline by default: " + chance);
         Body body = PersonBody.RESIDENT.get().create(level);
         try {
             Worker worker = TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE);
@@ -157,7 +157,7 @@ public final class PastureOutputGameTests {
         UUID facility = new UUID(0L, 0x6C03L);
         double chance = QualityRoll.forFacility(new WorkContext(facility, PastureContent.APIARY,
             Optional.empty(), Optional.of(PastureContent.HARVESTING_HONEY), OutputCycle.FIRST)
-            .premiumChanceContext(), FacilityOutputs.LEVEL_BEFORE_W12, List.of()).chance();
+            .premiumChanceContext(), FacilityOutputs.DEFAULT_LEVEL, List.of()).chance();
         long premiumSeed = firstSeed(chance, true);
         BlockPos hive = placeHive(helper);
         Body body = PersonBody.RESIDENT.get().create(level);
@@ -213,7 +213,7 @@ public final class PastureOutputGameTests {
             "shearing work carries the pasture id");
         double chance = QualityRoll.forFacility(new WorkContext(facility, PastureContent.PASTURE,
             Optional.empty(), Optional.of(PastureContent.SHEARING), OutputCycle.FIRST).premiumChanceContext(),
-            FacilityOutputs.LEVEL_BEFORE_W12, List.of()).chance();
+            FacilityOutputs.DEFAULT_LEVEL, List.of()).chance();
         long premiumSeed = firstSeed(chance, true);
         Body body = PersonBody.RESIDENT.get().create(level);
         try {

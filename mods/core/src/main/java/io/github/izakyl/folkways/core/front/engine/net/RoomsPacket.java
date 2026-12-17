@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.front.engine.net;
 
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,15 +26,21 @@ public record RoomsPacket(List<Room> rooms) implements CustomPacketPayload {
     public static final int MAX_ROOMS = 48;
     public static final int MAX_CELLS = 12_000;
 
-    /** {@code tier} is the grade's, 0 for not a room up to 4; {@code cells} are packed block positions. */
-    public record Room(BlockPos anchor, int tier, List<String> uses, long[] cells, Optional<BlockPos> door,
-            Component title, Component use, Component grade, Component scores, Component advice, int completeness,
-            int spaciousness, int comfort, Map<String, Integer> criteria, String useId, String region) {
+    /**
+     * {@code tier} is the grade's, 0 for not a room up to 4; {@code level} is its mapped 0-2 facility level and
+     * {@code outputBonus} the level's configured main output count bonus; {@code cells} are packed block positions.
+     */
+    public record Room(BlockPos anchor, int tier, int level, double outputBonus, List<String> uses, long[] cells,
+            Optional<BlockPos> door, Component title, Component use, Component grade, Component scores,
+            Component advice, int completeness, int spaciousness, int comfort, Map<String, Integer> criteria,
+            String useId, String region) {
         private static final StreamCodec<io.netty.buffer.ByteBuf, List<String>> USES =
             SyncCodecs.capped(ByteBufCodecs.stringUtf8(64), 8);
         static final StreamCodec<RegistryFriendlyByteBuf, Room> CODEC = StreamCodec.of((buffer, room) -> {
             BlockPos.STREAM_CODEC.encode(buffer, room.anchor());
             buffer.writeVarInt(room.tier());
+            buffer.writeVarInt(room.level());
+            buffer.writeDouble(room.outputBonus());
             USES.encode(buffer, room.uses());
             buffer.writeLongArray(room.cells());
             ByteBufCodecs.optional(BlockPos.STREAM_CODEC).encode(buffer, room.door());
@@ -52,8 +59,9 @@ public record RoomsPacket(List<Room> rooms) implements CustomPacketPayload {
             });
             buffer.writeUtf(room.useId());
             buffer.writeUtf(room.region());
-        }, buffer -> new Room(BlockPos.STREAM_CODEC.decode(buffer), buffer.readVarInt(), USES.decode(buffer),
-            buffer.readLongArray(new long[0], MAX_CELLS), ByteBufCodecs.optional(BlockPos.STREAM_CODEC).decode(buffer),
+        }, buffer -> new Room(BlockPos.STREAM_CODEC.decode(buffer), buffer.readVarInt(), buffer.readVarInt(),
+            buffer.readDouble(), USES.decode(buffer), buffer.readLongArray(new long[0], MAX_CELLS),
+            ByteBufCodecs.optional(BlockPos.STREAM_CODEC).decode(buffer),
             ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buffer),
             ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buffer),
             ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buffer),
@@ -89,10 +97,13 @@ public record RoomsPacket(List<Room> rooms) implements CustomPacketPayload {
 
         static Room of(HousingRooms.Cached cached) {
             var room = cached.room();
-            return new Room(cached.anchor(), Math.max(0, room.grade().tier), cached.uses().stream().sorted().toList(),
+            int level = room.level();
+            return new Room(cached.anchor(), Math.max(0, room.grade().tier), level, FacilityLevels.outputBonus(level),
+                cached.uses().stream().sorted().toList(),
                 cached.cells().stream().mapToLong(BlockPos::asLong).sorted().toArray(), Optional.ofNullable(cached.door()),
-                room.title(), room.use(), room.grade().title(), scores(cached), room.advice(), room.completeness(),
-                room.spaciousness(), room.comfort(), cached.criteria(), cached.useId(), cached.region());
+                room.title(), room.use(), FacilityLevels.title(level), scores(cached), room.advice(),
+                room.completeness(), room.spaciousness(), room.comfort(), cached.criteria(), cached.useId(),
+                cached.region());
         }
     }
 

@@ -252,7 +252,7 @@ public final class GroundStatePaths {
             for (var cached : HousingRooms.cards(level)) {
                 var room = cached.room();
                 JsonObject card = new JsonObject();
-                card.addProperty("grade", Math.max(0, room.grade().tier));
+                card.addProperty("grade", room.grade().level());
                 card.addProperty("completeness", room.completeness());
                 card.addProperty("spaciousness", room.spaciousness());
                 card.addProperty("comfort", room.comfort());

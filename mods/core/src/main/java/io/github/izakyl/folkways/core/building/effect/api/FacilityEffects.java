@@ -4,8 +4,10 @@ import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.building.api.BuildingEffect;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.EffectContext;
+import io.github.izakyl.folkways.core.building.api.EffectScope;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKey;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.output.api.OutputModifier;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
@@ -176,15 +178,35 @@ public final class FacilityEffects {
     public static FacilityEffectLedger query(BuildingEvaluation evaluation, EffectContext context,
             FacilityEffectSettings settings) {
         Objects.requireNonNull(evaluation, "evaluation");
-        return query(evaluation.contributions(), context, settings);
+        return query(evaluation.contributions(), context, settings, evaluation.grade());
+    }
+
+    /** Queries an evaluation with an explicit facility level replacing its recorded grade. */
+    public static FacilityEffectLedger query(BuildingEvaluation evaluation, int level, EffectContext context,
+            FacilityEffectSettings settings) {
+        Objects.requireNonNull(evaluation, "evaluation");
+        return query(evaluation.contributions(), context, settings, level);
+    }
+
+    /** The ledger of one facility level alone, without a building evaluation. */
+    public static FacilityEffectLedger query(int level, EffectContext context, FacilityEffectSettings settings) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(settings, "settings");
+        return query(List.of(), context, settings, level);
     }
 
     /** Filters and aggregates raw contributions for one context; effects of other scopes are excluded. */
     public static FacilityEffectLedger query(List<BuildingEvaluation.Contribution> contributions,
             EffectContext context, FacilityEffectSettings settings) {
+        return query(contributions, context, settings, FacilityLevels.MIN_LEVEL);
+    }
+
+    private static FacilityEffectLedger query(List<BuildingEvaluation.Contribution> contributions,
+            EffectContext context, FacilityEffectSettings settings, int level) {
         Objects.requireNonNull(contributions, "contributions");
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(settings, "settings");
+        contributions = withLevel(contributions, level);
         List<BuildingEvaluation.Contribution> matching = new ArrayList<>();
         Map<ResourceLocation, Accumulator> accumulators = new LinkedHashMap<>();
         for (BuildingEvaluation.Contribution contribution : contributions) {
@@ -214,6 +236,19 @@ public final class FacilityEffects {
         return evaluation(work.facility(), work.facilityType())
             .map(evaluation -> outputModifiers(source, query(evaluation, context(work)), work))
             .orElse(List.of());
+    }
+
+    /**
+     * Output modifiers for one settlement with a facility level supplied by the caller. A published evaluation keeps
+     * its own entries while this level supplies the grade baseline; without an evaluation the level baseline stands
+     * alone.
+     */
+    public static List<OutputModifier> outputModifiers(ResourceLocation source, WorkContext work, int level) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(work, "work");
+        return evaluation(work.facility(), work.facilityType())
+            .map(evaluation -> outputModifiers(source, query(evaluation, level, context(work), settings()), work))
+            .orElseGet(() -> outputModifiers(source, query(level, context(work), settings()), work));
     }
 
     /** Output modifiers for one settlement from an already queried ledger. */
@@ -266,6 +301,22 @@ public final class FacilityEffects {
         return evaluation(context.facility(), context.facilityType())
             .map(evaluation -> query(evaluation, context(context)).premiumChanceBonus())
             .orElse(0.0D);
+    }
+
+    /** Adds the facility level's own output-count baseline ahead of the evaluation's entries. */
+    private static List<BuildingEvaluation.Contribution> withLevel(
+            List<BuildingEvaluation.Contribution> contributions, int level) {
+        double bonus = FacilityLevels.outputBonus(level);
+        if (bonus <= 0.0D) {
+            return contributions;
+        }
+        BuildingEffect effect = new BuildingEffect(FacilityEffectKeys.PRIMARY_OUTPUT_COUNT,
+            BuildingEffect.Operation.ADD, bonus, EffectScope.facility());
+        List<BuildingEvaluation.Contribution> combined = new ArrayList<>(contributions.size() + 1);
+        combined.add(new BuildingEvaluation.Contribution("level:" + FacilityLevels.clamp(level),
+            BuildingEvaluation.Layer.GRADE, effect));
+        combined.addAll(contributions);
+        return List.copyOf(combined);
     }
 
     private static final class Accumulator {

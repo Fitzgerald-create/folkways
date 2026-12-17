@@ -252,12 +252,12 @@ test("view from above: the Rooms lens grades farms, a pasture, a mine and vocati
 
     // Each space close up: hovered, then clicked for its card; the card must carry its own criteria and bonus line.
     const visits: Array<{ name: string; space: SeenSpace; centre: Vec; words: string[]; subject: string }> = [
-      { name: "farm", space: goodFarm, centre: p(-15, 0, 4), words: ["Hydration", "Pollinators", "Crop variety", "Crop growth ×"],
-        subject: "the kept farm: hydration, light, crop variety, pollinators, farmland and comfort, and its crop growth bonus" },
-      { name: "farm-poor", space: poorFarm, centre: p(-3, 0, 4), words: ["Hydration", "Farmland", "Crop growth ×"],
-        subject: "the neglected farm: low hydration, farmland and variety, a lower grade and no growth bonus" },
-      { name: "pasture", space: pasture, centre: p(8, 0, 5), words: ["Enclosure", "Space per animal", "Water", "Shelter", "Grass", "Breeding cooldown ×"],
-        subject: "the pasture: enclosure, space per animal, water, shelter and grass, and its breeding cooldown" },
+      { name: "farm", space: goodFarm, centre: p(-15, 0, 4), words: ["Hydration", "Pollinators", "Crop variety", "Main output ×"],
+        subject: "the kept farm: hydration, light, crop variety, pollinators, farmland and comfort, and its main output bonus" },
+      { name: "farm-poor", space: poorFarm, centre: p(-3, 0, 4), words: ["Hydration", "Farmland", "Main output ×"],
+        subject: "the neglected farm: low hydration, farmland and variety, a lower level and smaller main output bonus" },
+      { name: "pasture", space: pasture, centre: p(8, 0, 5), words: ["Enclosure", "Space per animal", "Water", "Shelter", "Grass", "Main output ×"],
+        subject: "the pasture: enclosure, space per animal, water, shelter and grass, and its main output bonus" },
       { name: "mine", space: mine, centre: p(6, 0, -8), words: ["Light", "Storage", "Access", "Safety", "Digging ×"],
         subject: "the mine: light, storage, access and safety, and its digging speed" },
       { name: "smithy", space: smithy, centre: p(-9, 3, -8), words: ["Completeness", "Comfort", "Craft ×"],

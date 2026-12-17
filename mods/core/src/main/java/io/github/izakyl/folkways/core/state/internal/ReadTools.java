@@ -352,7 +352,7 @@ public final class ReadTools {
         ToolText text = new ToolText();
         HousingRooms.card(level, at).ifPresent(cached -> {
             var room = cached.room();
-            data.addProperty("grade", Math.max(0, room.grade().ordinal() - 1));
+            data.addProperty("grade", room.grade().level());
             data.addProperty("completeness", room.completeness());
             data.addProperty("spaciousness", room.spaciousness());
             data.addProperty("room_comfort", room.comfort());

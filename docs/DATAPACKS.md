@@ -390,10 +390,12 @@ Server settings live in each world's `serverconfig/`:
 Construction limits (`[blueprints]`), the builder's `perks.buildingHaste`, the paving speed
 `navigation.fastWalkMultiplier` and the district surface settings under `[districts]` are in
 `folkways_core-server.toml`. `buildings.scripts` chooses which completed-building scripts run (`ALL`, `SERVER` or
-`OFF`), and `[scripts]` caps the memory each Starlark run may allocate. `[quality]` sets the premium chance per
-facility level (`levelBaselines`, default 0.5% / 2% / 5%), the cap on facility-side chance modifiers
-(`facilityBonusCap`, default +10 percentage points) and the ceiling from every source together (`totalCap`,
-default 25%).
+`OFF`), and `[scripts]` caps the memory each Starlark run may allocate. `buildings.tierLevels` maps space grade
+tiers 0–4 to the external 0–2 facility level (default 0/0/1/1/2), and `buildings.levelOutputBonuses` sets the
+main output count bonus at each level (default 0 / +10% / +20%, sharing the +40% facility-side output cap with
+entries). `[quality]` sets the premium chance per facility level (`levelBaselines`, default 0.5% / 2% / 5%), the
+cap on facility-side chance modifiers (`facilityBonusCap`, default +10 percentage points) and the ceiling from
+every source together (`totalCap`, default 25%).
 
 Startup switches for optional integrations live in `config/folkways_core-integrations.toml` on both sides
 ([Integrations](INTEGRATIONS.md#switching-integrations-off)).

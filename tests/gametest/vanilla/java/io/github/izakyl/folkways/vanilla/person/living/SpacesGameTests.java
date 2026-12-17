@@ -1,19 +1,29 @@
 package io.github.izakyl.folkways.vanilla.person.living;
 
+import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.RoomUses;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
+import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmBlock;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.block.CropGrowEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -141,12 +151,119 @@ public final class SpacesGameTests {
         helper.assertValueEqual(after.criteria().get("enclosure"), 4, "closed pasture");
         helper.succeed();
     }
+    private static RoomUses.Use testSpace(String path, String delegation, String... criteria) {
+        return new RoomUses.Use(ResourceLocation.fromNamespaceAndPath("folkways_vanilla", path), null, List.of(),
+            List.of("test"), "facility", delegation, List.of(criteria), Map.of());
+    }
+
+    private static HousingRooms surveyed(ServerLevel level, RoomUses.Use use, Set<BlockPos> cells) {
+        HousingRooms spaces = new HousingRooms();
+        spaces.refreshSpaces(level, Map.of(use, List.of(cells)), Set.of());
+        tickSurveys(spaces);
+        return spaces;
+    }
+
     @GameTest(template = "empty", templateNamespace = "folkways_core")
-    public static void cropsNeverSlow(GameTestHelper helper) {
-        for (int tier = 0; tier <= 4; tier++) {
-            helper.assertTrue(HousingRooms.cropFactor(tier) >= 1, "growth never slower than vanilla");
+    public static void spaceGradesMapToExternalLevels(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(2, 2, 2));
+        Set<BlockPos> cells = new HashSet<>();
+        for (BlockPos pos : BlockPos.betweenClosed(base, base.offset(1, 0, 1))) {
+            cells.add(pos.immutable());
+            level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState());
+        }
+        var farmUse = testSpace("farm", "folkways_vanilla:farm", "farmland");
+        int[] plots = {0, 2, 4};
+        int[] tiers = {0, 2, 4};
+        for (int index = 0; index < plots.length; index++) {
+            int tilled = 0;
+            for (BlockPos ground : cells) {
+                level.setBlockAndUpdate(ground,
+                    tilled++ < plots[index] ? Blocks.FARMLAND.defaultBlockState() : Blocks.DIRT.defaultBlockState());
+            }
+            HousingRooms spaces = surveyed(level, farmUse, cells);
+            HousingRooms.register(UUID.randomUUID(), spaces);
+            try {
+                var cached = spaces.spacesAt(level, base.above()).getFirst();
+                helper.assertValueEqual(cached.room().grade().tier, tiers[index],
+                    "farmland scoring gives tier " + tiers[index]);
+                int expectedLevel = FacilityLevels.levelForTier(tiers[index]);
+                helper.assertValueEqual(HousingRooms.facilityLevel(level, base.above(), FarmingContent.PLOT),
+                    expectedLevel, "tier " + tiers[index] + " maps to external level " + expectedLevel);
+            } finally {
+                spaces.clear();
+            }
+        }
+        helper.assertValueEqual(FacilityLevels.levelForTier(0), 0, "tier 0 is level 0");
+        helper.assertValueEqual(FacilityLevels.levelForTier(2), 1, "tier 2 is level 1");
+        helper.assertValueEqual(FacilityLevels.levelForTier(4), 2, "tier 4 is level 2");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void farmGrowthIgnoresOldTier(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(2, 2, 2));
+        Set<BlockPos> cells = new HashSet<>();
+        for (BlockPos pos : BlockPos.betweenClosed(base, base.offset(1, 0, 1))) {
+            cells.add(pos.immutable());
+            level.setBlockAndUpdate(pos, Blocks.FARMLAND.defaultBlockState());
+            level.setBlockAndUpdate(pos.above(5), Blocks.STONE.defaultBlockState());
+        }
+        BlockPos crop = base.above();
+        var wheat = Blocks.WHEAT.defaultBlockState();
+        level.setBlockAndUpdate(crop, wheat);
+        var farmUse = testSpace("farm", "folkways_vanilla:farm", "farmland");
+        HousingRooms spaces = surveyed(level, farmUse, cells);
+        HousingRooms.register(UUID.randomUUID(), spaces);
+        try {
+            helper.assertValueEqual(spaces.spacesAt(level, crop).getFirst().room().grade().tier, 4,
+                "the test farm is at the top old tier");
+            for (int trial = 0; trial < 200; trial++) {
+                NeoForge.EVENT_BUS.post(new CropGrowEvent.Post(level, crop, wheat, wheat));
+            }
+            helper.assertValueEqual(level.getBlockState(crop).getValue(CropBlock.AGE), 0,
+                "the old farm tier no longer grants extra crop growth");
+        } finally {
+            spaces.clear();
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void pastureBreedingIgnoresOldTier(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(2, 2, 2));
+        Set<BlockPos> cells = new HashSet<>();
+        for (BlockPos pos : BlockPos.betweenClosed(base, base.offset(1, 0, 1))) {
+            cells.add(pos.immutable());
+            level.setBlockAndUpdate(pos, Blocks.GRASS_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(pos.above(5), Blocks.STONE.defaultBlockState());
+        }
+        var pastureUse = testSpace("pasture", "folkways_vanilla:pasture", "grass");
+        HousingRooms spaces = surveyed(level, pastureUse, cells);
+        HousingRooms.register(UUID.randomUUID(), spaces);
+        Sheep sheep = EntityType.SHEEP.create(level);
+        sheep.moveTo(base.getX() + 0.5D, base.getY() + 1.0D, base.getZ() + 0.5D, 0.0F, 0.0F);
+        sheep.setAge(6000);
+        if (!level.addFreshEntity(sheep)) {
+            spaces.clear();
+            sheep.discard();
+            helper.fail("the test sheep could not enter the level");
+            return;
+        }
+        helper.runAfterDelay(2, () -> {
+            try {
+                helper.assertTrue(spaces.spacesAt(level, sheep.blockPosition()).getFirst().room().grade().tier == 4,
+                    "the test pasture is at the top old tier");
+                helper.assertTrue(sheep.getAge() >= 5990,
+                    "the old pasture tier no longer shortens the breeding cooldown: " + sheep.getAge());
+                helper.succeed();
+            } finally {
+                spaces.clear();
+                sheep.discard();
+            }
+        });
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")

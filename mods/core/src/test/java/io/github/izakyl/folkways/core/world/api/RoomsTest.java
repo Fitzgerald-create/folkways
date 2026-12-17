@@ -2,12 +2,27 @@ package io.github.izakyl.folkways.core.world.api;
 
 import static org.junit.Assert.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.server.Bootstrap;
+import net.neoforged.fml.loading.LoadingModList;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 public final class RoomsTest {
+    @BeforeClass
+    @SuppressWarnings("deprecation")
+    public static void bootstrap() {
+        // Fields touches EntityType during class initialization, which reads NeoForge feature flags.
+        LoadingModList.of(List.of(), List.of(), List.of(), new ArrayList<>(), Map.of());
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
     @Test
     public void grades() {
         assertEquals(3, HousingRooms.grade(4, 3, 2, true, false));
@@ -29,6 +44,16 @@ public final class RoomsTest {
             assertEquals(grade, HousingRooms.Grade.ofTier(i));
             assertEquals("folkways.housing." + names[i], ((TranslatableContents) grade.title().getContents()).getKey());
         }
+    }
+
+    @Test
+    public void gradeLevelsMapToThree() {
+        assertEquals(0, HousingRooms.Grade.PENDING.level());
+        assertEquals(0, HousingRooms.Grade.NOT_A_ROOM.level());
+        assertEquals(0, HousingRooms.Grade.MODEST.level());
+        assertEquals(1, HousingRooms.Grade.DECENT.level());
+        assertEquals(1, HousingRooms.Grade.FINE.level());
+        assertEquals(2, HousingRooms.Grade.SPLENDID.level());
     }
 
     @Test

@@ -8,6 +8,7 @@ import io.github.izakyl.folkways.core.front.api.ui.Tokens;
 import io.github.izakyl.folkways.core.front.engine.net.RoomsPacket;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -92,8 +93,8 @@ final class RoomCard implements Dock.Content {
             return;
         }
         last = room.get();
-        Object now = List.of(last.tier(), last.title(), last.scores(), last.advice(), last.completeness(),
-            last.spaciousness(), last.comfort(), last.criteria(), last.uses());
+        Object now = List.of(last.tier(), last.level(), last.outputBonus(), last.title(), last.scores(),
+            last.advice(), last.completeness(), last.spaciousness(), last.comfort(), last.criteria(), last.uses());
         if (now.equals(signature)) {
             return;
         }
@@ -124,12 +125,9 @@ final class RoomCard implements Dock.Content {
                     + HousingRooms.workFactor(room.tier()))));
             }
         }
-        if (room.useId().equals("farm")) {
-            stack.addChildren(Rows.note(Component.translatable(KEY + "growth",
-                HousingRooms.cropFactor(room.tier()))));
-        } else if (room.useId().equals("pasture")) {
-            stack.addChildren(Rows.note(Component.translatable(KEY + "breeding",
-                HousingRooms.breedingFactor(room.tier()))));
+        if (room.region().equals("facility")) {
+            stack.addChildren(Rows.note(Component.translatable(KEY + "output",
+                String.format(Locale.ROOT, "%.2f", 1.0D + room.outputBonus()))));
         }
         UIElement swatch = new UIElement().layout(layout -> layout.width(SWATCH).height(SWATCH).flexShrink(0)
                 // Level with the middle of the grade's capitals, as a card's lamp is.
