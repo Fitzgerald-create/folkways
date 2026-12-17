@@ -231,10 +231,12 @@ Item filters in patterns and colony settings also accept any `#tag`.
 |---|---|---|
 | `folkways_vanilla:premium_eligible` | item | Items that may carry a quality; built from the three tags below |
 | `folkways_vanilla:premium_ingredient` | item | Ingredients checked when a recipe passes quality to its output |
-| `folkways_vanilla:premium_food` | item | Foods that gain the quality's food bonus when eaten |
+| `folkways_vanilla:premium_food` | item | Vanilla foods that can carry a quality; the eating bonus follows the component on any edible stack |
 | `folkways_vanilla:premium_feed` | item | Feed a pen accepts that may carry a quality |
 
-A stack's quality is the `folkways_core:quality` data component; without it the stack is ordinary.
+A stack's quality is the `folkways_core:quality` data component; without it the stack is ordinary. Any edible stack
+that carries a quality gains that quality's direct-eating bonus: hunger and saturation are scaled and rounded as the
+quality defines, then capped by the player's food bar, and the tooltip shows the same final values.
 
 **Spaces and dining**
 

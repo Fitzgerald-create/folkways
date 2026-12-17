@@ -7,7 +7,8 @@
     "MobAccessor",
     "CompoundContainerAccessor",
     "BlockEntityAccessor",
-    "EntityDataAccessor"
+    "EntityDataAccessor",
+    "QualityFoodMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -191,10 +191,11 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 |---|---|---|
 | `folkways_vanilla:premium_eligible` | 物品 | 可以带有精品的物品，由下面三个标签组成 |
 | `folkways_vanilla:premium_ingredient` | 物品 | 烹饪传递品质时检查的食材 |
-| `folkways_vanilla:premium_food` | 物品 | 食用时获得精品食物加成的食物 |
+| `folkways_vanilla:premium_food` | 物品 | 可带有精品的原版食物；食用加成按组件作用在任何可食用物品上 |
 | `folkways_vanilla:premium_feed` | 物品 | 栏舍接受、可以带有精品的饲料 |
 
-物品堆上的精品记录在 `folkways_core:quality` 数据组件中；没有该组件即为普通。
+物品堆上的精品记录在 `folkways_core:quality` 数据组件中；没有该组件即为普通。带有精品的可食用物品直接食用时获得该精品的加成：
+饥饿值与饱和度按品质定义缩放并取整，再受玩家食物条上限截断；tooltip 显示同一口径的最终数值。
 
 **空间与用餐**
 

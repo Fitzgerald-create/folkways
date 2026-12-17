@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.quality.api;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -178,7 +179,7 @@ public final class QualityApiTest {
     }
 
     @Test
-    public void tooltipsShowQualityOnlyWhenPresent() {
+    public void tooltipsShowQualityAndFoodBonusOnlyWhenPresent() {
         List<Component> ordinaryLines = new ArrayList<>();
         QualityTooltips.append(new ItemStack(Items.BREAD), ordinaryLines);
         assertTrue(ordinaryLines.isEmpty());
@@ -187,9 +188,18 @@ public final class QualityApiTest {
         QualityApi.set(premium, QualityDefinitions.PREMIUM_ID);
         List<Component> lines = new ArrayList<>();
         QualityTooltips.append(premium, lines);
-        assertEquals(List.of(QualityDefinitions.PREMIUM.tooltip()), lines);
-        TranslatableContents contents = (TranslatableContents) lines.get(0).getContents();
-        assertEquals("folkways.quality.premium.tooltip", contents.getKey());
+        assertEquals(2, lines.size());
+        TranslatableContents quality = (TranslatableContents) lines.get(0).getContents();
+        assertEquals("folkways.quality.premium.tooltip", quality.getKey());
+        TranslatableContents bonus = (TranslatableContents) lines.get(1).getContents();
+        assertEquals("folkways.quality.food_bonus", bonus.getKey());
+        assertArrayEquals(new Object[] {"7", "8"}, bonus.getArgs());
+
+        ItemStack premiumWheat = new ItemStack(Items.WHEAT);
+        QualityApi.set(premiumWheat, QualityDefinitions.PREMIUM_ID);
+        List<Component> wheatLines = new ArrayList<>();
+        QualityTooltips.append(premiumWheat, wheatLines);
+        assertEquals(List.of(QualityDefinitions.PREMIUM.tooltip()), wheatLines);
     }
 
     @Test

@@ -1589,5 +1589,6 @@
   "folkways.operators.selected": "已加入",
   "folkways.operators.unselected": "加入",
   "folkways.quality.premium.name": "精品",
-  "folkways.quality.premium.tooltip": "精品"
+  "folkways.quality.premium.tooltip": "精品",
+  "folkways.quality.food_bonus": "恢复 %s 点饥饿值与 %s 点饱和度"
 }
