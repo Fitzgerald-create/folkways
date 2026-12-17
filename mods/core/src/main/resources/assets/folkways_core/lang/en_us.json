@@ -1587,5 +1587,7 @@
   "folkways.operators.count": "%s selected — Edit",
   "folkways.operators.facilities": "Allowed facilities (none selected: any facility)",
   "folkways.operators.selected": "Included",
-  "folkways.operators.unselected": "Include"
+  "folkways.operators.unselected": "Include",
+  "folkways.quality.premium.name": "Premium",
+  "folkways.quality.premium.tooltip": "Premium"
 }

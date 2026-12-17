@@ -185,6 +185,17 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_vanilla:fine_meals` | 物品 | 吃到后心情提升 |
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | 物品 | 用于心情的饮食多样性；未加标签的食物算作“其他” |
 
+**精品**
+
+| 标签 | 类型 | 作用 |
+|---|---|---|
+| `folkways_vanilla:premium_eligible` | 物品 | 可以带有精品的物品，由下面三个标签组成 |
+| `folkways_vanilla:premium_ingredient` | 物品 | 烹饪传递品质时检查的食材 |
+| `folkways_vanilla:premium_food` | 物品 | 食用时获得精品食物加成的食物 |
+| `folkways_vanilla:premium_feed` | 物品 | 栏舍接受、可以带有精品的饲料 |
+
+物品堆上的精品记录在 `folkways_core:quality` 数据组件中；没有该组件即为普通。
+
 **空间与用餐**
 
 空间由数据包的 `folkways/space/*.json` 定义。`region` 为 `enclosed`（从锚点方块标签 `anchor` 找出，功能件标签写在 `needs`）、

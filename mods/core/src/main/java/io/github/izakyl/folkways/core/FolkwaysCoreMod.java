@@ -44,6 +44,8 @@ import io.github.izakyl.folkways.core.library.LooseFolder;
 import io.github.izakyl.folkways.core.library.Shelves;
 import io.github.izakyl.folkways.core.plan.api.WorkshopRecipes;
 import io.github.izakyl.folkways.core.plan.internal.Refinements;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
+import io.github.izakyl.folkways.core.quality.api.QualityTooltips;
 import io.github.izakyl.folkways.core.resident.api.Participations;
 import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
 import io.github.izakyl.folkways.core.resident.api.Stake;
@@ -215,6 +217,8 @@ public final class FolkwaysCoreMod {
         Seating.install();
         fitTheShell(modBus);
         FolkwaysAttachments.register(modBus);
+        QualityDefinitions.install();
+        QualityTooltips.install();
         Front.install(modBus);
         RtsIntegration.install(modBus);
         EquipmentIntegration.install(modBus);

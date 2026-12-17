@@ -1587,5 +1587,7 @@
   "folkways.operators.count": "已選 %s 人 — 編輯",
   "folkways.operators.facilities": "允許使用的設施（未選擇則不限）",
   "folkways.operators.selected": "已加入",
-  "folkways.operators.unselected": "加入"
+  "folkways.operators.unselected": "加入",
+  "folkways.quality.premium.name": "精品",
+  "folkways.quality.premium.tooltip": "精品"
 }

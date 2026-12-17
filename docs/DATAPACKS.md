@@ -225,6 +225,17 @@ Item filters in patterns and colony settings also accept any `#tag`.
 | `folkways_vanilla:fine_meals` | item | Eating one lifts mood |
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | item | Meal variety for mood; untagged food counts as "other" |
 
+**Quality**
+
+| Tag | Kind | Purpose |
+|---|---|---|
+| `folkways_vanilla:premium_eligible` | item | Items that may carry a quality; built from the three tags below |
+| `folkways_vanilla:premium_ingredient` | item | Ingredients checked when a recipe passes quality to its output |
+| `folkways_vanilla:premium_food` | item | Foods that gain the quality's food bonus when eaten |
+| `folkways_vanilla:premium_feed` | item | Feed a pen accepts that may carry a quality |
+
+A stack's quality is the `folkways_core:quality` data component; without it the stack is ordinary.
+
 **Spaces and dining**
 
 Spaces are defined in data-pack `folkways/space/*.json` files. `region` is `enclosed` (found from an `anchor` block

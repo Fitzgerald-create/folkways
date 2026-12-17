@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.FolkwaysCoreMod;
 import io.github.izakyl.folkways.core.base.persist.upgrade.RegistryAliases;
 import io.github.izakyl.folkways.core.front.api.Shape;
 import io.github.izakyl.folkways.core.front.engine.item.BookGestures;
+import io.github.izakyl.folkways.core.quality.api.QualityId;
 import io.github.izakyl.folkways.core.upgrade.ComponentCodecs;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -26,6 +27,16 @@ public final class FolkwaysDataComponents {
                 .networkSynchronized(BookGestures.STREAM_CODEC)
                 .build()
         );
+
+    /** The quality a stack carries; an absent component means ordinary. Built eagerly so it is usable in plain tests. */
+    public static final DataComponentType<QualityId> QUALITY = DataComponentType.<QualityId>builder()
+        .persistent(QualityId.CODEC)
+        .networkSynchronized(QualityId.STREAM_CODEC)
+        .build();
+
+    static {
+        COMPONENTS.register("quality", () -> QUALITY);
+    }
 
     private FolkwaysDataComponents() {
     }
