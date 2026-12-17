@@ -8,7 +8,9 @@
     "CompoundContainerAccessor",
     "BlockEntityAccessor",
     "EntityDataAccessor",
-    "QualityFoodMixin"
+    "QualityFoodMixin",
+    "CraftingQualityMixin",
+    "CookingQualityMixin"
   ],
   "injectors": {
     "defaultRequire": 1
