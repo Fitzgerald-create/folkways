@@ -175,6 +175,39 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - 每个条目必须有 `item`；`weight`（整数，默认 1）决定它在抽取中的权重占比；`count` 是整数或 `{"min", "max"}`（默认 1，单次抽取 0–65536）；`high_tier` 标记高阶条目。
 - 未知字段、未知物品和越界数值都会使整个文件被拒绝。
 
+**建筑词条档案**
+
+建筑词条档案放在 `data/<ns>/folkways/building/<name>.json`（档案 ID 为 `<ns>:<name>`），为一座设施（`facility` 及可选 `variant`）定义四层求值。档案随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过，`/reload` 还会报告同一轴两个根节点可能同时成立的静态冲突。求值结果从世界实时推导，不写入存档。
+
+```json
+{
+  "facility": "folkways_vanilla:farm",
+  "variant": "crop",
+  "schema_version": 1,
+  "craft_slots": 2,
+  "beauty_slots": 1,
+  "styles": [
+    {"id": "field", "name": "building.farm.field",
+     "when": {"all": [{"metric": "canopy", "at_most": 0.49},
+                      {"metric": "crop_cells", "at_least": 96, "min_sample": 16}]}}
+  ],
+  "modes": [],
+  "nodes": [
+    {"id": "contiguous", "style": "field", "parent": "field", "min_grade": 1,
+     "when": {"metric": "contiguous_crop_cells", "at_least": 96},
+     "effects": [{"stat": "folkways_vanilla:primary_output", "add": 0.05}]}
+  ],
+  "craft": [],
+  "beauty": []
+}
+```
+
+- `styles` 至少需要一个根节点；`modes` 可选。每条轴独立求值：0 个根成立为未定，恰好 1 个为命中，多于 1 个为冲突（记录日志且不应用主线效果）。`craft_slots` 默认 2、`beauty_slots` 默认 1；匹配的条目按声明顺序填满槽位，其余标记为超限。已激活美感条目的 `scenery` 累加得到派生的风景值。
+- `when` 支持 `all`、`any`、`none` 数组（不允许任意表达式），可声明 `scope` 为 `self`（默认）或 `linked`；叶条件用一个 `metric` 搭配 `at_least`、`at_most`、`above`、`below` 或 `equals`，并可要求 `min_sample` 个样本。未知指标或样本不足时条件无法成立，并输出到诊断。节点、工艺、美感条目省略 `when` 时视为恒成立。
+- 风格节点声明 `style`，模式节点声明 `mode`，二者必须且只能声明一个。`parent` 默认指向所属根节点，且必须留在同一轴内；先检查等级门槛 `min_grade`（0–2）和父节点是否激活，再检查条件。`requires_mechanism` 中未就绪的机制会使条目处于「机制未就绪」状态且不贡献任何效果。
+- 效果由 `stat`（效果 ID）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果。
+- 未知字段、未知 ID、无效引用与越界数值都会拒绝整个文件。上限：8 个风格根、8 个模式根、128 个节点、16 个工艺、16 个美感、条件深度 8、每个 `when` 最多 64 个条件、每个条目最多 8 个效果。
+
 ## 标签
 
 内置标签都没有使用 `"replace": true`，数据包可以直接追加条目。样式和殖民地设置中的物品过滤器也接受任意 `#标签`。

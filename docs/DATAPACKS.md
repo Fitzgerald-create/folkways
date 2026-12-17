@@ -218,6 +218,54 @@ byproducts.
   number or `{"min", "max"}` (default 1, 0–65536 per draw); `high_tier` marks a high-tier entry.
 - Unknown fields, unknown items and out-of-range values reject the file.
 
+**Building profiles**
+
+A building profile at `data/<ns>/folkways/building/<name>.json` (profile id `<ns>:<name>`) defines the four
+evaluation layers for one facility (`facility` and optional `variant`). Profiles load on world start and `/reload`;
+invalid files are logged and skipped, and `/reload` also reports static conflicts where two roots on the same axis can
+both hold. Evaluation is derived from the world and is never saved.
+
+```json
+{
+  "facility": "folkways_vanilla:farm",
+  "variant": "crop",
+  "schema_version": 1,
+  "craft_slots": 2,
+  "beauty_slots": 1,
+  "styles": [
+    {"id": "field", "name": "building.farm.field",
+     "when": {"all": [{"metric": "canopy", "at_most": 0.49},
+                      {"metric": "crop_cells", "at_least": 96, "min_sample": 16}]}}
+  ],
+  "modes": [],
+  "nodes": [
+    {"id": "contiguous", "style": "field", "parent": "field", "min_grade": 1,
+     "when": {"metric": "contiguous_crop_cells", "at_least": 96},
+     "effects": [{"stat": "folkways_vanilla:primary_output", "add": 0.05}]}
+  ],
+  "craft": [],
+  "beauty": []
+}
+```
+
+- `styles` needs at least one root; `modes` is optional. Each axis evaluates independently: 0 matching roots means
+  undetermined, exactly 1 is matched, more than 1 is a conflict (logged, no mainline effects). `craft_slots` defaults
+  to 2 and `beauty_slots` to 1; matching entries fill the slots in declaration order and later matches are over limit.
+  `scenery` on active beauty entries is summed into the derived scenery value.
+- `when` accepts `all`, `any` or `none` arrays (no script expressions) with a `scope` of `self` (default) or
+  `linked`; a leaf compares one `metric` with `at_least`, `at_most`, `above`, `below` or `equals`, and can
+  require `min_sample` readings. Missing metrics or too few samples leave the condition unresolved and are reported by
+  diagnostics. A missing `when` on a node, craft or beauty entry always holds.
+- Style nodes declare `style`, mode nodes declare `mode`; exactly one is required. `parent` defaults to the root and
+  must stay on the same axis; `min_grade` (0–2) and an active parent are required before conditions are checked.
+  `requires_mechanism` entries that are not available mark the entry `mechanism_not_ready` and contribute no effects.
+- Effects list `stat` (an effect id) with one of `add` or `multiply` and an optional `scope`; omitted scope is
+  facility-wide. Explicit scopes are `{"type":"parcel","role":...,"id":...}`,
+  `{"type":"cell","predicate":...,"covered":...,"understory":...}`, `{"type":"entity","role":...,"id":...}` and
+  `{"type":"work","id":...}`. Queries only return effects whose scope matches the supplied context.
+- Unknown fields, ids, references and out-of-range values reject the file. Limits: 8 styles, 8 modes, 128 nodes, 16
+  craft, 16 beauty, condition depth 8, 64 conditions per `when`, 8 effects per entry.
+
 ## Tags
 
 None of the shipped tags use `"replace": true`, so a data pack can add entries.

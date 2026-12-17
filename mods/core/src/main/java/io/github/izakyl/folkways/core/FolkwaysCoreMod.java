@@ -43,6 +43,7 @@ import io.github.izakyl.folkways.core.library.LibraryCommand;
 import io.github.izakyl.folkways.core.library.LooseFolder;
 import io.github.izakyl.folkways.core.library.Shelves;
 import io.github.izakyl.folkways.core.plan.api.WorkshopRecipes;
+import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.plan.internal.Refinements;
 import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
@@ -253,8 +254,10 @@ public final class FolkwaysCoreMod {
         NeoForge.EVENT_BUS.addListener(Fields::unload);
         NeoForge.EVENT_BUS.addListener(HousingRooms::unload);
         NeoForge.EVENT_BUS.addListener(Fields::unloadChunk);
-        NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event ->
-            event.addListener((ResourceManagerReloadListener) OutputProfiles::reload));
+        NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
+            event.addListener((ResourceManagerReloadListener) OutputProfiles::reload);
+            event.addListener((ResourceManagerReloadListener) BuildingProfiles::reload);
+        });
         NeoForge.EVENT_BUS.addListener(Charters::tick);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.class, event -> {
             Goods.forgetTags();
