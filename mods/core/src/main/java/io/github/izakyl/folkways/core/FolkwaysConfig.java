@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core;
 
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
 import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +49,11 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> PREMIUM_LEVEL_BASELINES;
     private static final ModConfigSpec.DoubleValue PREMIUM_FACILITY_BONUS_CAP;
     private static final ModConfigSpec.DoubleValue PREMIUM_TOTAL_CAP;
+
+    private static final ModConfigSpec.DoubleValue EFFECT_OUTPUT_COUNT_CAP;
+    private static final ModConfigSpec.DoubleValue EFFECT_HIGH_TIER_CHANCE_CAP;
+    private static final ModConfigSpec.DoubleValue EFFECT_PREMIUM_CHANCE_CAP;
+    private static final ModConfigSpec.DoubleValue EFFECT_SCENERY_CAP;
 
     public static final ModConfigSpec.EnumValue<BuildingScripts> BUILDING_SCRIPTS;
 
@@ -171,6 +177,21 @@ public final class FolkwaysConfig {
         BUILDER.push("buildings");
         BUILDING_SCRIPTS = BUILDER.comment("Which building scripts may run: all, server data packs only, or off.")
             .defineEnum("scripts", BuildingScripts.ALL);
+        EFFECT_OUTPUT_COUNT_CAP = BUILDER
+            .comment("Most the facility-side building effects together may add to main output count, as a",
+                "fraction of the base count. Default 0.40 (+40%).")
+            .defineInRange("outputCountCap", 0.40D, 0.0D, 10.0D);
+        EFFECT_HIGH_TIER_CHANCE_CAP = BUILDER
+            .comment("Most the facility-side building effects together may add to the high-tier output chance,",
+                "as a fraction. Default 0.10 (+10 percentage points). The final chance stays within 0..1.")
+            .defineInRange("highTierChanceCap", 0.10D, 0.0D, 1.0D);
+        EFFECT_PREMIUM_CHANCE_CAP = BUILDER
+            .comment("Most the facility-side building effects together may add to the premium chance, as a",
+                "fraction. Default 0.10 (+10 percentage points); the quality total cap still applies.")
+            .defineInRange("premiumChanceCap", 0.10D, 0.0D, 1.0D);
+        EFFECT_SCENERY_CAP = BUILDER
+            .comment("Ceiling on the scenery value facility building effects may contribute. Default 100.")
+            .defineInRange("sceneryCap", 100.0D, 0.0D, 1_000_000.0D);
         BUILDER.pop();
 
         BUILDER.push("quality");
@@ -295,6 +316,12 @@ public final class FolkwaysConfig {
             baselines.addAll(PremiumChance.DEFAULT_LEVEL_BASELINES);
         }
         return new PremiumChance.Settings(baselines, read(PREMIUM_FACILITY_BONUS_CAP), read(PREMIUM_TOTAL_CAP));
+    }
+
+    /** The configured ceilings on facility-side building effects. */
+    public static FacilityEffectSettings facilityEffectSettings() {
+        return new FacilityEffectSettings(read(EFFECT_OUTPUT_COUNT_CAP), read(EFFECT_HIGH_TIER_CHANCE_CAP),
+            read(EFFECT_PREMIUM_CHANCE_CAP), read(EFFECT_SCENERY_CAP));
     }
 
     private static <T> T read(ModConfigSpec.ConfigValue<T> value) {

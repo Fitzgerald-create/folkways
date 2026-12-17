@@ -241,7 +241,7 @@ both hold. Evaluation is derived from the world and is never saved.
   "nodes": [
     {"id": "contiguous", "style": "field", "parent": "field", "min_grade": 1,
      "when": {"metric": "contiguous_crop_cells", "at_least": 96},
-     "effects": [{"stat": "folkways_vanilla:primary_output", "add": 0.05}]}
+     "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]}
   ],
   "craft": [],
   "beauty": []
@@ -259,10 +259,16 @@ both hold. Evaluation is derived from the world and is never saved.
 - Style nodes declare `style`, mode nodes declare `mode`; exactly one is required. `parent` defaults to the root and
   must stay on the same axis; `min_grade` (0–2) and an active parent are required before conditions are checked.
   `requires_mechanism` entries that are not available mark the entry `mechanism_not_ready` and contribute no effects.
-- Effects list `stat` (an effect id) with one of `add` or `multiply` and an optional `scope`; omitted scope is
-  facility-wide. Explicit scopes are `{"type":"parcel","role":...,"id":...}`,
+- Effects list `stat` (a registered facility effect key) with one of `add` or `multiply` and an optional
+  `scope`; omitted scope is facility-wide. Explicit scopes are `{"type":"parcel","role":...,"id":...}`,
   `{"type":"cell","predicate":...,"covered":...,"understory":...}`, `{"type":"entity","role":...,"id":...}` and
-  `{"type":"work","id":...}`. Queries only return effects whose scope matches the supplied context.
+  `{"type":"work","id":...}`. Queries only return effects whose scope matches the supplied context, so a parcel,
+  cell, entity or work effect never leaks into another context or the facility query.
+- Built-in effect keys are `folkways_core:primary_output_count` (fraction, facility cap +0.40),
+  `folkways_core:high_tier_chance` (fraction, +0.10), `folkways_core:premium_chance` (fraction, +0.10) and
+  `folkways_core:scenery` (points, add only, ceiling from config). Adds are summed, multipliers multiplied around 1
+  and the total clamped between 0 and the key's ceiling; `scenery` only accepts `add`, and effect values must not
+  be negative. Unknown keys reject the file; `FacilityEffectKeys.register` adds keys from other modules.
 - Unknown fields, ids, references and out-of-range values reject the file. Limits: 8 styles, 8 modes, 128 nodes, 16
   craft, 16 beauty, condition depth 8, 64 conditions per `when`, 8 effects per entry.
 

@@ -720,6 +720,7 @@ public final class BuildingProfiles {
             BuildingEffect.Operation operation = add ? BuildingEffect.Operation.ADD
                 : BuildingEffect.Operation.MULTIPLY;
             double value = number(effect.get(add ? "add" : "multiply"), what + " effect value");
+            FacilityEffectKeys.validate(stat, operation, value);
             EffectScope scope = effect.has("scope")
                 ? scope(effect.get("scope"), what + " effect scope")
                 : EffectScope.facility();

@@ -195,7 +195,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
   "nodes": [
     {"id": "contiguous", "style": "field", "parent": "field", "min_grade": 1,
      "when": {"metric": "contiguous_crop_cells", "at_least": 96},
-     "effects": [{"stat": "folkways_vanilla:primary_output", "add": 0.05}]}
+     "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]}
   ],
   "craft": [],
   "beauty": []
@@ -205,7 +205,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - `styles` 至少需要一个根节点；`modes` 可选。每条轴独立求值：0 个根成立为未定，恰好 1 个为命中，多于 1 个为冲突（记录日志且不应用主线效果）。`craft_slots` 默认 2、`beauty_slots` 默认 1；匹配的条目按声明顺序填满槽位，其余标记为超限。已激活美感条目的 `scenery` 累加得到派生的风景值。
 - `when` 支持 `all`、`any`、`none` 数组（不允许任意表达式），可声明 `scope` 为 `self`（默认）或 `linked`；叶条件用一个 `metric` 搭配 `at_least`、`at_most`、`above`、`below` 或 `equals`，并可要求 `min_sample` 个样本。未知指标或样本不足时条件无法成立，并输出到诊断。节点、工艺、美感条目省略 `when` 时视为恒成立。
 - 风格节点声明 `style`，模式节点声明 `mode`，二者必须且只能声明一个。`parent` 默认指向所属根节点，且必须留在同一轴内；先检查等级门槛 `min_grade`（0–2）和父节点是否激活，再检查条件。`requires_mechanism` 中未就绪的机制会使条目处于「机制未就绪」状态且不贡献任何效果。
-- 效果由 `stat`（效果 ID）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果。
+- 效果由 `stat`（已注册的设施效果键）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果，子区、格、实体或工作作用域不会泄漏到其他上下文或设施级查询。
+- 内置效果键：`folkways_core:primary_output_count`（分数，设施上限 +0.40）、`folkways_core:high_tier_chance`（分数，+0.10）、`folkways_core:premium_chance`（分数，+0.10）、`folkways_core:scenery`（点数，只接受 `add`，上限取配置）。加法求和、乘法按 1 为基准相乘、合计 clamp 到 0 与该键上限之间；`scenery` 不接受 `multiply`，效果值不得为负。未知键会拒绝整个文件；其他模块可用 `FacilityEffectKeys.register` 注册扩展键。
 - 未知字段、未知 ID、无效引用与越界数值都会拒绝整个文件。上限：8 个风格根、8 个模式根、128 个节点、16 个工艺、16 个美感、条件深度 8、每个 `when` 最多 64 个条件、每个条目最多 8 个效果。
 
 ## 标签

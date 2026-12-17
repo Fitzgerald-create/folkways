@@ -21,7 +21,43 @@ final class BuildingTestSupport {
 
     static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("folkways_test", "profile");
 
+    static {
+                register("b1");
+        register("b2");
+        register("b_need");
+        register("base");
+        register("c1");
+        register("c2");
+        register("c3");
+        register("c_need");
+        register("cell");
+        register("child");
+        register("e");
+        register("ent");
+        register("fac");
+        register("field");
+        register("grandchild");
+        register("house");
+        register("motor");
+        register("needs");
+        register("never");
+        register("openpit");
+        register("pb");
+        register("pen");
+        register("premium_chance");
+        register("primary_output");
+        register("scenery");
+        register("shaft");
+        register("wood");
+        register("wrk");
+    }
+
     private BuildingTestSupport() {
+    }
+
+    private static void register(String path) {
+        FacilityEffectKeys.register(new FacilityEffectKey(ResourceLocation.fromNamespaceAndPath("folkways_test", path),
+            FacilityEffectKey.Kind.BONUS));
     }
 
     static JsonObject json(String text) {
