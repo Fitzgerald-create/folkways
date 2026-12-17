@@ -1,5 +1,7 @@
 package io.github.izakyl.folkways.core;
 
+import io.github.izakyl.folkways.core.quality.api.PremiumChance;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -10,6 +12,10 @@ public final class FolkwaysConfig {
 
     public static final Predicate<Object> HASTE_STEP = value ->
         value instanceof Number step && step.doubleValue() > 0.0D && step.doubleValue() <= 16.0D;
+
+    public static final Predicate<Object> CHANCE = value ->
+        value instanceof Number chance && Double.isFinite(chance.doubleValue())
+            && chance.doubleValue() >= 0.0D && chance.doubleValue() <= 1.0D;
 
     private static final ModConfigSpec.EnumValue<Mode> MODE;
 
@@ -39,6 +45,9 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.IntValue SURFACE_SMOOTHING_RADIUS;
     private static final ModConfigSpec.DoubleValue SURFACE_CURVATURE_DEGREES;
 
+    private static final ModConfigSpec.ConfigValue<List<? extends Number>> PREMIUM_LEVEL_BASELINES;
+    private static final ModConfigSpec.DoubleValue PREMIUM_FACILITY_BONUS_CAP;
+    private static final ModConfigSpec.DoubleValue PREMIUM_TOTAL_CAP;
 
     public static final ModConfigSpec.EnumValue<BuildingScripts> BUILDING_SCRIPTS;
 
@@ -164,6 +173,21 @@ public final class FolkwaysConfig {
             .defineEnum("scripts", BuildingScripts.ALL);
         BUILDER.pop();
 
+        BUILDER.push("quality");
+        PREMIUM_LEVEL_BASELINES = BUILDER
+            .comment("Chance a facility output unit comes out premium at each facility level, as fractions",
+                "(0.005 is 0.5%, 0.25 is 25%). The first entry is level 0, the second level 1, and so on;",
+                "a level past the end of the list uses the last entry. Defaults: 0.5%, 2%, 5%.")
+            .<Number>defineList("levelBaselines", List.of(0.005D, 0.02D, 0.05D), () -> 0.005D, CHANCE);
+        PREMIUM_FACILITY_BONUS_CAP = BUILDER
+            .comment("Most the facility-side premium-chance modifiers together may add, as a fraction.",
+                "Default 0.10 (+10 percentage points). The final chance is still capped by totalCap.")
+            .defineInRange("facilityBonusCap", 0.10D, 0.0D, 1.0D);
+        PREMIUM_TOTAL_CAP = BUILDER
+            .comment("Ceiling on premium chance from every source together, as a fraction. Default 0.25 (25%).")
+            .defineInRange("totalCap", 0.25D, 0.0D, 1.0D);
+        BUILDER.pop();
+
         SPEC = BUILDER.build();
     }
 
@@ -259,6 +283,18 @@ public final class FolkwaysConfig {
 
     public static double surfaceCurvatureDegrees() {
         return read(SURFACE_CURVATURE_DEGREES);
+    }
+
+    /** The configured premium chance baselines and caps; falls back to the defaults if the list is empty. */
+    public static PremiumChance.Settings premiumChanceSettings() {
+        List<Double> baselines = new ArrayList<>();
+        for (Number value : read(PREMIUM_LEVEL_BASELINES)) {
+            baselines.add(value.doubleValue());
+        }
+        if (baselines.isEmpty()) {
+            baselines.addAll(PremiumChance.DEFAULT_LEVEL_BASELINES);
+        }
+        return new PremiumChance.Settings(baselines, read(PREMIUM_FACILITY_BONUS_CAP), read(PREMIUM_TOTAL_CAP));
     }
 
     private static <T> T read(ModConfigSpec.ConfigValue<T> value) {

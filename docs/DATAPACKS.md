@@ -261,7 +261,10 @@ Item filters in patterns and colony settings also accept any `#tag`.
 
 A stack's quality is the `folkways_core:quality` data component; without it the stack is ordinary. Any edible stack
 that carries a quality gains that quality's direct-eating bonus: hunger and saturation are scaled and rounded as the
-quality defines, then capped by the player's food bar, and the tooltip shows the same final values.
+quality defines, then capped by the player's food bar, and the tooltip shows the same final values. Facility output
+rolls each unit separately for premium before delivery: the chance is the facility level baseline plus capped
+facility modifiers, only items in `folkways_vanilla:premium_eligible` can come out premium, and the units are split
+into ordinary and premium stacks without changing the total.
 
 **Spaces and dining**
 
@@ -333,7 +336,10 @@ Server settings live in each world's `serverconfig/`:
 Construction limits (`[blueprints]`), the builder's `perks.buildingHaste`, the paving speed
 `navigation.fastWalkMultiplier` and the district surface settings under `[districts]` are in
 `folkways_core-server.toml`. `buildings.scripts` chooses which completed-building scripts run (`ALL`, `SERVER` or
-`OFF`), and `[scripts]` caps the memory each Starlark run may allocate.
+`OFF`), and `[scripts]` caps the memory each Starlark run may allocate. `[quality]` sets the premium chance per
+facility level (`levelBaselines`, default 0.5% / 2% / 5%), the cap on facility-side chance modifiers
+(`facilityBonusCap`, default +10 percentage points) and the ceiling from every source together (`totalCap`,
+default 25%).
 
 Startup switches for optional integrations live in `config/folkways_core-integrations.toml` on both sides
 ([Integrations](INTEGRATIONS.md#switching-integrations-off)).

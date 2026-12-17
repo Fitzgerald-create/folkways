@@ -2,6 +2,8 @@ package io.github.izakyl.folkways.core.output.api;
 
 import io.github.izakyl.folkways.core.quality.api.QualityApi;
 import io.github.izakyl.folkways.core.quality.api.QualityId;
+import io.github.izakyl.folkways.core.quality.api.QualityRoll;
+import io.github.izakyl.folkways.core.quality.api.QualityTally;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,6 +90,24 @@ public record OutputBatch(WorkContext context, List<Unit> units) {
             rolled.add(new Unit(unit.item(), unit.highTier(), quality));
         }
         return new OutputBatch(context, rolled);
+    }
+
+    /** Runs this batch through the per-unit quality roll; shorthand for {@code roll(PremiumRoll.of(roll), random)}. */
+    public OutputBatch roll(QualityRoll roll, RandomSource random) {
+        Objects.requireNonNull(roll, "roll");
+        Objects.requireNonNull(random, "random");
+        return roll(PremiumRoll.of(roll), random);
+    }
+
+    /** Counts ordinary and premium units in this batch; the counts add up to the batch total. */
+    public QualityTally qualityTally() {
+        int premium = 0;
+        for (Unit unit : units) {
+            if (unit.quality().isPresent()) {
+                premium++;
+            }
+        }
+        return new QualityTally(units.size() - premium, premium);
     }
 
     /** Stacks for delivery, grouped by item and quality and split to the item's stack size. */

@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.output.api;
 
+import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,5 +32,10 @@ public record WorkContext(
     public WorkContext(UUID facility, ResourceLocation facilityType, Optional<ResourceLocation> area,
             OutputCycle cycle) {
         this(facility, facilityType, area, Optional.empty(), cycle);
+    }
+
+    /** The view premium-chance modifiers receive for this settlement. */
+    public PremiumChanceModifier.Context premiumChanceContext() {
+        return new PremiumChanceModifier.Context(facility, facilityType, area, work);
     }
 }

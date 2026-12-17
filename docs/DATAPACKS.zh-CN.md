@@ -216,7 +216,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_vanilla:premium_feed` | 物品 | 栏舍接受、可以带有精品的饲料 |
 
 物品堆上的精品记录在 `folkways_core:quality` 数据组件中；没有该组件即为普通。带有精品的可食用物品直接食用时获得该精品的加成：
-饥饿值与饱和度按品质定义缩放并取整，再受玩家食物条上限截断；tooltip 显示同一口径的最终数值。
+饥饿值与饱和度按品质定义缩放并取整，再受玩家食物条上限截断；tooltip 显示同一口径的最终数值。设施产出在发放前逐单位判定精品：
+概率为设施等级基线加受限的设施词条增量，只有位于 `folkways_vanilla:premium_eligible` 的物品可能成为精品，判定后拆为普通与精品两类物品堆且总数不变。
 
 **空间与用餐**
 
@@ -284,7 +285,7 @@ Folkways 还会读取 `c:foods`、`c:tools` 和 `c:tools/melee_weapon`。
 - `folkways_core-chiselsandbits-server.toml`
 
 施工限制（`[blueprints]`）、建造工的 `perks.buildingHaste`、铺装路面速度 `navigation.fastWalkMultiplier` 以及 `[districts]` 下的区划表面设置位于
-`folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。
+`folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。`[quality]` 设置各设施等级的精品概率基线（`levelBaselines`，默认 0.5% / 2% / 5%）、设施侧概率词条增量上限（`facilityBonusCap`，默认 +10 个百分点）以及所有来源合计上限（`totalCap`，默认 25%）。
 
 启动时的可选联动开关位于 `config/folkways_core-integrations.toml`，适用于客户端和服务器（见[模组联动](INTEGRATIONS.zh-CN.md#关闭联动)）。
 
