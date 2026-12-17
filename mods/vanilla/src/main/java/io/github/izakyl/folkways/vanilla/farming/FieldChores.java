@@ -31,6 +31,7 @@ final class FieldChores {
     private final Runnable changed;
     private final PastDay made;
     private final Function<BlockPos, Optional<UUID>> facilityOf;
+    private final Consumer<FarmNode.Chore> completed;
 
     // A cell in the plan, as it was asked for: its work stands until that work ends, whatever the field says since.
     private record Busy(Crop crop, Job job, Optional<UUID> facility, Consumer<RefusalKind> fail) {
@@ -46,16 +47,22 @@ final class FieldChores {
     private final Set<BlockPos> spent = ConcurrentHashMap.newKeySet();
 
     FieldChores(String kind, Maker maker, Runnable changed, PastDay made) {
-        this(kind, maker, changed, made, cell -> Optional.empty());
+        this(kind, maker, changed, made, cell -> Optional.empty(), chore -> { });
     }
 
     FieldChores(String kind, Maker maker, Runnable changed, PastDay made,
             Function<BlockPos, Optional<UUID>> facilityOf) {
+        this(kind, maker, changed, made, facilityOf, chore -> { });
+    }
+
+    FieldChores(String kind, Maker maker, Runnable changed, PastDay made,
+            Function<BlockPos, Optional<UUID>> facilityOf, Consumer<FarmNode.Chore> completed) {
         this.kind = kind;
         this.maker = maker;
         this.changed = changed;
         this.made = made;
         this.facilityOf = Objects.requireNonNull(facilityOf, "facilityOf");
+        this.completed = Objects.requireNonNull(completed, "completed");
     }
 
     PastDay made() {
@@ -147,6 +154,9 @@ final class FieldChores {
     void ended(FarmNode.Chore chore, Ending how) {
         if (how instanceof Ending.Done) {
             spent.add(chore.job().key());
+            if ("harvest".equals(kind)) {
+                completed.accept(chore);
+            }
         }
         busy.remove(chore.job().key());
         changed.run();

@@ -9,6 +9,12 @@
     "probe_reach": 4,
     "cover_height": 12
   },
+  "parameters": {
+    "irrigation_reach": 2,
+    "light_min": 8,
+    "neighbor_radius": 16,
+    "livestock_radius": 16
+  },
   "styles": [
     {
       "id": "field",
@@ -50,7 +56,13 @@
       "style": "field",
       "parent": "field",
       "min_grade": 1,
-      "when": {"metric": "crop_cells", "at_least": 96},
+      "when": {
+        "all": [
+          {"metric": "contiguous_cells", "at_least": 96, "min_sample": 9},
+          {"metric": "crop_coverage", "at_least": 0.80, "min_sample": 9},
+          {"metric": "path_cells", "at_least": 1, "min_sample": 9}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
     },
@@ -60,7 +72,13 @@
       "style": "field",
       "parent": "contiguous",
       "min_grade": 2,
-      "when": {"metric": "crop_cells", "at_least": 96},
+      "when": {
+        "all": [
+          {"metric": "crop_coverage", "at_least": 0.90, "min_sample": 9},
+          {"metric": "hydration_ratio", "at_least": 0.75, "min_sample": 9},
+          {"metric": "light_coverage", "at_least": 0.90, "min_sample": 9}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
     },
@@ -70,7 +88,13 @@
       "style": "garden",
       "parent": "garden",
       "min_grade": 1,
-      "when": {"metric": "crop_cells", "at_least": 9},
+      "when": {
+        "all": [
+          {"metric": "hydration_ratio", "at_least": 0.75, "min_sample": 9},
+          {"metric": "irrigation_coverage", "at_least": 0.80, "min_sample": 9},
+          {"metric": "compost_bins", "at_least": 2}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
     },
@@ -80,7 +104,13 @@
       "style": "garden",
       "parent": "garden",
       "min_grade": 1,
-      "when": {"metric": "crop_cells", "at_least": 9},
+      "when": {
+        "all": [
+          {"metric": "crop_kinds", "at_least": 3},
+          {"metric": "seed_storage", "at_least": 1},
+          {"metric": "seed_beds", "at_least": 1}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:premium_chance", "add": 0.03}]
     },
@@ -89,8 +119,15 @@
       "name": "folkways.farm.node.rotation",
       "style": "garden",
       "parent": "water_fertilizer",
+      "parents": ["seed_keeping"],
       "min_grade": 2,
-      "when": {"metric": "crop_cells", "at_least": 9},
+      "when": {
+        "all": [
+          {"metric": "crop_kinds", "at_least": 4},
+          {"metric": "crop_beds", "at_least": 2},
+          {"metric": "fallow_beds", "at_least": 1}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
     },
@@ -100,7 +137,14 @@
       "style": "greenhouse",
       "parent": "greenhouse",
       "min_grade": 1,
-      "when": {"metric": "canopy_ratio", "at_least": 0.60, "min_sample": 9},
+      "when": {
+        "all": [
+          {"metric": "canopy_ratio", "at_least": 0.60, "min_sample": 9},
+          {"metric": "heat_sources", "at_least": 1},
+          {"metric": "light_level", "at_least": 8, "min_sample": 9},
+          {"metric": "water_sources", "at_least": 1}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
     },
@@ -110,7 +154,15 @@
       "style": "greenhouse",
       "parent": "warm_house",
       "min_grade": 2,
-      "when": {"metric": "canopy_ratio", "at_least": 0.80, "min_sample": 9},
+      "when": {
+        "all": [
+          {"metric": "canopy_ratio", "at_least": 0.80, "min_sample": 9},
+          {"metric": "heat_sources", "at_least": 1},
+          {"metric": "light_level", "at_least": 8, "min_sample": 9},
+          {"metric": "water_sources", "at_least": 1},
+          {"metric": "path_cells", "at_least": 1}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
     }
@@ -120,20 +172,61 @@
       "id": "bee_pollination",
       "name": "folkways.farm.craft.bee_pollination",
       "when": {
-        "all": [
-          {"metric": "bee_hives", "at_least": 2},
-          {"metric": "flower_cells", "at_least": 1}
+        "any": [
+          {
+            "all": [
+              {"metric": "bee_hives", "at_least": 2},
+              {"metric": "flower_cells", "at_least": 1}
+            ]
+          },
+          {"metric": "apiary_neighbors", "at_least": 1, "scope": "linked"}
         ]
       },
       "min_grade": 0,
       "effects": [{"stat": "folkways_core:premium_chance", "add": 0.05}]
+    },
+    {
+      "id": "intercropping",
+      "name": "folkways.farm.craft.intercropping",
+      "when": {"metric": "intercrop_kinds", "at_least": 2},
+      "min_grade": 0,
+      "requires_mechanism": ["M03"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+    },
+    {
+      "id": "crop_livestock",
+      "name": "folkways.farm.craft.crop_livestock",
+      "when": {
+        "all": [
+          {"metric": "nearby_livestock", "at_least": 1, "scope": "linked"},
+          {"metric": "compost_bins", "at_least": 2},
+          {"metric": "hay_storage", "at_least": 1}
+        ]
+      },
+      "min_grade": 0,
+      "requires_mechanism": ["M01"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+    },
+    {
+      "id": "understory",
+      "name": "folkways.farm.craft.understory",
+      "min_grade": 0,
+      "requires_mechanism": ["M10"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
     }
   ],
   "beauty": [
     {
       "id": "farmhouse",
       "name": "folkways.farm.beauty.farmhouse",
-      "when": {"metric": "crop_cells", "at_least": 9},
+      "when": {
+        "all": [
+          {"metric": "sheltered_cells", "at_least": 1},
+          {"metric": "workstations", "at_least": 1},
+          {"metric": "containers", "at_least": 1},
+          {"metric": "signs_or_lamps", "at_least": 1}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:scenery", "add": 1.0}],
       "scenery": 1.0
@@ -141,7 +234,12 @@
     {
       "id": "flower_hedge",
       "name": "folkways.farm.beauty.flower_hedge",
-      "when": {"metric": "flower_cells", "at_least": 2},
+      "when": {
+        "all": [
+          {"metric": "border_deco_kinds", "at_least": 2},
+          {"metric": "border_deco_run", "at_least": 2}
+        ]
+      },
       "requires_mechanism": ["M03"],
       "effects": [{"stat": "folkways_core:scenery", "add": 1.0}],
       "scenery": 1.0

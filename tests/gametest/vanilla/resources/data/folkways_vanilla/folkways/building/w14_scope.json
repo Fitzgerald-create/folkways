@@ -1,0 +1,37 @@
+{
+  "facility": "folkways_vanilla:farm",
+  "schema_version": 1,
+  "styles": [
+    {
+      "id": "scope_root",
+      "name": "folkways.farm.style.garden",
+      "when": {"metric": "crop_cells", "at_least": 1, "min_sample": 1}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "east_output",
+      "name": "folkways.farm.node.contiguous",
+      "style": "scope_root",
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.10,
+          "scope": {"type": "parcel", "role": "folkways_core:crop_plot", "id": "east"}
+        }
+      ]
+    },
+    {
+      "id": "east_premium",
+      "name": "folkways.farm.node.seed_keeping",
+      "style": "scope_root",
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.05,
+          "scope": {"type": "parcel", "role": "folkways_core:crop_plot", "id": "east"}
+        }
+      ]
+    }
+  ]
+}

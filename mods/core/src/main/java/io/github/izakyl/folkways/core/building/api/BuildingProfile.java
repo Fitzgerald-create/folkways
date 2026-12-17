@@ -1,6 +1,8 @@
 package io.github.izakyl.folkways.core.building.api;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
@@ -49,8 +51,8 @@ public final class BuildingProfile {
     }
 
     public record Node(String id, Optional<String> name, Layer layer, String axisId, Optional<String> parent,
-            int minGrade, Optional<BuildingCondition> when, List<String> requiresMechanism,
-            List<BuildingEffect> effects) {
+            List<String> extraParents, int minGrade, Optional<BuildingCondition> when,
+            List<String> requiresMechanism, List<BuildingEffect> effects) {
         public enum Layer {
             STYLE,
             MODE
@@ -62,6 +64,7 @@ public final class BuildingProfile {
             Objects.requireNonNull(layer, "layer");
             Objects.requireNonNull(axisId, "axisId");
             Objects.requireNonNull(parent, "parent");
+            extraParents = extraParents == null ? List.of() : List.copyOf(extraParents);
             Objects.requireNonNull(when, "when");
             Objects.requireNonNull(requiresMechanism, "requiresMechanism");
             Objects.requireNonNull(effects, "effects");
@@ -70,6 +73,20 @@ public final class BuildingProfile {
             }
             requiresMechanism = List.copyOf(requiresMechanism);
             effects = List.copyOf(effects);
+        }
+
+        public Node(String id, Optional<String> name, Layer layer, String axisId, Optional<String> parent,
+                int minGrade, Optional<BuildingCondition> when, List<String> requiresMechanism,
+                List<BuildingEffect> effects) {
+            this(id, name, layer, axisId, parent, List.of(), minGrade, when, requiresMechanism, effects);
+        }
+
+        /** Every prerequisite node id declared by this node, primary parent first. */
+        public List<String> parents() {
+            List<String> all = new java.util.ArrayList<>();
+            parent.ifPresent(all::add);
+            all.addAll(extraParents);
+            return List.copyOf(all);
         }
 
         public BuildingCondition condition() {
@@ -119,6 +136,7 @@ public final class BuildingProfile {
     private final int craftSlots;
     private final int beautySlots;
     private final Sampling sampling;
+    private final Map<String, Double> parameters;
     private final List<Root> styles;
     private final List<Root> modes;
     private final List<Node> nodes;
@@ -126,8 +144,8 @@ public final class BuildingProfile {
     private final List<Beauty> beauty;
 
     BuildingProfile(ResourceLocation id, ResourceLocation facility, Optional<String> variant, int schemaVersion,
-            int craftSlots, int beautySlots, Sampling sampling, List<Root> styles, List<Root> modes, List<Node> nodes,
-            List<Craft> craft, List<Beauty> beauty) {
+            int craftSlots, int beautySlots, Sampling sampling, Map<String, Double> parameters, List<Root> styles,
+            List<Root> modes, List<Node> nodes, List<Craft> craft, List<Beauty> beauty) {
         this.id = Objects.requireNonNull(id, "id");
         this.facility = Objects.requireNonNull(facility, "facility");
         this.variant = Objects.requireNonNull(variant, "variant");
@@ -135,6 +153,14 @@ public final class BuildingProfile {
         this.craftSlots = craftSlots;
         this.beautySlots = beautySlots;
         this.sampling = Objects.requireNonNull(sampling, "sampling");
+        Map<String, Double> copied = new LinkedHashMap<>();
+        parameters.forEach((key, value) -> {
+            if (key == null || key.isBlank() || value == null || !Double.isFinite(value)) {
+                throw new IllegalArgumentException("profile parameters must be named finite numbers");
+            }
+            copied.put(key, value);
+        });
+        this.parameters = java.util.Collections.unmodifiableMap(copied);
         this.styles = List.copyOf(styles);
         this.modes = List.copyOf(modes);
         this.nodes = List.copyOf(nodes);
@@ -168,6 +194,22 @@ public final class BuildingProfile {
 
     public Sampling sampling() {
         return sampling;
+    }
+
+    /** Scanner parameters declared by the profile data pack; empty when the profile declares none. */
+    public Map<String, Double> parameters() {
+        return parameters;
+    }
+
+    /** One declared numeric parameter, or the fallback when the data pack leaves it out. */
+    public double parameter(String key, double fallback) {
+        Double held = parameters.get(key);
+        return held == null ? fallback : held;
+    }
+
+    public int intParameter(String key, int fallback) {
+        Double held = parameters.get(key);
+        return held == null ? fallback : (int) Math.round(held);
     }
 
     public List<Root> styles() {

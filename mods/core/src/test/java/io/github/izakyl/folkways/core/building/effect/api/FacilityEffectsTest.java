@@ -246,6 +246,39 @@ public final class FacilityEffectsTest {
     }
 
     @Test
+    public void explicitParcelContextTakesPrecedenceOverAreaAndStaysScoped() {
+        BuildingEvaluation evaluation = evaluation(
+            "{\"stat\":\"folkways_core:primary_output_count\",\"add\":0.10,"
+                + "\"scope\":{\"type\":\"parcel\",\"role\":\"folkways_core:crop_plot\",\"id\":\"east\"}}",
+            "{\"stat\":\"folkways_core:premium_chance\",\"add\":0.05,"
+                + "\"scope\":{\"type\":\"parcel\",\"role\":\"folkways_core:crop_plot\"}}",
+            "{\"stat\":\"folkways_core:high_tier_chance\",\"add\":0.02}");
+        ResourceLocation north = ResourceLocation.fromNamespaceAndPath("folkways_test", "north");
+        WorkContext east = new WorkContext(FACILITY, FACILITY_TYPE, Optional.of(north), Optional.of(WORK),
+            new OutputCycle(1), Optional.of("folkways_core:crop_plot"), Optional.of("east"));
+        WorkContext west = new WorkContext(FACILITY, FACILITY_TYPE, Optional.of(north), Optional.of(WORK),
+            new OutputCycle(1), Optional.of("folkways_core:crop_plot"), Optional.of("west"));
+        // The area names the old north parcel; explicit parcel fields must win and select east only.
+        FacilityEffectLedger eastLedger = FacilityEffects.atWorkContext(evaluation, east);
+        assertBonus(0.10D, eastLedger.primaryOutputBonus());
+        assertBonus(0.05D, eastLedger.premiumChanceBonus());
+        assertBonus(0.02D, eastLedger.highTierChanceBonus());
+        FacilityEffectLedger westLedger = FacilityEffects.atWorkContext(evaluation, west);
+        assertBonus(0.0D, westLedger.primaryOutputBonus());
+        assertBonus(0.05D, westLedger.premiumChanceBonus());
+        assertBonus(0.02D, westLedger.highTierChanceBonus());
+        FacilityEffects.source(FacilityEffectSource.of(FACILITY, FACILITY_TYPE, evaluation));
+        assertBonus(0.05D, FacilityEffects.premiumChanceBonus(east.premiumChanceContext()));
+        assertBonus(0.05D, FacilityEffects.premiumChanceBonus(west.premiumChanceContext()));
+        assertBonus(0.0D, FacilityEffects.atFacility(evaluation).primaryOutputBonus());
+        assertBonus(0.02D, FacilityEffects.atFacility(evaluation).highTierChanceBonus());
+        WorkContext noParcel = new WorkContext(FACILITY, FACILITY_TYPE, Optional.of(north), Optional.of(WORK),
+            new OutputCycle(1));
+        assertBonus(0.0D, FacilityEffects.atWorkContext(evaluation, noParcel).primaryOutputBonus());
+        assertBonus(0.0D, FacilityEffects.atWorkContext(evaluation, noParcel).premiumChanceBonus());
+    }
+
+    @Test
     public void additiveAggregationAndCeilingsApply() {
         BuildingEvaluation evaluation = BuildingFixture.evaluation("""
             {

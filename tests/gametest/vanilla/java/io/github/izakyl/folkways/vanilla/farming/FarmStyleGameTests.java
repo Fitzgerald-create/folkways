@@ -154,7 +154,7 @@ public final class FarmStyleGameTests {
         helper.assertValueEqual(nine.evaluation().entry("bee_pollination").orElseThrow().status(),
             BuildingEvaluation.EntryStatus.UNSATISFIED, "bee pollination needs hives and flowers");
         helper.assertValueEqual(nine.evaluation().entry("farmhouse").orElseThrow().status(),
-            BuildingEvaluation.EntryStatus.MECHANISM_NOT_READY, "farmhouse waits for its mechanism");
+            BuildingEvaluation.EntryStatus.UNSATISFIED, "farmhouse needs its shelter, stations and decorations");
         helper.succeed();
     }
 
@@ -276,9 +276,9 @@ public final class FarmStyleGameTests {
 
             FarmStyles.Reading graded = FarmStyles.read(level, zone, 1, FarmStyles.MECHANISMS);
             helper.assertValueEqual(graded.evaluation().entry("water_fertilizer").orElseThrow().status(),
-                BuildingEvaluation.EntryStatus.MECHANISM_NOT_READY, "water and fertilizer wait for M03");
+                BuildingEvaluation.EntryStatus.UNSATISFIED, "water and fertilizer need water and compost first");
             helper.assertValueEqual(graded.evaluation().entry("seed_keeping").orElseThrow().status(),
-                BuildingEvaluation.EntryStatus.MECHANISM_NOT_READY, "seed keeping waits for M03");
+                BuildingEvaluation.EntryStatus.UNSATISFIED, "seed keeping needs crop variety and storage first");
             helper.assertValueEqual(graded.evaluation().entry("rotation").orElseThrow().status(),
                 BuildingEvaluation.EntryStatus.GRADE_TOO_LOW, "rotation waits for its grade first");
             helper.assertTrue(graded.evaluation().contributions().stream()
@@ -296,7 +296,7 @@ public final class FarmStyleGameTests {
                 higher.grade()), keys, texts);
             helper.assertTrue(keys.contains("folkways.farm.card.entry_not_ready"),
                 "mechanism-not-ready entries are labelled: " + keys);
-            helper.assertTrue(texts.contains("M03"), "missing mechanisms are named: " + texts);
+            helper.assertTrue(texts.contains("M10"), "missing mechanisms are named: " + texts);
             helper.assertTrue(keys.contains("folkways.farm.card.entry_parent"),
                 "the child of an inactive node names its prerequisite: " + keys);
         } finally {

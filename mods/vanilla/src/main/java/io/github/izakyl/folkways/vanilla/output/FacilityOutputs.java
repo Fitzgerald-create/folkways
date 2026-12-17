@@ -69,9 +69,26 @@ public final class FacilityOutputs {
         return settle(level, source, facility, facilityLevel, work, produced);
     }
 
+    /**
+     * Settles produced stacks for one parcel's work: the parcel role and id travel with the context so parcel-scoped
+     * building effects only reach settlements inside the parcel they name.
+     */
+    public static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            BlockPos at, ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId,
+            List<ItemStack> produced) {
+        int facilityLevel = facility.isPresent() && at != null
+            ? HousingRooms.facilityLevel(level, at, source.facilityType()) : DEFAULT_LEVEL;
+        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced);
+    }
+
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, List<ItemStack> produced) {
-        WorkContext context = context(level, source, facility, work);
+        return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced);
+    }
+
+    static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
+            ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId, List<ItemStack> produced) {
+        WorkContext context = context(level, source, facility, work, parcelRole, parcelId);
         List<OutputModifier> modifiers = facility.isPresent()
             ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of();
         List<PremiumChanceModifier> premiumModifiers = facility.isPresent()
@@ -88,7 +105,14 @@ public final class FacilityOutputs {
 
     static WorkContext context(ServerLevel level, OutputSource source, Optional<UUID> facility,
             ResourceLocation work) {
+        return context(level, source, facility, work, Optional.empty(), Optional.empty());
+    }
+
+    static WorkContext context(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId) {
         return new WorkContext(facility.orElse(UNATTACHED), source.facilityType(), Optional.empty(),
-            Optional.ofNullable(work), new OutputCycle(Math.max(0L, level.getGameTime())));
+            Optional.ofNullable(work), new OutputCycle(Math.max(0L, level.getGameTime())),
+            parcelRole == null ? Optional.empty() : parcelRole,
+            parcelId == null ? Optional.empty() : parcelId);
     }
 }

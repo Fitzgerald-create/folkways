@@ -39,11 +39,12 @@ public final class BuildingProfiles {
     private static final int MAX_STATIC_CLAUSES = 64;
 
     private static final Set<String> ROOT_KEYS = Set.of("facility", "variant", "schema_version", "craft_slots",
-        "beauty_slots", "sampling", "styles", "modes", "nodes", "craft", "beauty");
+        "beauty_slots", "sampling", "parameters", "styles", "modes", "nodes", "craft", "beauty");
+    private static final int MAX_PARAMETERS = 64;
     private static final Set<String> SAMPLING_KEYS = Set.of("stable_samples", "probe_reach", "cover_height");
     private static final Set<String> AXIS_KEYS = Set.of("id", "name", "when");
-    private static final Set<String> NODE_KEYS = Set.of("id", "name", "style", "mode", "parent", "min_grade", "when",
-        "requires_mechanism", "effects");
+    private static final Set<String> NODE_KEYS = Set.of("id", "name", "style", "mode", "parent", "parents",
+        "min_grade", "when", "requires_mechanism", "effects");
     private static final Set<String> CRAFT_KEYS = Set.of("id", "name", "when", "min_grade", "requires_mechanism",
         "effects");
     private static final Set<String> BEAUTY_KEYS = Set.of("id", "name", "when", "min_grade", "requires_mechanism",
@@ -318,6 +319,7 @@ public final class BuildingProfiles {
             ? slots(json.get("beauty_slots"), "beauty_slots", id)
             : BuildingProfile.DEFAULT_BEAUTY_SLOTS;
         BuildingProfile.Sampling sampling = sampling(json, id);
+        Map<String, Double> parameters = parameters(json, id);
 
         List<BuildingProfile.Root> styles = roots(json, "styles", id, 1, MAX_STYLES, true);
         List<BuildingProfile.Root> modes = roots(json, "modes", id, 0, MAX_MODES, false);
@@ -347,8 +349,31 @@ public final class BuildingProfiles {
             claim(owners, entry.id(), "beauty");
         }
         validateParents(nodes, id);
-        return new BuildingProfile(id, facility, variant, schemaVersion, craftSlots, beautySlots, sampling, styles, modes,
-            nodes, craft, beauty);
+        return new BuildingProfile(id, facility, variant, schemaVersion, craftSlots, beautySlots, sampling, parameters,
+            styles, modes, nodes, craft, beauty);
+    }
+
+    private static Map<String, Double> parameters(JsonObject json, ResourceLocation id) {
+        if (!json.has("parameters")) {
+            return Map.of();
+        }
+        JsonElement element = json.get("parameters");
+        if (!element.isJsonObject()) {
+            throw new IllegalArgumentException("parameters of " + id + " must be an object");
+        }
+        JsonObject parameters = element.getAsJsonObject();
+        if (parameters.size() > MAX_PARAMETERS) {
+            throw new IllegalArgumentException("parameters of " + id + " must have at most " + MAX_PARAMETERS
+                + " entries");
+        }
+        Map<String, Double> parsed = new LinkedHashMap<>();
+        for (String key : parameters.keySet()) {
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException("parameters of " + id + " must have named entries");
+            }
+            parsed.put(key, number(parameters.get(key), "parameters." + key + " of " + id));
+        }
+        return Map.copyOf(parsed);
     }
 
     private static BuildingProfile.Sampling sampling(JsonObject json, ResourceLocation id) {
@@ -374,14 +399,40 @@ public final class BuildingProfiles {
         return new BuildingProfile.Sampling(stable, probe, cover);
     }
 
+    private static List<String> parseIds(JsonElement element, String what) {
+        if (!element.isJsonArray()) {
+            throw new IllegalArgumentException(what + " must be an array");
+        }
+        JsonArray array = element.getAsJsonArray();
+        if (array.size() > MAX_REQUIREMENTS) {
+            throw new IllegalArgumentException(what + " must have at most " + MAX_REQUIREMENTS + " entries");
+        }
+        List<String> ids = new ArrayList<>(array.size());
+        for (JsonElement item : array) {
+            String id = parseIdValue(item, what);
+            if (ids.contains(id)) {
+                throw new IllegalArgumentException(what + " names '" + id + "' twice");
+            }
+            ids.add(id);
+        }
+        return List.copyOf(ids);
+    }
+
     private static void validateParents(List<BuildingProfile.Node> nodes, ResourceLocation id) {
         Map<String, BuildingProfile.Node> byId = new HashMap<>();
         for (BuildingProfile.Node node : nodes) {
             byId.put(node.id(), node);
         }
         for (BuildingProfile.Node node : nodes) {
-            String parent = node.parent().orElse(node.axisId());
-            if (!parent.equals(node.axisId())) {
+            List<String> declared = node.parents();
+            if (node.parent().isPresent() && node.extraParents().contains(node.parent().get())) {
+                throw new IllegalArgumentException("node '" + node.id() + "' in " + id
+                    + " names its parent twice");
+            }
+            for (String parent : declared) {
+                if (parent.equals(node.axisId())) {
+                    continue;
+                }
                 BuildingProfile.Node parentNode = byId.get(parent);
                 if (parentNode == null) {
                     throw new IllegalArgumentException("node '" + node.id() + "' in " + id
@@ -394,26 +445,33 @@ public final class BuildingProfiles {
             }
         }
         for (BuildingProfile.Node node : nodes) {
-            Set<String> seen = new HashSet<>();
-            BuildingProfile.Node cursor = node;
-            int depth = 1;
-            while (true) {
-                if (!seen.add(cursor.id())) {
-                    throw new IllegalArgumentException("node '" + node.id() + "' in " + id
-                        + " has a parent cycle through '" + cursor.id() + "'");
-                }
-                if (depth > MAX_NODE_DEPTH) {
-                    throw new IllegalArgumentException("node '" + node.id() + "' in " + id
-                        + " exceeds parent depth " + MAX_NODE_DEPTH);
-                }
-                String parent = cursor.parent().orElse(cursor.axisId());
-                if (parent.equals(cursor.axisId())) {
-                    break;
-                }
-                cursor = byId.get(parent);
-                depth++;
-            }
+            Set<String> visiting = new HashSet<>();
+            Set<String> done = new HashSet<>();
+            walkParents(node, byId, visiting, done, id, 1);
         }
+    }
+
+    private static void walkParents(BuildingProfile.Node node, Map<String, BuildingProfile.Node> byId,
+            Set<String> visiting, Set<String> done, ResourceLocation id, int depth) {
+        if (done.contains(node.id())) {
+            return;
+        }
+        if (depth > MAX_NODE_DEPTH) {
+            throw new IllegalArgumentException("node '" + node.id() + "' in " + id
+                + " exceeds parent depth " + MAX_NODE_DEPTH);
+        }
+        if (!visiting.add(node.id())) {
+            throw new IllegalArgumentException("node '" + node.id() + "' in " + id
+                + " has a parent cycle through '" + node.id() + "'");
+        }
+        for (String parent : node.parents()) {
+            if (parent.equals(node.axisId())) {
+                continue;
+            }
+            walkParents(byId.get(parent), byId, visiting, done, id, depth + 1);
+        }
+        visiting.remove(node.id());
+        done.add(node.id());
     }
 
     private static void claim(Map<String, String> owners, String id, String owner) {
@@ -510,14 +568,18 @@ public final class BuildingProfiles {
             Optional<String> parent = node.has("parent")
                 ? Optional.of(parseIdValue(node.get("parent"), what + ".parent"))
                 : Optional.empty();
+            List<String> extraParents = node.has("parents") ? parseIds(node.get("parents"), what + ".parents") : List.of();
+            if (extraParents.contains(nodeId)) {
+                throw new IllegalArgumentException(what + " can not name itself as a parent");
+            }
             int minGrade = node.has("min_grade") ? grade(node.get("min_grade"), what) : 0;
             Optional<BuildingCondition> when = node.has("when")
                 ? Optional.of(condition(node.get("when"), what, 1))
                 : Optional.empty();
             List<String> requires = requiresMechanism(node, what);
             List<BuildingEffect> effects = effects(node, what);
-            nodes.add(new BuildingProfile.Node(nodeId, name, layer, axisId, parent, minGrade, when, requires,
-                effects));
+            nodes.add(new BuildingProfile.Node(nodeId, name, layer, axisId, parent, extraParents, minGrade, when,
+                requires, effects));
         }
         return nodes;
     }

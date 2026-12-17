@@ -255,6 +255,9 @@ public final class FacilityOutputsGameTests {
             .metric("canopy_ratio", 0.0D, 9)
             .metric("bee_hives", 2)
             .metric("flower_cells", 1)
+            .metric("hydration_ratio", 0.8D, 9)
+            .metric("irrigation_coverage", 0.85D, 9)
+            .metric("compost_bins", 2)
             .build();
         BuildingEvaluation evaluation = BuildingEvaluator.evaluate(profile, BuildingInput.builder(1).self(self)
             .mechanisms(List.of("M01", "M16", "M21")).build());
@@ -297,6 +300,54 @@ public final class FacilityOutputsGameTests {
             helper.assertTrue(Math.abs(levelOneChance
                     - (PremiumChance.DEFAULT_LEVEL_BASELINES.get(1) + 0.05D)) < 1.0E-9D,
                 "level 1 adds its own baseline once plus the bee premium chance: " + levelOneChance);
+        } finally {
+            FacilityEffects.source(previous);
+        }
+        helper.succeed();
+    }
+
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void parcelScopedFarmEffectsOnlyReachTheirParcelWithoutLevelDoubleCount(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        UUID facility = new UUID(0L, 0x6B30L);
+        BuildingProfile profile = BuildingProfiles.required(
+            ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "w14_scope"));
+        BuildingMetrics self = BuildingMetrics.builder().metric("crop_cells", 9, 9).build();
+        BuildingEvaluation evaluation = BuildingEvaluator.evaluate(profile, BuildingInput.builder(0).self(self)
+            .mechanisms(List.of("M03", "M16", "M21")).build());
+        helper.assertValueEqual(evaluation.contributions().size(), 2,
+            "both parcel-scoped entries contribute for the fixture: " + evaluation.contributions());
+        FacilityEffectSource previous = FacilityEffects.source();
+        try {
+            FacilityEffects.source(FacilityEffectSource.of(facility, FarmingContent.PLOT, evaluation));
+            List<ItemStack> east = FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(facility), 0,
+                FarmingContent.HARVESTING, Optional.of("folkways_core:crop_plot"), Optional.of("east"),
+                List.of(new ItemStack(Items.WHEAT, 10)));
+            helper.assertValueEqual(sum(east), 11, "east parcel receives its +10% main output effect");
+            List<ItemStack> west = FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(facility), 0,
+                FarmingContent.HARVESTING, Optional.of("folkways_core:crop_plot"), Optional.of("west"),
+                List.of(new ItemStack(Items.WHEAT, 10)));
+            helper.assertValueEqual(sum(west), 10, "west parcel does not receive east's effect");
+            List<ItemStack> westLevel = FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(facility), 1,
+                FarmingContent.HARVESTING, Optional.of("folkways_core:crop_plot"), Optional.of("west"),
+                List.of(new ItemStack(Items.WHEAT, 10)));
+            helper.assertValueEqual(sum(westLevel), 11,
+                "level one alone adds its configured +10% for a parcel without its own effect");
+            WorkContext eastContext = new WorkContext(facility, FarmingContent.PLOT, Optional.empty(),
+                Optional.of(FarmingContent.HARVESTING), new OutputCycle(1),
+                Optional.of("folkways_core:crop_plot"), Optional.of("east"));
+            WorkContext westContext = new WorkContext(facility, FarmingContent.PLOT, Optional.empty(),
+                Optional.of(FarmingContent.HARVESTING), new OutputCycle(1),
+                Optional.of("folkways_core:crop_plot"), Optional.of("west"));
+            double eastChance = QualityRoll.forFacility(eastContext.premiumChanceContext(), 0,
+                FacilityEffects.premiumChanceModifiers()).chance();
+            helper.assertTrue(Math.abs(eastChance - (PremiumChance.DEFAULT_LEVEL_BASELINES.get(0) + 0.05D)) < 1.0E-9D,
+                "east parcel gets the parcel-scoped premium chance: " + eastChance);
+            double westChance = QualityRoll.forFacility(westContext.premiumChanceContext(), 0,
+                FacilityEffects.premiumChanceModifiers()).chance();
+            helper.assertTrue(Math.abs(westChance - PremiumChance.DEFAULT_LEVEL_BASELINES.get(0)) < 1.0E-9D,
+                "west parcel keeps only its baseline premium chance: " + westChance);
         } finally {
             FacilityEffects.source(previous);
         }

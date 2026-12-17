@@ -17,7 +17,11 @@ import net.minecraft.network.chat.MutableComponent;
 final class FarmCardLines {
 
     private static final Set<String> KNOWN_METRICS = Set.of("crop_cells", "canopy_ratio", "bee_hives",
-        "flower_cells");
+        "flower_cells", "crop_coverage", "contiguous_cells", "path_cells", "hydration_ratio",
+        "irrigation_coverage", "light_coverage", "light_level", "compost_bins", "crop_kinds", "seed_storage",
+        "seed_beds", "crop_beds", "fallow_beds", "intercrop_kinds", "heat_sources", "water_sources",
+        "workstations", "signs_or_lamps", "hay_storage", "containers", "sheltered_cells", "border_deco_kinds",
+        "border_deco_run", "apiary_neighbors", "nearby_livestock");
 
     private enum Truth {
         TRUE,
@@ -128,7 +132,8 @@ final class FarmCardLines {
     private static String parent(BuildingProfile profile, String id) {
         for (BuildingProfile.Node node : profile.nodes()) {
             if (node.id().equals(id)) {
-                return node.parent().orElse(node.axisId());
+                List<String> parents = node.parents();
+                return parents.isEmpty() ? node.axisId() : parents.getFirst();
             }
         }
         return id;
@@ -304,7 +309,7 @@ final class FarmCardLines {
     }
 
     private static String format(String metric, double value) {
-        if (metric.endsWith("_ratio")) {
+        if (metric.endsWith("_ratio") || metric.endsWith("_coverage")) {
             return Math.round(value * 100.0D) + "%";
         }
         if (value == Math.rint(value) && Math.abs(value) < 1.0E15D) {

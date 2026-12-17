@@ -28,15 +28,26 @@ import net.minecraft.world.item.ItemStack;
 
 abstract class FarmNode implements Node {
 
-    // One cell's work, done from anywhere in reach of it.
-    record Chore(UUID id, Crop crop, Job job, FieldChores tending, Optional<UUID> facility) {
+    // One cell's work, done from anywhere in reach of it; the parcel role and id scope its effects.
+    record Chore(UUID id, Crop crop, Job job, FieldChores tending, Optional<UUID> facility, String parcelRole,
+            String parcelId) {
 
         Chore {
             facility = facility == null ? Optional.empty() : facility;
+            parcelRole = parcelRole == null ? "" : parcelRole;
+            parcelId = parcelId == null ? "" : parcelId;
+        }
+
+        Chore(UUID id, Crop crop, Job job, FieldChores tending, Optional<UUID> facility) {
+            this(id, crop, job, tending, facility, job.parcelRole(), job.parcelId());
         }
 
         Chore(UUID id, Crop crop, Job job, FieldChores tending) {
-            this(id, crop, job, tending, Optional.empty());
+            this(id, crop, job, tending, Optional.empty(), job.parcelRole(), job.parcelId());
+        }
+
+        boolean hasParcel() {
+            return !parcelRole.isEmpty() && !parcelId.isEmpty();
         }
     }
 
@@ -131,6 +142,10 @@ abstract class FarmNode implements Node {
 
     // The farm's main output is settled through M21 before it goes back to the core, keeping its entries and counts.
     final List<ItemStack> mainOutput(ServerLevel level, OutputSource source, List<ItemStack> produced) {
+        if (chore.hasParcel()) {
+            return FacilityOutputs.settle(level, source, chore.facility(), chore.job().cell(), spec.doing(),
+                Optional.of(chore.parcelRole()), Optional.of(chore.parcelId()), produced);
+        }
         return FacilityOutputs.settle(level, source, chore.facility(), chore.job().cell(), spec.doing(), produced);
     }
 

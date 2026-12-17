@@ -79,10 +79,15 @@ public final class FacilityEffects {
         Objects.requireNonNull(work, "work");
         EffectContext.Builder builder = EffectContext.builder();
         work.work().ifPresent(id -> builder.work(id.toString()));
-        work.area().ifPresent(area -> {
-            String text = area.toString();
-            builder.parcelRole(text).parcelId(text);
-        });
+        if (work.parcelRole().isPresent() || work.parcelId().isPresent()) {
+            work.parcelRole().ifPresent(builder::parcelRole);
+            work.parcelId().ifPresent(builder::parcelId);
+        } else {
+            work.area().ifPresent(area -> {
+                String text = area.toString();
+                builder.parcelRole(text).parcelId(text);
+            });
+        }
         return builder.build();
     }
 
@@ -101,10 +106,15 @@ public final class FacilityEffects {
         Objects.requireNonNull(context, "context");
         EffectContext.Builder builder = EffectContext.builder();
         context.work().ifPresent(id -> builder.work(id.toString()));
-        context.area().ifPresent(area -> {
-            String text = area.toString();
-            builder.parcelRole(text).parcelId(text);
-        });
+        if (context.parcelRole().isPresent() || context.parcelId().isPresent()) {
+            context.parcelRole().ifPresent(builder::parcelRole);
+            context.parcelId().ifPresent(builder::parcelId);
+        } else {
+            context.area().ifPresent(area -> {
+                String text = area.toString();
+                builder.parcelRole(text).parcelId(text);
+            });
+        }
         return builder.build();
     }
 

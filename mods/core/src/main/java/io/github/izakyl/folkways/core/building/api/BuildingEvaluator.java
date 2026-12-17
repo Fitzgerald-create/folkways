@@ -226,12 +226,22 @@ public final class BuildingEvaluator {
             result = new BuildingEvaluation.EntryResult(node.id(), layer,
                 BuildingEvaluation.EntryStatus.GRADE_TOO_LOW, List.of(), List.of(), List.of(), 0.0D);
         } else {
-            String parentId = node.parent().orElse(node.axisId());
-            boolean parentActive = parentId.equals(node.axisId());
-            if (!parentActive) {
-                BuildingProfile.Node parent = nodesById.get(parentId);
-                parentActive = parent != null && nodeResult(parent, nodesById, matchedStyle, matchedMode, input, cache,
-                    diagnostics).status() == BuildingEvaluation.EntryStatus.ACTIVE;
+            List<String> parentIds = node.parents();
+            boolean parentActive = true;
+            if (parentIds.isEmpty()) {
+                parentActive = true;
+            } else {
+                for (String parentId : parentIds) {
+                    if (parentId.equals(node.axisId())) {
+                        continue;
+                    }
+                    BuildingProfile.Node parent = nodesById.get(parentId);
+                    if (parent == null || nodeResult(parent, nodesById, matchedStyle, matchedMode, input, cache,
+                            diagnostics).status() != BuildingEvaluation.EntryStatus.ACTIVE) {
+                        parentActive = false;
+                        break;
+                    }
+                }
             }
             if (!parentActive) {
                 result = new BuildingEvaluation.EntryResult(node.id(), layer,

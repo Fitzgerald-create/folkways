@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 final class Field {
 
@@ -49,6 +50,9 @@ final class Field {
     private final Tillage.Clearing clearing;
 
     private Crop crop;
+
+    private String activeRole = "";
+    private String activeId = "";
 
     private final Set<BlockPos> allowed = new LinkedHashSet<>();
     private final Map<BlockPos, UUID> owners = new HashMap<>();
@@ -81,10 +85,15 @@ final class Field {
     private long sweep = Long.MIN_VALUE;
 
     Field(Crop crop, Tillage.Clearing clearing, WorldPos anchor, Runnable changed, PastDay made) {
+        this(crop, clearing, anchor, changed, made, chore -> { });
+    }
+
+    Field(Crop crop, Tillage.Clearing clearing, WorldPos anchor, Runnable changed, PastDay made,
+            Consumer<FarmNode.Chore> harvested) {
         this.crop = crop;
         this.clearing = clearing;
         this.realm = anchor.realm();
-        this.harvesting = new FieldChores("harvest", Field::cutOrFell, changed, made, this::ownerOf);
+        this.harvesting = new FieldChores("harvest", Field::cutOrFell, changed, made, this::ownerOf, harvested);
         this.tilling = new FieldChores("till", chore -> new TillNode(chore, clearing), changed, made);
         this.sowing = new FieldChores("sow", PlantNode::new, changed, made);
         this.framing = new FieldChores("frame", FrameNode::new, changed, made);
@@ -105,18 +114,26 @@ final class Field {
     }
 
     Tally scan(ServerLevel level, ZoneView zone, Crop parsed, long stamp, BonemealBudget budget) {
+        return scan(level, zone, zone.cells(), parsed, stamp, budget, "", "");
+    }
+
+    // One parcel's cells scanned as its own plot; the parcel's role and id travel with every job it offers.
+    Tally scan(ServerLevel level, ZoneView zone, Set<BlockPos> cells, Crop parsed, long stamp,
+            BonemealBudget budget, String parcelRole, String parcelId) {
         begin(stamp);
         crop = parsed;
+        activeRole = parcelRole == null ? "" : parcelRole;
+        activeId = parcelId == null ? "" : parcelId;
         int ripeBefore = harvest.size();
         int tillBefore = till.size();
         int sowBefore = plant.size() + frame.size();
         Set<BlockPos> sown = new LinkedHashSet<>();
         Set<BlockPos> claimed = new LinkedHashSet<>();
-        List<BlockPos> ground = new ArrayList<>(zone.cells());
+        List<BlockPos> ground = new ArrayList<>(cells);
         ground.sort(SCAN_ORDER);
         allowed.addAll(ground);
         Map<BlockPos, Boolean> footed = new HashMap<>();
-        Plot plot = Plot.of(zone.cells());
+        Plot plot = Plot.of(cells);
         int protectedCells = 0;
         List<Job> feeding = new ArrayList<>();
         Set<BlockPos> feedable = new LinkedHashSet<>();
@@ -147,7 +164,8 @@ final class Field {
                 feedable.add(cell);
                 if (budget.canFeed(level, cell) && !budget.chores().busyAt(cell)) {
                     Stances.of(level, footings(level, cell.above(), footed)).ifPresent(from ->
-                        feeding.add(new Job(at, List.of(cell.above()), from, cell)));
+                        feeding.add(new Job(at, List.of(cell.above()), from, cell)
+                            .withParcel(activeRole, activeId)));
                 }
             }
             if (ripe.isEmpty() && !hoe) {
@@ -167,17 +185,20 @@ final class Field {
                     // its trunk: the picker stays under the crown while the fruit comes away one at a time.
                     for (BlockPos leaf : ripe) {
                         claimed.add(leaf);
-                        harvest.add(new Job(at, List.of(leaf), List.of(), harvestStances.get(), cell, leaf));
+                        harvest.add(new Job(at, List.of(leaf), List.of(), harvestStances.get(), cell, leaf)
+                            .withParcel(activeRole, activeId));
                     }
                 } else if (harvestStances.isPresent()) {
                     claimed.addAll(ripe);
                     List<BlockPos> canopy = new ArrayList<>(cut.canopy());
                     canopy.removeIf(leaf -> !claimed.add(leaf));
-                    harvest.add(new Job(at, ripe, canopy, harvestStances.get(), cell));
+                    harvest.add(new Job(at, ripe, canopy, harvestStances.get(), cell)
+                        .withParcel(activeRole, activeId));
                 }
             }
             if (hoe) {
-                Stances.of(level, feet).ifPresent(footings -> till.add(new Job(at, List.of(cell), footings, cell)));
+                Stances.of(level, feet).ifPresent(footings -> till.add(new Job(at, List.of(cell), footings, cell)
+                    .withParcel(activeRole, activeId)));
             }
         }
         stakeFrame(level, plot, zone.id());
@@ -438,7 +459,8 @@ final class Field {
         for (BlockPos ground : stand) {
             sown.add(ground.above());
         }
-        return Optional.of(new Job(WorldPos.of(level, cell), bare, footings.get(), cell));
+        return Optional.of(new Job(WorldPos.of(level, cell), bare, footings.get(), cell)
+            .withParcel(activeRole, activeId));
     }
 
     // Each frame cell ready to lay is its own work, kept under the plot cell it stands over, and done from wherever in
@@ -470,7 +492,8 @@ final class Field {
                 continue;
             }
             Stances.of(level, overhead(level, at))
-                .ifPresent(footings -> frame.add(new Job(WorldPos.of(level, at), List.of(at), footings, ground)));
+                .ifPresent(footings -> frame.add(new Job(WorldPos.of(level, at), List.of(at), footings, ground)
+                    .withParcel(activeRole, activeId)));
         }
     }
 

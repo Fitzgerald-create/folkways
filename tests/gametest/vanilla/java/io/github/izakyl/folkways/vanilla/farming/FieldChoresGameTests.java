@@ -37,6 +37,9 @@ import io.github.izakyl.folkways.core.effect.Effects;
 import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.front.api.Settings;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
+import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import java.util.ArrayList;
@@ -782,6 +785,17 @@ public final class FieldChoresGameTests {
             @Override
             public Settings settings() {
                 throw new AssertionError("the field reads its crop from the sweep");
+            }
+
+            @Override
+            public ParcelSettings parcelSettings() {
+                return ParcelSettings.empty().withChoice(FarmingContent.CROP,
+                    ResourceLocation.withDefaultNamespace("wheat"));
+            }
+
+            @Override
+            public ZoneParts parts() {
+                return ZoneParts.of(id, delegation(), cells, parcelSettings(), ParcelRoles.CROP_PLOT, List.of());
             }
         };
     }

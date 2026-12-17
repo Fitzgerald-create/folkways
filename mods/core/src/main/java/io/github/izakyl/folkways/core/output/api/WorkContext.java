@@ -15,7 +15,9 @@ public record WorkContext(
     ResourceLocation facilityType,
     Optional<ResourceLocation> area,
     Optional<ResourceLocation> work,
-    OutputCycle cycle) {
+    OutputCycle cycle,
+    Optional<String> parcelRole,
+    Optional<String> parcelId) {
 
     public WorkContext {
         Objects.requireNonNull(facility, "facility");
@@ -23,19 +25,35 @@ public record WorkContext(
         Objects.requireNonNull(area, "area");
         Objects.requireNonNull(work, "work");
         Objects.requireNonNull(cycle, "cycle");
+        parcelRole = parcelRole == null ? Optional.empty() : parcelRole;
+        parcelId = parcelId == null ? Optional.empty() : parcelId;
+        parcelRole.ifPresent(value -> requireText(value, "parcelRole"));
+        parcelId.ifPresent(value -> requireText(value, "parcelId"));
     }
 
     public WorkContext(UUID facility, ResourceLocation facilityType, OutputCycle cycle) {
-        this(facility, facilityType, Optional.empty(), Optional.empty(), cycle);
+        this(facility, facilityType, Optional.empty(), Optional.empty(), cycle, Optional.empty(), Optional.empty());
     }
 
     public WorkContext(UUID facility, ResourceLocation facilityType, Optional<ResourceLocation> area,
             OutputCycle cycle) {
-        this(facility, facilityType, area, Optional.empty(), cycle);
+        this(facility, facilityType, area, Optional.empty(), cycle, Optional.empty(), Optional.empty());
+    }
+
+    public WorkContext(UUID facility, ResourceLocation facilityType, Optional<ResourceLocation> area,
+            Optional<ResourceLocation> work, OutputCycle cycle) {
+        this(facility, facilityType, area, work, cycle, Optional.empty(), Optional.empty());
+    }
+
+    private static String requireText(String value, String what) {
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(what + " must not be blank");
+        }
+        return value;
     }
 
     /** The view premium-chance modifiers receive for this settlement. */
     public PremiumChanceModifier.Context premiumChanceContext() {
-        return new PremiumChanceModifier.Context(facility, facilityType, area, work);
+        return new PremiumChanceModifier.Context(facility, facilityType, area, work, parcelRole, parcelId);
     }
 }

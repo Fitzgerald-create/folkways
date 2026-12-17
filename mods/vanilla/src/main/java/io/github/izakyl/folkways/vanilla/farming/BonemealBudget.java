@@ -17,20 +17,40 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 
 final class BonemealBudget {
 
-    private final FieldChores chores;
+    // A plot's daily allowance is transient: reloading the colony starts a fresh allowance. Parcels of one farm
+    // share the allowance so a zone's daily cap holds across all its subareas.
+    static final class Allowance {
+        private long day = Long.MIN_VALUE;
+        private int used;
+        private int cap;
+        private final Map<BlockPos, Integer> misses = new HashMap<>();
+        private final Map<BlockPos, Integer> passes = new HashMap<>();
 
-    // A plot's daily allowance is transient: reloading the colony starts a fresh allowance.
-    private long day = Long.MIN_VALUE;
-    private int used;
-    private int cap;
+        int used(ServerLevel level) {
+            long today = level.getDayTime() / 24000;
+            if (day != today) {
+                day = today;
+                used = 0;
+                misses.clear();
+                passes.clear();
+            }
+            return used;
+        }
+    }
+
+    private final FieldChores chores;
+    private final Allowance allowance;
     private Set<BlockPos> allowed = Set.of();
     // Bone meal can fail its roll (a sapling grows about half the time), so a stand is given up for the day only after
     // this many applications in a row that left it unchanged.
     static final int MISSES = 6;
-    private final Map<BlockPos, Integer> misses = new HashMap<>();
-    private final Map<BlockPos, Integer> passes = new HashMap<>();
 
     BonemealBudget(Runnable changed, PastDay made) {
+        this(changed, made, new Allowance());
+    }
+
+    BonemealBudget(Runnable changed, PastDay made, Allowance allowance) {
+        this.allowance = allowance;
         chores = new FieldChores("fertilize", chore -> new BonemealNode(chore, this), changed, made);
     }
 
@@ -39,33 +59,26 @@ final class BonemealBudget {
     }
 
     void cap(int cap) {
-        this.cap = cap;
+        this.allowance.cap = cap;
     }
 
     boolean enabled() {
-        return cap > 0;
+        return allowance.cap > 0;
     }
 
     int used(ServerLevel level) {
-        long today = level.getDayTime() / 24000;
-        if (day != today) {
-            day = today;
-            used = 0;
-            misses.clear();
-            passes.clear();
-        }
-        return used;
+        return allowance.used(level);
     }
 
     boolean canFeed(ServerLevel level, BlockPos ground) {
-        return used(level) < cap && misses.getOrDefault(ground, 0) < MISSES;
+        return used(level) < allowance.cap && allowance.misses.getOrDefault(ground, 0) < MISSES;
     }
 
     void record(BlockPos ground, boolean changed, int amount) {
-        used += amount;
-        if (changed) misses.remove(ground);
-        else misses.merge(ground, 1, Integer::sum);
-        passes.merge(ground, 1, Integer::sum);
+        allowance.used += amount;
+        if (changed) allowance.misses.remove(ground);
+        else allowance.misses.merge(ground, 1, Integer::sum);
+        allowance.passes.merge(ground, 1, Integer::sum);
     }
 
     boolean permits(BlockPos ground) {
@@ -79,9 +92,9 @@ final class BonemealBudget {
 
     void plan(ServerLevel level, Crop crop, List<Job> targets, Set<BlockPos> allowed) {
         this.allowed = Set.copyOf(allowed);
-        int remaining = Math.max(0, cap - used(level) - chores.busyCells());
+        int remaining = Math.max(0, allowance.cap - used(level) - chores.busyCells());
         // Give each stand a turn before another pass, with the youngest growth first.
-        targets.sort(Comparator.comparingInt((Job job) -> passes.getOrDefault(job.cell(), 0))
+        targets.sort(Comparator.comparingInt((Job job) -> allowance.passes.getOrDefault(job.cell(), 0))
             .thenComparingInt(job -> age(level.getBlockState(job.cell().above()))));
         List<Job> chosen = new ArrayList<>(targets.subList(0, Math.min(remaining, targets.size())));
         List<Job> groups = new ArrayList<>();
