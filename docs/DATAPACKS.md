@@ -193,6 +193,31 @@ and readings on the control side. Either side may be omitted; optional `ui.place
 | `folkways_vanilla:gameplay/fishing_discoveries` (loot table) | Treasure finds while fishing. The uncommon-fish perk samples `minecraft:gameplay/fishing`, so edits to that table carry through. |
 | `folkways_core:colony_book` (recipe) | The colony book recipe. |
 
+**Facility output**
+
+A facility's main output table is a file at `data/<ns>/folkways/output/<name>.json`, loaded on world start and
+`/reload`; files that fail validation are reported in the log and skipped. A table lists main outputs only, never
+byproducts.
+
+```json
+{
+  "rolls": 2,
+  "high_tier_chance": 0.25,
+  "entries": [
+    {"item": "minecraft:wheat", "weight": 3, "count": {"min": 2, "max": 4}},
+    {"item": "minecraft:carrot", "count": 2},
+    {"item": "minecraft:golden_apple", "weight": 1, "high_tier": true}
+  ]
+}
+```
+
+- `rolls` (1–64, default 1) is how many weighted draws one cycle makes.
+- `high_tier_chance` (0–1, default 0) is the chance a draw picks a high-tier entry; when it picks high-tier but
+  no high-tier entry is available it falls back to ordinary entries, and the other way round.
+- Each entry needs `item`; `weight` (whole number, default 1) sets its share of a draw; `count` is a whole
+  number or `{"min", "max"}` (default 1, 0–65536 per draw); `high_tier` marks a high-tier entry.
+- Unknown fields, unknown items and out-of-range values reject the file.
+
 ## Tags
 
 None of the shipped tags use `"replace": true`, so a data pack can add entries.

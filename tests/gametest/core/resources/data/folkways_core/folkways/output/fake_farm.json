@@ -1,0 +1,22 @@
+{
+  "rolls": 2,
+  "high_tier_chance": 0.0,
+  "entries": [
+    {
+      "item": "minecraft:wheat",
+      "weight": 1,
+      "count": {
+        "min": 2,
+        "max": 4
+      }
+    },
+    {
+      "item": "minecraft:carrot",
+      "weight": 1,
+      "count": {
+        "min": 1,
+        "max": 2
+      }
+    }
+  ]
+}

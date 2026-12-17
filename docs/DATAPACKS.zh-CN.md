@@ -154,6 +154,27 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_vanilla:gameplay/fishing_discoveries`（战利品表） | 钓鱼时的宝藏发现。稀有鱼专长抽取的是 `minecraft:gameplay/fishing`，修改该表同样生效。 |
 | `folkways_core:colony_book`（配方） | 殖民之书的配方。 |
 
+**设施主产出**
+
+设施的主产出表放在 `data/<ns>/folkways/output/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。产出表只列主产出，不列副产物。
+
+```json
+{
+  "rolls": 2,
+  "high_tier_chance": 0.25,
+  "entries": [
+    {"item": "minecraft:wheat", "weight": 3, "count": {"min": 2, "max": 4}},
+    {"item": "minecraft:carrot", "count": 2},
+    {"item": "minecraft:golden_apple", "weight": 1, "high_tier": true}
+  ]
+}
+```
+
+- `rolls`（1–64，默认 1）：每个周期做多少次权重抽取。
+- `high_tier_chance`（0–1，默认 0）：一次抽取选中高阶条目的概率；掷中高阶但没有可用的高阶条目时退回普通条目，反之亦然。
+- 每个条目必须有 `item`；`weight`（整数，默认 1）决定它在抽取中的权重占比；`count` 是整数或 `{"min", "max"}`（默认 1，单次抽取 0–65536）；`high_tier` 标记高阶条目。
+- 未知字段、未知物品和越界数值都会使整个文件被拒绝。
+
 ## 标签
 
 内置标签都没有使用 `"replace": true`，数据包可以直接追加条目。样式和殖民地设置中的物品过滤器也接受任意 `#标签`。
