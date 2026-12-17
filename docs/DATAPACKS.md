@@ -252,6 +252,10 @@ both hold. Evaluation is derived from the world and is never saved.
   undetermined, exactly 1 is matched, more than 1 is a conflict (logged, no mainline effects). `craft_slots` defaults
   to 2 and `beauty_slots` to 1; matching entries fill the slots in declaration order and later matches are over limit.
   `scenery` on active beauty entries is summed into the derived scenery value.
+- `sampling` (optional) tunes the hysteresis and probe reach used by facility scanners: `stable_samples` (1–64,
+  default 2) is the number of consecutive samples a changed style or mode signature must hold before it replaces
+  the confirmed one; `probe_reach` (0–64, default 4) and `cover_height` (0–256, default 12) set how far a scanner
+  looks around and above a facility.
 - `when` accepts `all`, `any` or `none` arrays (no script expressions) with a `scope` of `self` (default) or
   `linked`; a leaf compares one `metric` with `at_least`, `at_most`, `above`, `below` or `equals`, and can
   require `min_sample` readings. Missing metrics or too few samples leave the condition unresolved and are reported by

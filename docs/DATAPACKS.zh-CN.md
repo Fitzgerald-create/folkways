@@ -203,6 +203,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 ```
 
 - `styles` 至少需要一个根节点；`modes` 可选。每条轴独立求值：0 个根成立为未定，恰好 1 个为命中，多于 1 个为冲突（记录日志且不应用主线效果）。`craft_slots` 默认 2、`beauty_slots` 默认 1；匹配的条目按声明顺序填满槽位，其余标记为超限。已激活美感条目的 `scenery` 累加得到派生的风景值。
+- `sampling`（可选）配置设施扫描器的滞回与探针范围：`stable_samples`（1–64，默认 2）是风格或模式结果改变后需要连续保持多少轮采样才替换已确认结果；`probe_reach`（0–64，默认 4）与 `cover_height`（0–256，默认 12）决定扫描器在设施周围与上方查看的距离。
 - `when` 支持 `all`、`any`、`none` 数组（不允许任意表达式），可声明 `scope` 为 `self`（默认）或 `linked`；叶条件用一个 `metric` 搭配 `at_least`、`at_most`、`above`、`below` 或 `equals`，并可要求 `min_sample` 个样本。未知指标或样本不足时条件无法成立，并输出到诊断。节点、工艺、美感条目省略 `when` 时视为恒成立。
 - 风格节点声明 `style`，模式节点声明 `mode`，二者必须且只能声明一个。`parent` 默认指向所属根节点，且必须留在同一轴内；先检查等级门槛 `min_grade`（0–2）和父节点是否激活，再检查条件。`requires_mechanism` 中未就绪的机制会使条目处于「机制未就绪」状态且不贡献任何效果。
 - 效果由 `stat`（已注册的设施效果键）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果，子区、格、实体或工作作用域不会泄漏到其他上下文或设施级查询。

@@ -11,6 +11,7 @@ public final class FarmingPlugin {
     }
 
     public static void install(IEventBus modBus) {
+        FarmStyles.installSource();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::grown);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::loaded);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::chunkLoaded);

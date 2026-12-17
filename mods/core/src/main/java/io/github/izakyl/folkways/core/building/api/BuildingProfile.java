@@ -11,6 +11,34 @@ public final class BuildingProfile {
     public static final int SCHEMA_VERSION = 1;
     public static final int DEFAULT_CRAFT_SLOTS = 2;
     public static final int DEFAULT_BEAUTY_SLOTS = 1;
+    public static final int DEFAULT_STABLE_SAMPLES = 2;
+    public static final int DEFAULT_PROBE_REACH = 4;
+    public static final int DEFAULT_COVER_HEIGHT = 12;
+    public static final int MAX_STABLE_SAMPLES = 64;
+    public static final int MAX_PROBE_REACH = 64;
+    public static final int MAX_COVER_HEIGHT = 256;
+
+    /** Probe and hysteresis settings used by facility scanners; every threshold stays in data. */
+    public record Sampling(int stableSamples, int probeReach, int coverHeight) {
+        public Sampling {
+            if (stableSamples < 1 || stableSamples > MAX_STABLE_SAMPLES) {
+                throw new IllegalArgumentException("sampling.stable_samples must be between 1 and "
+                    + MAX_STABLE_SAMPLES + ": " + stableSamples);
+            }
+            if (probeReach < 0 || probeReach > MAX_PROBE_REACH) {
+                throw new IllegalArgumentException("sampling.probe_reach must be between 0 and "
+                    + MAX_PROBE_REACH + ": " + probeReach);
+            }
+            if (coverHeight < 0 || coverHeight > MAX_COVER_HEIGHT) {
+                throw new IllegalArgumentException("sampling.cover_height must be between 0 and "
+                    + MAX_COVER_HEIGHT + ": " + coverHeight);
+            }
+        }
+
+        public static Sampling defaults() {
+            return new Sampling(DEFAULT_STABLE_SAMPLES, DEFAULT_PROBE_REACH, DEFAULT_COVER_HEIGHT);
+        }
+    }
 
     public record Root(String id, Optional<String> name, BuildingCondition when) {
         public Root {
@@ -90,6 +118,7 @@ public final class BuildingProfile {
     private final int schemaVersion;
     private final int craftSlots;
     private final int beautySlots;
+    private final Sampling sampling;
     private final List<Root> styles;
     private final List<Root> modes;
     private final List<Node> nodes;
@@ -97,14 +126,15 @@ public final class BuildingProfile {
     private final List<Beauty> beauty;
 
     BuildingProfile(ResourceLocation id, ResourceLocation facility, Optional<String> variant, int schemaVersion,
-            int craftSlots, int beautySlots, List<Root> styles, List<Root> modes, List<Node> nodes, List<Craft> craft,
-            List<Beauty> beauty) {
+            int craftSlots, int beautySlots, Sampling sampling, List<Root> styles, List<Root> modes, List<Node> nodes,
+            List<Craft> craft, List<Beauty> beauty) {
         this.id = Objects.requireNonNull(id, "id");
         this.facility = Objects.requireNonNull(facility, "facility");
         this.variant = Objects.requireNonNull(variant, "variant");
         this.schemaVersion = schemaVersion;
         this.craftSlots = craftSlots;
         this.beautySlots = beautySlots;
+        this.sampling = Objects.requireNonNull(sampling, "sampling");
         this.styles = List.copyOf(styles);
         this.modes = List.copyOf(modes);
         this.nodes = List.copyOf(nodes);
@@ -134,6 +164,10 @@ public final class BuildingProfile {
 
     public int beautySlots() {
         return beautySlots;
+    }
+
+    public Sampling sampling() {
+        return sampling;
     }
 
     public List<Root> styles() {

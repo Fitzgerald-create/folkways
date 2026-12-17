@@ -39,7 +39,8 @@ public final class BuildingProfiles {
     private static final int MAX_STATIC_CLAUSES = 64;
 
     private static final Set<String> ROOT_KEYS = Set.of("facility", "variant", "schema_version", "craft_slots",
-        "beauty_slots", "styles", "modes", "nodes", "craft", "beauty");
+        "beauty_slots", "sampling", "styles", "modes", "nodes", "craft", "beauty");
+    private static final Set<String> SAMPLING_KEYS = Set.of("stable_samples", "probe_reach", "cover_height");
     private static final Set<String> AXIS_KEYS = Set.of("id", "name", "when");
     private static final Set<String> NODE_KEYS = Set.of("id", "name", "style", "mode", "parent", "min_grade", "when",
         "requires_mechanism", "effects");
@@ -316,6 +317,7 @@ public final class BuildingProfiles {
         int beautySlots = json.has("beauty_slots")
             ? slots(json.get("beauty_slots"), "beauty_slots", id)
             : BuildingProfile.DEFAULT_BEAUTY_SLOTS;
+        BuildingProfile.Sampling sampling = sampling(json, id);
 
         List<BuildingProfile.Root> styles = roots(json, "styles", id, 1, MAX_STYLES, true);
         List<BuildingProfile.Root> modes = roots(json, "modes", id, 0, MAX_MODES, false);
@@ -345,8 +347,31 @@ public final class BuildingProfiles {
             claim(owners, entry.id(), "beauty");
         }
         validateParents(nodes, id);
-        return new BuildingProfile(id, facility, variant, schemaVersion, craftSlots, beautySlots, styles, modes, nodes,
-            craft, beauty);
+        return new BuildingProfile(id, facility, variant, schemaVersion, craftSlots, beautySlots, sampling, styles, modes,
+            nodes, craft, beauty);
+    }
+
+    private static BuildingProfile.Sampling sampling(JsonObject json, ResourceLocation id) {
+        BuildingProfile.Sampling defaults = BuildingProfile.Sampling.defaults();
+        if (!json.has("sampling")) {
+            return defaults;
+        }
+        JsonElement element = json.get("sampling");
+        if (!element.isJsonObject()) {
+            throw new IllegalArgumentException("sampling of " + id + " must be an object");
+        }
+        JsonObject sampling = element.getAsJsonObject();
+        requireOnly(sampling, SAMPLING_KEYS, "sampling of " + id);
+        int stable = sampling.has("stable_samples")
+            ? whole(sampling.get("stable_samples"), "sampling.stable_samples of " + id)
+            : defaults.stableSamples();
+        int probe = sampling.has("probe_reach")
+            ? whole(sampling.get("probe_reach"), "sampling.probe_reach of " + id)
+            : defaults.probeReach();
+        int cover = sampling.has("cover_height")
+            ? whole(sampling.get("cover_height"), "sampling.cover_height of " + id)
+            : defaults.coverHeight();
+        return new BuildingProfile.Sampling(stable, probe, cover);
     }
 
     private static void validateParents(List<BuildingProfile.Node> nodes, ResourceLocation id) {

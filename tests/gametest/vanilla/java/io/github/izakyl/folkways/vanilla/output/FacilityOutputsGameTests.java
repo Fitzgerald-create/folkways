@@ -1,5 +1,13 @@
 package io.github.izakyl.folkways.vanilla.output;
 
+import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
+import io.github.izakyl.folkways.core.building.api.BuildingEvaluator;
+import io.github.izakyl.folkways.core.building.api.BuildingInput;
+import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
+import io.github.izakyl.folkways.core.building.api.BuildingProfile;
+import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSource;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.item.api.Containers;
 import io.github.izakyl.folkways.core.output.api.OutputCycle;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
@@ -20,6 +28,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -233,5 +242,68 @@ public final class FacilityOutputsGameTests {
             }
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void farmProfileEffectsApplyThroughPublishedSourceWithoutDoublingLevel(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        UUID facility = new UUID(0L, 0x6B20L);
+        BuildingProfile profile = BuildingProfiles.required(
+            ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm"));
+        BuildingMetrics self = BuildingMetrics.builder()
+            .metric("crop_cells", 9, 9)
+            .metric("canopy_ratio", 0.0D, 9)
+            .metric("bee_hives", 2)
+            .metric("flower_cells", 1)
+            .build();
+        BuildingEvaluation evaluation = BuildingEvaluator.evaluate(profile, BuildingInput.builder(1).self(self)
+            .mechanisms(List.of("M01", "M16", "M21")).build());
+        helper.assertValueEqual(evaluation.style().matched().orElseThrow(), "garden",
+            "nine open crops with hives match the garden style");
+        helper.assertValueEqual(evaluation.entry("water_fertilizer").orElseThrow().status(),
+            BuildingEvaluation.EntryStatus.MECHANISM_NOT_READY, "the style node waits for M03");
+        helper.assertTrue(evaluation.contributions().stream()
+                .noneMatch(contribution -> contribution.layer() == BuildingEvaluation.Layer.STYLE),
+            "mechanism-not-ready nodes contribute no effects");
+        helper.assertValueEqual(evaluation.contributions().size(), 1,
+            "only bee pollination contributes at grade one: " + evaluation.contributions());
+        FacilityEffectSource previous = FacilityEffects.source();
+        try {
+            FacilityEffects.source(FacilityEffectSource.of(facility, FarmingContent.PLOT, evaluation));
+            UUID levelOnly = new UUID(0L, 0x6B21L);
+            int onlyLevel = sum(FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(levelOnly), 1,
+                FarmingContent.HARVESTING, List.of(new ItemStack(Items.WHEAT, 10))));
+            helper.assertValueEqual(onlyLevel, 11, "raising the level alone gives the configured +10%");
+
+            int onlyEntry = sum(FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(facility), 0,
+                FarmingContent.HARVESTING, List.of(new ItemStack(Items.WHEAT, 10))));
+            helper.assertValueEqual(onlyEntry, 10,
+                "the published craft and not-ready nodes leave the main output count unchanged at level 0");
+
+            int both = sum(FacilityOutputs.settle(level, FacilityOutputs.FARM, Optional.of(facility), 1,
+                FarmingContent.HARVESTING, List.of(new ItemStack(Items.WHEAT, 10))));
+            helper.assertValueEqual(both, 11,
+                "level one plus the published evaluation still applies the level bonus once");
+
+            WorkContext context = new WorkContext(facility, FarmingContent.PLOT, Optional.empty(),
+                Optional.of(FarmingContent.HARVESTING), new OutputCycle(1));
+            double levelZeroChance = QualityRoll.forFacility(context.premiumChanceContext(), 0,
+                FacilityEffects.premiumChanceModifiers()).chance();
+            helper.assertTrue(Math.abs(levelZeroChance
+                    - (PremiumChance.DEFAULT_LEVEL_BASELINES.get(0) + 0.05D)) < 1.0E-9D,
+                "level 0 keeps its baseline and adds the published bee premium chance: " + levelZeroChance);
+            double levelOneChance = QualityRoll.forFacility(context.premiumChanceContext(), 1,
+                FacilityEffects.premiumChanceModifiers()).chance();
+            helper.assertTrue(Math.abs(levelOneChance
+                    - (PremiumChance.DEFAULT_LEVEL_BASELINES.get(1) + 0.05D)) < 1.0E-9D,
+                "level 1 adds its own baseline once plus the bee premium chance: " + levelOneChance);
+        } finally {
+            FacilityEffects.source(previous);
+        }
+        helper.succeed();
+    }
+
+    private static int sum(List<ItemStack> stacks) {
+        return stacks.stream().mapToInt(ItemStack::getCount).sum();
     }
 }

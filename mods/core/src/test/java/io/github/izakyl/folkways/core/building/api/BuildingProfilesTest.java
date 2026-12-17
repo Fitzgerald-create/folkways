@@ -153,10 +153,73 @@ public final class BuildingProfilesTest {
         assertEquals(BuildingProfile.SCHEMA_VERSION, profile.schemaVersion());
         assertEquals(2, profile.craftSlots());
         assertEquals(1, profile.beautySlots());
+        assertEquals(BuildingProfile.DEFAULT_STABLE_SAMPLES, profile.sampling().stableSamples());
+        assertEquals(BuildingProfile.DEFAULT_PROBE_REACH, profile.sampling().probeReach());
+        assertEquals(BuildingProfile.DEFAULT_COVER_HEIGHT, profile.sampling().coverHeight());
         assertTrue(profile.modes().isEmpty());
         assertTrue(profile.nodes().isEmpty());
         assertTrue(profile.craft().isEmpty());
         assertTrue(profile.beauty().isEmpty());
+    }
+
+    @Test
+    public void parsesSamplingSettingsAndRejectsInvalidOnes() {
+        BuildingProfile configured = parse("""
+            {
+              "facility": "folkways_test:facility",
+              "sampling": {"stable_samples": 3, "probe_reach": 6, "cover_height": 20},
+              "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]
+            }
+            """);
+        assertEquals(3, configured.sampling().stableSamples());
+        assertEquals(6, configured.sampling().probeReach());
+        assertEquals(20, configured.sampling().coverHeight());
+        BuildingProfile partial = parse("""
+            {
+              "facility": "folkways_test:facility",
+              "sampling": {"probe_reach": 0},
+              "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]
+            }
+            """);
+        assertEquals(BuildingProfile.DEFAULT_STABLE_SAMPLES, partial.sampling().stableSamples());
+        assertEquals(0, partial.sampling().probeReach());
+        assertEquals(BuildingProfile.DEFAULT_COVER_HEIGHT, partial.sampling().coverHeight());
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": 2,
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"stable_samples": 0},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"stable_samples": 65},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"stable_samples": 1.5},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"probe_reach": -1},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"probe_reach": 65},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"cover_height": -1},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"cover_height": 257},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
+        rejects("""
+            {"facility": "folkways_test:facility", "sampling": {"unknown": 1},
+             "styles": [{"id": "one", "when": {"metric": "x", "at_least": 1}}]}
+            """);
     }
 
     @Test

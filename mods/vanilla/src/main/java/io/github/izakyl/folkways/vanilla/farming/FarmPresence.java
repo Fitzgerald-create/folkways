@@ -63,6 +63,8 @@ public final class FarmPresence implements HoldingKind {
 
     private final Map<UUID, BonemealBudget> budgets = new LinkedHashMap<>();
 
+    private final FarmStyles styles = new FarmStyles();
+
     private final PastDay made = new PastDay();
 
     private long sweeps;
@@ -89,6 +91,7 @@ public final class FarmPresence implements HoldingKind {
                     lines.add(Line.text(Component.translatable(
                         "folkways.farm.bone_meal_today", budget == null ? 0 : budget.used(view.level()), cap)));
                 }
+                lines.addAll(styles.lines(view.level(), zone));
                 return List.copyOf(lines);
             }).orElseGet(List::of);
     }
@@ -122,6 +125,7 @@ public final class FarmPresence implements HoldingKind {
             for (ZoneView plot : front.zonesIn(view.level())) {
                 if (plot.delegation().equals(FarmingContent.PLOT)) {
                     present.add(plot.id());
+                    styles.observe(level, plot);
                     scan(level, plot, stamp).ifPresent(key -> {
                         chosen.add(key);
                         zones.computeIfAbsent(key, ignored -> new ArrayList<>()).add(plot);
@@ -129,6 +133,7 @@ public final class FarmPresence implements HoldingKind {
                 }
             }
         }
+        styles.retain(present);
         Set<UUID> active = new LinkedHashSet<>();
         zones.values().forEach(plots -> plots.forEach(zone -> active.add(zone.id())));
         budgets.entrySet().removeIf(entry -> {
@@ -143,6 +148,7 @@ public final class FarmPresence implements HoldingKind {
     }
 
     public void closed(Closing why) {
+        styles.close();
         made.untally();
         budgets.values().forEach(BonemealBudget::close);
         budgets.clear();

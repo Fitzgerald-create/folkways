@@ -1,0 +1,24 @@
+{
+  "facility": "folkways_vanilla:farm",
+  "schema_version": 1,
+  "styles": [
+    {
+      "id": "alpha",
+      "name": "folkways.farm.style.field",
+      "when": {"metric": "crop_cells", "at_least": 1}
+    },
+    {
+      "id": "beta",
+      "name": "folkways.farm.style.garden",
+      "when": {"metric": "crop_cells", "at_least": 1}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "alpha_node",
+      "name": "folkways.farm.node.contiguous",
+      "style": "alpha",
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.1}]
+    }
+  ]
+}
