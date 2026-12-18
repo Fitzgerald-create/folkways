@@ -296,9 +296,13 @@ public final class SpacesGameTests {
                 var building = io.github.izakyl.folkways.core.build.BuildContent.VOCATION;
                 var workload = io.github.izakyl.folkways.core.work.api.Workload.DIG;
                 var stat = io.github.izakyl.folkways.core.effect.Stats.WORK_SPEED;
-                helper.assertTrue(effects.value(stat, building, workload) > 1, "digging is faster in the mine");
+                helper.assertValueEqual(effects.value(stat, building, workload), 1.0,
+                    "digging is no longer faster in the mine");
                 helper.assertValueEqual(effects.value(stat, building,
                     io.github.izakyl.folkways.core.work.api.Workload.PLACE), 1.0, "placing is not faster");
+                var mineTrade = ResourceLocation.parse("folkways_vanilla:mine");
+                helper.assertTrue(effects.value(stat, mineTrade) > 1,
+                    "the mine facility still grants its main output bonus");
                 helper.succeed();
             } finally {
                 colony.raze();

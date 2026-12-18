@@ -5,6 +5,7 @@ import io.github.izakyl.folkways.vanilla.farming.FarmingPlugin;
 import io.github.izakyl.folkways.vanilla.fishing.FishingPlugin;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryPlugin;
 import io.github.izakyl.folkways.vanilla.groundwork.GroundworkPlugin;
+import io.github.izakyl.folkways.vanilla.mine.MinePlugin;
 import io.github.izakyl.folkways.vanilla.orders.OrdersPlugin;
 import io.github.izakyl.folkways.vanilla.pasture.PasturePlugin;
 import io.github.izakyl.folkways.vanilla.patrol.PatrolPlugin;
@@ -25,6 +26,7 @@ public final class BuiltinPlugins {
         io.github.izakyl.folkways.vanilla.compost.CompostContent.install(modBus);
         PasturePlugin.install(modBus);
         ForestryPlugin.install(modBus);
+        MinePlugin.install(modBus);
         FishingPlugin.install(modBus);
         GroundworkPlugin.install(modBus);
         PatrolPlugin.install(modBus);

@@ -1,0 +1,33 @@
+{
+  "facility": "folkways_vanilla:mine",
+  "schema_version": 1,
+  "styles": [
+    {
+      "id": "working",
+      "name": "folkways.mine.style.working",
+      "when": {
+        "metric": "mine_cells",
+        "at_least": 1,
+        "min_sample": 1
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "machine_mining",
+      "name": "folkways.mine.style.working",
+      "style": "working",
+      "parent": "working",
+      "min_grade": 0,
+      "when": {
+        "metric": "mine_cells",
+        "at_least": 1,
+        "min_sample": 1
+      },
+      "requires_mechanism": ["M15"],
+      "effects": [
+        {"stat": "folkways_core:primary_output_count", "add": 0.05}
+      ]
+    }
+  ]
+}

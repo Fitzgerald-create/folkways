@@ -1,0 +1,39 @@
+{
+  "facility": "folkways_vanilla:mine",
+  "variant": "shaft",
+  "schema_version": 1,
+  "craft_slots": 2,
+  "beauty_slots": 1,
+  "sampling": {
+    "stable_samples": 2,
+    "probe_reach": 4,
+    "cover_height": 12
+  },
+  "parameters": {
+    "mine.output.cycle_ticks": 2400,
+    "mine.output.cooldown_ticks": 200,
+    "mine.output.max_units": 64,
+    "mine.output.size_reference_cells": 64,
+    "mine.output.size_factor_min": 0.5,
+    "mine.output.size_factor_max": 2.0,
+    "mine.resident.attendance_wood": 2,
+    "mine.resident.attendance_mechanical": 1,
+    "mine.resident.attendance_default": 1,
+    "mine.resident.attendance_radius": 8.0
+  },
+  "styles": [
+    {
+      "id": "working",
+      "name": "folkways.mine.style.working",
+      "when": {
+        "metric": "mine_cells",
+        "at_least": 1,
+        "min_sample": 1
+      }
+    }
+  ],
+  "modes": [],
+  "nodes": [],
+  "craft": [],
+  "beauty": []
+}

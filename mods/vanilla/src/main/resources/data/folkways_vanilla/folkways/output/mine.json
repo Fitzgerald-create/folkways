@@ -1,0 +1,15 @@
+{
+  "rolls": 3,
+  "high_tier_chance": 0.12,
+  "entries": [
+    {"item": "minecraft:cobblestone", "weight": 6, "count": {"min": 2, "max": 5}},
+    {"item": "minecraft:coal", "weight": 5, "count": {"min": 1, "max": 3}},
+    {"item": "minecraft:raw_copper", "weight": 4, "count": {"min": 1, "max": 3}},
+    {"item": "minecraft:raw_iron", "weight": 4, "count": {"min": 1, "max": 3}},
+    {"item": "minecraft:redstone", "weight": 2, "count": {"min": 1, "max": 4}},
+    {"item": "minecraft:raw_gold", "weight": 2, "count": {"min": 1, "max": 2}},
+    {"item": "minecraft:diamond", "weight": 2, "count": 1, "high_tier": true},
+    {"item": "minecraft:emerald", "weight": 1, "count": 1, "high_tier": true},
+    {"item": "minecraft:lapis_lazuli", "weight": 2, "count": {"min": 1, "max": 2}, "high_tier": true}
+  ]
+}

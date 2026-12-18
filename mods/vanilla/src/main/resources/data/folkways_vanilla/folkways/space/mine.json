@@ -1,7 +1,7 @@
 {
-  "region": "excavation",
+  "region": "facility",
   "serves": [
-    "folkways_core:dig"
+    "folkways_vanilla:mine"
   ],
   "criteria": [
     {
@@ -11,5 +11,6 @@
     "storage",
     "access",
     "safety"
-  ]
+  ],
+  "delegation": "folkways_vanilla:mine"
 }

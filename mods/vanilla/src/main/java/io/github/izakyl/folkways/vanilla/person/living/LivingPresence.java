@@ -171,8 +171,11 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                     continue;
                 }
                 var id = ResourceLocation.parse(served);
-                var scope = id.equals(Workload.DIG)
-                    || id.equals(Workload.PLACE)
+                if (id.equals(Workload.DIG)) {
+                    // W28: mining output is settled by the mine facility's automatic cycle; no space grants dig speed.
+                    continue;
+                }
+                var scope = id.equals(Workload.PLACE)
                     ? Scope.activity(id)
                     : Scope.trade(id);
                 parts.add(new Effects.Part("space/" + space.useId(), new Modifier.Multiply(Stats.WORK_SPEED, factor, scope)));

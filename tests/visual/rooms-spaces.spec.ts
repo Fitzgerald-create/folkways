@@ -176,13 +176,7 @@ test("view from above: the Rooms lens grades farms, a pasture, a mine and vocati
     await tick.sprint(server, 5);
     const bound = await runColonyTask(server, BIND_COLONY, { player: grounded.name });
     const colonyId = String(bound.colony_id);
-    // The farms and the pasture held as zones, the mine filed as a dig of nothing but air, its chest held.
-    const mineBlocks: Array<{ offset: [number, number, number]; state: string }> = [];
-    for (let dx = 0; dx <= mineMax.x - mineMin.x; dx++) {
-      for (let dy = 0; dy <= mineMax.y - mineMin.y; dy++) {
-        for (let dz = 0; dz <= mineMax.z - mineMin.z; dz++) mineBlocks.push({ offset: [dx, dy, dz], state: "minecraft:air" });
-      }
-    }
+    // The farms, the pasture and the mine held as zones, the mine's chest held as a colony member.
     const chest = p(8, 0, -6);
     const stocked = await runColonyTask(server, STOCK_COLONY, {
       player: grounded.name, colony_id: colonyId, members: [[chest.x, chest.y, chest.z]], demands: [],
@@ -190,8 +184,8 @@ test("view from above: the Rooms lens grades farms, a pasture, a mine and vocati
         { kind: "folkways_vanilla:farm", cells: box(goodMin, goodMax), choice: { crop: "minecraft:wheat" } },
         { kind: "folkways_vanilla:farm", cells: box(poorMin, poorMax), choice: { crop: "minecraft:wheat" } },
         { kind: "folkways_vanilla:pasture", cells: box(penMin, penMax), choice: { animal: "minecraft:sheep" }, count: { target: 4 } },
+        { kind: "folkways_vanilla:mine", cells: box(mineMin, mineMax) },
       ],
-      sites: [{ name: "Mine", anchor: [mineMin.x, mineMin.y, mineMin.z], blocks: mineBlocks }],
     });
     run.note("stocked", stocked);
 
@@ -232,7 +226,7 @@ test("view from above: the Rooms lens grades farms, a pasture, a mine and vocati
     for (const space of [goodFarm, poorFarm, pasture, mine]) {
       expect(space.advice, `${space.use} at ${space.anchor.join(",")} has advice`).toMatch(/^(Suggestion: |All requirements met)/);
     }
-    expect(mine.region).toBe("excavation");
+    expect(mine.region).toBe("facility");
     expect(goodFarm.tier, `the kept farm outgrades the neglected one: ${JSON.stringify([goodFarm, poorFarm])}`)
       .toBeGreaterThanOrEqual(poorFarm.tier + 2);
     expect(smithy.tier, `the comfortable smithy outgrades the bare kitchen: ${JSON.stringify([smithy, kitchen])}`)
@@ -258,8 +252,8 @@ test("view from above: the Rooms lens grades farms, a pasture, a mine and vocati
         subject: "the neglected farm: low hydration, farmland and variety, a lower level and smaller main output bonus" },
       { name: "pasture", space: pasture, centre: p(8, 0, 5), words: ["Enclosure", "Space per animal", "Water", "Shelter", "Grass", "Main output ×"],
         subject: "the pasture: enclosure, space per animal, water, shelter and grass, and its main output bonus" },
-      { name: "mine", space: mine, centre: p(6, 0, -8), words: ["Light", "Storage", "Access", "Safety", "Digging ×"],
-        subject: "the mine: light, storage, access and safety, and its digging speed" },
+      { name: "mine", space: mine, centre: p(6, 0, -8), words: ["Light", "Storage", "Access", "Safety", "Main output ×"],
+        subject: "the mine: light, storage, access and safety, and its main output bonus" },
       { name: "smithy", space: smithy, centre: p(-9, 3, -8), words: ["Completeness", "Comfort", "Craft ×"],
         subject: "the carpeted smithy: completeness, spaciousness and comfort, and the crafting vocation's bonus" },
       { name: "kitchen", space: kitchen, centre: p(-14, 3, -8), words: ["Completeness", "Comfort", "Craft ×"],

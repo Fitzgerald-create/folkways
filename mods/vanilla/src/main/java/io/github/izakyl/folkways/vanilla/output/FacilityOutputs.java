@@ -6,6 +6,7 @@ import io.github.izakyl.folkways.core.feed.api.FeedTags;
 import io.github.izakyl.folkways.core.output.api.FacilityOutput;
 import io.github.izakyl.folkways.core.output.api.OutputCycle;
 import io.github.izakyl.folkways.core.output.api.OutputModifier;
+import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.output.api.OutputSource;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
@@ -15,6 +16,7 @@ import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
+import io.github.izakyl.folkways.vanilla.mine.MineContent;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,7 @@ public final class FacilityOutputs {
     public static final OutputSource APIARY = new NativeSource(PastureContent.APIARY);
     public static final OutputSource FISHERY = new NativeSource(FishingContent.FISHERY);
     public static final OutputSource FORESTRY = new NativeSource(ForestryContent.FORESTRY);
+    public static final OutputSource MINE = new ProfileSource(MineContent.ID, MineContent.PROFILE);
 
     private FacilityOutputs() {
     }
@@ -54,6 +57,14 @@ public final class FacilityOutputs {
         @Override
         public Optional<ResourceLocation> profile(WorkContext context) {
             return Optional.empty();
+        }
+    }
+
+    private record ProfileSource(ResourceLocation facilityType, ResourceLocation profileId) implements OutputSource {
+
+        @Override
+        public Optional<ResourceLocation> profile(WorkContext context) {
+            return OutputProfiles.of(profileId).isPresent() ? Optional.of(profileId) : Optional.empty();
         }
     }
 
