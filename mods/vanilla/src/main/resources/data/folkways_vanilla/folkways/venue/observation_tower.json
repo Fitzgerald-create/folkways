@@ -2,5 +2,126 @@
   "schema_version": 1,
   "family": "folkways_vanilla:observation_tower",
   "implemented": false,
-  "name": "folkways.venue.observation_tower.name"
+  "name": "folkways.venue.observation_tower.name",
+  "traits": [
+    {
+      "id": "view",
+      "name": "folkways.venue.observation_tower.trait.view",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.observation_tower.trait.view_1",
+          "condition": {
+            "metric": "view",
+            "name": "folkways.venue.observation_tower.metric.view",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.venue.observation_tower.trait.view_2",
+          "condition": {
+            "metric": "view",
+            "name": "folkways.venue.observation_tower.metric.view",
+            "at_least": 2
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.venue.observation_tower.trait.view_3",
+          "condition": {
+            "metric": "view",
+            "name": "folkways.venue.observation_tower.metric.view",
+            "at_least": 3
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronomy",
+      "name": "folkways.venue.observation_tower.trait.astronomy",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.observation_tower.trait.astronomy",
+          "condition": {
+            "metric": "telescope",
+            "name": "folkways.venue.observation_tower.metric.telescope",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_lighting",
+      "name": "folkways.venue.observation_tower.trait.night_lighting",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.observation_tower.trait.night_lighting",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.venue.observation_tower.metric.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "accessible_access",
+      "name": "folkways.venue.observation_tower.trait.accessible_access",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.observation_tower.trait.accessible_access",
+          "condition": {
+            "metric": "access",
+            "name": "folkways.venue.observation_tower.metric.access",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "rest_seats",
+      "name": "folkways.venue.observation_tower.trait.rest_seats",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.observation_tower.trait.rest_seats",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.venue.observation_tower.metric.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    }
+  ]
 }

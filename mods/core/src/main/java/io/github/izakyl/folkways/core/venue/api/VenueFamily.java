@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.venue.api;
 
+import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -9,11 +10,17 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * One scenic venue family registered by the data-pack venue config. It names the world evidence the family reads,
- * the score weight each satisfied rule carries and the tags its scenery sources publish. An unimplemented family is
- * an explicit data slot only: it has no evidence rules and can never be recognized.
+ * the score weight each satisfied rule carries, the tags its scenery sources publish and its additive trait lines.
+ * An unimplemented family is an explicit data slot only: it has no evidence rules, carries data-only traits and can
+ * never be recognized or evaluated.
  */
 public record VenueFamily(ResourceLocation id, String name, boolean implemented, Set<ResourceLocation> tags,
-        int scanMargin, List<VenueEvidenceRule> evidence) {
+        int scanMargin, List<VenueEvidenceRule> evidence, List<TraitLine> traits) {
+
+    public VenueFamily(ResourceLocation id, String name, boolean implemented, Set<ResourceLocation> tags,
+            int scanMargin, List<VenueEvidenceRule> evidence) {
+        this(id, name, implemented, tags, scanMargin, evidence, List.of());
+    }
 
     public VenueFamily {
         Objects.requireNonNull(id, "id");
@@ -34,10 +41,24 @@ public record VenueFamily(ResourceLocation id, String name, boolean implemented,
                 throw new IllegalArgumentException("venue family " + id + " repeats evidence id " + rule.id());
             }
         }
+        Objects.requireNonNull(traits, "traits");
+        traits = List.copyOf(traits);
+        Set<String> traitIds = new HashSet<>();
+        for (TraitLine line : traits) {
+            Objects.requireNonNull(line, "line");
+            if (!traitIds.add(line.id())) {
+                throw new IllegalArgumentException("venue family " + id + " repeats trait line " + line.id());
+            }
+        }
     }
 
     public Optional<VenueEvidenceRule> rule(String id) {
         Objects.requireNonNull(id, "id");
         return evidence.stream().filter(rule -> rule.id().equals(id)).findFirst();
+    }
+
+    public Optional<TraitLine> trait(String id) {
+        Objects.requireNonNull(id, "id");
+        return traits.stream().filter(line -> line.id().equals(id)).findFirst();
     }
 }

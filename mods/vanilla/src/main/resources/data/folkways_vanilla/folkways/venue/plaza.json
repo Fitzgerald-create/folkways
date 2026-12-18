@@ -2,5 +2,130 @@
   "schema_version": 1,
   "family": "folkways_vanilla:plaza",
   "implemented": false,
-  "name": "folkways.venue.plaza.name"
+  "name": "folkways.venue.plaza.name",
+  "traits": [
+    {
+      "id": "fountain",
+      "name": "folkways.venue.plaza.trait.fountain",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.plaza.trait.fountain",
+          "condition": {
+            "metric": "water",
+            "name": "folkways.venue.plaza.metric.water",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "music_stage",
+      "name": "folkways.venue.plaza.trait.music_stage",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.plaza.trait.music_stage",
+          "condition": {
+            "metric": "stage",
+            "name": "folkways.venue.plaza.metric.stage",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "garden_plaza",
+      "name": "folkways.venue.plaza.trait.garden_plaza",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.plaza.trait.garden_plaza",
+          "condition": {
+            "metric": "plants",
+            "name": "folkways.venue.plaza.metric.plants",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "gathering_space",
+      "name": "folkways.venue.plaza.trait.gathering_space",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.plaza.trait.gathering_space",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.venue.plaza.metric.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_lighting",
+      "name": "folkways.venue.plaza.trait.night_lighting",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.plaza.trait.night_lighting",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.venue.plaza.metric.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "clean_maintenance",
+      "name": "folkways.venue.plaza.trait.clean_maintenance",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.plaza.trait.clean_maintenance",
+          "condition": {
+            "all": [
+              {
+                "metric": "paths",
+                "name": "folkways.venue.plaza.metric.paths",
+                "at_least": 1
+              },
+              {
+                "metric": "plants",
+                "name": "folkways.venue.plaza.metric.plants",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    }
+  ]
 }

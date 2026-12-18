@@ -207,17 +207,18 @@ public final class VenueFamilyGameTests {
                 .orElseThrow(() -> new AssertionError("the recognized zoo publishes a scenery source"));
             helper.assertTrue(publishedZoo.family().equals(VenueContent.ZOO),
                 "the zoo source keeps its own family");
-            assertClose(helper, 5.0D, publishedZoo.score(), "the zoo counts each satisfied evidence rule once");
+            assertClose(helper, 9.0D, publishedZoo.score(),
+                "the zoo counts each satisfied evidence rule and active trait once");
             SceneryValue zooLocal = SceneryField.local(level.dimension(),
                 FacilityScenerySources.anchor(zooCells));
-            assertClose(helper, 5.0D, zooLocal.display(), "the zoo local scenery display");
-            helper.assertTrue("5.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
+            assertClose(helper, 9.0D, zooLocal.display(), "the zoo local scenery display");
+            helper.assertTrue("9.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
                 "the zoo card shows its local scenery: " + argument(zooLines, "folkways.venue.card.scenery"));
 
             zooHeld.lines(level, Map.of());
             helper.assertTrue(SceneryField.sources().size() == 1 && SceneryField.source(zooSource).isPresent(),
                 "reading the zoo card again keeps its one source");
-            assertClose(helper, 5.0D, SceneryField.source(zooSource).orElseThrow().score(),
+            assertClose(helper, 9.0D, SceneryField.source(zooSource).orElseThrow().score(),
                 "reading the zoo card again does not double count");
 
             BlockPos aquariumOrigin = helper.absolutePos(new BlockPos(8, 3, 2));
@@ -241,16 +242,17 @@ public final class VenueFamilyGameTests {
                 "the aquarium card lists the fish: " + aquariumKeys);
             ScenerySource publishedAquarium = SceneryField.source(aquariumSource)
                 .orElseThrow(() -> new AssertionError("the recognized aquarium publishes a scenery source"));
-            assertClose(helper, 2.0D, publishedAquarium.score(), "water and fish satisfy two aquarium weights");
+            assertClose(helper, 4.0D, publishedAquarium.score(),
+                "water and fish weigh two and their active traits add two");
             SceneryValue aquariumLocal = SceneryField.local(level.dimension(),
                 FacilityScenerySources.anchor(aquariumCells));
-            assertClose(helper, 2.0D, aquariumLocal.display(), "the aquarium local scenery display");
-            helper.assertTrue("2.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
+            assertClose(helper, 4.0D, aquariumLocal.display(), "the aquarium local scenery display");
+            helper.assertTrue("4.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
                 "the aquarium card shows its local scenery: "
                     + argument(aquariumLines, "folkways.venue.card.scenery"));
             helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
                 "the regional index counts both venues once");
-            assertClose(helper, 7.0D, SceneryField.region(level.dimension()).display(),
+            assertClose(helper, 13.0D, SceneryField.region(level.dimension()).display(),
                 "the regional display adds both venues once");
 
             BlockPos dryAt = helper.absolutePos(new BlockPos(13, 3, 6));
@@ -339,7 +341,7 @@ public final class VenueFamilyGameTests {
             SceneryField.register(new ScenerySource(ScenerySource.facilityId(FishingContent.FISHERY, productionId),
                 FishingContent.FISHERY, Set.of(), 1.0D, level.dimension(), productionOrigin));
             VenueEvaluation recognized = VenueEvaluation.evaluate(zoo, Map.of("animals", 1, "plants", 1));
-            assertClose(helper, 2.0D, recognized.score(), "two satisfied evidence rules weigh two");
+            assertClose(helper, 3.0D, recognized.score(), "two evidence weights plus species diversity I");
             ResourceLocation venueSourceId = VenueScenerySources.sourceId(VenueContent.ZOO, venueId);
             helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,
                     recognized) != null, "a recognized venue explicitly publishes to the scenery field");
@@ -347,12 +349,12 @@ public final class VenueFamilyGameTests {
                 "the venue source sits beside the production source instead of replacing it");
             helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
                 "each source contributes its own family once");
-            assertClose(helper, 3.0D, SceneryField.region(level.dimension()).display(),
+            assertClose(helper, 4.0D, SceneryField.region(level.dimension()).display(),
                 "production and venue scenery add once each");
             VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin, recognized);
             helper.assertTrue(SceneryField.sources().size() == 2,
                 "republishing the same venue keeps one source");
-            assertClose(helper, 3.0D, SceneryField.region(level.dimension()).display(),
+            assertClose(helper, 4.0D, SceneryField.region(level.dimension()).display(),
                 "republishing the same venue does not double count");
             VenueEvaluation missing = VenueEvaluation.evaluate(zoo, Map.of());
             helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,

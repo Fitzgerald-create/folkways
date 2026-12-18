@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.trait.api.TraitCodec;
+import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -28,7 +30,7 @@ public final class VenueFamilies {
     public static final int SCHEMA_VERSION = 1;
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "family", "implemented", "name", "tags",
-        "scan_margin", "evidence");
+        "scan_margin", "evidence", "traits");
     private static final Set<String> RULE_KEYS = Set.of("id", "name", "kind", "match", "at_least", "weight",
         "required");
 
@@ -168,7 +170,11 @@ public final class VenueFamilies {
         } else if (!evidence.isEmpty()) {
             throw new IllegalArgumentException(source + " unimplemented venue must not declare evidence rules");
         }
-        return new VenueFamily(id, name, implemented, tags, scanMargin, evidence);
+        List<TraitLine> traits = List.of();
+        if (json.has("traits")) {
+            traits = TraitCodec.parseLines(json.get("traits"), source + " traits");
+        }
+        return new VenueFamily(id, name, implemented, tags, scanMargin, evidence, traits);
     }
 
     private static VenueEvidenceRule rule(String source, JsonObject json) {

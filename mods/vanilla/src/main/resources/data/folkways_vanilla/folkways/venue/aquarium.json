@@ -137,5 +137,163 @@
       "weight": 1,
       "required": false
     }
+  ],
+  "traits": [
+    {
+      "id": "coral_reef",
+      "name": "folkways.venue.aquarium.trait.coral_reef",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.aquarium.trait.coral_reef",
+          "condition": {
+            "metric": "coral",
+            "name": "folkways.venue.aquarium.evidence.coral",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "deep_sea",
+      "name": "folkways.venue.aquarium.trait.deep_sea",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.aquarium.trait.deep_sea",
+          "condition": {
+            "metric": "water",
+            "name": "folkways.venue.aquarium.evidence.water",
+            "at_least": 2
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "ecosystem",
+      "name": "folkways.venue.aquarium.trait.ecosystem",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.aquarium.trait.ecosystem_1",
+          "condition": {
+            "metric": "fish",
+            "name": "folkways.venue.aquarium.evidence.fish",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.venue.aquarium.trait.ecosystem_2",
+          "condition": {
+            "metric": "fish",
+            "name": "folkways.venue.aquarium.evidence.fish",
+            "at_least": 2
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.venue.aquarium.trait.ecosystem_3",
+          "condition": {
+            "metric": "fish",
+            "name": "folkways.venue.aquarium.evidence.fish",
+            "at_least": 3
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "clear_water",
+      "name": "folkways.venue.aquarium.trait.clear_water",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.aquarium.trait.clear_water",
+          "condition": {
+            "all": [
+              {
+                "metric": "water",
+                "name": "folkways.venue.aquarium.evidence.water",
+                "at_least": 1
+              },
+              {
+                "metric": "plants",
+                "name": "folkways.venue.aquarium.evidence.plants",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "visiting_route",
+      "name": "folkways.venue.aquarium.trait.visiting_route",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.aquarium.trait.visiting_route",
+          "condition": {
+            "all": [
+              {
+                "metric": "paths",
+                "name": "folkways.venue.aquarium.evidence.paths",
+                "at_least": 1
+              },
+              {
+                "metric": "seats",
+                "name": "folkways.venue.aquarium.evidence.seats",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "lighting_display",
+      "name": "folkways.venue.aquarium.trait.lighting_display",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.aquarium.trait.lighting_display",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.venue.aquarium.evidence.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    }
   ]
 }

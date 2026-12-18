@@ -163,5 +163,162 @@
       "weight": 1,
       "required": false
     }
+  ],
+  "traits": [
+    {
+      "id": "species_diversity",
+      "name": "folkways.venue.zoo.trait.species_diversity",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.zoo.trait.species_diversity_1",
+          "condition": {
+            "metric": "animals",
+            "name": "folkways.venue.zoo.evidence.animals",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.venue.zoo.trait.species_diversity_2",
+          "condition": {
+            "metric": "animals",
+            "name": "folkways.venue.zoo.evidence.animals",
+            "at_least": 2
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.venue.zoo.trait.species_diversity_3",
+          "condition": {
+            "metric": "animals",
+            "name": "folkways.venue.zoo.evidence.animals",
+            "at_least": 3
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "natural_habitat",
+      "name": "folkways.venue.zoo.trait.natural_habitat",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.zoo.trait.natural_habitat",
+          "condition": {
+            "all": [
+              {
+                "metric": "plants",
+                "name": "folkways.venue.zoo.evidence.plants",
+                "at_least": 1
+              },
+              {
+                "metric": "water",
+                "name": "folkways.venue.zoo.evidence.water",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "education_display",
+      "name": "folkways.venue.zoo.trait.education_display",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.zoo.trait.education_display",
+          "condition": {
+            "all": [
+              {
+                "metric": "lights",
+                "name": "folkways.venue.zoo.evidence.lights",
+                "at_least": 1
+              },
+              {
+                "metric": "paths",
+                "name": "folkways.venue.zoo.evidence.paths",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "visiting_route",
+      "name": "folkways.venue.zoo.trait.visiting_route",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.zoo.trait.visiting_route",
+          "condition": {
+            "all": [
+              {
+                "metric": "paths",
+                "name": "folkways.venue.zoo.evidence.paths",
+                "at_least": 1
+              },
+              {
+                "metric": "seats",
+                "name": "folkways.venue.zoo.evidence.seats",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "clean_maintenance",
+      "name": "folkways.venue.zoo.trait.clean_maintenance",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.zoo.trait.clean_maintenance",
+          "condition": {
+            "all": [
+              {
+                "metric": "plants",
+                "name": "folkways.venue.zoo.evidence.plants",
+                "at_least": 1
+              },
+              {
+                "metric": "paths",
+                "name": "folkways.venue.zoo.evidence.paths",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    }
   ]
 }

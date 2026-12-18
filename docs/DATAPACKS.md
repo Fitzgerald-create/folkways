@@ -459,7 +459,17 @@ file: `schema_version` (1), `family` (must match the file id), `implemented` (de
 (translation key), optional `tags` published on the venue scenery source, `scan_margin` (integer, default 0: only
 the zone's own cells) and `evidence` rules with `id`, `name`, `kind` (`block` or `entity`), `match` (block
 or entity ids), `at_least`, `weight` and `required` (default false). An implemented family needs at least one
-required rule; an unimplemented family is a reserved data slot with no evidence rules and is never recognized.
+required rule; an unimplemented family is a reserved data slot with no evidence rules, may declare data-only
+`traits` and is never recognized or evaluated. Optional `traits` is an array of additive trait lines: each line
+has `id`, `name` (translation key), `stack` (default false: only the highest unlocked tier of the line contributes;
+true adds every unlocked tier) and `levels`; each level has `tier` (integer >= 1), `name`, a `condition` and an
+optional `effects` object of finite numbers (for venues the key `scenery` adds to the M30 scenery score).
+Conditions are data-only trees: a threshold is `{"metric", "name", "at_least"}` and composites are
+`{"all": [...]}` or `{"any": [...]}`. Every threshold lives in the file; conditions read the evidence counts
+already gathered for the family. All lines evaluate independently and unlock together (no exclusive slot, primary
+style, grade or upgrade track), and only active levels (highest unlocked tier per line, or every unlocked tier when
+`stack` is true; different lines always add) contribute effects. Every level, locked or unlocked, keeps its
+condition, current value, target and missing requirements for the venue card hover data.
 Evidence is counted on demand when a venue card is read and cached by the existing block watch; a recognized venue
 registers one source explicitly on the M30 read layer under its own family and source id, never merged with a
 production facility source. Only `folkways_vanilla:zoo` and `folkways_vanilla:aquarium` are implemented;

@@ -1,15 +1,21 @@
 package io.github.izakyl.folkways.vanilla.venue;
 
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
+import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
 import io.github.izakyl.folkways.core.venue.api.VenueFamily;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 
-/** The venue card data: family, recognized state, each evidence count against its data-pack threshold, and local scenery. */
+/**
+ * The venue card data: family, recognized state, each evidence count against its data-pack threshold, every trait
+ * level (unlocked or locked) with its condition/current/target/missing hover data, and local scenery.
+ */
 final class VenueCardLines {
 
     private VenueCardLines() {
@@ -31,6 +37,9 @@ final class VenueCardLines {
             lines.add(Line.text(Component.translatable(key, Component.translatable(evidence.rule().name()),
                 evidence.count(), evidence.rule().atLeast())));
         }
+        for (TraitStatus status : evaluation.traits().statuses()) {
+            lines.add(Line.text(traitLabel(status)));
+        }
         lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
             String.format(Locale.ROOT, "%.1f", localDisplay))));
         return List.copyOf(lines);
@@ -39,6 +48,36 @@ final class VenueCardLines {
     static List<Line> unloaded(VenueFamily family) {
         return List.of(Line.text(Component.translatable(family.name())),
             Line.text(Component.translatable("folkways.venue.card.unloaded")));
+    }
+
+    private static Component traitLabel(TraitStatus status) {
+        String state = !status.unlocked() ? "folkways.venue.card.trait_locked"
+            : status.active() ? "folkways.venue.card.trait_active" : "folkways.venue.card.trait_unlocked";
+        MutableComponent label = Component.translatable("folkways.venue.card.trait",
+            Component.translatable(status.name()), Component.translatable(state));
+        return label.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+            traitTooltip(status))));
+    }
+
+    private static Component traitTooltip(TraitStatus status) {
+        List<Component> requirements = status.requirements().stream().map(VenueCardLines::requirement).toList();
+        List<Component> missing = status.missing().stream().map(VenueCardLines::requirement).toList();
+        Component condition = Component.translatable("folkways.venue.card.trait_condition", join(requirements));
+        Component gaps = Component.translatable("folkways.venue.card.trait_missing",
+            missing.isEmpty() ? Component.translatable("folkways.venue.card.trait_none") : join(missing));
+        return Component.empty().append(condition).append(Component.literal("\n")).append(gaps);
+    }
+
+    private static Component requirement(TraitRequirement requirement) {
+        return Component.translatable("folkways.venue.card.trait_requirement",
+            Component.translatable(requirement.name()), format(requirement.current()), format(requirement.target()));
+    }
+
+    private static String format(double value) {
+        if (Math.abs(value - Math.rint(value)) <= 1.0E-9D) {
+            return Long.toString(Math.round(value));
+        }
+        return String.format(Locale.ROOT, "%.2f", value);
     }
 
     private static Component join(List<Component> parts) {

@@ -2,5 +2,154 @@
   "schema_version": 1,
   "family": "folkways_vanilla:museum",
   "implemented": false,
-  "name": "folkways.venue.museum.name"
+  "name": "folkways.venue.museum.name",
+  "traits": [
+    {
+      "id": "collection_system",
+      "name": "folkways.venue.museum.trait.collection_system",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.museum.trait.collection_system_1",
+          "condition": {
+            "metric": "exhibits",
+            "name": "folkways.venue.museum.metric.exhibits",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.venue.museum.trait.collection_system_2",
+          "condition": {
+            "metric": "exhibits",
+            "name": "folkways.venue.museum.metric.exhibits",
+            "at_least": 2
+          },
+          "effects": {
+            "scenery": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.venue.museum.trait.collection_system_3",
+          "condition": {
+            "metric": "exhibits",
+            "name": "folkways.venue.museum.metric.exhibits",
+            "at_least": 3
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "natural_history",
+      "name": "folkways.venue.museum.trait.natural_history",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.museum.trait.natural_history",
+          "condition": {
+            "metric": "specimens",
+            "name": "folkways.venue.museum.metric.specimens",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "art_display",
+      "name": "folkways.venue.museum.trait.art_display",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.museum.trait.art_display",
+          "condition": {
+            "metric": "art",
+            "name": "folkways.venue.museum.metric.art",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "local_culture",
+      "name": "folkways.venue.museum.trait.local_culture",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.museum.trait.local_culture",
+          "condition": {
+            "metric": "local",
+            "name": "folkways.venue.museum.metric.local",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exhibit_lighting",
+      "name": "folkways.venue.museum.trait.exhibit_lighting",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.museum.trait.exhibit_lighting",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.venue.museum.metric.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "visiting_route",
+      "name": "folkways.venue.museum.trait.visiting_route",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.venue.museum.trait.visiting_route",
+          "condition": {
+            "all": [
+              {
+                "metric": "paths",
+                "name": "folkways.venue.museum.metric.paths",
+                "at_least": 1
+              },
+              {
+                "metric": "seats",
+                "name": "folkways.venue.museum.metric.seats",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "scenery": 1
+          }
+        }
+      ]
+    }
+  ]
 }
