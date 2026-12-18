@@ -224,6 +224,8 @@
   "folkways.mood.reason.dining": "A pleasant meal: %s",
   "folkways.mood.reason.drink": "A good drink: %s",
   "folkways.mood.reason.environment": "Environment: %s",
+  "folkways.mood.reason.scenery": "Scenery: %s",
+  "folkways.mood.reason.scenery_index": "Colony scenery index %s/100 (mild positive mood source, configurable)",
   "folkways.mood.reason.food": "Food: %s",
   "folkways.mood.reason.housing": "Housing: %s",
   "folkways.mood.reason.leisure": "Recreation: %s",

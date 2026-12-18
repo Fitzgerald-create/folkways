@@ -65,7 +65,7 @@ public final class LivingInlay implements Inlay {
         UIElement reasons = Rows.strip();
         reasons.layout(layout -> layout.flexWrap(FlexWrap.WRAP));
         CompoundTag parts = read.getCompound("reasons");
-        for (String reason : List.of("food", "dining", "drink", "housing", "rest", "leisure", "social", "safety", "environment", "traits")) {
+        for (String reason : List.of("food", "dining", "drink", "housing", "rest", "leisure", "social", "safety", "environment", "scenery", "traits")) {
             int amount = parts.getInt(reason);
             if (amount == 0) { continue; }
             Label label = Rows.value(Component.translatable("folkways.mood.reason." + reason, signed(amount)));
@@ -73,6 +73,10 @@ public final class LivingInlay implements Inlay {
             // Each reason keeps its width, so a long list wraps instead of squeezing them all.
             label.layout(layout -> layout.flexShrink(0));
             Tokens.name(label, "folkways.resident.reason." + reason);
+            if (reason.equals("scenery") && read.contains("scenery_display")) {
+                label.style(style -> style.tooltips(Component.translatable("folkways.mood.reason.scenery_index",
+                    String.format(Locale.ROOT, "%.0f", read.getDouble("scenery_display")))));
+            }
             if (reason.equals("housing")) {
                 var registries = Minecraft.getInstance().level.registryAccess();
                 label.style(style -> style.tooltips(

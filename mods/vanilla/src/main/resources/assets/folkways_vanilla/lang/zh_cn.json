@@ -224,6 +224,8 @@
   "folkways.mood.reason.dining": "惬意的一餐：%s",
   "folkways.mood.reason.drink": "小酌一杯：%s",
   "folkways.mood.reason.environment": "环境：%s",
+  "folkways.mood.reason.scenery": "风景：%s",
+  "folkways.mood.reason.scenery_index": "区域景致指数 %s/100（轻微正面心情来源，可配置）",
   "folkways.mood.reason.food": "饮食：%s",
   "folkways.mood.reason.housing": "住房：%s",
   "folkways.mood.reason.leisure": "娱乐：%s",

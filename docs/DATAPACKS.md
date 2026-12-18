@@ -452,6 +452,27 @@ is shown as value × 100). Readings are derived on demand from the explicit sour
 }
 ```
 
+Scenery mood source tuning lives at `data/<ns>/folkways/scenery/mood.json` and reloads with data packs; invalid
+files are logged, reported in `SceneryMoodSettings.diagnostics()` and skipped. Every field is optional and the shipped
+defaults are the most conservative tier: `enabled` (default false), `scope` (only `region`: the regional/colony
+scenery index, never a local value), `strength` (default 0: the maximum mood points, non-negative), and `index_min` /
+`index_max` (defaults 0 and 1: the index interval linearly mapped onto 0..strength and clamped to that interval). The
+source reads only the cached regional index at the existing mood refresh cadence, adds no scanner, contributes only
+non-negative (mild positive, no default penalty) points, and returns zero without touching mood when disabled or
+without scenery data. The read-only `SceneryQualitySignal` in the core scenery API is reserved for a future resident
+quality system: it is never saved and takes part in no settlement.
+
+```json
+{
+  "schema_version": 1,
+  "enabled": false,
+  "scope": "region",
+  "strength": 0.0,
+  "index_min": 0.0,
+  "index_max": 1.0
+}
+```
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the
