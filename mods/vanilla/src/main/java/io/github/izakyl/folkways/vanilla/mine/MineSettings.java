@@ -1,14 +1,14 @@
 package io.github.izakyl.folkways.vanilla.mine;
 
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
-import java.util.Locale;
 
 /**
  * The mine's data-pack tuning: cycle length, cooldown, per-cycle output cap, size scaling and the resident
- * attendance requirement. Every value lives in {@code building/mine.json}'s parameters and is re-read on reload.
+ * attendance fallback. Every value lives in {@code building/mine.json}'s parameters and is re-read on reload;
+ * a style root's own attendance requirement is read from its structured {@code attributes.attendance} field.
  */
 record MineSettings(int cycleTicks, int cooldownTicks, int maxUnits, int referenceCells, double sizeFactorMin,
-        double sizeFactorMax, int attendanceWood, int attendanceMechanical, int attendanceDefault, double radius) {
+        double sizeFactorMax, int attendanceDefault, double radius) {
 
     static final int DEFAULT_CYCLE_TICKS = 2_400;
     static final int DEFAULT_COOLDOWN_TICKS = 200;
@@ -16,14 +16,12 @@ record MineSettings(int cycleTicks, int cooldownTicks, int maxUnits, int referen
     static final int DEFAULT_REFERENCE_CELLS = 64;
     static final double DEFAULT_SIZE_FACTOR_MIN = 0.5D;
     static final double DEFAULT_SIZE_FACTOR_MAX = 2.0D;
-    static final int DEFAULT_ATTENDANCE_WOOD = 2;
-    static final int DEFAULT_ATTENDANCE_MECHANICAL = 1;
     static final int DEFAULT_ATTENDANCE = 1;
     static final double DEFAULT_RADIUS = 8.0D;
 
     static final MineSettings DEFAULTS = new MineSettings(DEFAULT_CYCLE_TICKS, DEFAULT_COOLDOWN_TICKS,
         DEFAULT_MAX_UNITS, DEFAULT_REFERENCE_CELLS, DEFAULT_SIZE_FACTOR_MIN, DEFAULT_SIZE_FACTOR_MAX,
-        DEFAULT_ATTENDANCE_WOOD, DEFAULT_ATTENDANCE_MECHANICAL, DEFAULT_ATTENDANCE, DEFAULT_RADIUS);
+        DEFAULT_ATTENDANCE, DEFAULT_RADIUS);
 
     static MineSettings of(BuildingProfile profile) {
         if (profile == null) {
@@ -39,13 +37,10 @@ record MineSettings(int cycleTicks, int cooldownTicks, int maxUnits, int referen
             profile.parameter("mine.output.size_factor_min", DEFAULT_SIZE_FACTOR_MIN));
         double factorMax = Math.max(factorMin,
             profile.parameter("mine.output.size_factor_max", DEFAULT_SIZE_FACTOR_MAX));
-        int wood = Math.max(0, profile.intParameter("mine.resident.attendance_wood", DEFAULT_ATTENDANCE_WOOD));
-        int mechanical = Math.max(0,
-            profile.intParameter("mine.resident.attendance_mechanical", DEFAULT_ATTENDANCE_MECHANICAL));
         int fallback = Math.max(0, profile.intParameter("mine.resident.attendance_default", DEFAULT_ATTENDANCE));
         double radius = Math.max(0.0D, profile.parameter("mine.resident.attendance_radius", DEFAULT_RADIUS));
         return new MineSettings(cycleTicks, cooldownTicks, maxUnits, referenceCells, factorMin, factorMax,
-            wood, mechanical, fallback, radius);
+            fallback, radius);
     }
 
     /** Ticks a cycle occupies before the next cycle may start: cycle length plus cooldown. */
@@ -62,14 +57,19 @@ record MineSettings(int cycleTicks, int cooldownTicks, int maxUnits, int referen
         return Math.clamp(raw, sizeFactorMin, sizeFactorMax);
     }
 
-    /** The attendance a style needs: wood working needs more residents, mechanical less, anything else the default. */
-    int attendanceFor(String styleId) {
-        String id = styleId == null ? "" : styleId.toLowerCase(Locale.ROOT);
-        if (id.contains("wood")) {
-            return attendanceWood;
-        }
-        if (id.contains("mech")) {
-            return attendanceMechanical;
+    /**
+     * The attendance the matched style root requires, read from its structured {@code attributes.attendance}
+     * field. A root without that attribute or an unmatched axis falls back to the data-pack default.
+     */
+    int attendanceFor(BuildingProfile profile, String styleId) {
+        if (profile != null && styleId != null) {
+            for (BuildingProfile.Root root : profile.styles()) {
+                if (!root.id().equals(styleId)) {
+                    continue;
+                }
+                double declared = root.attribute("attendance", attendanceDefault);
+                return Math.max(0, (int) Math.round(declared));
+            }
         }
         return attendanceDefault;
     }

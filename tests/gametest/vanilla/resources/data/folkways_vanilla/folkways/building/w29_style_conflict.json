@@ -1,0 +1,26 @@
+{
+  "facility": "folkways_vanilla:mine",
+  "schema_version": 1,
+  "styles": [
+    {
+      "id": "first",
+      "name": "folkways.mine.style.wood",
+      "when": {"metric": "wood_ratio", "at_least": 0.60, "min_sample": 9}
+    },
+    {
+      "id": "second",
+      "name": "folkways.mine.style.mechanical",
+      "when": {"metric": "wood_ratio", "at_least": 0.60, "min_sample": 9}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "only_style",
+      "name": "folkways.mine.node.wood_support",
+      "style": "first",
+      "parent": "first",
+      "min_grade": 0,
+      "when": {"metric": "mine_cells", "at_least": 1, "min_sample": 1}
+    }
+  ]
+}

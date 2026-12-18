@@ -16,7 +16,14 @@ import net.minecraft.network.chat.MutableComponent;
 /** Renders the mine card states with the current and required values of every unmet condition. */
 final class MineCardLines {
 
-    private static final Set<String> KNOWN_METRICS = Set.of("mine_cells", "storage_blocks");
+    private static final Set<String> KNOWN_METRICS = Set.of("mine_cells", "storage_blocks", "wood_cells",
+        "wood_ratio", "mechanical_cells", "mechanical_ratio", "roofed_cells", "roof_cover_ratio",
+        "sky_exposure_ratio", "mine_layers", "shaft_depth", "open_levels", "accessible_layers",
+        "access_cells", "rock_face_cells", "open_rock_cells", "exposed_veins", "ore_storage", "ore_markers",
+        "wood_support_density", "wood_support_blocks", "wood_beams", "support_blocks", "light_level",
+        "machine_power", "machine_transmission", "machine_actuators", "machine_work_area",
+        "mechanical_capacity", "craft_stations", "fuel_sources", "workstations", "signs_or_lamps",
+        "lamp_run");
 
     private enum Truth {
         TRUE,
@@ -66,15 +73,56 @@ final class MineCardLines {
                 }
             }
         }
-        style.matched().ifPresent(matched -> {
+        BuildingEvaluation.Axis mode = evaluation.mode().orElse(null);
+        if (mode != null) {
+            switch (mode.status()) {
+                case MATCHED -> {
+                    String matched = mode.matched().orElseThrow();
+                    lines.add(Line.text(Component.translatable("folkways.mine.card.mode_active",
+                        name(profile, matched))));
+                }
+                case UNDETERMINED -> lines.add(Line.text(
+                    Component.translatable("folkways.mine.card.mode_undetermined")));
+                case CONFLICT -> {
+                    List<Component> candidates = mode.candidates().stream()
+                        .map(id -> name(profile, id)).toList();
+                    lines.add(Line.text(Component.translatable("folkways.mine.card.mode_conflict",
+                        join(candidates))));
+                }
+            }
+            for (BuildingProfile.Root root : profile.modes()) {
+                Component label = name(profile, root.id());
+                if (mode.status() == BuildingEvaluation.AxisStatus.MATCHED
+                        && mode.matched().map(root.id()::equals).orElse(false)) {
+                    lines.add(Line.text(Component.translatable("folkways.mine.card.root_active", label)));
+                } else if (mode.status() == BuildingEvaluation.AxisStatus.CONFLICT
+                        && mode.candidates().contains(root.id())) {
+                    lines.add(Line.text(Component.translatable("folkways.mine.card.root_conflict", label)));
+                } else {
+                    List<Component> failures = failures(root.when(), metrics);
+                    if (failures.isEmpty()) {
+                        lines.add(Line.text(Component.translatable("folkways.mine.card.root_active", label)));
+                    } else {
+                        lines.add(Line.text(Component.translatable("folkways.mine.card.root_failed", label,
+                            join(failures))));
+                    }
+                }
+            }
+        }
+        Set<String> matchedAxes = new java.util.LinkedHashSet<>();
+        style.matched().ifPresent(matchedAxes::add);
+        if (mode != null) {
+            mode.matched().ifPresent(matchedAxes::add);
+        }
+        if (!matchedAxes.isEmpty()) {
             for (BuildingProfile.Node node : profile.nodes()) {
-                if (node.layer() != BuildingProfile.Node.Layer.STYLE || !node.axisId().equals(matched)) {
+                if (!matchedAxes.contains(node.axisId())) {
                     continue;
                 }
                 evaluation.entry(node.id()).ifPresent(entry ->
                     lines.add(Line.text(entryLine(profile, entry, metrics, grade))));
             }
-        });
+        }
         for (BuildingProfile.Craft craft : profile.craft()) {
             evaluation.entry(craft.id()).ifPresent(entry ->
                 lines.add(Line.text(entryLine(profile, entry, metrics, grade))));
@@ -100,8 +148,7 @@ final class MineCardLines {
             case UNSATISFIED -> Component.translatable("folkways.mine.card.entry_unsatisfied", label,
                 join(failures(condition(profile, entry.id()), metrics)));
             case OVER_LIMIT -> Component.translatable("folkways.mine.card.entry_over_limit", label);
-            case AXIS_UNMATCHED -> Component.translatable("folkways.mine.card.entry_unsatisfied", label,
-                Component.literal("?"));
+            case AXIS_UNMATCHED -> Component.translatable("folkways.mine.card.entry_axis_unmatched", label);
         };
     }
 
@@ -304,6 +351,9 @@ final class MineCardLines {
     }
 
     private static String format(String metric, double value) {
+        if (metric.endsWith("_ratio") || metric.endsWith("_density") || metric.endsWith("_coverage")) {
+            return Math.round(value * 100.0D) + "%";
+        }
         if (value == Math.rint(value) && Math.abs(value) < 1.0E15D) {
             return Long.toString((long) value);
         }

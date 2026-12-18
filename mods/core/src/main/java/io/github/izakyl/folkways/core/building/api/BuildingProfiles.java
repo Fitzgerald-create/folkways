@@ -42,7 +42,8 @@ public final class BuildingProfiles {
         "beauty_slots", "sampling", "parameters", "styles", "modes", "nodes", "craft", "beauty");
     private static final int MAX_PARAMETERS = 64;
     private static final Set<String> SAMPLING_KEYS = Set.of("stable_samples", "probe_reach", "cover_height");
-    private static final Set<String> AXIS_KEYS = Set.of("id", "name", "when");
+    private static final Set<String> AXIS_KEYS = Set.of("id", "name", "when", "effects", "attributes");
+    private static final int MAX_ATTRIBUTES = 16;
     private static final Set<String> NODE_KEYS = Set.of("id", "name", "style", "mode", "parent", "parents",
         "min_grade", "when", "requires_mechanism", "effects");
     private static final Set<String> CRAFT_KEYS = Set.of("id", "name", "when", "min_grade", "requires_mechanism",
@@ -518,7 +519,33 @@ public final class BuildingProfiles {
             throw new IllegalArgumentException(what + " root '" + id + "' needs a when condition");
         }
         BuildingCondition when = condition(json.get("when"), what + " root '" + id + "'", 1);
-        return new BuildingProfile.Root(id, name, when);
+        String rootWhat = what + " root '" + id + "'";
+        List<BuildingEffect> effects = effects(json, rootWhat);
+        Map<String, Double> attributes = attributes(json, rootWhat);
+        return new BuildingProfile.Root(id, name, when, effects, attributes);
+    }
+
+    private static Map<String, Double> attributes(JsonObject json, String what) {
+        if (!json.has("attributes")) {
+            return Map.of();
+        }
+        JsonElement element = json.get("attributes");
+        if (!element.isJsonObject()) {
+            throw new IllegalArgumentException(what + ".attributes must be an object");
+        }
+        JsonObject attributes = element.getAsJsonObject();
+        if (attributes.size() > MAX_ATTRIBUTES) {
+            throw new IllegalArgumentException(what + ".attributes must have at most " + MAX_ATTRIBUTES
+                + " entries");
+        }
+        Map<String, Double> parsed = new LinkedHashMap<>();
+        for (String key : attributes.keySet()) {
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException(what + ".attributes must have named entries");
+            }
+            parsed.put(key, number(attributes.get(key), what + ".attributes." + key));
+        }
+        return Map.copyOf(parsed);
     }
 
     private static List<BuildingProfile.Node> nodes(JsonObject json, ResourceLocation id, Set<String> styleIds,

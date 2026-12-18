@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:furnace",
+    "minecraft:blast_furnace",
+    "minecraft:smoker",
+    "minecraft:smithing_table",
+    "minecraft:stonecutter",
+    "minecraft:cauldron"
+  ]
+}

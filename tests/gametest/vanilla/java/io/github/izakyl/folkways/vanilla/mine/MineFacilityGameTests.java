@@ -132,16 +132,35 @@ public final class MineFacilityGameTests {
 
         BuildingProfile profile = BuildingProfiles.required(MineContent.PROFILE);
         helper.assertValueEqual(profile.facility(), MineContent.ID, "the profile belongs to the mine facility");
-        helper.assertTrue(profile.styles().stream().anyMatch(root -> root.id().equals("working")),
-            "the profile seeds the working style");
+        helper.assertTrue(profile.styles().stream().anyMatch(root -> root.id().equals("wood")),
+            "the profile seeds the wood style");
+        helper.assertTrue(profile.styles().stream().anyMatch(root -> root.id().equals("mechanical")),
+            "the profile seeds the mechanical style");
+        helper.assertTrue(profile.modes().stream().anyMatch(root -> root.id().equals("shaft")),
+            "the profile seeds the shaft mode");
+        helper.assertTrue(profile.modes().stream().anyMatch(root -> root.id().equals("open_pit")),
+            "the profile seeds the open pit mode");
+        helper.assertTrue(BuildingProfiles.staticConflicts(profile).isEmpty(),
+            "the two axes never overlap statically: " + BuildingProfiles.staticConflicts(profile));
         MineSettings settings = MineSettings.of(profile);
         helper.assertValueEqual(settings.cycleTicks(), 2400, "cycle length comes from the data pack");
         helper.assertValueEqual(settings.cooldownTicks(), 200, "cooldown comes from the data pack");
         helper.assertValueEqual(settings.maxUnits(), 64, "per-cycle cap comes from the data pack");
         helper.assertValueEqual(settings.interval(), 2600L, "the cycle interval is cycle length plus cooldown");
-        helper.assertValueEqual(settings.attendanceFor("wood_pit"), 2, "wood working needs two residents");
-        helper.assertValueEqual(settings.attendanceFor("mechanical_shaft"), 1, "mechanical working needs one resident");
-        helper.assertValueEqual(settings.attendanceFor("working"), 1, "other styles use the default attendance");
+        helper.assertValueEqual(profile.parameter("mine.style.wood_ratio_min", -1.0D), 0.60D,
+            "the wood ratio threshold lives in the data pack");
+        helper.assertValueEqual(profile.parameter("mine.style.mechanical_ratio_max", -1.0D), 0.20D,
+            "the wood mechanical ceiling lives in the data pack");
+        helper.assertValueEqual(profile.parameter("mine.style.mechanical_ratio_min", -1.0D), 0.60D,
+            "the mechanical ratio threshold lives in the data pack");
+        helper.assertValueEqual(profile.parameter("mine.style.wood_ratio_max", -1.0D), 0.40D,
+            "the mechanical wood ceiling lives in the data pack");
+        helper.assertValueEqual(settings.attendanceFor(profile, "wood"), 2,
+            "wood working reads its attendance from the root attributes");
+        helper.assertValueEqual(settings.attendanceFor(profile, "mechanical"), 1,
+            "mechanical working reads its attendance from the root attributes");
+        helper.assertValueEqual(settings.attendanceFor(profile, "unknown"), 1,
+            "an unmatched style falls back to the default attendance");
         assertAtLeast(helper, settings.sizeFactor(32), 0.5D, "a small mine clamps to the minimum size factor");
         helper.assertTrue(Math.abs(settings.sizeFactor(64) - 1.0D) < 1.0E-9D, "the reference size reads as one");
         assertAtLeast(helper, settings.sizeFactor(4096), 2.0D, "a large mine clamps to the maximum size factor");
@@ -240,7 +259,8 @@ public final class MineFacilityGameTests {
             helper.assertValueEqual(noStorage.status(), MinePresence.Status.WAITING_STORAGE,
                 "a mine with residents but no storage waits for storage");
             helper.assertValueEqual(noStorage.attendance(), 1, "the nearby resident is counted as attendance");
-            helper.assertValueEqual(noStorage.requiredAttendance(), 1, "the working style needs one resident");
+            helper.assertValueEqual(noStorage.requiredAttendance(), 1,
+                "an undetermined style falls back to the default attendance");
             helper.assertValueEqual(noStorage.stores(), 0, "no storage block is detected yet");
             helper.assertValueEqual(presence.cycle(zone.id()).count(), 0,
                 "waiting for storage does not advance the cycle");
@@ -299,8 +319,10 @@ public final class MineFacilityGameTests {
                 front.drawn(zone.id()).orElseGet(ColonySettings::empty));
             List<String> cardKeys = keys(presence.lines(held, colony.view(level)));
             helper.assertTrue(cardKeys.contains("folkways.mine.card.grade"), "the card shows the grade: " + cardKeys);
-            helper.assertTrue(cardKeys.contains("folkways.mine.card.style_active"),
-                "the card shows the active style: " + cardKeys);
+            helper.assertTrue(cardKeys.contains("folkways.mine.card.style_undetermined"),
+                "a mine below the minimum sample shows an undetermined style: " + cardKeys);
+            helper.assertTrue(cardKeys.contains("folkways.mine.card.mode_undetermined"),
+                "a mine below the minimum sample shows an undetermined mode: " + cardKeys);
             helper.assertTrue(cardKeys.contains("folkways.mine.card.cycle"),
                 "the card shows the current cycle and countdown: " + cardKeys);
             helper.assertTrue(cardKeys.contains("folkways.mine.card.last_output"),
@@ -325,7 +347,7 @@ public final class MineFacilityGameTests {
             .metric("mine_cells", 4, 4)
             .metric("storage_blocks", 1, 4)
             .build();
-        BuildingEvaluation blocked = MineStyles.evaluate(profile, metrics, 1, MineStyles.MECHANISMS);
+        BuildingEvaluation blocked = MineStyles.evaluate(profile, metrics, 1, Set.of("M13", "M16", "M21"));
         helper.assertValueEqual(blocked.style().matched().orElseThrow(), "working",
             "the mechanism test profile matches the working style");
         helper.assertValueEqual(blocked.entry("machine_mining").orElseThrow().status(),
@@ -340,8 +362,7 @@ public final class MineFacilityGameTests {
             "the not-ready node is not shown as active: " + blockedKeys);
         helper.assertTrue(blockedKeys.contains("folkways.mine.card.grade"), "the blocked card shows its grade");
 
-        BuildingEvaluation ready = MineStyles.evaluate(profile, metrics, 1,
-            Set.of("M13", "M15", "M16", "M21"));
+        BuildingEvaluation ready = MineStyles.evaluate(profile, metrics, 1, MineStyles.MECHANISMS);
         helper.assertValueEqual(ready.entry("machine_mining").orElseThrow().status(),
             BuildingEvaluation.EntryStatus.ACTIVE, "the node activates when its mechanism is present");
         helper.assertTrue(ready.contributions().stream().anyMatch(contribution ->

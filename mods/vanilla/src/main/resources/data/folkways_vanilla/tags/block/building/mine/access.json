@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:rails",
+    "minecraft:ladder",
+    "minecraft:scaffolding",
+    "minecraft:vine"
+  ]
+}

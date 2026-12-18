@@ -77,6 +77,8 @@ public final class BuildingEvaluator {
 
         List<BuildingEvaluation.EntryResult> entries = new ArrayList<>();
         List<BuildingEvaluation.Contribution> contributions = new ArrayList<>();
+        rootEffects(profile.styles(), style, BuildingEvaluation.Layer.STYLE, contributions);
+        mode.ifPresent(active -> rootEffects(profile.modes(), active, BuildingEvaluation.Layer.MODE, contributions));
         for (BuildingProfile.Node node : profile.nodes()) {
             BuildingEvaluation.EntryResult result = nodeResults.get(node.id());
             entries.add(result);
@@ -120,6 +122,25 @@ public final class BuildingEvaluator {
 
         return new BuildingEvaluation(profile.id(), profile.facility(), profile.variant(), input.grade(), style, mode,
             craft.active(), beauty.active(), scenery, entries, contributions, diagnostics);
+    }
+
+    private static void rootEffects(List<BuildingProfile.Root> roots, BuildingEvaluation.Axis axis,
+            BuildingEvaluation.Layer layer, List<BuildingEvaluation.Contribution> contributions) {
+        if (axis.status() != BuildingEvaluation.AxisStatus.MATCHED) {
+            return;
+        }
+        String matched = axis.matched().orElse(null);
+        if (matched == null) {
+            return;
+        }
+        for (BuildingProfile.Root root : roots) {
+            if (!root.id().equals(matched)) {
+                continue;
+            }
+            for (BuildingEffect effect : root.effects()) {
+                contributions.add(new BuildingEvaluation.Contribution(root.id(), layer, effect));
+            }
+        }
     }
 
     private record StagedCraft(Map<String, Staged> results, List<String> active) {

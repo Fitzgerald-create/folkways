@@ -207,6 +207,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - `when` 支持 `all`、`any`、`none` 数组（不允许任意表达式），可声明 `scope` 为 `self`（默认）或 `linked`；叶条件用一个 `metric` 搭配 `at_least`、`at_most`、`above`、`below` 或 `equals`，并可要求 `min_sample` 个样本。未知指标或样本不足时条件无法成立，并输出到诊断。节点、工艺、美感条目省略 `when` 时视为恒成立。
 - 风格节点声明 `style`，模式节点声明 `mode`，二者必须且只能声明一个。`parent` 默认指向所属根节点，且必须留在同一轴内；先检查等级门槛 `min_grade`（0–2）和父节点是否激活，再检查条件。`requires_mechanism` 中未就绪的机制会使条目处于「机制未就绪」状态且不贡献任何效果。
 - 效果由 `stat`（已注册的设施效果键）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果，子区、格、实体或工作作用域不会泄漏到其他上下文或设施级查询。
+- 风格根或模式根还可以声明 `effects` 与由具名有限数值组成的 `attributes` 对象。根效果只在该根命中时应用，与节点效果相同；属性是供所属设施读取的结构化数值（矿场读取 `attributes.attendance`，不再通过风格 ID 字符串判断）。
+- 矿场档案 `folkways_vanilla:mine` 同时求值两条独立轴：风格（木作/机动）与模式（井巷/露天）。阈值、节点条件与到场属性都在档案中配置。矿场指标读取 `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` 方块标签与 `folkways_vanilla:building/mine/ore_items` 物品标签。
 - 内置效果键：`folkways_core:primary_output_count`（分数，设施上限 +0.40）、`folkways_core:high_tier_chance`（分数，+0.10）、`folkways_core:premium_chance`（分数，+0.10）、`folkways_core:scenery`（点数，只接受 `add`，上限取配置）。加法求和、乘法按 1 为基准相乘、合计 clamp 到 0 与该键上限之间；`scenery` 不接受 `multiply`，效果值不得为负。未知键会拒绝整个文件；其他模块可用 `FacilityEffectKeys.register` 注册扩展键。
 - 未知字段、未知 ID、无效引用与越界数值都会拒绝整个文件。上限：8 个风格根、8 个模式根、128 个节点、16 个工艺、16 个美感、条件深度 8、每个 `when` 最多 64 个条件、每个条目最多 8 个效果。
 
@@ -354,6 +356,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_core:prospecting_stone` | 方块 | 计入勘探的石头 |
 | `folkways_core:field_fence` | 方块 | 田地栅栏可用的材料，也是拆除栅栏时拆掉的方块 |
 | `folkways_vanilla:damage_control_excluded` | 方块 | 不记录到修复基准中 |
+| `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` | 方块 | 矿场风格/模式/节点指标：木结构、矿脉、通道、工作岩面、冶炼站点、燃料与灯具 |
+| `folkways_vanilla:building/mine/ore_items` | 物品 | 矿场仓储中的矿石物品，作为探矿节点的矿石存放点证据 |
 
 **扩展模组**
 

@@ -16,24 +16,225 @@
     "mine.output.size_reference_cells": 64,
     "mine.output.size_factor_min": 0.5,
     "mine.output.size_factor_max": 2.0,
-    "mine.resident.attendance_wood": 2,
-    "mine.resident.attendance_mechanical": 1,
     "mine.resident.attendance_default": 1,
-    "mine.resident.attendance_radius": 8.0
+    "mine.resident.attendance_radius": 8.0,
+    "mine.style.wood_ratio_min": 0.60,
+    "mine.style.mechanical_ratio_max": 0.20,
+    "mine.style.mechanical_ratio_min": 0.60,
+    "mine.style.wood_ratio_max": 0.40,
+    "mine.mode.roof_cover_min": 0.60,
+    "mine.mode.sky_exposure_min": 0.60,
+    "mine.node.wood_support_density_min": 0.30,
+    "mine.node.deep_depth_min": 2,
+    "mine.node.prospect_vein_min": 1,
+    "mine.node.mechanical_capacity_min": 1.0,
+    "mine.node.light_min": 8,
+    "mine.node.access_min": 1,
+    "mine.node.quarry_size_min": 9,
+    "mine.node.quarry_layers_min": 2,
+    "mine.craft.smelting_tier_cap": 1,
+    "mine.beauty.lamp_run_min": 3
   },
   "styles": [
     {
-      "id": "working",
-      "name": "folkways.mine.style.working",
+      "id": "wood",
+      "name": "folkways.mine.style.wood",
       "when": {
-        "metric": "mine_cells",
-        "at_least": 1,
-        "min_sample": 1
-      }
+        "all": [
+          {"metric": "wood_ratio", "at_least": 0.60, "min_sample": 9},
+          {"metric": "mechanical_ratio", "at_most": 0.20, "min_sample": 9}
+        ]
+      },
+      "attributes": {"attendance": 2},
+      "effects": [{"stat": "folkways_core:high_tier_chance", "add": 0.08}]
+    },
+    {
+      "id": "mechanical",
+      "name": "folkways.mine.style.mechanical",
+      "when": {
+        "all": [
+          {"metric": "mechanical_ratio", "at_least": 0.60, "min_sample": 9},
+          {"metric": "wood_ratio", "at_most": 0.40, "min_sample": 9}
+        ]
+      },
+      "attributes": {"attendance": 1},
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.15}]
     }
   ],
-  "modes": [],
-  "nodes": [],
-  "craft": [],
-  "beauty": []
+  "modes": [
+    {
+      "id": "shaft",
+      "name": "folkways.mine.mode.shaft",
+      "when": {"metric": "sky_exposure_ratio", "at_most": 0.40, "min_sample": 9}
+    },
+    {
+      "id": "open_pit",
+      "name": "folkways.mine.mode.open_pit",
+      "when": {"metric": "sky_exposure_ratio", "at_least": 0.60, "min_sample": 9}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "wood_support",
+      "name": "folkways.mine.node.wood_support",
+      "style": "wood",
+      "parent": "wood",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {"metric": "wood_support_density", "at_least": 0.30, "min_sample": 9},
+          {"metric": "wood_beams", "at_least": 1, "min_sample": 1},
+          {"metric": "light_level", "at_least": 8, "min_sample": 1}
+        ]
+      },
+      "requires_mechanism": ["M13", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:high_tier_chance", "add": 0.05}]
+    },
+    {
+      "id": "mechanical_mining",
+      "name": "folkways.mine.node.mechanical_mining",
+      "style": "mechanical",
+      "parent": "mechanical",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {"metric": "mechanical_capacity", "at_least": 1.0, "min_sample": 1},
+          {"metric": "machine_actuators", "at_least": 0.5, "min_sample": 1},
+          {"metric": "machine_work_area", "at_least": 0.25, "min_sample": 1}
+        ]
+      },
+      "requires_mechanism": ["M13", "M15", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+    },
+    {
+      "id": "continuous",
+      "name": "folkways.mine.node.continuous",
+      "style": "mechanical",
+      "parent": "mechanical_mining",
+      "min_grade": 2,
+      "when": {
+        "all": [
+          {"metric": "machine_transmission", "at_least": 1.0, "min_sample": 1},
+          {"metric": "machine_work_area", "at_least": 1.0, "min_sample": 1},
+          {"metric": "storage_blocks", "at_least": 1, "min_sample": 1}
+        ]
+      },
+      "requires_mechanism": ["M13", "M15", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
+    },
+    {
+      "id": "deep_shaft",
+      "name": "folkways.mine.node.deep_shaft",
+      "mode": "shaft",
+      "parent": "shaft",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {"metric": "shaft_depth", "at_least": 2, "min_sample": 1},
+          {"metric": "accessible_layers", "at_least": 2, "min_sample": 1},
+          {"metric": "support_blocks", "at_least": 1, "min_sample": 1},
+          {"metric": "light_level", "at_least": 8, "min_sample": 1}
+        ]
+      },
+      "requires_mechanism": ["M13", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:high_tier_chance", "add": 0.05}]
+    },
+    {
+      "id": "prospect",
+      "name": "folkways.mine.node.prospect",
+      "mode": "shaft",
+      "parent": "deep_shaft",
+      "min_grade": 2,
+      "when": {
+        "all": [
+          {"metric": "exposed_veins", "at_least": 1, "min_sample": 1},
+          {
+            "any": [
+              {"metric": "ore_storage", "at_least": 1, "min_sample": 1},
+              {"metric": "ore_markers", "at_least": 1, "min_sample": 1}
+            ]
+          }
+        ]
+      },
+      "requires_mechanism": ["M13", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:high_tier_chance", "add": 0.08}]
+    },
+    {
+      "id": "stripping",
+      "name": "folkways.mine.node.stripping",
+      "mode": "open_pit",
+      "parent": "open_pit",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {"metric": "rock_face_cells", "at_least": 1, "min_sample": 1},
+          {"metric": "access_cells", "at_least": 1, "min_sample": 1}
+        ]
+      },
+      "requires_mechanism": ["M13", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+    },
+    {
+      "id": "quarry",
+      "name": "folkways.mine.node.quarry",
+      "mode": "open_pit",
+      "parent": "stripping",
+      "min_grade": 2,
+      "when": {
+        "all": [
+          {"metric": "open_rock_cells", "at_least": 9, "min_sample": 9},
+          {"metric": "open_levels", "at_least": 2, "min_sample": 1},
+          {"metric": "access_cells", "at_least": 1, "min_sample": 1}
+        ]
+      },
+      "requires_mechanism": ["M13", "M16", "M21"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
+    }
+  ],
+  "craft": [
+    {
+      "id": "smelting",
+      "name": "folkways.mine.craft.smelting",
+      "when": {
+        "all": [
+          {"metric": "craft_stations", "at_least": 1, "min_sample": 1},
+          {"metric": "fuel_sources", "at_least": 1, "min_sample": 1},
+          {"metric": "storage_blocks", "at_least": 2, "min_sample": 1}
+        ]
+      },
+      "min_grade": 0,
+      "requires_mechanism": ["M14", "M21"],
+      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.10}]
+    }
+  ],
+  "beauty": [
+    {
+      "id": "shed",
+      "name": "folkways.mine.beauty.shed",
+      "when": {
+        "all": [
+          {"metric": "roofed_cells", "at_least": 1, "min_sample": 1},
+          {"metric": "workstations", "at_least": 1, "min_sample": 1},
+          {"metric": "signs_or_lamps", "at_least": 1, "min_sample": 1}
+        ]
+      },
+      "min_grade": 0,
+      "requires_mechanism": ["M13"],
+      "effects": [{"stat": "folkways_core:scenery", "add": 1.0}],
+      "scenery": 1.0
+    },
+    {
+      "id": "mine_lamp",
+      "name": "folkways.mine.beauty.mine_lamp",
+      "when": {
+        "all": [
+          {"metric": "lamp_run", "at_least": 3, "min_sample": 1}
+        ]
+      },
+      "min_grade": 0,
+      "requires_mechanism": ["M13"],
+      "effects": [{"stat": "folkways_core:scenery", "add": 1.0}],
+      "scenery": 1.0
+    }
+  ]
 }

@@ -268,6 +268,13 @@ both hold. Evaluation is derived from the world and is never saved.
   `{"type":"cell","predicate":...,"covered":...,"understory":...}`, `{"type":"entity","role":...,"id":...}` and
   `{"type":"work","id":...}`. Queries only return effects whose scope matches the supplied context, so a parcel,
   cell, entity or work effect never leaks into another context or the facility query.
+- A style or mode root may also declare `effects` and an `attributes` object of named finite numbers. Root
+  effects apply only while that root is matched, exactly like a node effect; attributes are structured values read by
+  the owning facility (the mine reads `attributes.attendance` instead of matching style ids).
+- The mine profile `folkways_vanilla:mine` evaluates two independent axes: style (wood vs mechanical) and mode
+  (shaft vs open pit). Its thresholds, node conditions and attendance attributes all live in the profile. Mine
+  readings read blocks and items from `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}`
+  and the item tag `folkways_vanilla:building/mine/ore_items`.
 - Built-in effect keys are `folkways_core:primary_output_count` (fraction, facility cap +0.40),
   `folkways_core:high_tier_chance` (fraction, +0.10), `folkways_core:premium_chance` (fraction, +0.10) and
   `folkways_core:scenery` (points, add only, ceiling from config). Adds are summed, multipliers multiplied around 1
@@ -476,6 +483,8 @@ smithy, farm, pasture and mine spaces.
 | `folkways_core:prospecting_stone` | block | Stone that counts for prospecting |
 | `folkways_core:field_fence` | block | What a field fence may be built of, and what is taken down with it |
 | `folkways_vanilla:damage_control_excluded` | block | Never recorded for repair |
+| `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` | block | Mine style/mode/node readings: timber, ore veins, paths, work rock, smelt stations, fuel and lamps |
+| `folkways_vanilla:building/mine/ore_items` | item | Ore items found in mine storage count as an ore store for prospecting |
 
 **Extension mods**
 

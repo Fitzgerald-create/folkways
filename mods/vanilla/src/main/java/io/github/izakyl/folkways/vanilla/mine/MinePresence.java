@@ -104,7 +104,7 @@ public final class MinePresence implements HoldingKind {
     private Summary advance(ServerLevel level, ZoneView zone, List<Body> bodies) {
         Set<BlockPos> cells = zone.cells();
         List<BlockPos> stores = MineStore.positions(level, cells);
-        MineStyles.Reading reading = styles.observe(level, zone, stores.size());
+        MineStyles.Reading reading = styles.observe(level, zone, stores);
         BuildingProfile profile = reading != null ? reading.profile()
             : BuildingProfiles.of(MineContent.PROFILE).orElse(null);
         MineSettings settings = MineSettings.of(profile);
@@ -112,7 +112,7 @@ public final class MinePresence implements HoldingKind {
         String style = reading != null && reading.evaluation().style().status()
                 == io.github.izakyl.folkways.core.building.api.BuildingEvaluation.AxisStatus.MATCHED
             ? reading.evaluation().style().matched().orElse(null) : null;
-        int required = settings.attendanceFor(style);
+        int required = settings.attendanceFor(profile, style);
         int attendance = attendance(level, zone, bodies, settings.radius());
         MineCycles.Cycle cycle = cycles.of(zone.id());
         long now = level.getGameTime();

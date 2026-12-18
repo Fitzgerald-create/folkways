@@ -42,11 +42,33 @@ public final class BuildingProfile {
         }
     }
 
-    public record Root(String id, Optional<String> name, BuildingCondition when) {
+    public record Root(String id, Optional<String> name, BuildingCondition when, List<BuildingEffect> effects,
+                       Map<String, Double> attributes) {
         public Root {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(when, "when");
+            Objects.requireNonNull(effects, "effects");
+            Objects.requireNonNull(attributes, "attributes");
+            effects = List.copyOf(effects);
+            java.util.LinkedHashMap<String, Double> copied = new java.util.LinkedHashMap<>();
+            attributes.forEach((key, value) -> {
+                if (key == null || key.isBlank() || value == null || !Double.isFinite(value)) {
+                    throw new IllegalArgumentException("root attributes must be named finite numbers");
+                }
+                copied.put(key, value);
+            });
+            attributes = java.util.Collections.unmodifiableMap(copied);
+        }
+
+        public Root(String id, Optional<String> name, BuildingCondition when) {
+            this(id, name, when, List.of(), Map.of());
+        }
+
+        /** One structured numeric attribute declared on the root, or the fallback when it is absent. */
+        public double attribute(String key, double fallback) {
+            Double held = attributes.get(key);
+            return held == null ? fallback : held;
         }
     }
 
