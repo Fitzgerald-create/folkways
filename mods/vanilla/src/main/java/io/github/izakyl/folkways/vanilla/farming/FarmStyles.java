@@ -9,6 +9,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.building.api.BuildingStability;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSource;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
+import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
@@ -102,10 +103,12 @@ final class FarmStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        FacilityScenerySources.remove(FarmingContent.PLOT, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        FacilityScenerySources.clearFamily(FarmingContent.PLOT);
     }
 
     /** The metric snapshot one farm sample produced. */
@@ -244,6 +247,8 @@ final class FarmStyles {
         if (accepted != state.published) {
             state.published = accepted;
             publish(zone.id(), accepted);
+            FacilityScenerySources.publish(FarmingContent.PLOT, zone.id(), level.dimension(), zone.cells(),
+                accepted);
         }
         state.dirty = accepted != raw;
     }

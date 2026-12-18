@@ -1648,5 +1648,11 @@
   "folkways.debug.here.player_only": "请以玩家身份执行此命令",
   "folkways.debug.here.none": "此位置没有覆盖它的殖民地设施",
   "folkways.debug.here.heading": "位置 (%s) 的 %s 设施",
-  "folkways.debug.here.facility": "%s（%s）id=%s"
+  "folkways.debug.here.facility": "%s（%s）id=%s",
+  "folkways.debug.scenery.heading": "(%s) 所在 %s 的风景值",
+  "folkways.debug.scenery.settings": "配置：local_radius=%s local_top_n=%s distance_exponent=%s repeat_decay=%s diversity_weight=%s display_scale=%s",
+  "folkways.debug.scenery.local": "局部值 %s，展示值 %s/100（原始 %s）",
+  "folkways.debug.scenery.region": "区域指数 %s，展示值 %s/100（原始 %s，来源 %s）",
+  "folkways.debug.scenery.source": "%s 家族=%s 分数=%s 权重=%s 生效=%s",
+  "folkways.debug.scenery.none": "此处没有局部风景来源"
 }

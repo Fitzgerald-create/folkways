@@ -20,6 +20,7 @@ import io.github.izakyl.folkways.vanilla.farming.Felling;
 import io.github.izakyl.folkways.vanilla.forestry.stand.StandPlan;
 import io.github.izakyl.folkways.vanilla.forestry.stand.TreeSpecies;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
+import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
@@ -91,10 +92,12 @@ final class ForestryStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        FacilityScenerySources.remove(ForestryContent.FORESTRY, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        FacilityScenerySources.clearFamily(ForestryContent.FORESTRY);
     }
 
     /** The metric snapshot one forestry sample produced. */
@@ -240,6 +243,8 @@ final class ForestryStyles {
         if (accepted != state.published) {
             state.published = accepted;
             publish(zone.id(), accepted);
+            FacilityScenerySources.publish(ForestryContent.FORESTRY, zone.id(), level.dimension(), zone.cells(),
+                accepted);
         }
         state.dirty = accepted != raw;
     }

@@ -19,6 +19,7 @@ import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
+import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
@@ -116,10 +117,12 @@ final class PastureStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        FacilityScenerySources.remove(PastureContent.PASTURE, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        FacilityScenerySources.clearFamily(PastureContent.PASTURE);
     }
 
     /** The metric snapshot one pasture sample produced. */
@@ -278,6 +281,8 @@ final class PastureStyles {
         if (accepted != state.published) {
             state.published = accepted;
             publish(zone.id(), accepted);
+            FacilityScenerySources.publish(PastureContent.PASTURE, zone.id(), level.dimension(), zone.cells(),
+                accepted);
         }
         state.dirty = accepted != raw;
     }

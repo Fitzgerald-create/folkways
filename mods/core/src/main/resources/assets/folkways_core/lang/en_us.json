@@ -1648,5 +1648,11 @@
   "folkways.debug.here.player_only": "Run this command as a player",
   "folkways.debug.here.none": "No colony facility covers this position",
   "folkways.debug.here.heading": "Colony facilities at (%s) in %s",
-  "folkways.debug.here.facility": "%s (%s) id=%s"
+  "folkways.debug.here.facility": "%s (%s) id=%s",
+  "folkways.debug.scenery.heading": "Scenery at (%s) in %s",
+  "folkways.debug.scenery.settings": "Settings: local_radius=%s local_top_n=%s distance_exponent=%s repeat_decay=%s diversity_weight=%s display_scale=%s",
+  "folkways.debug.scenery.local": "Local value %s, display %s/100 (raw %s)",
+  "folkways.debug.scenery.region": "Regional index %s, display %s/100 (raw %s, sources %s)",
+  "folkways.debug.scenery.source": "%s family=%s score=%s weight=%s effective=%s",
+  "folkways.debug.scenery.none": "No local scenery source contributes here"
 }

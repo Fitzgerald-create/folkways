@@ -260,6 +260,7 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.feed.api.FeedProfiles::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.machine.api.MachineRules::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.processing.api.ProcessingProfiles::reload);
+            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.scenery.api.ScenerySettings::reload);
         });
         NeoForge.EVENT_BUS.addListener(Charters::tick);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.class, event -> {
@@ -395,6 +396,7 @@ public final class FolkwaysCoreMod {
         Cadence.forgetServer();
         ColonyFront.forgetAll();
         Shelves.forgetServer();
+        io.github.izakyl.folkways.core.scenery.api.SceneryField.clear();
     }
 
     private static void reportDegradedMixins(FMLCommonSetupEvent event) {

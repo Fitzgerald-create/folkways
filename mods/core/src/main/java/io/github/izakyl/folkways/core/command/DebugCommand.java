@@ -17,6 +17,10 @@ import io.github.izakyl.folkways.core.machine.api.MachineRules;
 import io.github.izakyl.folkways.core.output.api.OutputProfile;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.processing.api.ProcessingProfiles;
+import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
+import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +70,7 @@ public final class DebugCommand {
                 .then(Commands.argument("animal", StringArgumentType.string())
                     .executes(context -> feed(context.getSource(),
                         StringArgumentType.getString(context, "animal")))))
+            .then(Commands.literal("scenery").executes(context -> scenery(context.getSource())))
             .then(Commands.literal("here").executes(context -> here(context.getSource())));
     }
 
@@ -80,6 +85,8 @@ public final class DebugCommand {
         add(lines, "feed", FeedProfiles.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         add(lines, "machine", MachineRules.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "scenery", ScenerySettings.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         source.sendSuccess(() -> Component.translatable(TOKEN + ".diagnostics.heading", lines.size()), false);
         if (lines.isEmpty()) {
@@ -204,6 +211,42 @@ public final class DebugCommand {
             source.sendSuccess(() -> Component.literal("config " + FeedProfiles.config()), false);
         }, () -> source.sendFailure(Component.translatable(TOKEN + ".feed_missing", animal.get())));
         return FeedProfiles.dietFor(animal.get()).isPresent() ? 1 : 0;
+    }
+
+    private static int scenery(CommandSourceStack source) {
+        ServerPlayer player;
+        try {
+            player = source.getPlayerOrException();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+            source.sendFailure(Component.translatable(TOKEN + ".here.player_only"));
+            return 0;
+        }
+        ServerLevel level = player.serverLevel();
+        BlockPos block = player.blockPosition();
+        SceneryValue local = SceneryField.local(level.dimension(), block);
+        SceneryValue region = SceneryField.region(level.dimension());
+        ScenerySettings settings = ScenerySettings.current();
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.heading",
+            block.getX() + ", " + block.getY() + ", " + block.getZ(),
+            level.dimension().location().toString()), false);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.settings", settings.localRadius(),
+            settings.localTopN(), settings.distanceExponent(), settings.repeatDecay(), settings.diversityWeight(),
+            settings.displayScale()), false);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.local", local.value(), local.display(),
+            local.raw()), false);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.region", region.value(), region.display(),
+            region.raw(), SceneryField.sourcesIn(level.dimension()).size()), false);
+        if (local.contributions().isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.none")
+                .withStyle(ChatFormatting.GRAY), false);
+            return 1;
+        }
+        for (SceneryValue.Contribution contribution : local.contributions()) {
+            ScenerySource item = contribution.source();
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.source", item.id().toString(),
+                item.family().toString(), item.score(), contribution.weight(), contribution.effective()), false);
+        }
+        return 1;
     }
 
     private static int here(CommandSourceStack source) {

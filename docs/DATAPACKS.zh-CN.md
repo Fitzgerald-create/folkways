@@ -304,14 +304,29 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
+统一风景值读取层的调参文件放在 `data/<ns>/folkways/scenery/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `ScenerySettings.diagnostics()` 中并跳过。所有字段均可省略，内置默认取最保守的中性值：`local_radius`（默认 0，只读取同一锚点上的来源）、`local_top_n`（整数，默认 1）、`distance_exponent`（默认 1）、`repeat_decay`（0–1，默认 0，同一来源家族只计最强一个）、`diversity_weight`（默认 0）与 `display_scale`（默认 100，0–1 的值按 ×100 展示）。读取值按需从设施通过 `folkways_core:scenery` 效果键显式发布的来源推导，在来源或配置变化前缓存，不写入存档。
+
+```json
+{
+  "schema_version": 1,
+  "local_radius": 0.0,
+  "local_top_n": 1,
+  "distance_exponent": 1.0,
+  "repeat_decay": 0.0,
+  "diversity_weight": 0.0,
+  "display_scale": 100.0
+}
+```
+
 ## 调试命令
 
 `/folkways debug`（权限等级 2）从玩法与卡片使用的同一批注册表读取答案，只读查询、不改动世界：
 
-- `diagnostics` 列出上次重载中被跳过或无法读取的建筑、产出、加工、饲料与机械档案；没有问题时也会明确说明。
+- `diagnostics` 列出上次重载中被跳过或无法读取的建筑、产出、加工、饲料、机械与风景配置档案；没有问题时也会明确说明。
 - `settings` 打印四项设施效果上限（主产出数量、高阶概率、精品概率、风景值）、每项来自默认值还是 `folkways_core-server.toml` 覆盖值，以及评级到等级的映射与等级产出加成。
 - `profiles` 列出已加载的建筑、产出、加工、饲料与机械档案 ID 与数量。
 - `building <id>`、`output <id>` 与 `feed <animal>` 打印一份已加载档案：参数、风格、节点、条目，或食性与栏舍投料配置。
+- `scenery` 打印玩家所在方块的局部与区域风景读数（0–1 值与 0–100 展示值）、当前风景配置与参与来源。
 - `here` 列出覆盖玩家所在方块的殖民地设施及其参数与卡片行。
 
 ## 标签

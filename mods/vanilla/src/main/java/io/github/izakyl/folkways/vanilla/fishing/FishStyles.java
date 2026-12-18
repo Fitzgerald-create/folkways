@@ -19,6 +19,7 @@ import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import io.github.izakyl.folkways.core.world.api.Reach;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
+import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -96,10 +97,12 @@ final class FishStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        FacilityScenerySources.remove(FishingContent.FISHERY, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        FacilityScenerySources.clearFamily(FishingContent.FISHERY);
     }
 
     private static TagKey<Block> blockTag(String path) {
@@ -250,6 +253,8 @@ final class FishStyles {
         if (accepted != state.published) {
             state.published = accepted;
             publish(zone.id(), accepted);
+            FacilityScenerySources.publish(FishingContent.FISHERY, zone.id(), level.dimension(), zone.cells(),
+                accepted);
         }
         state.dirty = accepted != raw;
         return new Reading(profile, metrics, grade, accepted);

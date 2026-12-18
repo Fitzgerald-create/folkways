@@ -432,19 +432,41 @@ and tilling for its drill, saw, harvester and plough on matching parcel roles.
 }
 ```
 
+Scenery tuning for the unified read layer lives at `data/<ns>/folkways/scenery/config.json` and reloads with data
+packs; invalid files are logged, reported in `ScenerySettings.diagnostics()` and skipped. Every field is optional and
+the shipped defaults are the most conservative neutral values: `local_radius` (default 0: only a source at the same
+anchor), `local_top_n` (integer, default 1), `distance_exponent` (default 1), `repeat_decay` (0–1, default 0: only the
+strongest source of one family counts), `diversity_weight` (default 0) and `display_scale` (default 100: a 0–1 value
+is shown as value × 100). Readings are derived on demand from the explicit sources facilities publish through the
+`folkways_core:scenery` effect key, cached until a source or the config changes, and never saved to the world.
+
+```json
+{
+  "schema_version": 1,
+  "local_radius": 0.0,
+  "local_top_n": 1,
+  "distance_exponent": 1.0,
+  "repeat_decay": 0.0,
+  "diversity_weight": 0.0,
+  "display_scale": 100.0
+}
+```
+
 ## Debug commands
 
 `/folkways debug` (permission level 2) answers read-only questions from the same registries gameplay and cards use,
 without changing the world:
 
-- `diagnostics` lists the skipped or unreadable building, output, processing, feed and machine profiles from the last
-  reload, and says so when there are none.
+- `diagnostics` lists the skipped or unreadable building, output, processing, feed, machine and scenery profiles
+  from the last reload, and says so when there are none.
 - `settings` prints the four facility effect ceilings (output count, high-tier chance, premium chance, scenery), whether
   each comes from the default or a `folkways_core-server.toml` override, and the grade-to-level map with its output
   bonuses.
 - `profiles` lists the loaded ids and counts for building, output, processing, feed and machine profiles.
 - `building <id>`, `output <id>` and `feed <animal>` print one loaded profile: parameters, styles, nodes, entries or
   the diet and pen delivery config.
+- `scenery` prints the local and regional scenery readings at the player's block (0–1 value and 0–100 display value),
+  the active scenery settings and the contributing sources.
 - `here` lists the colony facilities covering the player's block, with their parameters and card lines.
 
 ## Tags

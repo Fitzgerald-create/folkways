@@ -18,6 +18,7 @@ import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import io.github.izakyl.folkways.vanilla.machine.VanillaMachines;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
+import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -103,10 +104,12 @@ final class MineStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        FacilityScenerySources.remove(MineContent.ID, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        FacilityScenerySources.clearFamily(MineContent.ID);
     }
 
     private static TagKey<Block> blockTag(String path) {
@@ -251,6 +254,8 @@ final class MineStyles {
         if (accepted != state.published) {
             state.published = accepted;
             publish(zone.id(), accepted);
+            FacilityScenerySources.publish(MineContent.ID, zone.id(), level.dimension(), zone.cells(),
+                accepted);
         }
         state.dirty = accepted != raw;
         return new Reading(profile, metrics, grade, accepted);
