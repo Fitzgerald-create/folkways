@@ -152,6 +152,7 @@
   "folkways.doing.folkways_vanilla.setting_table": "佈置餐桌",
   "folkways.doing.folkways_vanilla.setting_table.about": "擺上%s",
   "folkways.doing.folkways_vanilla.shearing": "剪毛",
+  "folkways.doing.folkways_vanilla.moving_animal": "搬運動物",
   "folkways.doing.folkways_vanilla.sleeping": "睡覺",
   "folkways.doing.folkways_vanilla.strolling": "散步",
   "folkways.doing.folkways_vanilla.taking_supplies": "正在領取補給",
@@ -1153,5 +1154,7 @@
   "folkways_vanilla.pasture.feed.quality.premium": "精品",
   "folkways_vanilla.pasture.feed.guarantee": "精品飼料保底：%s",
   "folkways_vanilla.pasture.feed.guarantee.active": "生效",
-  "folkways_vanilla.pasture.feed.guarantee.inactive": "未生效"
+  "folkways_vanilla.pasture.feed.guarantee.inactive": "未生效",
+  "folkways_vanilla.pasture.move_animal": "把動物移到這裡",
+  "folkways_vanilla.pasture.handling.pending": "待搬運動物：%s"
 }

@@ -22,9 +22,20 @@ import io.github.izakyl.folkways.core.front.api.Fronts;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
+import io.github.izakyl.folkways.core.handling.api.AnimalHandling;
+import io.github.izakyl.folkways.core.handling.api.AnimalHandlings;
+import io.github.izakyl.folkways.core.handling.api.HandlingMode;
+import io.github.izakyl.folkways.core.handling.api.HandlingRefusal;
+import io.github.izakyl.folkways.core.handling.api.PenFunction;
+import io.github.izakyl.folkways.core.handling.api.PenRef;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.plan.api.Before;
 import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.plan.api.Workshop;
 import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
+import io.github.izakyl.folkways.core.work.api.Node;
+import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -42,17 +53,30 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.phys.AABB;
 
 final class PasturePresence implements HoldingKind {
 
     private static final String TAG_MADE = "made";
     private static final String TAG_FEED = "feed";
     private static final String TAG_GRAZING = "grazing";
+    private static final String TAG_ORDERS = "orders";
     private static final String FEED_DEPOSIT = "feed_deposit";
+    private static final String MOVE_ANIMAL = "move_animal";
 
-    private static final List<Card.Element> ELEMENTS = List.of(new Card.Element.Button(
-        FEED_DEPOSIT, Optional.of(ResourceLocation.withDefaultNamespace("wheat")), Map.of(),
-        Optional.of(new Card.Label("folkways_vanilla.pasture.feed.deposit", true))));
+    private static final List<Card.Element> ELEMENTS = List.of(
+        new Card.Element.Button(
+            FEED_DEPOSIT, Optional.of(ResourceLocation.withDefaultNamespace("wheat")), Map.of(),
+            Optional.of(new Card.Label("folkways_vanilla.pasture.feed.deposit", true))),
+        new Card.Element.Target(
+            MOVE_ANIMAL, Card.Pick.ENTITY, Optional.of(ResourceLocation.withDefaultNamespace("lead")),
+            Optional.of(new Card.Label("folkways_vanilla.pasture.move_animal", true)), true, Map.of()));
+
+    private record MoveOrder(UUID animal, PenRef target, PenFunction function, boolean manual, UUID sourceZone) {
+    }
 
     private final Colony colony;
 
@@ -71,6 +95,14 @@ final class PasturePresence implements HoldingKind {
     private final Apiaries apiaries;
 
     private final Map<UUID, Map<Herd.Job, PenChores>> pens = new LinkedHashMap<>();
+
+    private final Map<UUID, MoveOrder> orders = new LinkedHashMap<>();
+
+    private final Map<UUID, TransferState> transfers = new LinkedHashMap<>();
+
+    private final Map<UUID, Map<UUID, HandlingRefusal>> failures = new LinkedHashMap<>();
+
+    private boolean ordersChanged;
 
     PasturePresence(Colony colony) {
         this.colony = colony;
@@ -100,6 +132,28 @@ final class PasturePresence implements HoldingKind {
                     }
                 }
             });
+            kept.blob(TAG_ORDERS).ifPresent(saved -> loadOrders(Reader.of(saved)));
+        }
+    }
+
+    Colony colony() {
+        return colony;
+    }
+
+    private void loadOrders(Reader saved) {
+        for (Reader entry : saved.children("entries")) {
+            Optional<UUID> animal = entry.uuid("animal");
+            Optional<UUID> zone = entry.uuid("zone");
+            Optional<String> parcel = entry.string("parcel");
+            Optional<ResourceLocation> role = entry.id("role");
+            Optional<ResourceLocation> function = entry.id("function");
+            if (animal.isEmpty() || zone.isEmpty() || parcel.isEmpty() || role.isEmpty() || function.isEmpty()) {
+                continue;
+            }
+            PenFunction wanted = "nursery".equals(function.get().getPath())
+                ? PenFunction.NURSERY : PenFunction.ORDINARY;
+            orders.put(animal.get(), new MoveOrder(animal.get(),
+                new PenRef(zone.get(), parcel.get(), role.get()), wanted, true, null));
         }
     }
 
@@ -141,8 +195,31 @@ final class PasturePresence implements HoldingKind {
         herd.enclosure(zone.id()).flatMap(PasturePresence::warning)
             .ifPresent(found -> lines.add(Line.blocked(Notice.of(found))));
         lines.addAll(feedLines(zone, view));
+        lines.addAll(handlingLines(zone));
         lines.addAll(made.lines(zone, view));
         return List.copyOf(lines);
+    }
+
+    private List<Line> handlingLines(ZoneView zone) {
+        List<Line> lines = new ArrayList<>();
+        long pending = orders.values().stream().filter(order -> affects(order, zone.id())).count();
+        if (pending > 0L) {
+            lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.handling.pending", pending)));
+        }
+        Map<UUID, HandlingRefusal> failed = failures.get(zone.id());
+        if (failed != null && !failed.isEmpty()) {
+            for (HandlingRefusal why : new LinkedHashSet<>(failed.values())) {
+                lines.add(Line.blocked(Notice.of(why)));
+            }
+        }
+        return lines;
+    }
+
+    private static boolean affects(MoveOrder order, UUID zone) {
+        if (order.target() != null) {
+            return order.target().zone().equals(zone) || zone.equals(order.sourceZone());
+        }
+        return zone.equals(order.sourceZone());
     }
 
     private List<Line> feedLines(ZoneView zone, ColonyView view) {
@@ -219,6 +296,9 @@ final class PasturePresence implements HoldingKind {
     @Override
     public Optional<List<DefinedFacilities.Problem>> act(Held held, ServerPlayer by, String routine,
             Map<String, Value> arguments) {
+        if (MOVE_ANIMAL.equals(routine)) {
+            return Optional.of(moveAnimal(held, by, routine, arguments));
+        }
         if (!FEED_DEPOSIT.equals(routine)) {
             return Optional.empty();
         }
@@ -231,6 +311,43 @@ final class PasturePresence implements HoldingKind {
             return Optional.of(List.of(new DefinedFacilities.Problem(routine, "refused", "feed")));
         }
         return Optional.of(List.of());
+    }
+
+    private List<DefinedFacilities.Problem> moveAnimal(Held held, ServerPlayer by, String routine,
+            Map<String, Value> arguments) {
+        ZoneView zone = held.zone().orElse(null);
+        if (zone == null || !zone.delegation().equals(PastureContent.PASTURE)) {
+            return List.of(new DefinedFacilities.Problem(routine, "refused", "pasture"));
+        }
+        List<Parcel> pens = PastureTargeting.penParcels(zone);
+        Parcel chosen = pens.stream().filter(parcel -> PastureTargeting.function(parcel) == PenFunction.ORDINARY)
+            .findFirst().or(() -> pens.stream().findFirst()).orElse(null);
+        if (chosen == null || !(arguments.get("target") instanceof Value.Text text)) {
+            return List.of(new DefinedFacilities.Problem(routine, "refused", "pasture"));
+        }
+        UUID animal;
+        try {
+            animal = UUID.fromString(text.value());
+        } catch (IllegalArgumentException malformed) {
+            return List.of(new DefinedFacilities.Problem(routine, "refused", "pasture"));
+        }
+        Entity entity = by.serverLevel().getEntity(animal);
+        if (!(entity instanceof Animal)) {
+            return List.of(new DefinedFacilities.Problem(routine, "refused", "pasture"));
+        }
+        PenRef target = PenRef.of(zone, chosen);
+        requestManual(new MoveOrder(animal, target, PastureTargeting.function(chosen), true, zone.id()));
+        return List.of();
+    }
+
+    private void requestManual(MoveOrder order) {
+        orders.put(order.animal(), order);
+        transfers.remove(order.animal());
+        failures.values().forEach(found -> found.remove(order.animal()));
+        failures.values().removeIf(Map::isEmpty);
+        ordersChanged = true;
+        remember();
+        sweep.nudge();
     }
 
     private static Optional<PastureNotice> warning(Enclosure enclosure) {
@@ -273,12 +390,55 @@ final class PasturePresence implements HoldingKind {
             for (Herd.Tally tally : tallies) {
                 settle(tally);
             }
+            scanNursery(view, front);
             colony.publish(PastureContent.ID, view.dimension(), udders);
         }
         retireAllBut(standing);
         herd.settle(server.overworld().getGameTime());
-        if (made.consumeChanged() || feedChanged) {
+        if (made.consumeChanged() || feedChanged || ordersChanged) {
             remember();
+        }
+    }
+
+    private void scanNursery(ColonyView view, FrontView front) {
+        ServerLevel level = view.level();
+        for (ZoneView zone : PastureTargeting.pastureZones(front, level)) {
+            for (Parcel parcel : PastureTargeting.penParcels(zone)) {
+                if (!ParcelRoles.isNurseryPen(parcel)) {
+                    continue;
+                }
+                AABB bounds = PastureTargeting.bounds(level, zone, parcel);
+                for (Animal beast : level.getEntitiesOfClass(Animal.class, bounds, Animal::isAlive)) {
+                    if (beast.isBaby() || beast.isRemoved() || orders.containsKey(beast.getUUID())) {
+                        continue;
+                    }
+                    if (!PastureTargeting.contains(level, zone, parcel, WalkRoutes.feet(beast))) {
+                        continue;
+                    }
+                    orders.put(beast.getUUID(), new MoveOrder(beast.getUUID(), null, PenFunction.ORDINARY,
+                        false, zone.id()));
+                    ordersChanged = true;
+                }
+            }
+        }
+        for (var entries = orders.entrySet().iterator(); entries.hasNext(); ) {
+            Map.Entry<UUID, MoveOrder> entry = entries.next();
+            MoveOrder order = entry.getValue();
+            if (order.manual()) {
+                continue;
+            }
+            UUID anchor = order.target() != null ? order.target().zone() : order.sourceZone();
+            if (anchor == null || PastureTargeting.zone(front, level, anchor).isEmpty()) {
+                continue;
+            }
+            Entity beast = level.getEntity(order.animal());
+            if (!(beast instanceof Animal animal) || !animal.isAlive() || animal.isRemoved()) {
+                entries.remove();
+                UUID animal = order.animal();
+                failures.values().forEach(found -> found.remove(animal));
+                failures.values().removeIf(Map::isEmpty);
+                ordersChanged = true;
+            }
         }
     }
 
@@ -361,9 +521,11 @@ final class PasturePresence implements HoldingKind {
         PastureFeedGuard.forget(colony.id());
         made.untally();
         retireAllBut(Set.of());
+        transfers.clear();
+        failures.clear();
         herd.close();
         apiaries.close();
-        if (made.consumeChanged() || feedChanged) {
+        if (made.consumeChanged() || feedChanged || ordersChanged) {
             remember();
         }
     }
@@ -395,7 +557,135 @@ final class PasturePresence implements HoldingKind {
             pen.values().forEach(chores -> chores.goals(view.level(), work, nurturer));
             work.forEach(goal -> goals.add(goal.atFacility(id)));
         });
+        goals.addAll(handlingGoals(view, Fronts.of(colony)));
         return goals;
+    }
+
+    private List<Grown> handlingGoals(ColonyView view, FrontView front) {
+        ServerLevel level = view.level();
+        List<Grown> goals = new ArrayList<>();
+        for (MoveOrder order : List.copyOf(orders.values())) {
+            UUID anchorId = order.target() != null ? order.target().zone() : order.sourceZone();
+            if (anchorId == null || PastureTargeting.zone(front, level, anchorId).isEmpty()) {
+                continue;
+            }
+            Entity found = level.getEntity(order.animal());
+            if (!(found instanceof Animal beast) || !beast.isAlive() || beast.isRemoved()) {
+                if (order.manual()) {
+                    recordFailureAt(anchorId, order.animal(), HandlingRefusal.ANIMAL_GONE);
+                } else {
+                    finishOrder(order.animal());
+                }
+                continue;
+            }
+            if (order.target() != null && PastureTargeting.inside(front, level, order.target(), beast)) {
+                finishOrder(order.animal());
+                continue;
+            }
+            TransferState task = transfers.get(order.animal());
+            if (task == null || task.target != order.target() || task.function != order.function()
+                    || task.manual != order.manual() || !java.util.Objects.equals(task.sourceZone, order.sourceZone())) {
+                task = new TransferState(order.animal(), order.sourceZone(), order.target(), order.function());
+                task.manual = order.manual();
+                transfers.put(order.animal(), task);
+            }
+            WorldPos site = WorldPos.of(level, beast.blockPosition());
+            List<AnimalMoveNode.Phase> phases = new ArrayList<>();
+            if (!order.manual() && order.target() == null) {
+                phases.add(AnimalMoveNode.Phase.MOVE_OUT_OF_NURSERY);
+            }
+            phases.add(AnimalMoveNode.Phase.APPROACH_ANIMAL);
+            AnimalHandling handling = AnimalHandlings.of(beast);
+            if (handling.mode(beast) == HandlingMode.LEAD && beast instanceof Mob) {
+                phases.add(AnimalMoveNode.Phase.OPEN_GATE);
+                phases.add(AnimalMoveNode.Phase.LEAD_ANIMAL);
+            } else {
+                phases.add(AnimalMoveNode.Phase.CARRY_ANIMAL);
+                phases.add(AnimalMoveNode.Phase.MOVE_TO_PEN);
+            }
+            phases.add(AnimalMoveNode.Phase.RELEASE_ANIMAL);
+            List<Node> nodes = new ArrayList<>();
+            for (AnimalMoveNode.Phase phase : phases) {
+                nodes.add(nodeFor(phase, task, site, anchorId));
+            }
+            List<Before> links = new ArrayList<>();
+            for (int index = 1; index < nodes.size(); index++) {
+                links.add(new Before(nodes.get(index - 1).id(), nodes.get(index).id()));
+            }
+            goals.add(new Grown(nodes, links).atFacility(anchorId).byOneWorker());
+        }
+        return goals;
+    }
+
+    private Node nodeFor(AnimalMoveNode.Phase phase, TransferState task, WorldPos site, UUID facility) {
+        return switch (phase) {
+            case MOVE_OUT_OF_NURSERY -> new MoveOutOfNurseryNode(this, task, site, facility);
+            case APPROACH_ANIMAL -> new ApproachAnimalNode(this, task, site, facility);
+            case OPEN_GATE -> new OpenGateNode(this, task, site, facility);
+            case CARRY_ANIMAL -> new CarryAnimalNode(this, task, site, facility);
+            case MOVE_TO_PEN -> new MoveToPenNode(this, task, site, facility);
+            case LEAD_ANIMAL -> new LeadAnimalNode(this, task, site, facility);
+            case RELEASE_ANIMAL -> new ReleaseAnimalNode(this, task, site, facility);
+        };
+    }
+
+    private boolean current(TransferState task) {
+        return transfers.get(task.animal) == task;
+    }
+
+    void recordFailure(TransferState task, HandlingRefusal why) {
+        if (!current(task)) {
+            return;
+        }
+        if (task.target != null) {
+            recordFailureAt(task.target.zone(), task.animal, why);
+        }
+        if (task.sourceZone != null) {
+            recordFailureAt(task.sourceZone, task.animal, why);
+        }
+    }
+
+    private void recordFailureAt(UUID zone, UUID animal, HandlingRefusal why) {
+        failures.computeIfAbsent(zone, id -> new LinkedHashMap<>()).put(animal, why);
+    }
+
+    void phaseDone(TransferState task) {
+        if (!current(task)) {
+            return;
+        }
+        failures.values().forEach(found -> found.remove(task.animal));
+        failures.values().removeIf(Map::isEmpty);
+    }
+
+    void aimed(TransferState task) {
+        if (!current(task)) {
+            return;
+        }
+        MoveOrder order = orders.get(task.animal);
+        if (order != null && order.target() == null && task.target != null) {
+            orders.put(task.animal, new MoveOrder(task.animal, task.target, task.function, order.manual(),
+                task.sourceZone));
+            ordersChanged = true;
+        }
+    }
+
+    void complete(TransferState task) {
+        if (!current(task)) {
+            return;
+        }
+        finishOrder(task.animal);
+    }
+
+    private void finishOrder(UUID animal) {
+        MoveOrder removed = orders.remove(animal);
+        transfers.remove(animal);
+        failures.values().forEach(found -> found.remove(animal));
+        failures.values().removeIf(Map::isEmpty);
+        if (removed != null && removed.manual()) {
+            ordersChanged = true;
+            remember();
+        }
+        sweep.nudge();
     }
 
     private void retireAllBut(Set<UUID> standing) {
@@ -414,7 +704,20 @@ final class PasturePresence implements HoldingKind {
         CompoundTag grazing = Writer.of().children("entries", grazings.entrySet(), entry ->
             Writer.of().uuid("zone", entry.getKey()).blob("stock", entry.getValue().save()).tag()).tag();
         colony.keep(PastureContent.ID, Writer.of(herd.save()).blob(TAG_MADE, made.save())
-            .blob(TAG_FEED, feed).blob(TAG_GRAZING, grazing).tag());
+            .blob(TAG_FEED, feed).blob(TAG_GRAZING, grazing).blob(TAG_ORDERS, ordersTag()).tag());
         feedChanged = false;
+        ordersChanged = false;
+    }
+
+    private CompoundTag ordersTag() {
+        List<MoveOrder> saved = orders.values().stream().filter(MoveOrder::manual).toList();
+        return Writer.of().children("entries", saved, order -> Writer.of()
+            .uuid("animal", order.animal())
+            .uuid("zone", order.target().zone())
+            .string("parcel", order.target().parcel())
+            .id("role", order.target().role())
+            .id("function", ResourceLocation.fromNamespaceAndPath("folkways_vanilla",
+                order.function().name().toLowerCase(Locale.ROOT)))
+            .tag()).tag();
     }
 }

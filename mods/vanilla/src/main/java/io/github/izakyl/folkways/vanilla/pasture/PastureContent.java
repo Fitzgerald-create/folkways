@@ -37,6 +37,9 @@ public final class PastureContent {
 
     public static final ResourceLocation MILKING = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "milking");
 
+    public static final ResourceLocation MOVING_ANIMAL =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "moving_animal");
+
     public static final ResourceLocation ID =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "pasture");
 
@@ -111,6 +114,7 @@ public final class PastureContent {
     }
 
     public static void declare(Declaring declaring) {
+        io.github.izakyl.folkways.core.handling.api.AnimalHandlings.registerDefault(LivestockHandling.INSTANCE);
         declaring.vocation(VOCATION.ordered(200).grouped(VocationGroup.GATHERING));
         declaring.colony(ID, scope -> {
             scope.activeWhileHeld(PASTURE, APIARY);

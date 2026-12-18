@@ -152,6 +152,7 @@
   "folkways.doing.folkways_vanilla.setting_table": "Setting the table",
   "folkways.doing.folkways_vanilla.setting_table.about": "Setting the table with %s",
   "folkways.doing.folkways_vanilla.shearing": "Shearing",
+  "folkways.doing.folkways_vanilla.moving_animal": "Moving an animal",
   "folkways.doing.folkways_vanilla.sleeping": "Sleeping",
   "folkways.doing.folkways_vanilla.strolling": "Strolling",
   "folkways.doing.folkways_vanilla.taking_supplies": "Taking supplies",
@@ -1153,5 +1154,7 @@
   "folkways_vanilla.pasture.feed.quality.premium": "Premium",
   "folkways_vanilla.pasture.feed.guarantee": "Premium feed guarantee: %s",
   "folkways_vanilla.pasture.feed.guarantee.active": "Active",
-  "folkways_vanilla.pasture.feed.guarantee.inactive": "Inactive"
+  "folkways_vanilla.pasture.feed.guarantee.inactive": "Inactive",
+  "folkways_vanilla.pasture.move_animal": "Move an animal here",
+  "folkways_vanilla.pasture.handling.pending": "Animal moves: %s"
 }

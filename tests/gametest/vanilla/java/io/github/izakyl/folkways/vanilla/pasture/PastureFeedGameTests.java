@@ -308,7 +308,7 @@ public final class PastureFeedGameTests {
             helper.assertTrue(mentions(lines, "folkways_vanilla.pasture.feed.quality.ordinary"),
                 "an unfed ordinary pen shows the ordinary quality label: " + lines);
             List<Card.Element> elements = fixture.presence.elements();
-            helper.assertTrue(elements.size() == 1 && elements.getFirst() instanceof Card.Element.Button button
+            helper.assertTrue(elements.size() == 2 && elements.getFirst() instanceof Card.Element.Button button
                 && button.routine().equals("feed_deposit"), "the pasture card has the feed deposit button");
             HoldingKind apiary = PasturePresence.apiaryHolding(fixture.presence);
             helper.assertTrue(apiary.elements().isEmpty(), "the apiary card has no feed deposit button");

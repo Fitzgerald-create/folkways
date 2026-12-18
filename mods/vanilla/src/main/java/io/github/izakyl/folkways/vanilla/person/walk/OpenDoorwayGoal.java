@@ -142,7 +142,7 @@ public final class OpenDoorwayGoal extends Goal {
         setOpen(mob, mob.level(), doorway, open);
     }
 
-    static void setOpen(Mob mob, Level level, BlockPos doorway, boolean open) {
+    public static void setOpen(Mob mob, Level level, BlockPos doorway, boolean open) {
         BlockState state = level.getBlockState(doorway);
         if (state.getBlock() instanceof DoorBlock door) {
             door.setOpen(mob, level, state, doorway, open);
@@ -155,7 +155,7 @@ public final class OpenDoorwayGoal extends Goal {
         }
     }
 
-    private static boolean openableByHand(BlockState state) {
+    public static boolean openableByHand(BlockState state) {
         return state.getBlock() instanceof FenceGateBlock
             || state.getBlock() instanceof DoorBlock door && door.type().canOpenByHand();
     }
