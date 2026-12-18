@@ -41,7 +41,17 @@ public final class ProcessingProfiles {
     private static final Set<String> SPEC_KEYS = Set.of("item", "tag", "count");
     private static final Set<String> OUTPUT_KEYS = Set.of("item", "count");
 
+    /** A file the last reload skipped or an id it could not read. */
+    public record Diagnostic(String source, String code, String message) {
+        public Diagnostic {
+            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(message, "message");
+        }
+    }
+
     private static volatile Map<ResourceLocation, ProcessingWork> works = Map.of();
+    private static volatile List<Diagnostic> diagnostics = List.of();
 
     private ProcessingProfiles() {
     }
@@ -49,22 +59,38 @@ public final class ProcessingProfiles {
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
         Map<ResourceLocation, ProcessingWork> found = new LinkedHashMap<>();
+        List<Diagnostic> issues = new ArrayList<>();
         var files = resources.listResources(FOLDER, path -> path.getPath().endsWith(".json"));
         List<ResourceLocation> ordered = new ArrayList<>(files.keySet());
         ordered.sort(Comparator.comparing(ResourceLocation::toString));
         for (ResourceLocation file : ordered) {
+            ResourceLocation id;
+            try {
+                id = idOf(file);
+            } catch (Exception failure) {
+                String message = message(failure);
+                issues.add(new Diagnostic(file.toString(), "invalid_id", message));
+                LogUtils.getLogger().warn("Invalid processing work id {}: {}", file, message);
+                continue;
+            }
             try (var reader = files.get(file).openAsReader()) {
                 JsonElement root = JsonParser.parseReader(reader);
                 if (!root.isJsonObject()) {
                     throw new IllegalArgumentException("processing work must be a JSON object");
                 }
-                ResourceLocation id = idOf(file);
                 found.put(id, parse(id, root.getAsJsonObject()));
             } catch (Exception failure) {
-                LogUtils.getLogger().warn("Invalid processing work {}", file, failure);
+                String message = message(failure);
+                issues.add(new Diagnostic(file.toString(), "invalid_processing", message));
+                LogUtils.getLogger().warn("Invalid processing work {}: {}", file, message);
             }
         }
         works = Map.copyOf(found);
+        diagnostics = List.copyOf(issues);
+    }
+
+    private static String message(Exception failure) {
+        return failure.getMessage() == null ? failure.toString() : failure.getMessage();
     }
 
     public static Optional<ProcessingWork> of(ResourceLocation id) {
@@ -74,6 +100,11 @@ public final class ProcessingProfiles {
 
     public static Map<ResourceLocation, ProcessingWork> all() {
         return works;
+    }
+
+    /** Problems found by the last reload: skipped files and unreadable ids. */
+    public static List<Diagnostic> diagnostics() {
+        return diagnostics;
     }
 
     /** Every node serving the facility type, ordered by node id for stable processing and card order. */

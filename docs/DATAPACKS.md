@@ -196,11 +196,12 @@ and readings on the control side. Either side may be omitted; optional `ui.place
 **Facility output**
 
 A facility's main output table is a file at `data/<ns>/folkways/output/<name>.json`, loaded on world start and
-`/reload`; files that fail validation are reported in the log and skipped. A table lists main outputs only, never
-byproducts.
+`/reload`; files that fail validation are reported in the log and skipped, and skipped files and unreadable ids stay
+in `OutputProfiles.diagnostics()`. A table lists main outputs only, never byproducts.
 
 ```json
 {
+  "schema_version": 1,
   "rolls": 2,
   "high_tier_chance": 0.25,
   "entries": [
@@ -216,12 +217,12 @@ byproducts.
   no high-tier entry is available it falls back to ordinary entries, and the other way round.
 - Each entry needs `item`; `weight` (whole number, default 1) sets its share of a draw; `count` is a whole
   number or `{"min", "max"}` (default 1, 0–65536 per draw); `high_tier` marks a high-tier entry.
-- Unknown fields, unknown items and out-of-range values reject the file.
+- `schema_version` (optional, default 1) must be 1. Unknown fields, unknown items and out-of-range values reject the file.
 - The built-in fishery table `folkways_vanilla:fish` lists ordinary cod and salmon and the high-tier rare fish pufferfish and tropical fish; the fish building profile's work-scoped effects adjust its high-tier chance and count through M21. Treasure discoveries stay in `folkways_vanilla:gameplay/fishing_discoveries` and are not entries of this table.
 
 **Facility processing**
 
-A processing work at `data/<ns>/folkways/processing/<name>.json` (work id `<ns>:<name>`) defines one processing node for a facility. Files load on world start and `/reload`; files that fail validation are reported in the log and skipped. Processing works only through existing station, fuel and storage blocks inside the facility cells and the space above them: it registers no block, block entity, container or item, consumes inputs and fuel from those stores, waits `time_ticks`, then settles one main output stack through M21 and the quality rules into the stores. Recipes never produce byproducts.
+A processing work at `data/<ns>/folkways/processing/<name>.json` (work id `<ns>:<name>`) defines one processing node for a facility. Files load on world start and `/reload`; files that fail validation are reported in the log and skipped, and skipped files and unreadable ids stay in `ProcessingProfiles.diagnostics()`. Processing works only through existing station, fuel and storage blocks inside the facility cells and the space above them: it registers no block, block entity, container or item, consumes inputs and fuel from those stores, waits `time_ticks`, then settles one main output stack through M21 and the quality rules into the stores. Recipes never produce byproducts.
 
 ```json
 {
@@ -250,7 +251,7 @@ A processing work at `data/<ns>/folkways/processing/<name>.json` (work id `<ns>:
 }
 ```
 
-- `schema_version`, `facility`, `work` (activity id), `name` (card translation key), `station_tag`, `stores_min` and `recipes` are required. `stations_min` defaults to 1; `stores_min` must be at least 1. `fuel_block_tag` is a block tag for fuel blocks, with `fuel_blocks_min` defaulting to 1 when it is present and 0 otherwise. Blocks matching any processing work's station or fuel tags for the facility are never used as storage.
+- `schema_version` defaults to 1 and only 1 is accepted. `facility`, `work` (activity id), `name` (card translation key), `station_tag`, `stores_min` and `recipes` are required. `stations_min` defaults to 1; `stores_min` must be at least 1. `fuel_block_tag` is a block tag for fuel blocks, with `fuel_blocks_min` defaulting to 1 when it is present and 0 otherwise. Blocks matching any processing work's station or fuel tags for the facility are never used as storage.
 - `premium_chance_add` (0–1, default 0) adds to the facility's premium chance for this work. `classify_outputs` (`true`/`false`, default false) spreads outputs across output stores by item hash instead of always preferring the first store.
 - Each recipe needs `id` (unique in the work; ids without a namespace take the work's namespace), 1–8 `inputs` and `time_ticks` (1–1200000). An input or fuel is `{"item" | "tag", "count"}` with count defaulting to 1. `output` is `{"item", "count"}` with count defaulting to 1.
 - Omitting `output` keeps the input item and its components, changing only count and quality; such identity recipes need one input with count 1 and output count 1. `skip_premium_inputs` (default false) ignores already premium units when selecting inputs. A recipe's `premium_chance_add` is added to the work's value.
@@ -430,6 +431,21 @@ and tilling for its drill, saw, harvester and plough on matching parcel roles.
   "weights": {"power": 0.5, "transmission": 0.5, "actuators": 0.5, "work_area": 0.25}
 }
 ```
+
+## Debug commands
+
+`/folkways debug` (permission level 2) answers read-only questions from the same registries gameplay and cards use,
+without changing the world:
+
+- `diagnostics` lists the skipped or unreadable building, output, processing, feed and machine profiles from the last
+  reload, and says so when there are none.
+- `settings` prints the four facility effect ceilings (output count, high-tier chance, premium chance, scenery), whether
+  each comes from the default or a `folkways_core-server.toml` override, and the grade-to-level map with its output
+  bonuses.
+- `profiles` lists the loaded ids and counts for building, output, processing, feed and machine profiles.
+- `building <id>`, `output <id>` and `feed <animal>` print one loaded profile: parameters, styles, nodes, entries or
+  the diet and pen delivery config.
+- `here` lists the colony facilities covering the player's block, with their parameters and card lines.
 
 ## Tags
 

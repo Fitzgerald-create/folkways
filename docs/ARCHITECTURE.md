@@ -165,6 +165,76 @@ nodes/<name>        fields/<name>   residents/…   …
 Writes go into a `StateDraft` for preview and apply once confirmed; a `Scope` limits what may be written. The
 assistant's tools, buildings' `on_built` scripts and the Starlark runtime (`core/script`) all use this tree.
 
+## Public APIs and data contracts
+
+Other mods and data packs build on Core and Vanilla through stable ids and a small set of public types. The Javadoc
+holds the details; this is the contract overview.
+
+**Stable ids and versioned codecs**
+
+- Parcel roles are stable ids registered in `ParcelRoles` (`folkways_core:default`, `crop_plot`, `fallow`,
+  `plant_nursery`, `pen`, `grazing`, `shelter`, `forest_stand`, `forest_nursery`, `mine_face`, `bench`,
+  `dock`, `water`). `ParcelRoles.register(ParcelRole)` adds one; `ParcelRole` carries its `Schema` and
+  `ParcelSettingsCodec` (the standard codec saves facility values keyed by setting name). A zone's implicit parcel
+  keeps the reserved id `default`; `ZoneParts.of(...)` resolves explicit parcels and that default parcel without
+  changing old single-zone saves (at most 64 parcels, no overlap, all cells inside the zone).
+- `CropPlan` (format 1) is immutable: `SINGLE`, `MIX_STRIPES`, `MIX_CHECKER`, `FALLOW`, `ROTATION` or
+  `NURSERY`, 1–4 distinct crops, rotation group 0–63, period 1–3650; `CropPlan.save()` and `load(CompoundTag)`
+  check its format.
+- `DietProfile` is the reloadable `folkways/feed` record (`animal` or `fallback`, 1–16 feed selectors, positive
+  `daily_demand`). `TreeSpecies` resolves from tags, naming conventions, `TreeSpecies.registerResolver(...)` or
+  `TreeSpecies.register(...)`. `StandPlan` (format 1) holds harvest intensity 0–100, retention 0–1, target and
+  retained species, harvest and regeneration methods, planting species/density and pattern; none of these store tree
+  age, maturity, growth time or trunk diameter.
+- Data files declare `schema_version` (currently 1) and reject unknown fields or unsupported versions. Output and
+  processing reloads keep `diagnostics()` so tooling and `/folkways debug diagnostics` report skipped files and
+  unreadable ids without reading the server log.
+
+```java
+ParcelRoles.register(ParcelRole.plain(ResourceLocation.fromNamespaceAndPath("example", "orchard")));
+ZoneParts parts = ZoneParts.of(zoneId, delegation, zoneCells, defaultSettings, ParcelRoles.CROP_PLOT, parcels);
+CropPlan plan = CropPlan.mixStripes(List.of(ResourceLocation.withDefaultNamespace("wheat"),
+    ResourceLocation.withDefaultNamespace("carrot")));
+TreeSpecies.register(ResourceLocation.fromNamespaceAndPath("example", "peach"),
+    ResourceLocation.fromNamespaceAndPath("example", "peach_log"),
+    ResourceLocation.fromNamespaceAndPath("example", "peach_sapling"),
+    ResourceLocation.fromNamespaceAndPath("example", "peach_leaves"));
+```
+
+**Facility effects, output and quality**
+
+- `EffectScope` is sealed: facility-wide, parcel (role/id), cell (predicate/covered/understory), entity (role/id) or
+  work id. Facility-wide queries never include a narrower scope; profile JSON uses the same names.
+- `FacilityOutput.settle(source, context, modifiers, random)` settles one main-output cycle (`OutputProfile` with
+  `schema_version` 1), `FacilityOutput.settleProduced(...)` gives produced stacks their quality, and
+  `FacilityOutput.deliver(container, batch)` reports delivered units and leftovers. Nothing touches the world before
+  delivery.
+- `QualityId` has a data-component `CODEC` and `STREAM_CODEC`; `QualityApi` reads `id`/`get`/`is`, writes
+  `set`, clears `clear`, and lets a third-party processor declare its own output with `declareOutput(stack, id)`
+  (at most once per delivered stack). `QualityRoll` rolls premium eligibility and chance, `QualityFeedRule` makes a
+  pen's main animal output premium when every used unit was premium, and `QualityPropagation` decides recipe-to-output
+  carry-over from consumed ingredients.
+
+```java
+OutputBatch batch = FacilityOutput.settle(source, context, modifiers, level.getRandom()).orElseThrow();
+QualityRoll roll = QualityRoll.forFacility(context, level, premiumModifiers);
+OutputBatch settled = batch.roll(roll, level.getRandom());
+FacilityOutput.Delivery delivery = FacilityOutput.deliver(container, settled);
+```
+
+**Work, processing, and the social, memory and road interfaces**
+
+- `MachineWork` names what an external machine may do (`folkways_core:till`, `plant`, `harvest`, `fell`,
+  `mine`, `haul` plus custom ids); `MachineRules` reads provider rules and never produces items by itself.
+- `ProcessingWork` (reloadable, `schema_version` 1) describes one facility processing node: station/fuel tags,
+  `stations_min`, `fuel_blocks_min`, `stores_min`, `premium_chance_add`, `classify_outputs` and 1–128 recipes
+  whose outputs are single main-output stacks, never byproducts.
+- `core.front.api.read.Residents` installs a snapshot source (`Residents.Source`) that supplies `Snapshot`,
+  `Relationship` and `SocialMemory` records, and `Residents.listen(Chat)` delivers chat moments; `ColonyTopics`
+  records and selects recent concrete colony events for server-side talk and keeps them in memory only.
+- `core.travel.api` exposes road data through `Passages.register`/`publish`/`published`, `TravelSources`
+  (colony id, bodies, hops) and `TrafficFeedback` (walked and wrong edges).
+
 ## Persistence
 
 Core's `base.persist.upgrade` upgrades raw NBT before any reader sees it. Each module with world data registers steps

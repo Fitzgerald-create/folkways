@@ -1,0 +1,264 @@
+package io.github.izakyl.folkways.core.command;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import io.github.izakyl.folkways.core.FolkwaysConfig;
+import io.github.izakyl.folkways.core.building.api.BuildingProfile;
+import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.colony.api.Colonies;
+import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.facility.api.Facilities;
+import io.github.izakyl.folkways.core.facility.api.Operating;
+import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
+import io.github.izakyl.folkways.core.machine.api.MachineRules;
+import io.github.izakyl.folkways.core.output.api.OutputProfile;
+import io.github.izakyl.folkways.core.output.api.OutputProfiles;
+import io.github.izakyl.folkways.core.processing.api.ProcessingProfiles;
+import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * /folkways debug: query the loaded data packs, the configured facility-effect ceilings and the facility under the
+ * player, without changing the world. Every answer is read from the same registries the gameplay and card use.
+ */
+public final class DebugCommand {
+
+    private static final String TOKEN = "folkways.debug";
+
+    private DebugCommand() {
+    }
+
+    /** The debug branch hung under the shared /folkways root. */
+    public static LiteralArgumentBuilder<CommandSourceStack> debug() {
+        return Commands.literal("debug")
+            .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+            .then(Commands.literal("diagnostics").executes(context -> diagnostics(context.getSource())))
+            .then(Commands.literal("settings").executes(context -> settings(context.getSource())))
+            .then(Commands.literal("profiles").executes(context -> profiles(context.getSource())))
+            .then(Commands.literal("building")
+                .then(Commands.argument("id", StringArgumentType.string())
+                    .executes(context -> building(context.getSource(),
+                        StringArgumentType.getString(context, "id")))))
+            .then(Commands.literal("output")
+                .then(Commands.argument("id", StringArgumentType.string())
+                    .executes(context -> output(context.getSource(),
+                        StringArgumentType.getString(context, "id")))))
+            .then(Commands.literal("feed")
+                .then(Commands.argument("animal", StringArgumentType.string())
+                    .executes(context -> feed(context.getSource(),
+                        StringArgumentType.getString(context, "animal")))))
+            .then(Commands.literal("here").executes(context -> here(context.getSource())));
+    }
+
+    private static int diagnostics(CommandSourceStack source) {
+        List<String> lines = new ArrayList<>();
+        add(lines, "building", BuildingProfiles.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "output", OutputProfiles.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "processing", ProcessingProfiles.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "feed", FeedProfiles.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "machine", MachineRules.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".diagnostics.heading", lines.size()), false);
+        if (lines.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".diagnostics.none")
+                .withStyle(ChatFormatting.GREEN), false);
+        } else {
+            lines.forEach(line -> source.sendSuccess(() -> Component.literal(line).withStyle(ChatFormatting.RED),
+                false));
+        }
+        return lines.size();
+    }
+
+    private static int settings(CommandSourceStack source) {
+        FacilityEffectSettings current = FacilityEffects.settings();
+        FacilityEffectSettings defaults = FacilityEffectSettings.defaults();
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".settings.heading"), false);
+        cap(source, "primary_output_count", current.primaryOutputCountCap(),
+            defaults.primaryOutputCountCap());
+        cap(source, "high_tier_chance", current.highTierChanceCap(), defaults.highTierChanceCap());
+        cap(source, "premium_chance", current.premiumChanceCap(), defaults.premiumChanceCap());
+        cap(source, "scenery", current.sceneryCap(), defaults.sceneryCap());
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".settings.levels",
+            FolkwaysConfig.facilityTierLevels().toString(),
+            FolkwaysConfig.facilityLevelOutputBonuses().toString()), false);
+        return 1;
+    }
+
+    private static void cap(CommandSourceStack source, String key, double value, double fallback) {
+        Component origin = Math.abs(value - fallback) <= 1.0E-9D
+            ? Component.translatable(TOKEN + ".settings.default")
+            : Component.translatable(TOKEN + ".settings.override", fallback);
+        Component line = Component.translatable(TOKEN + ".settings.cap", key, value, origin);
+        source.sendSuccess(() -> line, false);
+    }
+
+    private static int profiles(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".profiles.heading"), false);
+        ids(source, "building", BuildingProfiles.all().keySet());
+        ids(source, "output", OutputProfiles.all().keySet());
+        ids(source, "processing", ProcessingProfiles.all().keySet());
+        ids(source, "feed", FeedProfiles.all().keySet());
+        ids(source, "machine", MachineRules.all().keySet());
+        return 0;
+    }
+
+    private static void ids(CommandSourceStack source, String kind, java.util.Collection<ResourceLocation> ids) {
+        String joined = ids.stream().map(ResourceLocation::toString).sorted().collect(Collectors.joining(", "));
+        source.sendSuccess(() -> Component.literal(kind + " (" + ids.size() + "): " + joined), false);
+    }
+
+    private static int building(CommandSourceStack source, String raw) {
+        Optional<BuildingProfile> found = profile(raw).flatMap(BuildingProfiles::of);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.translatable(TOKEN + ".unknown", "building", raw));
+            return 0;
+        }
+        BuildingProfile profile = found.get();
+        source.sendSuccess(() -> Component.literal("building " + profile.id() + " facility=" + profile.facility()
+            + " variant=" + profile.variant().orElse("-") + " schema=" + profile.schemaVersion()
+            + " craft_slots=" + profile.craftSlots() + " beauty_slots=" + profile.beautySlots()
+            + " sampling=" + profile.sampling()), false);
+        if (!profile.parameters().isEmpty()) {
+            source.sendSuccess(() -> Component.literal("parameters " + profile.parameters()), false);
+        }
+        for (BuildingProfile.Root root : profile.styles()) {
+            root(source, "style", root);
+        }
+        for (BuildingProfile.Root root : profile.modes()) {
+            root(source, "mode", root);
+        }
+        for (BuildingProfile.Node node : profile.nodes()) {
+            source.sendSuccess(() -> Component.literal("node " + name(node.name(), node.id()) + " layer="
+                + node.layer() + " axis=" + node.axisId() + " parents=" + node.parents() + " min_grade="
+                + node.minGrade() + " requires=" + node.requiresMechanism() + " when=" + node.condition()
+                + " effects=" + node.effects()), false);
+        }
+        for (BuildingProfile.Craft craft : profile.craft()) {
+            source.sendSuccess(() -> Component.literal("craft " + name(craft.name(), craft.id()) + " min_grade="
+                + craft.minGrade() + " requires=" + craft.requiresMechanism() + " when=" + craft.when()
+                + " effects=" + craft.effects()), false);
+        }
+        for (BuildingProfile.Beauty beauty : profile.beauty()) {
+            source.sendSuccess(() -> Component.literal("beauty " + name(beauty.name(), beauty.id()) + " min_grade="
+                + beauty.minGrade() + " scenery=" + beauty.scenery() + " requires=" + beauty.requiresMechanism()
+                + " when=" + beauty.when() + " effects=" + beauty.effects()), false);
+        }
+        return 1;
+    }
+
+    private static void root(CommandSourceStack source, String kind, BuildingProfile.Root root) {
+        source.sendSuccess(() -> Component.literal(kind + " " + name(root.name(), root.id()) + " when="
+            + root.when() + " effects=" + root.effects() + " attributes=" + root.attributes()), false);
+    }
+
+    private static String name(Optional<String> key, String fallback) {
+        return key.map(text -> text + "/" + fallback).orElse(fallback);
+    }
+
+    private static int output(CommandSourceStack source, String raw) {
+        Optional<OutputProfile> found = profile(raw).flatMap(OutputProfiles::of);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.translatable(TOKEN + ".unknown", "output", raw));
+            return 0;
+        }
+        OutputProfile profile = found.get();
+        source.sendSuccess(() -> Component.literal("output " + profile.id() + " rolls=" + profile.rolls()
+            + " high_tier_chance=" + profile.highTierChance()), false);
+        profile.entries().forEach(entry -> source.sendSuccess(() -> Component.literal("entry "
+            + BuiltInRegistries.ITEM.getKey(entry.item()) + " weight=" + entry.weight() + " count="
+            + entry.minCount() + ".." + entry.maxCount() + " high_tier=" + entry.highTier()), false));
+        return 1;
+    }
+
+    private static int feed(CommandSourceStack source, String raw) {
+        Optional<ResourceLocation> animal = profile(raw);
+        if (animal.isEmpty()) {
+            source.sendFailure(Component.translatable(TOKEN + ".unknown", "animal", raw));
+            return 0;
+        }
+        FeedProfiles.dietFor(animal.get()).ifPresentOrElse(diet -> {
+            source.sendSuccess(() -> Component.literal("diet " + diet), false);
+            source.sendSuccess(() -> Component.literal("config " + FeedProfiles.config()), false);
+        }, () -> source.sendFailure(Component.translatable(TOKEN + ".feed_missing", animal.get())));
+        return FeedProfiles.dietFor(animal.get()).isPresent() ? 1 : 0;
+    }
+
+    private static int here(CommandSourceStack source) {
+        ServerPlayer player;
+        try {
+            player = source.getPlayerOrException();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+            source.sendFailure(Component.translatable(TOKEN + ".here.player_only"));
+            return 0;
+        }
+        ServerLevel level = player.serverLevel();
+        BlockPos block = player.blockPosition();
+        WorldPos pos = WorldPos.of(level, block);
+        Optional<UUID> colonyId = Facilities.colonyAt(level, pos);
+        if (colonyId.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".here.none"), false);
+            return 0;
+        }
+        MinecraftServer server = player.getServer();
+        Optional<Colony> colony = server == null ? Optional.empty() : Colonies.of(server, colonyId.get());
+        if (colony.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".here.none"), false);
+            return 0;
+        }
+        List<Operating> covering = Facilities.covering(level, colony.get(), pos);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".here.heading", block.getX() + ", "
+            + block.getY() + ", " + block.getZ(), colony.get().id().toString()), false);
+        if (covering.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".here.none"), false);
+            return 0;
+        }
+        for (Operating operating : covering) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".here.facility", operating.title(),
+                operating.kind().toString(), operating.id().toString()), false);
+            if (!operating.parameters().isEmpty()) {
+                source.sendSuccess(() -> Component.literal("parameters " + operating.parameters()), false);
+            }
+            for (Line line : operating.facility().lines(level, Map.of())) {
+                Component text = line instanceof Line.Text shown ? shown.component()
+                    : Component.literal(line.toString());
+                source.sendSuccess(() -> text, false);
+            }
+        }
+        return covering.size();
+    }
+
+    private static Optional<ResourceLocation> profile(String raw) {
+        ResourceLocation id = ResourceLocation.tryParse(raw);
+        return Optional.ofNullable(id);
+    }
+
+    private static <T> void add(List<String> lines, String kind, List<T> diagnostics,
+            Function<T, String> format) {
+        for (T diagnostic : diagnostics) {
+            lines.add("[" + kind + "] " + format.apply(diagnostic));
+        }
+    }
+}

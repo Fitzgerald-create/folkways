@@ -661,6 +661,14 @@ public final class FishMainlineGameTests {
             "the card marks extra craft and beauty entries over the slot limit: " + limitedKeys);
         helper.assertTrue(limitedKeys.contains("folkways.fish.card.style_active"),
             "the card shows the matched fishery-work style: " + limitedKeys);
+        helper.assertTrue(limitedKeys.contains("folkways.card.scenery"),
+            "the card shows the beauty scenery total: " + limitedKeys);
+        helper.assertTrue(limitedKeys.contains("folkways.card.scenery_sources"),
+            "the card breaks down active beauty sources: " + limitedKeys);
+        helper.assertTrue(limitedKeys.contains("folkways.card.effects"),
+            "the card shows the clamped facility effect totals: " + limitedKeys);
+        helper.assertTrue(limitedKeys.contains("folkways.card.effect_value"),
+            "the card shows each facility effect against its configured cap: " + limitedKeys);
         helper.succeed();
     }
 

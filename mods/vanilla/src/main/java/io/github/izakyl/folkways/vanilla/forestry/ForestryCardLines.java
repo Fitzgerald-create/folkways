@@ -5,6 +5,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -86,6 +87,7 @@ final class ForestryCardLines {
             evaluation.entry(beauty.id()).ifPresent(entry ->
                 lines.add(Line.text(entryLine(profile, entry, metrics, grade))));
         }
+        FacilityCardSummary.append(lines, profile, evaluation);
         return List.copyOf(lines);
     }
 

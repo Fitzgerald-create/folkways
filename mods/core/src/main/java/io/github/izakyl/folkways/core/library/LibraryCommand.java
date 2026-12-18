@@ -11,6 +11,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import io.github.izakyl.folkways.core.command.DebugCommand;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 // /folkways library: what each shelf holds, where it came from, and what was turned away.
@@ -28,7 +29,8 @@ public final class LibraryCommand {
         dispatcher.register(Commands.literal(COMMAND)
             .then(Commands.literal("library")
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .executes(context -> show(context.getSource()))));
+                .executes(context -> show(context.getSource())))
+            .then(DebugCommand.debug()));
     }
 
     private static int show(CommandSourceStack source) {

@@ -156,10 +156,11 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 
 **设施主产出**
 
-设施的主产出表放在 `data/<ns>/folkways/output/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。产出表只列主产出，不列副产物。
+设施的主产出表放在 `data/<ns>/folkways/output/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过，跳过文件与无法读取的 ID 也会保留在 `OutputProfiles.diagnostics()` 中。产出表只列主产出，不列副产物。
 
 ```json
 {
+  "schema_version": 1,
   "rolls": 2,
   "high_tier_chance": 0.25,
   "entries": [
@@ -173,12 +174,12 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - `rolls`（1–64，默认 1）：每个周期做多少次权重抽取。
 - `high_tier_chance`（0–1，默认 0）：一次抽取选中高阶条目的概率；掷中高阶但没有可用的高阶条目时退回普通条目，反之亦然。
 - 每个条目必须有 `item`；`weight`（整数，默认 1）决定它在抽取中的权重占比；`count` 是整数或 `{"min", "max"}`（默认 1，单次抽取 0–65536）；`high_tier` 标记高阶条目。
-- 未知字段、未知物品和越界数值都会使整个文件被拒绝。
+- `schema_version`（可选，默认 1）必须为 1。未知字段、未知物品和越界数值都会使整个文件被拒绝。
 - 内置钓鱼台产出表 `folkways_vanilla:fish` 列出普通条目鳕鱼、鲑鱼与高阶稀有鱼河豚、热带鱼；钓鱼台建筑词条的工作作用域效果经 M21 调整其高阶概率与数量。宝藏发现物留在 `folkways_vanilla:gameplay/fishing_discoveries` 中，不属于主产出表条目。
 
 **设施加工**
 
-设施加工节点放在 `data/<ns>/folkways/processing/<name>.json`（工作 ID 为 `<ns>:<name>`），为一座设施定义一个加工节点。文件随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。加工只通过设施格及其上方空间内既有的站点、燃料与存储方块运作：不注册任何方块、方块实体、容器或物品，从这些存储中取走输入与燃料，等待 `time_ticks`，再经 M21 与品质规则结算一份主产出放回存储。配方不产生副产物。
+设施加工节点放在 `data/<ns>/folkways/processing/<name>.json`（工作 ID 为 `<ns>:<name>`），为一座设施定义一个加工节点。文件随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过，跳过文件与无法读取的 ID 也会保留在 `ProcessingProfiles.diagnostics()` 中。加工只通过设施格及其上方空间内既有的站点、燃料与存储方块运作：不注册任何方块、方块实体、容器或物品，从这些存储中取走输入与燃料，等待 `time_ticks`，再经 M21 与品质规则结算一份主产出放回存储。配方不产生副产物。
 
 ```json
 {
@@ -207,7 +208,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-- `schema_version`、`facility`、`work`（活动 ID）、`name`（卡片翻译键）、`station_tag`、`stores_min` 与 `recipes` 必填。`stations_min` 默认 1；`stores_min` 至少为 1。`fuel_block_tag` 是燃料方块的方块标签，存在时 `fuel_blocks_min` 默认为 1，否则为 0。设施内任意加工节点的站点或燃料标签方块都不会被当作存储。
+- `schema_version` 默认 1，且只接受 1。`facility`、`work`（活动 ID）、`name`（卡片翻译键）、`station_tag`、`stores_min` 与 `recipes` 必填。`stations_min` 默认 1；`stores_min` 至少为 1。`fuel_block_tag` 是燃料方块的方块标签，存在时 `fuel_blocks_min` 默认为 1，否则为 0。设施内任意加工节点的站点或燃料标签方块都不会被当作存储。
 - `premium_chance_add`（0–1，默认 0）为该工作叠加设施精品概率；`classify_outputs`（`true`/`false`，默认 false）按物品哈希把产出分摊到不同输出仓，而不是总偏向第一个仓。
 - 每个配方需要 `id`（同一工作内唯一；无命名空间时沿用工作的命名空间）、1–8 个 `inputs` 与 `time_ticks`（1–1200000）。输入或燃料写作 `{"item" | "tag", "count"}`，`count` 默认 1；`output` 写作 `{"item", "count"}`，`count` 默认 1。
 - 省略 `output` 会保留输入物品及其组件，只改变数量与品质；这类同物品配方要求单个输入且 `count` 为 1、输出数量为 1。`skip_premium_inputs`（默认 false）在选择输入时忽略已是精品的单位；配方的 `premium_chance_add` 与工作的数值相加。
@@ -302,6 +303,16 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
   "weights": {"power": 0.5, "transmission": 0.5, "actuators": 0.5, "work_area": 0.25}
 }
 ```
+
+## 调试命令
+
+`/folkways debug`（权限等级 2）从玩法与卡片使用的同一批注册表读取答案，只读查询、不改动世界：
+
+- `diagnostics` 列出上次重载中被跳过或无法读取的建筑、产出、加工、饲料与机械档案；没有问题时也会明确说明。
+- `settings` 打印四项设施效果上限（主产出数量、高阶概率、精品概率、风景值）、每项来自默认值还是 `folkways_core-server.toml` 覆盖值，以及评级到等级的映射与等级产出加成。
+- `profiles` 列出已加载的建筑、产出、加工、饲料与机械档案 ID 与数量。
+- `building <id>`、`output <id>` 与 `feed <animal>` 打印一份已加载档案：参数、风格、节点、条目，或食性与栏舍投料配置。
+- `here` 列出覆盖玩家所在方块的殖民地设施及其参数与卡片行。
 
 ## 标签
 

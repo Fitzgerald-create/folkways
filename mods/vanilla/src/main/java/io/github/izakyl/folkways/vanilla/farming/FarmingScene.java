@@ -38,7 +38,8 @@ public final class FarmingScene {
     public static void declare(FMLClientSetupEvent event) {
         event.enqueueWork(() -> Scenes.folder(Scenes.Category.PRODUCTION, FarmingContent.ID, "folkways.lessons.farming",
             ResourceLocation.withDefaultNamespace("wheat"),
-            Scenes.scene("folkways_vanilla", "farming", FarmingScene::program)));
+            Scenes.scene("folkways_vanilla", "farming", FarmingScene::program),
+            Scenes.scene("folkways_vanilla", "farming_parcels", FarmingScene::parcels)));
     }
 
     public static void program(SceneBuilder scene, SceneBuildingUtil util) {
@@ -199,6 +200,51 @@ public final class FarmingScene {
             .attachKeyFrame();
         scene.idle(100);
         resident.hold(scene, ItemStack.EMPTY);
+    }
+
+    /** Short lesson on farm plots, parcel roles and per-plot crop plans. */
+    public static void parcels(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("farming_parcels", "Farm plots: one field, many crop plans");
+        PonderScenery.openWorld(scene, util, PLATE);
+        PonderScenery.grassGround(scene, util, PLATE);
+        scene.world().showSection(util.select().fromTo(0, 0, 0, PLATE - 1, 4, PLATE - 1), Direction.DOWN);
+        scene.idle(10);
+
+        Selection field = util.select().fromTo(1, 0, 1, 7, 2, 5);
+        Selection wheatPlot = util.select().fromTo(1, 0, 1, 3, 1, 4);
+        Selection carrotPlot = util.select().fromTo(5, 0, 1, 7, 1, 4);
+        scene.world().setBlocks(util.select().fromTo(1, 0, 1, 3, 0, 4),
+            Blocks.FARMLAND.defaultBlockState().setValue(BlockStateProperties.MOISTURE, 7), false);
+        scene.world().setBlocks(util.select().fromTo(1, 1, 1, 3, 1, 1), wheat(4), false);
+        scene.world().setBlocks(util.select().fromTo(5, 0, 1, 7, 0, 4),
+            Blocks.FARMLAND.defaultBlockState().setValue(BlockStateProperties.MOISTURE, 7), false);
+        scene.world().setBlocks(util.select().fromTo(5, 1, 1, 7, 1, 1),
+            Blocks.CARROTS.defaultBlockState().setValue(BlockStateProperties.AGE_7, 3), false);
+        scene.idle(10);
+
+        scene.overlay().showOutline(PonderPalette.GREEN, field, field, 100);
+        scene.overlay().showText(90)
+            .text("A farm zone is one field. Inside it you can draw plots and give each a role: a crop plot, a fallow bed or a plant nursery.")
+            .pointAt(util.vector().topOf(4, 0, 3))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showOutline(PonderPalette.BLUE, wheatPlot, wheatPlot, 90);
+        scene.overlay().showText(90)
+            .text("A plot can keep its own crop plan: one crop, striped or checker mixed crops, a fallow rest, a rotation or a nursery.")
+            .pointAt(util.vector().topOf(2, 1, 2))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showOutline(PonderPalette.OUTPUT, carrotPlot, carrotPlot, 90);
+        scene.overlay().showText(90)
+            .text("A plot with no plan of its own follows the zone's crop. The farm page lists the plots and what each is growing.")
+            .pointAt(util.vector().topOf(6, 1, 2))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
     }
 
     private static void growTree(SceneBuilder scene, SceneBuildingUtil util) {

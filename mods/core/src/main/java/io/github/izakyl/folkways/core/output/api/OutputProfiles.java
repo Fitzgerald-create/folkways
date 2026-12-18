@@ -23,12 +23,23 @@ import net.minecraft.world.item.Items;
 public final class OutputProfiles {
 
     public static final String FOLDER = "folkways/output";
+    public static final int SCHEMA_VERSION = 1;
 
-    private static final Set<String> ROOT_KEYS = Set.of("rolls", "high_tier_chance", "entries");
+    private static final Set<String> ROOT_KEYS = Set.of("schema_version", "rolls", "high_tier_chance", "entries");
     private static final Set<String> ENTRY_KEYS = Set.of("item", "weight", "count", "high_tier");
     private static final Set<String> COUNT_KEYS = Set.of("min", "max");
 
+    /** A file the last reload skipped or an id it could not read. */
+    public record Diagnostic(String source, String code, String message) {
+        public Diagnostic {
+            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(message, "message");
+        }
+    }
+
     private static volatile Map<ResourceLocation, OutputProfile> profiles = Map.of();
+    private static volatile List<Diagnostic> diagnostics = List.of();
 
     private OutputProfiles() {
     }
@@ -37,15 +48,31 @@ public final class OutputProfiles {
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
         Map<ResourceLocation, OutputProfile> found = new LinkedHashMap<>();
+        List<Diagnostic> issues = new ArrayList<>();
         resources.listResources(FOLDER, path -> path.getPath().endsWith(".json")).forEach((file, resource) -> {
-            try (var reader = resource.openAsReader()) {
-                ResourceLocation id = idOf(file);
-                found.put(id, parse(id, JsonParser.parseReader(reader).getAsJsonObject()));
+            ResourceLocation id;
+            try {
+                id = idOf(file);
             } catch (Exception failure) {
-                LogUtils.getLogger().warn("Invalid output profile {}", file, failure);
+                String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+                issues.add(new Diagnostic(file.toString(), "invalid_id", message));
+                LogUtils.getLogger().warn("Invalid output profile id {}: {}", file, message);
+                return;
+            }
+            try (var reader = resource.openAsReader()) {
+                JsonElement root = JsonParser.parseReader(reader);
+                if (!root.isJsonObject()) {
+                    throw new IllegalArgumentException("output profile must be a JSON object");
+                }
+                found.put(id, parse(id, root.getAsJsonObject()));
+            } catch (Exception failure) {
+                String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+                issues.add(new Diagnostic(file.toString(), "invalid_profile", message));
+                LogUtils.getLogger().warn("Invalid output profile {}: {}", file, message);
             }
         });
         profiles = Map.copyOf(found);
+        diagnostics = List.copyOf(issues);
     }
 
     public static Optional<OutputProfile> of(ResourceLocation id) {
@@ -59,6 +86,11 @@ public final class OutputProfiles {
 
     public static Map<ResourceLocation, OutputProfile> all() {
         return profiles;
+    }
+
+    /** Problems found by the last reload: skipped files and unreadable ids. */
+    public static List<Diagnostic> diagnostics() {
+        return diagnostics;
     }
 
     static ResourceLocation idOf(ResourceLocation file) {
@@ -76,6 +108,11 @@ public final class OutputProfiles {
 
     static OutputProfile parse(ResourceLocation id, JsonObject json) {
         requireOnly(json, ROOT_KEYS, "output profile " + id);
+        int schema = json.has("schema_version")
+            ? whole(json.get("schema_version"), "schema_version of " + id) : SCHEMA_VERSION;
+        if (schema != SCHEMA_VERSION) {
+            throw new IllegalArgumentException("output profile " + id + " has unsupported schema_version " + schema);
+        }
         int rolls = json.has("rolls") ? whole(json.get("rolls"), "rolls") : 1;
         double chance = json.has("high_tier_chance")
             ? number(json.get("high_tier_chance"), "high_tier_chance") : 0.0D;

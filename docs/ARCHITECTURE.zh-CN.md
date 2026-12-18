@@ -147,6 +147,48 @@ nodes/<名>        fields/<名>   residents/…   …
 写入先进 `StateDraft` 预览，确认后执行；可写范围由 `Scope` 限制。助手的工具、建筑的 `on_built` 脚本和
 Starlark 运行时（`core/script`）都走这棵树。
 
+## 公开 API 与数据约定
+
+其他模组和数据包通过稳定 ID 与一小组公开类型使用 Core 和 Vanilla。细节以 Javadoc 为准，下面只是约定概览。
+
+**稳定 ID 与版本化编解码**
+
+- 地块角色是登记在 `ParcelRoles` 里的稳定 ID（`folkways_core:default`、`crop_plot`、`fallow`、`plant_nursery`、`pen`、`grazing`、`shelter`、`forest_stand`、`forest_nursery`、`mine_face`、`bench`、`dock`、`water`）。`ParcelRoles.register(ParcelRole)` 可追加角色；`ParcelRole` 自带 `Schema` 与 `ParcelSettingsCodec`（标准编解码器按设置名保存设施值）。区域隐式地块保留 ID `default`；`ZoneParts.of(...)` 同时解析显式地块与默认地块，不改动旧的单区域存档（至多 64 个地块、互不重叠、所有格都在区域内）。
+- `CropPlan`（格式 1）不可变：`SINGLE`、`MIX_STRIPES`、`MIX_CHECKER`、`FALLOW`、`ROTATION` 或 `NURSERY`，1–4 种不重复作物，轮作组 0–63，周期 1–3650；`CropPlan.save()` 与 `load(CompoundTag)` 都会检查格式。
+- `DietProfile` 是 `folkways/feed` 的可重载记录（`animal` 或 `fallback`、1–16 个饲料选择器、正的 `daily_demand`）。`TreeSpecies` 可从标签、命名约定、`TreeSpecies.registerResolver(...)` 或 `TreeSpecies.register(...)` 解析。`StandPlan`（格式 1）保存采伐强度 0–100、保留率 0–1、目标与保留树种、采伐与更新方式、补植树种/密度与模式；这些类型都不保存林龄、成熟度、生长时间或胸径。
+- 数据文件声明 `schema_version`（当前为 1），并拒绝未知字段或不支持的版本。产出与加工重载保留 `diagnostics()`，工具与 `/folkways debug diagnostics` 无需翻服务端日志即可报告跳过文件与无法读取的 ID。
+
+```java
+ParcelRoles.register(ParcelRole.plain(ResourceLocation.fromNamespaceAndPath("example", "orchard")));
+ZoneParts parts = ZoneParts.of(zoneId, delegation, zoneCells, defaultSettings, ParcelRoles.CROP_PLOT, parcels);
+CropPlan plan = CropPlan.mixStripes(List.of(ResourceLocation.withDefaultNamespace("wheat"),
+    ResourceLocation.withDefaultNamespace("carrot")));
+TreeSpecies.register(ResourceLocation.fromNamespaceAndPath("example", "peach"),
+    ResourceLocation.fromNamespaceAndPath("example", "peach_log"),
+    ResourceLocation.fromNamespaceAndPath("example", "peach_sapling"),
+    ResourceLocation.fromNamespaceAndPath("example", "peach_leaves"));
+```
+
+**设施效果、产出与品质**
+
+- `EffectScope` 是密封类型：全设施、地块（角色/ID）、格（predicate/covered/understory）、实体（角色/ID）或工作 ID。全设施查询绝不包含更窄作用域；档案 JSON 使用相同名称。
+- `FacilityOutput.settle(source, context, modifiers, random)` 结算一个主产出周期（`schema_version` 为 1 的 `OutputProfile`），`FacilityOutput.settleProduced(...)` 为已产出的物品堆附加品质，`FacilityOutput.deliver(container, batch)` 返回送达数量与剩余。调用交付之前不会改动世界。
+- `QualityId` 提供数据组件用的 `CODEC` 与 `STREAM_CODEC`；`QualityApi` 用 `id`/`get`/`is` 读取、`set` 写入、`clear` 清除，并允许第三方加工者用 `declareOutput(stack, id)` 声明自己的产出（每个交付出的物品堆至多一次）。`QualityRoll` 掷出精品资格与概率，`QualityFeedRule` 在栏舍当天用掉的每一份都是精品饲料时让其动物主产出必为精品，`QualityPropagation` 根据实际消耗的原料决定配方到产出的品质传递。
+
+```java
+OutputBatch batch = FacilityOutput.settle(source, context, modifiers, level.getRandom()).orElseThrow();
+QualityRoll roll = QualityRoll.forFacility(context, level, premiumModifiers);
+OutputBatch settled = batch.roll(roll, level.getRandom());
+FacilityOutput.Delivery delivery = FacilityOutput.deliver(container, settled);
+```
+
+**工作、加工，以及社会、记忆与道路接口**
+
+- `MachineWork` 命名外部机械可以做的工作（`folkways_core:till`、`plant`、`harvest`、`fell`、`mine`、`haul` 及自定义 ID）；`MachineRules` 读取提供器规则，自己绝不产出物品。
+- `ProcessingWork`（可重载，`schema_version` 1）描述一座设施的一个加工节点：站点/燃料标签、`stations_min`、`fuel_blocks_min`、`stores_min`、`premium_chance_add`、`classify_outputs` 与 1–128 个配方；产出只有一份主产出，绝不产生副产物。
+- `core.front.api.read.Residents` 安装快照来源（`Residents.Source`）提供 `Snapshot`、`Relationship` 与 `SocialMemory` 记录，`Residents.listen(Chat)` 送出闲聊时刻；`ColonyTopics` 记录并挑选近期具体的殖民地事件供服务端 Talk 使用，只保存在内存中。
+- `core.travel.api` 通过 `Passages.register`/`publish`/`published`、`TravelSources`（殖民地 ID、居民体、跳跃边）与 `TrafficFeedback`（走过与走错的边）暴露道路数据。
+
 ## 持久化
 
 Core 的 `base.persist.upgrade` 在任何读取方看到之前先升级原始 NBT。每个持有世界数据的模组从自己的 `upgrade` 包注册迁移步骤：

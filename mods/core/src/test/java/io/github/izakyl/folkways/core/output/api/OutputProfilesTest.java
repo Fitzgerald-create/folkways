@@ -68,6 +68,16 @@ public final class OutputProfilesTest {
     }
 
     @Test
+    public void acceptsSchemaVersionOneOnly() {
+        OutputProfile profile = parse("""
+            {"schema_version": 1, "entries": [{"item": "minecraft:wheat"}]}
+            """);
+        assertEquals(1, profile.rolls());
+        rejects("{\"schema_version\": 2, \"entries\": [{\"item\": \"minecraft:wheat\"}]}");
+        rejects("{\"schema_version\": \"1\", \"entries\": [{\"item\": \"minecraft:wheat\"}]}");
+    }
+
+    @Test
     public void appliesDefaultsWhenOptionalFieldsAreAbsent() {
         OutputProfile profile = parse("{\"entries\": [{\"item\": \"minecraft:wheat\"}]}");
         assertEquals(1, profile.rolls());
@@ -144,6 +154,11 @@ public final class OutputProfilesTest {
             "{\"entries\": [{\"item\": \"minecraft:wheat\"}]}");
         OutputProfiles.reload(OutputTestSupport.manager(first));
         assertEquals(2, OutputProfiles.all().size());
+        assertEquals(2, OutputProfiles.diagnostics().size());
+        assertTrue(OutputProfiles.diagnostics().stream().anyMatch(item ->
+            item.source().endsWith("broken.json") && item.code().equals("invalid_profile")));
+        assertTrue(OutputProfiles.diagnostics().stream().anyMatch(item ->
+            item.source().endsWith("unreadable.json") && item.code().equals("invalid_profile")));
         assertTrue(OutputProfiles.of(ResourceLocation.fromNamespaceAndPath("folkways_test", "harvest")).isPresent());
         assertEquals(2, OutputProfiles.required(ResourceLocation.fromNamespaceAndPath("folkways_test", "harvest"))
             .rolls());
@@ -160,6 +175,7 @@ public final class OutputProfilesTest {
             """);
         OutputProfiles.reload(OutputTestSupport.manager(second));
         assertEquals(1, OutputProfiles.all().size());
+        assertTrue(OutputProfiles.diagnostics().isEmpty());
         OutputProfile harvest = OutputProfiles.required(
             ResourceLocation.fromNamespaceAndPath("folkways_test", "harvest"));
         assertEquals(5, harvest.rolls());
@@ -169,6 +185,7 @@ public final class OutputProfilesTest {
 
         OutputProfiles.reload(OutputTestSupport.manager(Map.of()));
         assertTrue(OutputProfiles.all().isEmpty());
+        assertTrue(OutputProfiles.diagnostics().isEmpty());
         assertTrue(OutputProfiles.of(ResourceLocation.fromNamespaceAndPath("folkways_test", "harvest")).isEmpty());
         assertFalse(OutputProfiles.of(ResourceLocation.fromNamespaceAndPath("folkways_test", "harvest"))
             .isPresent());

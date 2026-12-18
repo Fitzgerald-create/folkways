@@ -100,6 +100,11 @@ public final class FeedProfiles {
         return Optional.ofNullable(byId.get(Objects.requireNonNull(id, "id")));
     }
 
+    /** Every loaded diet profile by its file id. */
+    public static Map<ResourceLocation, DietProfile> all() {
+        return byId;
+    }
+
     public static Optional<DietProfile> dietFor(ResourceLocation animal) {
         Objects.requireNonNull(animal, "animal");
         return Optional.ofNullable(byAnimal.get(animal)).or(() -> fallback);

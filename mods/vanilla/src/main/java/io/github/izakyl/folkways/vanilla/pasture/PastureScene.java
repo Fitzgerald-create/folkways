@@ -11,6 +11,7 @@ import net.createmod.ponder.api.element.ElementLink;
 import net.createmod.ponder.api.element.EntityElement;
 import net.createmod.ponder.api.scene.SceneBuilder;
 import net.createmod.ponder.api.scene.SceneBuildingUtil;
+import net.createmod.ponder.api.scene.Selection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -40,7 +41,9 @@ public final class PastureScene {
     public static void declare(FMLClientSetupEvent event) {
         event.enqueueWork(() -> Scenes.folder(Scenes.Category.PRODUCTION, PastureContent.ID, "folkways.page.pasture",
             ResourceLocation.withDefaultNamespace("lead"),
-            Scenes.scene("folkways_vanilla", "pasture", PastureScene::program)));
+            Scenes.scene("folkways_vanilla", "pasture", PastureScene::program),
+            Scenes.scene("folkways_vanilla", "pasture_nursery", PastureScene::nursery),
+            Scenes.scene("folkways_vanilla", "pasture_feed", PastureScene::feed)));
     }
 
     public static void program(SceneBuilder scene, SceneBuildingUtil util) {
@@ -156,6 +159,95 @@ public final class PastureScene {
             .text("A gap in the fence shows in red on the pasture's card. Animals that wander out stop counting, and the pasture breeds back up.")
             .colored(PonderPalette.RED)
             .pointAt(util.vector().topOf(3, 0, 1))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+    }
+
+    /** Short lesson on nursery pens: rapid growth and moving grown animals out. */
+    public static void nursery(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("pasture_nursery", "Nursery pens: raise the young, move the grown");
+        PonderScenery.openWorld(scene, util, PLATE);
+        PonderScenery.grassGround(scene, util, PLATE);
+        Set<BlockPos> nurseryPen = new LinkedHashSet<>(PonderScenery.ring(util, 1, 1, 6, 6, 1));
+        Set<BlockPos> ordinaryPen = new LinkedHashSet<>(PonderScenery.ring(util, 8, 1, 10, 6, 1));
+        PonderScenery.fence(scene, Blocks.OAK_FENCE, nurseryPen);
+        PonderScenery.fence(scene, Blocks.OAK_FENCE, ordinaryPen);
+        scene.world().showSection(util.select().fromTo(0, 0, 0, PLATE - 1, 3, PLATE - 1), Direction.DOWN);
+        scene.idle(10);
+
+        cow(scene, util.vector().topOf(4, 0, 4), 30.0F, true);
+        ElementLink<EntityElement> grown = cow(scene, util.vector().topOf(2, 0, 2), 150.0F, false);
+        scene.idle(15);
+
+        Selection nurseryCells = util.select().fromTo(1, 0, 1, 6, 2, 6);
+        scene.overlay().showOutline(PASTURE, "nursery_pen", nurseryCells, 120);
+        scene.overlay().showText(90)
+            .text("Mark a pen like any pasture. On its card, turn on Nursery pen.")
+            .pointAt(util.vector().topOf(3, 1, 3))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showText(90)
+            .text("Young animals in a nursery pen grow faster: 1.5 times the usual rate by default.")
+            .pointAt(util.vector().topOf(4, 1, 4))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().modifyEntity(grown, entity -> PonderScenery.stand(entity, util.vector().topOf(9, 0, 3), 270.0F));
+        Selection ordinaryCells = util.select().fromTo(8, 0, 1, 10, 2, 6);
+        scene.overlay().showOutline(PonderPalette.BLUE, "ordinary", ordinaryCells, 100);
+        scene.overlay().showText(100)
+            .text("Grown animals move to an ordinary pen when one has room and a path. If none has room, the grown animal waits in the nursery and its card shows why.")
+            .pointAt(util.vector().topOf(9, 1, 3))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(110);
+    }
+
+    /** Short lesson on the pen feed ledger, grazing stock and premium feed guarantee. */
+    public static void feed(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("pasture_feed", "Feeding a pen: grazing first, stored feed second");
+        PonderScenery.openWorld(scene, util, PLATE);
+        PonderScenery.grassGround(scene, util, PLATE);
+        Set<BlockPos> pen = new LinkedHashSet<>(PonderScenery.ring(util, 1, 1, 6, 6, 1));
+        PonderScenery.fence(scene, Blocks.OAK_FENCE, pen);
+        scene.world().setBlock(util.grid().at(2, 1, 5), Blocks.CHEST.defaultBlockState(), false);
+        scene.world().showSection(util.select().fromTo(0, 0, 0, PLATE - 1, 3, PLATE - 1), Direction.DOWN);
+        scene.idle(10);
+
+        cow(scene, util.vector().topOf(2, 0, 2), 120.0F, false);
+        cow(scene, util.vector().topOf(4, 0, 3), -45.0F, false);
+        scene.idle(15);
+
+        scene.overlay().showOutline(PASTURE, "pen", util.select().fromTo(1, 0, 1, 6, 2, 6), 100);
+        scene.overlay().showText(90)
+            .text("A pen feeds itself once per game day. Feed demand is per head: grazing covers part, and stored feed covers the rest.")
+            .pointAt(util.vector().topOf(3, 1, 3))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showText(90)
+            .text("Grazing comes first. Grass in the grazing plots regrows each day; when it runs short, residents draw the rest from the facility's storage.")
+            .pointAt(util.vector().topOf(2, 0, 4))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showOutline(PonderPalette.OUTPUT, "chest", util.select().position(util.grid().at(2, 1, 5)), 90);
+        scene.overlay().showText(100)
+            .text("Feed in storage counts as premium only when it carries a premium quality. When every unit used in a day was premium feed, that pen's main animal output is premium.")
+            .pointAt(util.vector().topOf(2, 1, 5))
+            .placeNearTarget()
+            .attachKeyFrame();
+        scene.idle(110);
+
+        scene.overlay().showText(90)
+            .text("The pen card shows demand, intake, grazing stock and days, stored feed, and whether the premium guarantee is active.")
+            .pointAt(util.vector().topOf(3, 1, 3))
             .placeNearTarget()
             .attachKeyFrame();
         scene.idle(100);

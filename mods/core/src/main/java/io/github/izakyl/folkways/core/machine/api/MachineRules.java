@@ -75,6 +75,11 @@ public final class MachineRules {
         return Optional.ofNullable(rules.get(Objects.requireNonNull(provider, "provider")));
     }
 
+    /** Every loaded rule by its provider id. */
+    public static Map<ResourceLocation, MachineRule> all() {
+        return rules;
+    }
+
     public static MachineRule rule(ResourceLocation provider) {
         Objects.requireNonNull(provider, "provider");
         return of(provider).orElseGet(() -> MachineRule.defaults(provider));
