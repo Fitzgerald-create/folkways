@@ -1,0 +1,203 @@
+package io.github.izakyl.folkways.core.house.api;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import org.junit.After;
+import org.junit.Test;
+
+public final class HouseGeneratorSettingsTest {
+
+    @After
+    public void reset() {
+        HouseGeneratorSettings.reload(manager(Map.of()));
+    }
+
+    @Test
+    public void defaultsAreTheConservativeBaselineCatalog() {
+        HouseGeneratorSettings defaults = HouseGeneratorSettings.defaults();
+        assertEquals("timber", defaults.style());
+        assertEquals(HouseGeneratorSettings.SLOTS, List.copyOf(defaults.units().keySet()));
+        for (String slot : HouseGeneratorSettings.SLOTS) {
+            for (String unit : HouseGeneratorSettings.SUPPORTED_UNITS.get(slot)) {
+                int expected = unit.equals(HouseGeneratorSettings.BASELINE_UNITS.get(slot)) ? 1 : 0;
+                assertEquals(slot + "." + unit, expected, defaults.weight(slot, unit));
+            }
+        }
+        assertEquals(1, defaults.weight("roof", "gable"));
+        assertEquals(0, defaults.weight("roof", "hip"));
+        assertEquals(0, defaults.weight("wing", "left"));
+        assertEquals(0, defaults.weight("porch", "canopy"));
+        assertEquals(0, defaults.weight("facade", "trimmed"));
+        assertEquals(0, defaults.weight("detail", "chimney"));
+        assertEquals(0, defaults.weight("missing", "gable"));
+        assertEquals(HouseGeneratorSettings.defaults(), HouseGeneratorSettings.current());
+    }
+
+    @Test
+    public void parseReadsTheDataUnitsAndWeights() {
+        HouseGeneratorSettings parsed = HouseGeneratorSettings.parse("test", json("""
+            {
+              "schema_version": 1,
+              "style": "timber",
+              "units": {
+                "roof": [{"id": "gable", "weight": 2}, {"id": "hip", "weight": 3}],
+                "wing": [{"id": "none", "weight": 1}, {"id": "left", "weight": 2}, {"id": "right", "weight": 1}],
+                "porch": [{"id": "none", "weight": 1}, {"id": "canopy", "weight": 1}],
+                "facade": [{"id": "plain", "weight": 1}, {"id": "trimmed", "weight": 4}],
+                "detail": [{"id": "none", "weight": 1}, {"id": "chimney", "weight": 1}]
+              }
+            }
+            """));
+        assertEquals(2, parsed.weight("roof", "gable"));
+        assertEquals(3, parsed.weight("roof", "hip"));
+        assertEquals(0, parsed.weight("roof", "flat"));
+        assertEquals(1, parsed.weight("wing", "none"));
+        assertEquals(4, parsed.weight("facade", "trimmed"));
+        assertEquals(1, parsed.weight("detail", "chimney"));
+        assertEquals("timber", parsed.style());
+    }
+
+    @Test
+    public void omittedFieldsKeepTheConservativeDefaults() {
+        HouseGeneratorSettings parsed = HouseGeneratorSettings.parse("test", json("""
+            {"schema_version": 1, "units": {"roof": [{"id": "hip", "weight": 1}]}}
+            """));
+        assertEquals(0, parsed.weight("roof", "gable"));
+        assertEquals(1, parsed.weight("roof", "hip"));
+        assertEquals(1, parsed.weight("wing", "none"));
+        assertEquals(1, parsed.weight("detail", "none"));
+        assertEquals(0, parsed.weight("detail", "chimney"));
+        HouseGeneratorSettings empty = HouseGeneratorSettings.parse("test", json("{\"schema_version\": 1}"));
+        assertEquals(HouseGeneratorSettings.defaults(), empty);
+    }
+
+    @Test
+    public void parseRejectsUnknownOrUnsafeValues() {
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"wat\": 1}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"schema_version\": 2}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"style\": \"med\"}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"units\": {\"roof\": []}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"gable\", \"weight\": 1}], \"tower\": []}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"spire\", \"weight\": 1}]}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"gable\", \"weight\": 1},"
+                    + " {\"id\": \"gable\", \"weight\": 2}]}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"gable\", \"weight\": -1}]}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"gable\", \"weight\": 1.5}]}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"gable\"}]}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"units\": {\"roof\": [{\"id\": \"gable\", \"weight\": 1, \"x\": 2}]}}")));
+    }
+
+    @Test
+    public void reloadReplacesSettingsAndFallsBackOnInvalidFiles() {
+        HouseGeneratorSettings.reload(manager(Map.of("folkways_test:folkways/house_generator/config.json", """
+            {
+              "schema_version": 1,
+              "units": {
+                "roof": [{"id": "gable", "weight": 1}, {"id": "hip", "weight": 1}],
+                "detail": [{"id": "none", "weight": 1}, {"id": "chimney", "weight": 1}]
+              }
+            }
+            """)));
+        assertTrue(HouseGeneratorSettings.diagnostics().isEmpty());
+        assertEquals(1, HouseGeneratorSettings.current().weight("roof", "hip"));
+        assertEquals(1, HouseGeneratorSettings.current().weight("detail", "chimney"));
+
+        HouseGeneratorSettings.reload(manager(Map.of("folkways_test:folkways/house_generator/config.json",
+            "{\"schema_version\": 1, \"unknown_key\": 1}")));
+        assertEquals(1, HouseGeneratorSettings.diagnostics().size());
+        assertEquals("invalid_house_generator_config", HouseGeneratorSettings.diagnostics().get(0).code());
+        assertEquals(HouseGeneratorSettings.defaults(), HouseGeneratorSettings.current());
+    }
+
+    private static JsonObject json(String text) {
+        return JsonParser.parseString(text).getAsJsonObject();
+    }
+
+    private static ResourceManager manager(Map<String, String> files) {
+        Map<ResourceLocation, Resource> resources = new LinkedHashMap<>();
+        files.forEach((key, text) -> resources.put(ResourceLocation.parse(key), resource(text)));
+        return new ResourceManager() {
+            @Override
+            public Set<String> getNamespaces() {
+                return resources.keySet().stream().map(ResourceLocation::getNamespace).collect(Collectors.toSet());
+            }
+
+            @Override
+            public List<Resource> getResourceStack(ResourceLocation location) {
+                Resource found = resources.get(location);
+                return found == null ? List.of() : List.of(found);
+            }
+
+            @Override
+            public Map<ResourceLocation, Resource> listResources(String path, Predicate<ResourceLocation> filter) {
+                String prefix = path + "/";
+                Map<ResourceLocation, Resource> listed = new LinkedHashMap<>();
+                resources.forEach((id, resource) -> {
+                    if (id.getPath().startsWith(prefix) && filter.test(id)) {
+                        listed.put(id, resource);
+                    }
+                });
+                return listed;
+            }
+
+            @Override
+            public Map<ResourceLocation, List<Resource>> listResourceStacks(String path,
+                    Predicate<ResourceLocation> filter) {
+                Map<ResourceLocation, List<Resource>> listed = new LinkedHashMap<>();
+                listResources(path, filter).forEach((id, resource) -> listed.put(id, List.of(resource)));
+                return listed;
+            }
+
+            @Override
+            public Stream<PackResources> listPacks() {
+                return Stream.empty();
+            }
+
+            @Override
+            public Optional<Resource> getResource(ResourceLocation location) {
+                return Optional.ofNullable(resources.get(location));
+            }
+        };
+    }
+
+    private static Resource resource(String text) {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        return new Resource(null, () -> new ByteArrayInputStream(bytes));
+    }
+}

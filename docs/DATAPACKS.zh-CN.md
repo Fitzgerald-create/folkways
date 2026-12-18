@@ -44,6 +44,7 @@
   和 `site.normal` 描述挂载方式，Vanilla 的 `house_kit.star` 提供生成支撑的 `attach()`。挂载的草图必须连到挂载格。
 - 载入和绘制有步数、时间（`blueprints.drawSeconds`）和内存上限，草图有尺寸上限（`blueprints.maxBuildCells`、`blueprints.maxBlueprintVolume`），
   服务器发给每名玩家的样式源码也有总量上限。
+- `folkways_vanilla:house_generator` 是单风格住宅生成器原型，复用 `house_kit.star`、`site.rand`/`site.pick` 与 `piece`/`variants` 组合屋顶、侧翼、门廊、立面与细部单元；最小单元清单与整数权重放在 `data/<ns>/folkways/house_generator/config.json`，随 `/reload` 重载，默认取最保守档（只有基线单元权重为 1）。它只在显式调用时绘制：不放置、不落盘、不登记建筑或方块，也不改变固定蓝图、捕获建筑、旧住宅与既有道路规则。
 - 样式自身文本的翻译方式见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md#翻译与建筑样式)。
 
 **`district`（`.star`）**

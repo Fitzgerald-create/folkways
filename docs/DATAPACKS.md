@@ -63,6 +63,7 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
   provides `attach()` for supports. A mounted draft must connect to its mounting blocks.
 - Loading and drawing are capped in steps, time (`blueprints.drawSeconds`) and memory, drafts in size
   (`blueprints.maxBuildCells`, `blueprints.maxBlueprintVolume`), and the pattern source sent to each player in size.
+- `folkways_vanilla:house_generator` is the single-style prototype house generator. It reuses `house_kit.star`, `site.rand`/`site.pick` and `piece`/`variants` to compose roof, wing, porch, facade and detail units; its minimal unit catalog and whole-number weights live in `data/<ns>/folkways/house_generator/config.json`, reloaded on `/reload`. The shipped default is the conservative baseline tier (only baseline units weigh 1). It is only called explicitly: it places and persists nothing, registers no buildings or blocks, and leaves fixed blueprints, captured buildings, old houses and roads unchanged.
 - [CONTRIBUTING.md](CONTRIBUTING.md#translations-and-patterns) explains how patterns
   translate their own words.
 
