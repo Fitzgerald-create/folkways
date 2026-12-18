@@ -121,8 +121,18 @@ public final class HouseHookupGameTests {
         CompoundTag jp = new CompoundTag();
         jp.putString("style", "jp");
         var jpLots = DistrictLayout.assign(kind, jp, DistrictPlan.EMPTY, plan.lots());
-        helper.assertTrue(jpLots.stream().allMatch(lot -> lot.generator().isEmpty()),
-            "other styles keep their fixed patterns");
+        helper.assertTrue(jpLots.stream().filter(lot -> lot.role().equals("home") || lot.role().equals("small_home"))
+                .allMatch(lot -> lot.generator().equals("house_generator")),
+            "new lots of another supported style also take the generator");
+        helper.assertTrue(jpLots.stream().filter(lot -> lot.role().equals("well") || lot.role().equals("tavern")
+                || lot.role().equals("shop")).allMatch(lot -> lot.generator().isEmpty()),
+            "fixed roles keep their fixed patterns under another supported style");
+
+        CompoundTag unknown = new CompoundTag();
+        unknown.putString("style", "byzantine");
+        var unknownLots = DistrictLayout.assign(kind, unknown, DistrictPlan.EMPTY, plan.lots());
+        helper.assertTrue(unknownLots.stream().allMatch(lot -> lot.generator().isEmpty()),
+            "unknown styles keep their fixed patterns");
 
         Lot oldHome = new Lot(new Rect(0, 0, 17, 17), Direction.NORTH, "home", 987654321L);
         List<Lot> mixed = new ArrayList<>(plan.lots());
@@ -237,6 +247,56 @@ public final class HouseHookupGameTests {
                     "frozen redraw keeps the recorded gable roof");
                 helper.assertValueEqual(frozen.weights().count("roof.flat"), 0,
                     "frozen redraw ignores the reloaded roof weight");
+                fixture.close();
+                HouseGeneratorSettings.reload(level.getServer().getResourceManager());
+            }).thenSucceed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 5000)
+    public static void printedJpHouseFreezesWithItsStyle(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        HouseGeneratorSettings.reload(manager(Map.of()));
+        Cleanup.on(helper, () -> HouseGeneratorSettings.reload(level.getServer().getResourceManager()));
+        var fixture = new DistrictGrowthGameTests.Fixture(helper, 26, 26, 64);
+        fixture.road(26, true);
+        UUID id = UUID.randomUUID();
+        CompoundTag knobs = new CompoundTag();
+        knobs.putString("style", "pattern:jp");
+        fixture.paint(id, "residential", fixture.rect(0, 1, 25, 25), knobs, "print");
+        Pattern pattern = Patterns.find(HouseGenerator.PATTERN).orElseThrow();
+        String moduleVersion = HouseGenerator.moduleVersion(pattern);
+        helper.startSequence()
+            .thenWaitUntil(AsyncWait.until(helper, () -> {
+                fixture.advance();
+                return !DistrictGrowth.generating(fixture.colony, id);
+            }, "printed jp house"))
+            .thenExecute(() -> {
+                District district = fixture.district(id);
+                List<Lot> assigned = district.plan().lots().stream().filter(lot -> !lot.role().isEmpty()).toList();
+                helper.assertTrue(!assigned.isEmpty(), "jp district assigns lots");
+                helper.assertTrue(assigned.stream().allMatch(lot -> !lot.generator().isEmpty()),
+                    "every assigned jp lot of this small district is a home with the generator: "
+                        + assigned.stream().map(Lot::role).toList());
+                var houses = Buildings.all(fixture.colony).stream()
+                    .filter(building -> building.source().equals("pattern:" + HouseGenerator.PATTERN)).toList();
+                helper.assertValueEqual(houses.size(), assigned.size(), "every jp lot prints one generator house");
+                for (int index = 0; index < houses.size(); index++) {
+                    var house = houses.get(index);
+                    Lot lot = assigned.stream().filter(each -> each.seed()
+                        == house.settings().getLong(HouseFreezes.KEY_SEED)).findFirst().orElseThrow();
+                    helper.assertValueEqual(lot.generator(), "house_generator", "new jp lot uses the generator");
+                    HouseFreezes.Freeze freeze = HouseFreezes.find(fixture.colony, house.id()).orElseThrow();
+                    helper.assertValueEqual(freeze.pattern(), HouseGenerator.PATTERN, "frozen jp pattern");
+                    helper.assertValueEqual(freeze.style(), "jp", "frozen jp style");
+                    helper.assertValueEqual(freeze.seed(), lot.seed(), "frozen jp lot seed");
+                    helper.assertValueEqual(freeze.moduleVersion(), moduleVersion, "frozen jp module version");
+                    helper.assertValueEqual(house.settings().getString(HouseFreezes.KEY_STYLE), "jp",
+                        "building settings carry the frozen jp style");
+                    helper.assertValueEqual(freeze.selection(), BASELINE, "frozen jp selection");
+                    HouseFreezes.Frozen frozen = HouseFreezes.frozen(house.settings()).orElseThrow();
+                    helper.assertValueEqual(frozen.weights().choice("style").toString(), "pattern:jp",
+                        "frozen redraw keeps the jp style");
+                }
                 fixture.close();
                 HouseGeneratorSettings.reload(level.getServer().getResourceManager());
             }).thenSucceed();

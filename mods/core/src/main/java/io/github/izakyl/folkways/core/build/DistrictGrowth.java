@@ -276,7 +276,7 @@ public final class DistrictGrowth {
                 facing = facing.getClockWise();
             }
             HouseFreezes.Request house = HouseFreezes.isHouse(pattern)
-                ? HouseFreezes.request(lot.seed(), Map.of()) : null;
+                ? HouseFreezes.request(lot.seed(), Map.of(), style) : null;
             if (submit(level, colony, presence, district, pattern, new Hint.Zone(min, max), facing,
                     ground, lot.role(), () -> suitable(level, district, lot)
                         && style.equals(style(district)),

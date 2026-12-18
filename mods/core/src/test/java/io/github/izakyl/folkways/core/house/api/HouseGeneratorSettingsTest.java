@@ -51,6 +51,18 @@ public final class HouseGeneratorSettingsTest {
         assertEquals(0, defaults.weight("detail", "chimney"));
         assertEquals(0, defaults.weight("missing", "gable"));
         assertEquals(HouseGeneratorSettings.defaults(), HouseGeneratorSettings.current());
+        assertEquals(List.of("timber", "jp", "med", "hui", "nordic", "desert", "tropical"),
+            HouseGeneratorSettings.styles());
+        for (String style : HouseGeneratorSettings.styles()) {
+            assertTrue(HouseGeneratorSettings.supportsStyle(style));
+            HouseGeneratorSettings each = HouseGeneratorSettings.currentFor(style);
+            assertEquals(style, each.style());
+            assertEquals(1, each.weight("roof", "gable"));
+            assertEquals(0, each.weight("roof", "hip"));
+            assertEquals(1, each.weight("detail", "none"));
+        }
+        assertFalse(HouseGeneratorSettings.supportsStyle("byzantine"));
+        assertThrows(IllegalArgumentException.class, () -> HouseGeneratorSettings.currentFor("byzantine"));
     }
 
     @Test
@@ -98,7 +110,18 @@ public final class HouseGeneratorSettingsTest {
         assertThrows(IllegalArgumentException.class,
             () -> HouseGeneratorSettings.parse("test", json("{\"schema_version\": 2}")));
         assertThrows(IllegalArgumentException.class,
-            () -> HouseGeneratorSettings.parse("test", json("{\"style\": \"med\"}")));
+            () -> HouseGeneratorSettings.parse("test", json("{\"style\": \"byzantine\"}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"styles\": {\"byzantine\": {}}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"styles\": []}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"styles\": {\"med\": 1}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json("{\"styles\": {\"med\": {\"roof\": 2}}}")));
+        assertThrows(IllegalArgumentException.class,
+            () -> HouseGeneratorSettings.parse("test", json(
+                "{\"styles\": {\"med\": {\"units\": {\"tower\": []}}}}")));
         assertThrows(IllegalArgumentException.class,
             () -> HouseGeneratorSettings.parse("test", json("{\"units\": {\"roof\": []}}")));
         assertThrows(IllegalArgumentException.class,
@@ -173,7 +196,9 @@ public final class HouseGeneratorSettingsTest {
         assertEquals(1, forced.get().weight("facade", "trimmed"));
         assertEquals(1, forced.get().weight("detail", "chimney"));
         assertEquals(forced.get().fingerprint(), defaults.overridden(full).fingerprint());
-        assertFalse(HouseGeneratorSettings.forced("med", full).isPresent());
+        assertTrue(HouseGeneratorSettings.forced("med", full).isPresent());
+        assertEquals("med", HouseGeneratorSettings.forced("med", full).get().style());
+        assertFalse(HouseGeneratorSettings.forced("byzantine", full).isPresent());
         assertFalse(HouseGeneratorSettings.forced("timber", Map.of("roof", "hip")).isPresent());
         assertFalse(HouseGeneratorSettings.forced("timber", Map.of("roof", "spire", "wing", "left",
             "porch", "canopy", "facade", "trimmed", "detail", "chimney")).isPresent());
@@ -187,6 +212,40 @@ public final class HouseGeneratorSettingsTest {
         assertEquals(1, pressed.weight("roof", "hip"));
         assertEquals(0, pressed.weight("roof", "flat"));
         assertNotEquals(weighted.fingerprint(), pressed.fingerprint());
+    }
+
+    @Test
+    public void stylesWhitelistAndConfigAreExtensible() {
+        HouseGeneratorSettings med = HouseGeneratorSettings.parse("test", json("{\"style\": \"med\"}"));
+        assertEquals("med", med.style());
+        assertEquals(1, med.weight("roof", "gable"));
+        assertEquals(0, med.weight("roof", "hip"));
+
+        HouseGeneratorSettings.reload(manager(Map.of("folkways_test:folkways/house_generator/config.json", """
+            {
+              "schema_version": 1,
+              "style": "jp",
+              "units": {"roof": [{"id": "hip", "weight": 3}]},
+              "styles": {
+                "med": {"units": {"roof": [{"id": "flat", "weight": 1}]}},
+                "nordic": {}
+              }
+            }
+            """)));
+        assertTrue(HouseGeneratorSettings.diagnostics().isEmpty());
+        assertEquals("jp", HouseGeneratorSettings.current().style());
+        assertEquals(3, HouseGeneratorSettings.current().weight("roof", "hip"));
+        assertEquals(0, HouseGeneratorSettings.current().weight("roof", "gable"));
+        assertEquals("med", HouseGeneratorSettings.currentFor("med").style());
+        assertEquals(1, HouseGeneratorSettings.currentFor("med").weight("roof", "flat"));
+        assertEquals(0, HouseGeneratorSettings.currentFor("med").weight("roof", "hip"));
+        assertEquals("nordic", HouseGeneratorSettings.currentFor("nordic").style());
+        assertEquals(3, HouseGeneratorSettings.currentFor("nordic").weight("roof", "hip"));
+        assertEquals("timber", HouseGeneratorSettings.currentFor("timber").style());
+        assertEquals(3, HouseGeneratorSettings.currentFor("timber").weight("roof", "hip"));
+        assertEquals(1, HouseGeneratorSettings.currentFor("timber").weight("detail", "none"));
+        assertNotEquals(HouseGeneratorSettings.currentFor("med").fingerprint(),
+            HouseGeneratorSettings.currentFor("timber").fingerprint());
     }
 
     private static JsonObject json(String text) {

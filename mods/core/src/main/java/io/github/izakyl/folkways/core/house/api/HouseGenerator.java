@@ -28,11 +28,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Single-style residential house generator prototype. It calls the reloadable Starlark pattern
- * {@code folkways_vanilla:house_generator} through the existing draft CGA ({@code site.rand}/{@code site.pick},
- * {@code house_kit}, {@code piece}/{@code variants}) and returns the drawn cells without placing or persisting
- * anything. Nothing calls this on load or on tick; a house is only produced when a caller asks for it, and the same
- * seed, module version and settings always yield the same result.
+ * Residential house generator. It calls the reloadable Starlark pattern {@code folkways_vanilla:house_generator}
+ * through the existing draft CGA ({@code site.rand}/{@code site.pick}, {@code house_kit}, {@code piece}/
+ * {@code variants}) and returns the drawn cells without placing or persisting anything. The settings choose one
+ * of the house-kit styles the pattern carries; the same seed, module version and settings always yield the same
+ * result. Nothing calls this on load or on tick; a house is only produced when a caller asks for it.
  */
 public final class HouseGenerator {
 
@@ -222,6 +222,10 @@ public final class HouseGenerator {
 
         @Override
         public ResourceLocation choice(String key) {
+            if ("style".equals(key)) {
+                // The draft site prints the plain namespace's path, so the pattern reads the style id back as-is.
+                return ResourceLocation.fromNamespaceAndPath("pattern", settings.style());
+            }
             throw new IllegalStateException("house generator declares no choice '" + key + "'");
         }
 

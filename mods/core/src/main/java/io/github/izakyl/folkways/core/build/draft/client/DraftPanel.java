@@ -126,6 +126,7 @@ public final class DraftPanel {
     private KnobValues values;
     private Asked asked;
     private long houseSeed;
+    private String houseStyle;
     private final Map<String, String> houseOverrides = new LinkedHashMap<>();
     private Label houseSeedValue;
 
@@ -265,10 +266,12 @@ public final class DraftPanel {
         values = held;
         knobTable.clearAllChildren();
         houseSeed = Patterns.seedOf(pattern, hint);
+        houseStyle = HouseFreezes.defaultStyle();
         houseOverrides.clear();
         if (HouseFreezes.isHouse(pattern) && house != null) {
             HouseFreezes.Request request = HouseFreezes.readRequest(house, houseSeed);
             houseSeed = request.seed();
+            houseStyle = request.style();
             houseOverrides.putAll(request.overrides());
         }
         for (Schema.Setting setting : pattern.knobs().settings()) {
@@ -283,11 +286,34 @@ public final class DraftPanel {
         refresh();
     }
 
-    // A generated house adds a seed with a reroll button and one auto/unit picker per structural slot.
+    // A generated house adds a style picker, a seed with a reroll button and one auto/unit picker per slot.
     private void addHouseControls() {
         if (!HouseFreezes.isHouse(chosen)) {
             return;
         }
+        UIElement styleRow = Rows.row();
+        styleRow.addChildren(Rows.name(Component.translatable(TOKEN + ".house.style")));
+        List<Picker.Row> styleRows = new ArrayList<>();
+        for (String style : HouseFreezes.styles()) {
+            styleRows.add(new Picker.Row(style, Component.translatable(TOKEN + ".house.style." + style),
+                ItemStack.EMPTY));
+        }
+        Button stylePress = Rows.wearing();
+        stylePress.layout(layout -> layout.widthAuto().minWidth(CONTROL_MIN).flexShrink(1));
+        Tokens.name(stylePress, TOKEN + ".house.style");
+        Runnable showStyle = () -> {
+            stylePress.clearAllChildren();
+            stylePress.addChildren(Rows.worn(Component.translatable(TOKEN + ".house.style." + houseStyle)));
+        };
+        stylePress.setOnClick(event -> Picker.open(stylePress,
+            Component.translatable(TOKEN + ".house.style"), styleRows, houseStyle, picked -> {
+                houseStyle = picked;
+                showStyle.run();
+                houseChanged();
+            }));
+        showStyle.run();
+        styleRow.addChildren(stylePress);
+        knobTable.addChildren(styleRow);
         UIElement seedRow = Rows.row();
         houseSeedValue = Rows.value(Component.literal(Long.toString(houseSeed)));
         Button reroll = new Button().setText(Component.translatable(TOKEN + ".house.reroll"));
@@ -358,7 +384,7 @@ public final class DraftPanel {
     private void preview() {
         previewedWith = signature();
         CompoundTag house = HouseFreezes.isHouse(chosen)
-            ? HouseFreezes.requestTag(houseSeed, houseOverrides) : new CompoundTag();
+            ? HouseFreezes.requestTag(houseSeed, houseOverrides, houseStyle) : new CompoundTag();
         draw(null, ready -> {
             kept = new Kept(hint, chosen.id(), values.save(chosen.knobs()), name.typed(), front, house);
             taking.preview(ghostsOf(ready));
@@ -369,7 +395,7 @@ public final class DraftPanel {
     private CompoundTag signature() {
         CompoundTag signature = values.save(chosen.knobs());
         if (HouseFreezes.isHouse(chosen)) {
-            CompoundTag house = HouseFreezes.requestTag(houseSeed, houseOverrides);
+            CompoundTag house = HouseFreezes.requestTag(houseSeed, houseOverrides, houseStyle);
             for (String key : house.getAllKeys()) {
                 signature.put(key, house.get(key).copy());
             }
@@ -388,7 +414,7 @@ public final class DraftPanel {
         }
         CompoundTag payload = Chosen.of(chosen.knobs(), values).save();
         if (HouseFreezes.isHouse(chosen)) {
-            CompoundTag house = HouseFreezes.requestTag(houseSeed, houseOverrides);
+            CompoundTag house = HouseFreezes.requestTag(houseSeed, houseOverrides, houseStyle);
             for (String key : house.getAllKeys()) {
                 payload.put(key, house.get(key).copy());
             }
@@ -427,7 +453,8 @@ public final class DraftPanel {
         World world = level == null ? World.NONE : chosen.capture(level, hint);
         // The knobs are copied as they stand, as they may be turned while it is drawn.
         boolean house = HouseFreezes.isHouse(chosen);
-        Settings settings = house ? HouseFreezes.weights(houseOverrides) : Chosen.of(chosen.knobs(), values);
+        Settings settings = house ? HouseFreezes.weights(houseStyle, houseOverrides)
+            : Chosen.of(chosen.knobs(), values);
         long seed = house ? houseSeed : Patterns.seedOf(chosen, hint);
         Commission commission = new Commission(hint, settings, world, front, seed);
         asked = new Asked(Drafting.draw(chosen, commission), by, then);

@@ -25,6 +25,7 @@ public final class HouseFreezesTest {
         CompoundTag tag = HouseFreezes.requestTag(42L, Map.of("roof", "hip", "wing", "spire", "tower", "left"));
         HouseFreezes.Request request = HouseFreezes.readRequest(tag, 7L);
         assertEquals(42L, request.seed());
+        assertEquals("timber", request.style());
         assertEquals(Map.of("roof", "hip"), request.overrides());
         HouseGeneratorSettings expected = HouseGeneratorSettings.current().overridden(Map.of("roof", "hip"));
         for (String slot : HouseGeneratorSettings.SLOTS) {
@@ -40,6 +41,18 @@ public final class HouseFreezesTest {
         HouseGeneratorSettings plain = HouseGeneratorSettings.current().overridden(Map.of());
         assertEquals(plain.weight("roof", "gable"), fallback.weights().count("roof.gable"));
         assertEquals(plain.weight("detail", "none"), fallback.weights().count("detail.none"));
+        assertEquals("timber", fallback.style());
+
+        CompoundTag jpTag = HouseFreezes.requestTag(11L, Map.of("roof", "hip"), "jp");
+        HouseFreezes.Request jp = HouseFreezes.readRequest(jpTag, 3L);
+        assertEquals("jp", jp.style());
+        assertEquals("pattern:jp", jp.weights().choice("style").toString());
+        assertEquals(1, jp.weights().count("roof.hip"));
+        assertEquals(0, jp.weights().count("roof.gable"));
+        HouseFreezes.Request unknown = HouseFreezes.readRequest(
+            HouseFreezes.requestTag(11L, Map.of(), "byzantine"), 3L);
+        assertEquals(HouseFreezes.defaultStyle(), unknown.style());
+        assertEquals(1, unknown.weights().count("roof.gable"));
     }
 
     @Test
@@ -65,7 +78,11 @@ public final class HouseFreezesTest {
         assertFalse(HouseFreezes.frozen(incomplete).isPresent());
         CompoundTag otherStyle = tag.copy();
         otherStyle.putString(HouseFreezes.KEY_STYLE, "med");
-        assertFalse(HouseFreezes.frozen(otherStyle).isPresent());
+        HouseFreezes.Frozen med = HouseFreezes.frozen(otherStyle).orElseThrow();
+        assertEquals("pattern:med", med.weights().choice("style").toString());
+        CompoundTag unknownStyle = tag.copy();
+        unknownStyle.putString(HouseFreezes.KEY_STYLE, "byzantine");
+        assertFalse(HouseFreezes.frozen(unknownStyle).isPresent());
         CompoundTag noSeed = tag.copy();
         noSeed.remove(HouseFreezes.KEY_SEED);
         assertFalse(HouseFreezes.frozen(noSeed).isPresent());

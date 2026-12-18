@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla;
 
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.build.Blueprint;
 import io.github.izakyl.folkways.core.build.BlueprintBuildOrder;
@@ -24,6 +25,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.internal.ColonyData;
 import io.github.izakyl.folkways.core.colony.internal.ColonyMemberWrites;
 import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
+import io.github.izakyl.folkways.core.house.api.HouseGenerator;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.runtime.LaborFixture;
@@ -865,7 +867,10 @@ public final class DistrictGrowthGameTests {
                 helper.assertTrue(Buildings.all(colony).stream().anyMatch(building ->
                     building.settings().getString("district:role").equals("terrace")), "a terrace was printed");
                 helper.assertTrue(Buildings.all(colony).stream().anyMatch(building ->
-                    building.source().contains("nordic/")), "a hillside house was printed");
+                    building.source().contains("nordic/") || building.source().equals(
+                        "pattern:" + HouseGenerator.PATTERN) && HouseFreezes.find(colony, building.id())
+                            .map(freeze -> freeze.style().equals("nordic")).orElse(false)),
+                    "a hillside nordic house was printed");
                 helper.assertTrue(district.plan().lots().stream().filter(lot -> !lot.role().isEmpty()).allMatch(lot ->
                     DistrictGrowth.lotState(level, colony, district, lot).equals("built")),
                     "printed hillside lots report built");

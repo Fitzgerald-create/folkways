@@ -140,6 +140,42 @@ public final class HouseGeneratorGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1600)
+    public static void everySupportedStyleDrawsAndRedrawsFromItsFrozenSelection(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        prepareFloor(helper);
+        HouseGenerator.Outcome.Placed timber = (HouseGenerator.Outcome.Placed) generate(helper, level, 9L,
+            HouseGeneratorSettings.defaults());
+        for (String style : HouseGeneratorSettings.styles()) {
+            HouseGeneratorSettings settings = HouseGeneratorSettings.currentFor(style);
+            HouseGenerator.Outcome outcome = generate(helper, level, 9L, settings);
+            helper.assertTrue(outcome instanceof HouseGenerator.Outcome.Placed,
+                style + " style draws: " + outcome);
+            HouseGenerator.Outcome.Placed placed = (HouseGenerator.Outcome.Placed) outcome;
+            helper.assertTrue(placed.reports().containsKey("style=" + style),
+                style + " is reported: " + placed.reports().keySet());
+            helper.assertTrue(placed.cells().size() > 100, style + " draws cells: " + placed.cells().size());
+            helper.assertValueEqual(new HouseGenerator.Selection("gable", "none", "none", "plain", "none"),
+                placed.units(), style + " conservative baseline units");
+            helper.assertTrue(placed.moduleVersion().length() == 64, style + " module version is a fingerprint");
+            HouseGenerator.Outcome again = generate(helper, level, 9L, settings);
+            helper.assertTrue(again.equals(outcome), style + " same seed and settings reproduce the house");
+            if (style.equals("timber")) {
+                helper.assertValueEqual(placed.cells(), timber.cells(), "timber style is unchanged");
+            } else {
+                helper.assertTrue(!placed.cells().equals(timber.cells()),
+                    style + " style draws with its own palette");
+            }
+        }
+        HouseGeneratorSettings med = HouseGeneratorSettings.currentFor("med");
+        HouseGenerator.Outcome.Placed original = (HouseGenerator.Outcome.Placed) generate(helper, level, 9L, med);
+        HouseGeneratorSettings forced = HouseGeneratorSettings.forced("med", original.units().asMap()).orElseThrow();
+        HouseGenerator.Outcome.Placed redrawn = (HouseGenerator.Outcome.Placed) generate(helper, level, 9L, forced);
+        helper.assertValueEqual(redrawn.cells(), original.cells(),
+            "a frozen med selection redraws exactly the same house");
+        helper.succeed();
+    }
+
     private static HouseGenerator.Outcome generate(GameTestHelper helper, ServerLevel level, long seed,
             HouseGeneratorSettings settings) {
         return HouseGenerator.generate(level, at(helper, 0, 1, 0),

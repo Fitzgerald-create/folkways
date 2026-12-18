@@ -44,7 +44,7 @@
   和 `site.normal` 描述挂载方式，Vanilla 的 `house_kit.star` 提供生成支撑的 `attach()`。挂载的草图必须连到挂载格。
 - 载入和绘制有步数、时间（`blueprints.drawSeconds`）和内存上限，草图有尺寸上限（`blueprints.maxBuildCells`、`blueprints.maxBlueprintVolume`），
   服务器发给每名玩家的样式源码也有总量上限。
-- `folkways_vanilla:house_generator` 是单风格（timber）住宅生成器，复用 `house_kit.star`、`site.rand`/`site.pick` 与 `piece`/`variants` 组合屋顶、侧翼、门廊、立面与细部单元；最小单元清单与整数权重放在 `data/<ns>/folkways/house_generator/config.json`，随 `/reload` 重载，默认取最保守档（只有基线单元权重为 1）。新建在平地上的居民区 `home`/`small_home` 地块通过区划种类的 `generators` 映射接入它；手动布置预览提供 seed 换一栋与五个槽位单元覆盖。确认施工后冻结：已确认蓝图照原样建造，同时把冻结记录（订单或建筑 ID、seed、样式模块版本、设置指纹、槽位选择与覆盖）存入殖民地的 `folkways_core:houses` 数据包，之后重载配置/样式或普通施工都不会改变它。旧地块、固定角色（shop/tavern/well）、其他风格与本地挂载地块不迁移也不重抽，固定蓝图、捕获建筑、旧住宅与既有道路规则不变。不登记建筑、方块、容器、物品或实体。
+- `folkways_vanilla:house_generator` 是住宅生成器，复用 `house_kit.star`、`site.rand`/`site.pick` 与 `piece`/`variants` 组合屋顶、侧翼、门廊、立面与细部单元，并以各自调色板绘制仓库已有的 `timber`、`jp`、`med`、`hui`、`nordic`、`desert`、`tropical` 住宅套件风格（不新增方块或美术资源）。最小单元清单与整数权重放在 `data/<ns>/folkways/house_generator/config.json`，随 `/reload` 重载，默认取最保守档（只有基线单元权重为 1）。`style` 指定默认风格，可选的 `styles` 对象可为任一受支持风格单独覆盖 `units`；未覆盖的风格使用顶层 `units`。新建在平地上的居民区 `home`/`small_home` 地块通过区划种类的 `generators` 映射接入它，并按区划风格绘制；手动布置预览提供风格选择、seed 换一栋与五个槽位单元覆盖。确认施工后冻结：已确认蓝图照原样建造，同时把冻结记录（订单或建筑 ID、风格、seed、样式模块版本、设置指纹、槽位选择与覆盖）存入殖民地的 `folkways_core:houses` 数据包，之后重载配置/样式或普通施工都不会改变它。旧地块、固定角色（shop/tavern/well）、白名单之外的风格与本地挂载地块不迁移也不重抽，固定蓝图、捕获建筑、旧住宅与既有道路规则不变。不登记建筑、方块、容器、物品或实体。
 - 样式自身文本的翻译方式见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md#翻译与建筑样式)。
 
 **`district`（`.star`）**

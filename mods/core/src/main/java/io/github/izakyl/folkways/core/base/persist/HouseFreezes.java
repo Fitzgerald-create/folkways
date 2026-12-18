@@ -69,11 +69,13 @@ public final class HouseFreezes {
         private final long seed;
         private final Map<String, String> overrides;
         private final HouseGeneratorSettings effective;
+        private final String style;
 
-        private Request(long seed, Map<String, String> overrides, HouseGeneratorSettings effective) {
+        private Request(long seed, Map<String, String> overrides, HouseGeneratorSettings effective, String style) {
             this.seed = seed;
             this.overrides = Map.copyOf(overrides);
             this.effective = effective;
+            this.style = style;
         }
 
         public long seed() {
@@ -82,6 +84,10 @@ public final class HouseFreezes {
 
         public Map<String, String> overrides() {
             return overrides;
+        }
+
+        public String style() {
+            return style;
         }
 
         public Settings weights() {
@@ -106,7 +112,17 @@ public final class HouseFreezes {
     }
 
     public static boolean supportsStyle(String style) {
-        return HouseGeneratorSettings.STYLE_TIMBER.equals(style);
+        return HouseGeneratorSettings.supportsStyle(style);
+    }
+
+    /** The styles the generator pattern can draw; the preview offers one picker entry for each. */
+    public static List<String> styles() {
+        return HouseGeneratorSettings.styles();
+    }
+
+    /** The style a fresh request starts with, as configured by data. */
+    public static String defaultStyle() {
+        return HouseGeneratorSettings.current().style();
     }
 
     /** The generator's structural slots, in the order its config lists them. */
@@ -119,29 +135,55 @@ public final class HouseFreezes {
         return HouseGeneratorSettings.SUPPORTED_UNITS.getOrDefault(slot, List.of());
     }
 
-    /** Weights for the current config with the given slot overrides pressed on top. */
+    /** Weights for the current default style with the given slot overrides pressed on top. */
     public static Settings weights(Map<String, String> overrides) {
         return request(0L, overrides).weights();
     }
 
-    public static Request request(long seed, Map<String, String> overrides) {
-        Map<String, String> valid = validOverrides(overrides);
-        return new Request(seed, valid, HouseGeneratorSettings.current().overridden(valid));
+    /** Weights for the named style with the given slot overrides pressed on top. */
+    public static Settings weights(String style, Map<String, String> overrides) {
+        return request(0L, overrides, style).weights();
     }
 
-    /** Reads the seed and slot overrides out of a settings tag, falling back to the given default seed. */
+    public static Request request(long seed, Map<String, String> overrides) {
+        return request(seed, overrides, HouseGeneratorSettings.current().style());
+    }
+
+    /**
+     * A request for the named style; an unsupported style falls back to the configured default so a stale preview
+     * or hand-written tag never draws outside the whitelist.
+     */
+    public static Request request(long seed, Map<String, String> overrides, String style) {
+        String resolved = HouseGeneratorSettings.supportsStyle(style) ? style
+            : HouseGeneratorSettings.current().style();
+        Map<String, String> valid = validOverrides(overrides);
+        HouseGeneratorSettings base = HouseGeneratorSettings.currentFor(resolved);
+        return new Request(seed, valid, base.overridden(valid), resolved);
+    }
+
+    /** Reads the style, seed and slot overrides out of a settings tag, falling back to the given default seed. */
     public static Request readRequest(CompoundTag tag, long defaultSeed) {
         CompoundTag source = tag == null ? new CompoundTag() : tag;
         long seed = source.contains(KEY_SEED, Tag.TAG_LONG) ? source.getLong(KEY_SEED) : defaultSeed;
+        String style = source.contains(KEY_STYLE, Tag.TAG_STRING) ? source.getString(KEY_STYLE)
+            : HouseGeneratorSettings.current().style();
         Map<String, String> overrides = source.contains(KEY_OVERRIDES, Tag.TAG_COMPOUND)
             ? slotsOf(Reader.of(source.getCompound(KEY_OVERRIDES))) : Map.of();
-        return request(seed, overrides);
+        return request(seed, overrides, style);
     }
 
     /** The request keys a preview or commission carries to the server. */
     public static CompoundTag requestTag(long seed, Map<String, String> overrides) {
+        return requestTag(seed, overrides, HouseGeneratorSettings.current().style());
+    }
+
+    /** The request keys for a named style; unsupported styles fall back to the default. */
+    public static CompoundTag requestTag(long seed, Map<String, String> overrides, String style) {
         CompoundTag tag = new CompoundTag();
         tag.putLong(KEY_SEED, seed);
+        String resolved = HouseGeneratorSettings.supportsStyle(style) ? style
+            : HouseGeneratorSettings.current().style();
+        tag.putString(KEY_STYLE, resolved);
         tag.put(KEY_OVERRIDES, mapTag(validOverrides(overrides)));
         return tag;
     }

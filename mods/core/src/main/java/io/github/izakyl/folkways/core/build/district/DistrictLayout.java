@@ -155,8 +155,8 @@ public final class DistrictLayout {
         return written.isEmpty() ? next : next.withGenerator(written);
     }
 
-    // Only new timber ground homes and cottages are handed to the generator; fixed roles, other styles, mounted
-    // stores and lots too small for its footprint keep the role's fixed pattern.
+    // Only new ground homes and cottages of a generator style are handed to it; fixed roles, other styles,
+    // mounted stores and lots too small for its footprint keep the role's fixed pattern.
     private static String generator(DistrictKind kind, String role, String style, Lot lot) {
         String written = kind.generators().getOrDefault(role, "");
         ResourceLocation id = ResourceLocation.tryParse(style);
