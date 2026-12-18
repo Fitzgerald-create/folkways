@@ -288,12 +288,27 @@ non-increasing coefficients, and a pen's `grazing_cells / heads` ratio picks the
 reaches, so more grazing lowers the facility delivery share. `shortage_output_floor` (0–1) is the fraction of
 main output left when a pen is completely unfed.
 
-Pens settle one feed ledger per game day: the facility draws `ceil(daily_demand × coefficient)` matching feed
-items from storage blocks already standing inside the pasture zone, records grazing supply
-`daily_demand × (1 − coefficient)` and the drawn delivery, and scales the main output count between the floor and
-full when underfed. Missing feed never kills animals, never consumes other stored goods and never produces negative
-stock. No new block or container is added; the pen card's feed button moves held feed into the pen's existing
-storage blocks.
+Pens settle one feed ledger per game day through the facility's own feed point and feed task:
+`FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` draws `ceil(daily_demand × coefficient)`
+matching feed items from item storage blocks already standing inside the pasture zone (chests, barrels, vaults and
+other usable item ports), records grazing supply `daily_demand × (1 − coefficient)` and the drawn delivery, and
+scales the main output count between the floor and full when underfed. Missing feed never kills animals, never
+consumes other stored goods and never produces negative stock. No new block, block entity, container or item is
+added; the pen card's feed button moves held feed into the pen's existing storage blocks.
+
+The pen card reports feed demand, intake, grazing, delivered/required, stored feed (with its premium part), how many
+days the storage covers the daily delivery requirement (or that grazing covers it), the source split between
+facility storage and grazing, the quality the pen actually used (ordinary or premium) and whether it is fed.
+
+A stack counts as premium feed only when it is in `folkways_vanilla:premium_feed` and carries a registered quality
+whose feed guarantee applies to animal products; premium feed stays an ordinary feed stack with a quality component,
+with no separate item. A pen's ledger records premium only when it drew a positive delivery and every drawn unit
+was premium; mixing ordinary feed or drawing nothing records ordinary. The quality is saved with the ledger and read
+back on reload.
+
+Automated insertion into a pasture's feed storage (hoppers, item pipes and other item-handler capabilities) is
+guarded per facility: only items tagged `folkways_vanilla:animal_feed` are admitted, so human food is filtered out.
+Direct player container access is not restricted.
 
 ```json
 {

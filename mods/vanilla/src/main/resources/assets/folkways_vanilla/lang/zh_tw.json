@@ -1139,5 +1139,12 @@
   "folkways_vanilla.pasture.feed.grazing": "牧場供料：%s 格，每日 %s",
   "folkways_vanilla.pasture.feed.delivery": "設施投料：%s / %s",
   "folkways_vanilla.pasture.feed.fed": "已餵飽",
-  "folkways_vanilla.pasture.feed.underfed": "缺料：%s"
+  "folkways_vanilla.pasture.feed.underfed": "缺料：%s",
+  "folkways_vanilla.pasture.feed.stock": "倉儲飼料：%s（精品 %s）",
+  "folkways_vanilla.pasture.feed.days": "倉儲可供設施投料 %s 天",
+  "folkways_vanilla.pasture.feed.days.unlimited": "牧場已滿足投料，倉儲天數不限",
+  "folkways_vanilla.pasture.feed.source": "飼料來源：設施倉儲 %s，牧場 %s",
+  "folkways_vanilla.pasture.feed.quality": "飼料品質：%s",
+  "folkways_vanilla.pasture.feed.quality.ordinary": "普通",
+  "folkways_vanilla.pasture.feed.quality.premium": "精品"
 }

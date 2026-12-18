@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.facility.api.DefinedFacilities;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.feed.api.DietProfile;
 import io.github.izakyl.folkways.core.feed.api.FeedConfig;
+import io.github.izakyl.folkways.core.feed.api.FeedDraw;
 import io.github.izakyl.folkways.core.feed.api.FeedLedger;
 import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
 import io.github.izakyl.folkways.core.front.api.FrontView;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -124,12 +126,12 @@ final class PasturePresence implements HoldingKind {
         List<Line> lines = new ArrayList<>();
         herd.enclosure(zone.id()).flatMap(PasturePresence::warning)
             .ifPresent(found -> lines.add(Line.blocked(Notice.of(found))));
-        lines.addAll(feedLines(zone));
+        lines.addAll(feedLines(zone, view));
         lines.addAll(made.lines(zone, view));
         return List.copyOf(lines);
     }
 
-    private List<Line> feedLines(ZoneView zone) {
+    private List<Line> feedLines(ZoneView zone, ColonyView view) {
         FeedLedger ledger = ledgers.get(zone.id());
         if (ledger == null) {
             return List.of();
@@ -143,6 +145,25 @@ final class PasturePresence implements HoldingKind {
             ledger.grazingCells(), amount(ledger.grazingSupply()))));
         lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.delivery",
             ledger.delivered(), ledger.deliveryRequired())));
+        Optional<DietProfile> diet = FeedProfiles.dietFor(ledger.animal());
+        if (diet.isPresent()) {
+            FacilityFeedStore.StorageSummary stock = new FacilityFeedStore(view.level(), zone)
+                .summary(diet.get(), ledger.deliveryRequired());
+            lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.stock",
+                stock.stored(), stock.premium())));
+            if (stock.days() < 0) {
+                lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.days.unlimited")));
+            } else {
+                lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.days", stock.days())));
+            }
+        }
+        lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.source",
+            ledger.delivered(), amount(ledger.grazingSupply()))));
+        String quality = ledger.quality().premium()
+            ? "folkways_vanilla.pasture.feed.quality.premium"
+            : "folkways_vanilla.pasture.feed.quality.ordinary";
+        lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.quality",
+            Component.translatable(quality))));
         if (ledger.fed()) {
             lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.fed")));
         } else {
@@ -199,9 +220,14 @@ final class PasturePresence implements HoldingKind {
             List<Workshop> udders = new ArrayList<>();
             List<Herd.Tally> tallies = herd.reconcile(view, front, udders);
             Map<UUID, ZoneView> zones = new LinkedHashMap<>();
+            Set<BlockPos> guarded = new LinkedHashSet<>();
             for (ZoneView zone : front.zonesIn(view.level())) {
                 zones.put(zone.id(), zone);
+                if (zone.delegation().equals(PastureContent.PASTURE)) {
+                    guarded.addAll(new FacilityFeedStore(view.level(), zone).storagePositions());
+                }
             }
+            PastureFeedGuard.publish(view.level(), colony.id(), guarded);
             long day = Math.floorDiv(view.level().getDayTime(), 24_000L);
             for (Herd.Tally tally : tallies) {
                 standing.add(tally.pen().zone());
@@ -242,13 +268,12 @@ final class PasturePresence implements HoldingKind {
         FeedConfig config = FeedProfiles.config();
         int grazing = tally.pen().grazingCells();
         FeedLedger.Demand demand = FeedLedger.demand(diet.get(), heads, grazing, config);
-        int delivered = 0;
-        if (demand.deliveryRequired() > 0) {
-            long drawn = new FacilityFeedStore(level, zone).take(diet.get(), demand.deliveryRequired());
-            delivered = (int) Math.clamp(drawn, 0L, (long) demand.deliveryRequired());
-        }
+        FacilityFeedStore store = new FacilityFeedStore(level, zone);
+        FacilityFeedTask task = new FacilityFeedTask(zoneId, new FacilityFeedPoint(zoneId),
+            demand.deliveryRequired());
+        FeedDraw drawn = task.ready(store, diet.get()) ? task.run(store, diet.get()) : FeedDraw.EMPTY;
         ledgers.put(zoneId, FeedLedger.settle(day, tally.pen().keeps().type(), heads, grazing, diet.get(), config,
-            delivered));
+            drawn));
         feedChanged = true;
     }
 
@@ -262,6 +287,7 @@ final class PasturePresence implements HoldingKind {
     }
 
     public void closed(Closing why) {
+        PastureFeedGuard.forget(colony.id());
         made.untally();
         retireAllBut(Set.of());
         herd.close();

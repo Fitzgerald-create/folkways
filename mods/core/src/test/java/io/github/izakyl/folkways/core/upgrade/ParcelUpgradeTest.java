@@ -16,7 +16,7 @@ public final class ParcelUpgradeTest {
 
     @Test
     public void dataVersionIsBumpedByOneForZoneParcels() {
-        assertEquals(11, DataVersion.CURRENT);
+        assertEquals(12, DataVersion.CURRENT);
         assertEquals(1, DataVersion.BASELINE);
         V9_ZoneParcels step = new V9_ZoneParcels();
         assertEquals(9, step.target());

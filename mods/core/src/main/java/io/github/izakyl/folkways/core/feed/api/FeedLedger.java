@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 /** One pen's settled feed record for one game day. */
 public record FeedLedger(long day, ResourceLocation animal, int heads, int grazingCells, double dailyDemand,
                          double deliveryCoefficient, double grazingSupply, int deliveryRequired, int delivered,
-                         double intake, double fedRatio) {
+                         double intake, double fedRatio, FeedQuality quality) {
 
     public static final double EPSILON = 1.0E-9D;
 
@@ -18,8 +18,16 @@ public record FeedLedger(long day, ResourceLocation animal, int heads, int grazi
                          int deliveryRequired) {
     }
 
+    public FeedLedger(long day, ResourceLocation animal, int heads, int grazingCells, double dailyDemand,
+            double deliveryCoefficient, double grazingSupply, int deliveryRequired, int delivered,
+            double intake, double fedRatio) {
+        this(day, animal, heads, grazingCells, dailyDemand, deliveryCoefficient, grazingSupply, deliveryRequired,
+            delivered, intake, fedRatio, FeedQuality.ORDINARY);
+    }
+
     public FeedLedger {
         Objects.requireNonNull(animal, "animal");
+        Objects.requireNonNull(quality, "quality");
         if (heads < 0 || grazingCells < 0 || deliveryRequired < 0 || delivered < 0) {
             throw new IllegalArgumentException("feed ledger counts must not be negative");
         }
@@ -57,13 +65,26 @@ public record FeedLedger(long day, ResourceLocation animal, int heads, int grazi
     /** Settles one game day from the feed actually drawn, without ever taking more than the delivery requirement. */
     public static FeedLedger settle(long day, ResourceLocation animal, int heads, int grazingCells,
                                     DietProfile diet, FeedConfig config, int delivered) {
+        return settle(day, animal, heads, grazingCells, diet, config, FeedDraw.ordinary(delivered));
+    }
+
+    /**
+     * Settles one game day from the feed actually drawn through the facility feed point. The recorded quality is
+     * premium only when positive delivery was drawn and every drawn unit was premium feed.
+     */
+    public static FeedLedger settle(long day, ResourceLocation animal, int heads, int grazingCells,
+                                    DietProfile diet, FeedConfig config, FeedDraw drawn) {
+        Objects.requireNonNull(drawn, "drawn");
         Demand demand = demand(diet, heads, grazingCells, config);
-        int taken = Math.clamp(delivered, 0, demand.deliveryRequired());
+        int taken = (int) Math.clamp(drawn.total(), 0L, (long) demand.deliveryRequired());
         double intake = Math.min(demand.dailyDemand(), demand.grazingSupply() + taken);
         double ratio = demand.dailyDemand() <= EPSILON ? 1.0D
             : Math.clamp(intake / demand.dailyDemand(), 0.0D, 1.0D);
+        FeedQuality used = taken > 0 && drawn.quality() == FeedQuality.PREMIUM
+            ? FeedQuality.PREMIUM : FeedQuality.ORDINARY;
         return new FeedLedger(day, animal, Math.max(0, heads), Math.max(0, grazingCells), demand.dailyDemand(),
-            demand.deliveryCoefficient(), demand.grazingSupply(), demand.deliveryRequired(), taken, intake, ratio);
+            demand.deliveryCoefficient(), demand.grazingSupply(), demand.deliveryRequired(), taken, intake, ratio,
+            used);
     }
 
     public CompoundTag save() {
@@ -79,6 +100,7 @@ public record FeedLedger(long day, ResourceLocation animal, int heads, int grazi
             .integer("delivered", delivered)
             .doubleValue("intake", intake)
             .doubleValue("fed_ratio", fedRatio)
+            .string("quality", quality.serialized())
             .tag();
     }
 
@@ -94,14 +116,16 @@ public record FeedLedger(long day, ResourceLocation animal, int heads, int grazi
         Optional<Integer> delivered = reader.integer("delivered");
         Optional<Double> intake = reader.doubleValue("intake");
         Optional<Double> ratio = reader.doubleValue("fed_ratio");
+        Optional<FeedQuality> quality = reader.string("quality").flatMap(FeedQuality::parse);
         if (day.isEmpty() || animal.isEmpty() || heads.isEmpty() || grazing.isEmpty() || demand.isEmpty()
                 || coefficient.isEmpty() || supply.isEmpty() || required.isEmpty() || delivered.isEmpty()
-                || intake.isEmpty() || ratio.isEmpty()) {
+                || intake.isEmpty() || ratio.isEmpty() || quality.isEmpty()) {
             return Optional.empty();
         }
         try {
             return Optional.of(new FeedLedger(day.get(), animal.get(), heads.get(), grazing.get(), demand.get(),
-                coefficient.get(), supply.get(), required.get(), delivered.get(), intake.get(), ratio.get()));
+                coefficient.get(), supply.get(), required.get(), delivered.get(), intake.get(), ratio.get(),
+                quality.get()));
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }

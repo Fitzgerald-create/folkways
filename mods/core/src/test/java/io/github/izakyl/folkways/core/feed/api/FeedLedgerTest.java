@@ -97,4 +97,79 @@ public final class FeedLedgerTest {
         assertTrue(almost.fed());
         assertEquals(1.0D, almost.outputFactor(config), 1.0E-9D);
     }
+
+    @Test
+    public void feedDrawIsPremiumOnlyWhenPositiveAndAllUnitsArePremium() {
+        assertEquals(FeedQuality.ORDINARY, FeedDraw.EMPTY.quality());
+        assertTrue(FeedDraw.EMPTY.isEmpty());
+        assertEquals(FeedQuality.ORDINARY, FeedDraw.ordinary(4L).quality());
+        assertEquals(0L, FeedDraw.ordinary(4L).premium());
+        assertEquals(FeedQuality.ORDINARY, new FeedDraw(4L, 3L).quality());
+        assertEquals(1L, new FeedDraw(4L, 3L).ordinaryCount());
+        assertEquals(FeedQuality.PREMIUM, new FeedDraw(4L, 4L).quality());
+        assertEquals(0L, new FeedDraw(4L, 4L).ordinaryCount());
+        assertEquals(FeedDraw.EMPTY, FeedDraw.ordinary(0L));
+        try {
+            new FeedDraw(2L, 3L);
+            throw new AssertionError("premium cannot exceed total");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+    }
+
+    @Test
+    public void settledLedgerRecordsPremiumOnlyWhenTheWholeDrawIsPremium() {
+        FeedConfig config = FeedConfig.DEFAULT;
+        FeedLedger premium = FeedLedger.settle(3L, COW, 2, 8, cowDiet(), config, new FeedDraw(5L, 5L));
+        assertEquals(5, premium.delivered());
+        assertEquals(FeedQuality.PREMIUM, premium.quality());
+        assertEquals(8.0D, premium.intake(), 1.0E-9D);
+        assertTrue(premium.fed());
+
+        FeedLedger mixed = FeedLedger.settle(3L, COW, 2, 8, cowDiet(), config, new FeedDraw(5L, 4L));
+        assertEquals(5, mixed.delivered());
+        assertEquals(FeedQuality.ORDINARY, mixed.quality());
+
+        FeedLedger none = FeedLedger.settle(3L, COW, 2, 0, cowDiet(), config, new FeedDraw(0L, 0L));
+        assertEquals(FeedQuality.ORDINARY, none.quality());
+
+        FeedLedger empty = FeedLedger.settle(3L, COW, 2, 8, cowDiet(), config, FeedDraw.EMPTY);
+        assertEquals(0, empty.delivered());
+        assertEquals(FeedQuality.ORDINARY, empty.quality());
+
+        FeedLedger ordinaryInt = FeedLedger.settle(3L, COW, 2, 8, cowDiet(), config, 5);
+        assertEquals(FeedQuality.ORDINARY, ordinaryInt.quality());
+
+        // A draw beyond the requirement is still clamped and keeps its quality.
+        FeedLedger over = FeedLedger.settle(3L, COW, 2, 8, cowDiet(), config, new FeedDraw(9L, 9L));
+        assertEquals(5, over.delivered());
+        assertEquals(FeedQuality.PREMIUM, over.quality());
+    }
+
+    @Test
+    public void qualityRoundTripsThroughPersistenceAndMissingOrUnknownQualityIsRejected() {
+        FeedLedger premium = FeedLedger.settle(7L, COW, 3, 12, cowDiet(), FeedConfig.DEFAULT,
+            new FeedDraw(7L, 7L));
+        assertEquals(FeedQuality.PREMIUM, premium.quality());
+        CompoundTag saved = premium.save();
+        assertEquals("premium", saved.getString("quality"));
+        Optional<FeedLedger> loaded = FeedLedger.load(Reader.of(saved));
+        assertTrue(loaded.isPresent());
+        assertEquals(premium, loaded.get());
+        assertEquals(FeedQuality.PREMIUM, loaded.get().quality());
+
+        CompoundTag missing = premium.save();
+        missing.remove("quality");
+        assertTrue(FeedLedger.load(Reader.of(missing)).isEmpty());
+
+        CompoundTag unknown = premium.save();
+        unknown.putString("quality", "legendary");
+        assertTrue(FeedLedger.load(Reader.of(unknown)).isEmpty());
+
+        FeedLedger legacy = new FeedLedger(1L, COW, 1, 0, 4.0D, 1.0D, 0.0D, 4, 4, 4.0D, 1.0D);
+        assertEquals(FeedQuality.ORDINARY, legacy.quality());
+        assertEquals(FeedQuality.ORDINARY, FeedQuality.parse(null).orElse(FeedQuality.ORDINARY));
+        assertEquals(FeedQuality.PREMIUM, FeedQuality.parse("premium").orElseThrow());
+        assertTrue(FeedQuality.parse(" ").isEmpty());
+    }
 }

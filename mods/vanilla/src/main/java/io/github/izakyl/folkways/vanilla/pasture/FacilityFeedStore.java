@@ -5,26 +5,55 @@ import io.github.izakyl.folkways.core.facility.api.control.ItemPort;
 import io.github.izakyl.folkways.core.facility.api.control.Port;
 import io.github.izakyl.folkways.core.facility.api.control.ResourceKind;
 import io.github.izakyl.folkways.core.feed.api.DietProfile;
+import io.github.izakyl.folkways.core.feed.api.FeedDraw;
 import io.github.izakyl.folkways.core.feed.api.FeedItemTag;
+import io.github.izakyl.folkways.core.feed.api.FeedQuality;
 import io.github.izakyl.folkways.core.feed.api.FeedStore;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.inventory.api.port.StoreAccess;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
 
 /**
  * Feed held and delivered through the storage blocks that already stand inside a pasture zone (chests, barrels,
  * vaults and other item-capable stores). No feed block or container is created by this module.
  */
 final class FacilityFeedStore implements FeedStore {
+
+    private static final int STANDARD_FEED_STACK = 64;
+
+    /** One unique store and every cell inside the zone that reaches it (both halves of a double chest, etc.). */
+    private record Found(Port<ItemStack> port, List<BlockPos> positions) {
+    }
+
+    /**
+     * A live reading of the facility's feed storage: recognized stores/blocks, feed matching the diet, premium
+     * share, non-feed goods kept apart, structural feed capacity, free feed room and how many days the stored feed
+     * covers the pen's daily facility delivery requirement ({@code -1} when grazing already covers the day).
+     */
+    record StorageSummary(int stores, int blocks, long stored, long premium, long other, long capacity, long room,
+                          int days) {
+
+        StorageSummary {
+            if (stores < 0 || blocks < 0 || stored < 0L || premium < 0L || other < 0L || capacity < 0L || room < 0L
+                    || days < -1) {
+                throw new IllegalArgumentException("feed storage summary values are out of range");
+            }
+        }
+    }
 
     private final ServerLevel level;
     private final ZoneView zone;
@@ -37,7 +66,8 @@ final class FacilityFeedStore implements FeedStore {
     @Override
     public long count(DietProfile diet) {
         long total = 0;
-        for (Port<ItemStack> port : ports(level, zone)) {
+        for (Found found : storage()) {
+            Port<ItemStack> port = found.port();
             if (!port.operations().contains(Port.Operation.TAKE)) {
                 continue;
             }
@@ -52,17 +82,24 @@ final class FacilityFeedStore implements FeedStore {
 
     @Override
     public long take(DietProfile diet, long wanted) {
-        long remaining = Math.max(0, wanted);
-        long taken = 0;
-        for (Port<ItemStack> port : ports(level, zone)) {
-            if (remaining <= 0) {
+        return draw(diet, wanted).total();
+    }
+
+    @Override
+    public FeedDraw draw(DietProfile diet, long wanted) {
+        long remaining = Math.max(0L, wanted);
+        long total = 0L;
+        long premium = 0L;
+        for (Found found : storage()) {
+            if (remaining <= 0L) {
                 break;
             }
+            Port<ItemStack> port = found.port();
             if (!port.operations().contains(Port.Operation.TAKE)) {
                 continue;
             }
             for (ItemStack stack : port.contents(level)) {
-                if (remaining <= 0) {
+                if (remaining <= 0L) {
                     break;
                 }
                 if (!diet.accepts(stack)) {
@@ -73,11 +110,58 @@ final class FacilityFeedStore implements FeedStore {
                 if (moved == null || moved.isEmpty()) {
                     continue;
                 }
-                taken += moved.getCount();
-                remaining -= moved.getCount();
+                long count = moved.getCount();
+                total += count;
+                remaining -= count;
+                if (FeedQuality.of(stack) == FeedQuality.PREMIUM) {
+                    premium += count;
+                }
             }
         }
-        return taken;
+        return total <= 0L ? FeedDraw.EMPTY : new FeedDraw(total, premium);
+    }
+
+    /** Live stock, capacity and days of feed held in the zone's existing storage blocks. */
+    StorageSummary summary(DietProfile diet, int dailyRequired) {
+        List<Found> found = storage();
+        Set<BlockPos> blocks = new LinkedHashSet<>();
+        long stored = 0L;
+        long premium = 0L;
+        long other = 0L;
+        long capacity = 0L;
+        long room = 0L;
+        for (Found entry : found) {
+            blocks.addAll(entry.positions());
+            Port<ItemStack> port = entry.port();
+            for (ItemStack stack : port.contents(level)) {
+                if (diet.accepts(stack)) {
+                    long count = stack.getCount();
+                    stored += count;
+                    if (FeedQuality.of(stack) == FeedQuality.PREMIUM) {
+                        premium += count;
+                    }
+                } else {
+                    other += stack.getCount();
+                }
+            }
+            if (port.operations().contains(Port.Operation.PUT) && !entry.positions().isEmpty()) {
+                long[] sizes = sizes(entry.positions().getFirst(), diet);
+                capacity += sizes[0];
+                room += sizes[1];
+            }
+        }
+        int days = dailyRequired <= 0 ? -1
+            : (int) Math.min(Integer.MAX_VALUE, stored / Math.max(1L, dailyRequired));
+        return new StorageSummary(found.size(), blocks.size(), stored, premium, other, capacity, room, days);
+    }
+
+    /** Every cell inside the zone that yielded a recognized, usable item storage block. */
+    Set<BlockPos> storagePositions() {
+        Set<BlockPos> positions = new LinkedHashSet<>();
+        for (Found entry : storage()) {
+            positions.addAll(entry.positions());
+        }
+        return positions;
     }
 
     /** Moves held animal feed from the player's hands into the zone's existing storage blocks. */
@@ -99,14 +183,15 @@ final class FacilityFeedStore implements FeedStore {
 
     /** Moves as much of one matching stack as the zone's existing storage blocks will take. */
     static long deposit(ServerLevel level, ZoneView zone, ItemStack offered) {
-        if (offered == null || offered.isEmpty()) {
+        if (offered == null || offered.isEmpty() || !FeedItemTag.isFeed(offered)) {
             return 0;
         }
         long moved = 0;
-        for (Port<ItemStack> port : ports(level, zone)) {
+        for (Found found : new FacilityFeedStore(level, zone).storage()) {
             if (offered.isEmpty()) {
                 break;
             }
+            Port<ItemStack> port = found.port();
             if (port.operations().contains(Port.Operation.PUT)) {
                 moved += put(level, port, offered);
             }
@@ -140,42 +225,82 @@ final class FacilityFeedStore implements FeedStore {
         return moved;
     }
 
-    private static List<Port<ItemStack>> ports(ServerLevel level, ZoneView zone) {
-        Map<Object, Port<ItemStack>> unique = new LinkedHashMap<>();
+    private List<Found> storage() {
+        Map<Object, Found> unique = new LinkedHashMap<>();
+        Set<BlockPos> seen = new LinkedHashSet<>();
         for (BlockPos cell : zone.cells()) {
             WorldPos at = zone.at(cell);
             if (!at.in(level)) {
                 continue;
             }
             BlockPos pos = at.block(level);
-            if (!level.isLoaded(pos)) {
+            if (!level.isLoaded(pos) || !seen.add(pos)) {
                 continue;
             }
             WorldPos home = WorldPos.of(level, pos);
-            Optional<ItemPort> direct = StoreAccess.at(level, pos);
-            if (direct.isPresent() && StoreAccess.usability(level, direct.get()).usable()) {
-                unique.putIfAbsent(direct.get().identity().key(), direct.get());
-                continue;
-            }
-            // Existing storage blocks the colony store policy refuses (such as Create's item vault) still count
-            // when they expose an item port; only fall back for those refused or for blocks without a native slot port.
-            if (direct.isPresent() && direct.get().unavailable(level).isEmpty()) {
-                continue;
-            }
-            if (StoreAccess.observation(home).isPresent()) {
-                continue;
-            }
-            for (Port<ItemStack> port : Ports.of(level, home, ResourceKind.ITEM)) {
-                if (!port.valid(level) || !port.transforms().isEmpty()) {
+            for (Port<ItemStack> port : resolve(pos, home)) {
+                if (!port.valid(level) || port.operations().isEmpty()) {
                     continue;
                 }
-                if (port.operations().isEmpty()) {
-                    continue;
+                Object key = port.identity().key();
+                Found existing = unique.get(key);
+                if (existing == null) {
+                    List<BlockPos> positions = new ArrayList<>();
+                    positions.add(pos);
+                    unique.put(key, new Found(port, positions));
+                } else if (!existing.positions().contains(pos)) {
+                    existing.positions().add(pos);
                 }
-                unique.putIfAbsent(port.identity().key(), port);
             }
         }
         return List.copyOf(unique.values());
     }
 
+    private List<Port<ItemStack>> resolve(BlockPos pos, WorldPos home) {
+        Optional<ItemPort> direct = StoreAccess.at(level, pos);
+        if (direct.isPresent() && StoreAccess.usability(level, direct.get()).usable()) {
+            return List.of(direct.get());
+        }
+        // Existing storage blocks the colony store policy refuses (such as Create's item vault) still count
+        // when they expose an item port; only fall back for those refused or for blocks without a native slot port.
+        if (direct.isPresent() && direct.get().unavailable(level).isEmpty()) {
+            return List.of();
+        }
+        if (StoreAccess.observation(home).isPresent()) {
+            return List.of();
+        }
+        List<Port<ItemStack>> found = new ArrayList<>();
+        for (Port<ItemStack> port : Ports.of(level, home, ResourceKind.ITEM)) {
+            if (!port.valid(level) || !port.transforms().isEmpty() || port.operations().isEmpty()) {
+                continue;
+            }
+            found.add(port);
+        }
+        return found;
+    }
+
+    /** Structural feed capacity and currently free feed room of one stored container, in feed units. */
+    private long[] sizes(BlockPos pos, DietProfile diet) {
+        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        if (handler == null) {
+            return new long[] {0L, 0L};
+        }
+        long capacity = 0L;
+        long room = 0L;
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            int limit = Math.max(0, Math.min(handler.getSlotLimit(slot), STANDARD_FEED_STACK));
+            capacity += limit;
+            if (limit <= 0) {
+                continue;
+            }
+            ItemStack existing = handler.getStackInSlot(slot);
+            if (existing.isEmpty()) {
+                room += limit;
+            } else if (diet.accepts(existing)) {
+                int stackCap = Math.max(0, Math.min(limit, existing.getMaxStackSize()));
+                room += Math.max(0, stackCap - existing.getCount());
+            }
+        }
+        return new long[] {capacity, room};
+    }
 }

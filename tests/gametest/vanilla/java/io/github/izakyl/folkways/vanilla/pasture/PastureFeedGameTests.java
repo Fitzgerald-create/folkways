@@ -9,8 +9,11 @@ import io.github.izakyl.folkways.core.effect.Effects;
 import io.github.izakyl.folkways.core.facility.api.DefinedFacilities;
 import io.github.izakyl.folkways.core.feed.api.DietProfile;
 import io.github.izakyl.folkways.core.feed.api.FeedConfig;
+import io.github.izakyl.folkways.core.feed.api.FeedDraw;
 import io.github.izakyl.folkways.core.feed.api.FeedLedger;
 import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
+import io.github.izakyl.folkways.core.feed.api.FeedQuality;
+import io.github.izakyl.folkways.core.feed.api.FeedSource;
 import io.github.izakyl.folkways.core.feed.api.FeedTags;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.PastDay;
@@ -21,6 +24,8 @@ import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Outcome;
@@ -58,6 +63,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -292,9 +299,14 @@ public final class PastureFeedGameTests {
             Set<String> keys = lineKeys(fixture.presence.lines(held, fixture.colony.view(fixture.level)));
             for (String expected : List.of("folkways_vanilla.pasture.feed.demand",
                     "folkways_vanilla.pasture.feed.intake", "folkways_vanilla.pasture.feed.grazing",
-                    "folkways_vanilla.pasture.feed.delivery", "folkways_vanilla.pasture.feed.underfed")) {
+                    "folkways_vanilla.pasture.feed.delivery", "folkways_vanilla.pasture.feed.stock",
+                    "folkways_vanilla.pasture.feed.days", "folkways_vanilla.pasture.feed.source",
+                    "folkways_vanilla.pasture.feed.quality", "folkways_vanilla.pasture.feed.underfed")) {
                 helper.assertTrue(keys.contains(expected), "the pen card shows " + expected + ", got " + keys);
             }
+            List<Line> lines = fixture.presence.lines(held, fixture.colony.view(fixture.level));
+            helper.assertTrue(mentions(lines, "folkways_vanilla.pasture.feed.quality.ordinary"),
+                "an unfed ordinary pen shows the ordinary quality label: " + lines);
             List<Card.Element> elements = fixture.presence.elements();
             helper.assertTrue(elements.size() == 1 && elements.getFirst() instanceof Card.Element.Button button
                 && button.routine().equals("feed_deposit"), "the pasture card has the feed deposit button");
@@ -330,6 +342,189 @@ public final class PastureFeedGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void storageSummaryRecognizesExistingStoresAndKeepsHumanFoodApart(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper, 4, 1,
+            new ItemStack(Items.WHEAT, 16), new ItemStack(Items.CARROT, 4));
+        try {
+            BlockPos extra = helper.absolutePos(new BlockPos(6, 1, 2));
+            fixture.level.setBlockAndUpdate(extra, Blocks.CHEST.defaultBlockState());
+            if (fixture.level.getBlockEntity(extra) instanceof ChestBlockEntity chest) {
+                ItemStack premium = new ItemStack(Items.WHEAT, 3);
+                QualityApi.set(premium, QualityDefinitions.PREMIUM_ID);
+                chest.setItem(0, premium);
+                chest.setItem(1, new ItemStack(Items.COOKED_BEEF, 2));
+            }
+            DietProfile cowDiet = cowDiet();
+            FacilityFeedStore store = new FacilityFeedStore(fixture.level, fixture.zone);
+            Set<BlockPos> positions = store.storagePositions();
+            helper.assertValueEqual(positions.size(), 2, "both existing chests are recognized: " + positions);
+            helper.assertTrue(positions.contains(fixture.chest) && positions.contains(extra),
+                "the recognized positions are the two chests inside the zone");
+            FacilityFeedStore.StorageSummary summary = store.summary(cowDiet, 3);
+            helper.assertValueEqual(summary.stores(), 2, "two unique stores");
+            helper.assertValueEqual(summary.blocks(), 2, "two storage blocks");
+            helper.assertValueEqual(summary.stored(), 19L, "matching feed totals both chests: 16 + 3");
+            helper.assertValueEqual(summary.premium(), 3L, "premium feed is counted apart");
+            helper.assertValueEqual(summary.other(), 6L, "carrots and cooked beef stay human/other goods: 4 + 2");
+            helper.assertValueEqual(summary.capacity(), 3456L, "two chests hold 54 slots of 64");
+            helper.assertValueEqual(summary.room(), 3309L, "free feed room accounts for the stored stacks");
+            helper.assertValueEqual(summary.days(), 6, "19 stored feed covers 6 days of 3 delivered");
+            helper.assertValueEqual(store.count(cowDiet), 19L, "count matches the diet only");
+            helper.assertValueEqual(store.summary(cowDiet, 0).days(), -1, "no delivery means unlimited days");
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void automationInsertionFiltersHumanFoodButPlayersKeepDirectAccess(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper, 0, 1);
+        try {
+            fixture.day(0);
+            fixture.refresh();
+            IItemHandler handler = fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, fixture.chest, null);
+            helper.assertTrue(handler != null, "the pen chest exposes an item handler capability");
+            ItemStack beef = new ItemStack(Items.COOKED_BEEF, 5);
+            ItemStack refused = handler.insertItem(0, beef, false);
+            helper.assertValueEqual(refused.getCount(), 5, "human food is refused by guarded automation insertion");
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.COOKED_BEEF), 0,
+                "no human food lands in the pasture storage through the capability");
+            helper.assertTrue(!handler.isItemValid(0, beef), "the guarded handler reports human food invalid");
+
+            ItemStack wheat = new ItemStack(Items.WHEAT, 6);
+            ItemStack accepted = handler.insertItem(0, wheat, false);
+            helper.assertTrue(accepted.isEmpty(), "feed is admitted by the guarded handler: " + accepted);
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 6,
+                "feed lands in the existing chest");
+
+            if (fixture.level.getBlockEntity(fixture.chest) instanceof ChestBlockEntity chest) {
+                chest.setItem(10, new ItemStack(Items.COOKED_BEEF, 1));
+            }
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.COOKED_BEEF), 1,
+                "direct player container access is not filtered");
+            PastureFeedGuard.forget(fixture.colony.id());
+            IItemHandler unguarded = fixture.level.getCapability(Capabilities.ItemHandler.BLOCK, fixture.chest, null);
+            ItemStack afterForget = unguarded.insertItem(1, new ItemStack(Items.COOKED_BEEF, 2), false);
+            helper.assertTrue(afterForget.isEmpty(),
+                "after the colony is forgotten the position is no longer guarded: " + afterForget);
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void feedPointAndTaskDrawFromFacilityStorage(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper, 0, 1, new ItemStack(Items.WHEAT, 8));
+        try {
+            DietProfile cowDiet = cowDiet();
+            FacilityFeedStore store = new FacilityFeedStore(fixture.level, fixture.zone);
+            FacilityFeedPoint point = new FacilityFeedPoint(fixture.zoneId);
+            FacilityFeedTask task = new FacilityFeedTask(fixture.zoneId, point, 4);
+            helper.assertValueEqual(point.facility(), fixture.zoneId, "the feed point reports its facility");
+            helper.assertTrue(point.source() == FeedSource.FACILITY, "the feed point source is facility storage");
+            helper.assertValueEqual(point.available(store, cowDiet), 8L, "the point reads stored feed");
+            helper.assertTrue(task.ready(store, cowDiet), "the task is ready while storage holds feed");
+            helper.assertValueEqual(task.wanted(), 4L, "the task wants the day's delivery requirement");
+            helper.assertValueEqual(task.facility(), fixture.zoneId, "the task reports its facility");
+            helper.assertTrue(task.source() == FeedSource.FACILITY, "the task source is facility storage");
+
+            FeedDraw draw = task.run(store, cowDiet);
+            helper.assertValueEqual(draw.total(), 4L, "the task draws its wanted amount");
+            helper.assertValueEqual(draw.premium(), 0L, "ordinary wheat draws no premium");
+            helper.assertTrue(draw.quality() == FeedQuality.ORDINARY, "an ordinary draw is ordinary quality");
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 4,
+                "drawing removes the feed from the existing chest");
+
+            FacilityFeedTask zero = new FacilityFeedTask(fixture.zoneId, point, 0);
+            helper.assertTrue(!zero.ready(store, cowDiet), "a zero-want task is not ready");
+            helper.assertTrue(zero.run(store, cowDiet).isEmpty(), "a zero-want task draws nothing");
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 4,
+                "a zero-want task leaves storage unchanged");
+
+            FacilityFeedTask rest = new FacilityFeedTask(fixture.zoneId, point, 100);
+            FeedDraw remaining = rest.run(store, cowDiet);
+            helper.assertValueEqual(remaining.total(), 4L, "a draw is capped by remaining stock");
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 0, "storage is drawn to zero");
+            helper.assertTrue(!task.ready(store, cowDiet), "empty storage is not ready");
+            helper.assertTrue(task.run(store, cowDiet).isEmpty(), "empty storage draws nothing");
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void premiumFeedQualitySwitchesRecordsAndSurvivesReload(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper, 0, 1);
+        try {
+            ItemStack premium = new ItemStack(Items.WHEAT, 8);
+            QualityApi.set(premium, QualityDefinitions.PREMIUM_ID);
+            helper.assertTrue(FeedQuality.of(premium) == FeedQuality.PREMIUM,
+                "premium wheat carrying the quality component counts as premium feed");
+            helper.assertTrue(FeedQuality.of(new ItemStack(Items.WHEAT)) == FeedQuality.ORDINARY,
+                "plain wheat counts as ordinary feed");
+            helper.assertTrue(FeedQuality.of(new ItemStack(Items.GOLDEN_CARROT)) == FeedQuality.ORDINARY,
+                "a quality-eligible feed without the component is ordinary");
+            fixture.fillChest(premium);
+
+            fixture.day(0);
+            fixture.refresh();
+            FeedLedger first = fixture.presence.ledger(fixture.zoneId).orElseThrow();
+            helper.assertTrue(first.quality() == FeedQuality.PREMIUM, "an all-premium draw records premium quality");
+            helper.assertValueEqual(first.delivered(), 4, "four premium wheat drawn");
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 4, "chest keeps four");
+            HoldingKind.Held held = fixture.held();
+            List<Line> lines = fixture.presence.lines(held, fixture.colony.view(fixture.level));
+            helper.assertTrue(mentions(lines, "folkways_vanilla.pasture.feed.quality.premium"),
+                "the premium pen card shows the premium quality label: " + lines);
+            helper.assertTrue(mentions(lines, "folkways_vanilla.pasture.feed.stock"),
+                "the pen card shows storage stock");
+            helper.assertTrue(mentions(lines, "folkways_vanilla.pasture.feed.source"),
+                "the pen card shows the feed source");
+            helper.assertTrue(mentions(lines, "folkways_vanilla.pasture.feed.days"),
+                "the pen card shows storage days");
+
+            PasturePresence reloaded = new PasturePresence(fixture.colony);
+            FeedLedger restarted = reloaded.ledger(fixture.zoneId).orElseThrow();
+            helper.assertTrue(restarted.quality() == FeedQuality.PREMIUM,
+                "premium quality is read back from colony storage");
+            reloaded.refresh(fixture.level.getServer());
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 4,
+                "a reloaded presence does not charge the same day again");
+
+            fixture.day(1);
+            fixture.fillChest(new ItemStack(Items.WHEAT, 8));
+            reloaded.refresh(fixture.level.getServer());
+            FeedLedger ordinary = reloaded.ledger(fixture.zoneId).orElseThrow();
+            helper.assertTrue(ordinary.day() == 1L, "the next day settles a new ledger");
+            helper.assertTrue(ordinary.quality() == FeedQuality.ORDINARY,
+                "switching storage to ordinary wheat records ordinary quality");
+            helper.assertValueEqual(ordinary.delivered(), 4, "ordinary day draws four");
+
+            fixture.day(2);
+            ItemStack premiumHalf = new ItemStack(Items.WHEAT, 2);
+            QualityApi.set(premiumHalf, QualityDefinitions.PREMIUM_ID);
+            fixture.fillChest(premiumHalf, new ItemStack(Items.WHEAT, 2));
+            reloaded.refresh(fixture.level.getServer());
+            FeedLedger mixed = reloaded.ledger(fixture.zoneId).orElseThrow();
+            helper.assertValueEqual(mixed.delivered(), 4, "a mixed draw delivers four");
+            helper.assertTrue(mixed.quality() == FeedQuality.ORDINARY,
+                "mixing ordinary feed into the draw records ordinary quality");
+            helper.assertValueEqual(count(fixture.level, fixture.chest, Items.WHEAT), 0,
+                "the mixed stack is fully drawn");
+
+            PasturePresence afterReload = new PasturePresence(fixture.colony);
+            helper.assertTrue(afterReload.ledger(fixture.zoneId).orElseThrow().quality() == FeedQuality.ORDINARY,
+                "ordinary quality after a switch survives reload");
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
     private static Outcome shear(ServerLevel level, Worker worker, Sheep sheep, double factor, long seed) {
         level.random.setSeed(seed);
         sheep.getRandom().setSeed(seed);
@@ -344,6 +539,35 @@ public final class PastureFeedGameTests {
             total += stack.getCount();
         }
         return total;
+    }
+
+    private static DietProfile cowDiet() {
+        return FeedProfiles.dietFor(BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.COW)).orElseThrow(
+            () -> new AssertionError("the data pack defines a cow diet"));
+    }
+
+    private static boolean mentions(List<Line> lines, String key) {
+        for (Line line : lines) {
+            if (line instanceof Line.Text text && mentions(text.component().getContents(), key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean mentions(net.minecraft.network.chat.ComponentContents contents, String key) {
+        if (contents instanceof TranslatableContents translated) {
+            if (translated.getKey().equals(key)) {
+                return true;
+            }
+            for (Object arg : translated.getArgs()) {
+                if (arg instanceof net.minecraft.network.chat.Component nested
+                        && mentions(nested.getContents(), key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static Set<String> lineKeys(List<Line> lines) {
@@ -438,6 +662,19 @@ public final class PastureFeedGameTests {
                 () -> new AssertionError("the pasture presence service is available"));
             for (int index = 0; index < cowCount; index++) {
                 addCow(index);
+            }
+        }
+
+        void fillChest(ItemStack... stacks) {
+            if (level.getBlockEntity(chest) instanceof ChestBlockEntity blockEntity) {
+                for (int slot = 0; slot < blockEntity.getContainerSize(); slot++) {
+                    blockEntity.setItem(slot, ItemStack.EMPTY);
+                }
+                for (int slot = 0; slot < stacks.length; slot++) {
+                    if (stacks[slot] != null && !stacks[slot].isEmpty()) {
+                        blockEntity.setItem(slot, stacks[slot].copy());
+                    }
+                }
             }
         }
 

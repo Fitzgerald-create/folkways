@@ -10,7 +10,8 @@
     "EntityDataAccessor",
     "QualityFoodMixin",
     "CraftingQualityMixin",
-    "CookingQualityMixin"
+    "CookingQualityMixin",
+    "FeedIntakeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1139,5 +1139,12 @@
   "folkways_vanilla.pasture.feed.grazing": "Grazing: %s cells, %s/day",
   "folkways_vanilla.pasture.feed.delivery": "Delivered: %s / %s",
   "folkways_vanilla.pasture.feed.fed": "Well fed",
-  "folkways_vanilla.pasture.feed.underfed": "Underfed: %s short"
+  "folkways_vanilla.pasture.feed.underfed": "Underfed: %s short",
+  "folkways_vanilla.pasture.feed.stock": "Storage feed: %s (premium %s)",
+  "folkways_vanilla.pasture.feed.days": "Stored feed covers %s day(s) of delivery",
+  "folkways_vanilla.pasture.feed.days.unlimited": "Grazing covers delivery; storage days unlimited",
+  "folkways_vanilla.pasture.feed.source": "Feed source: facility storage %s, grazing %s",
+  "folkways_vanilla.pasture.feed.quality": "Feed quality: %s",
+  "folkways_vanilla.pasture.feed.quality.ordinary": "Ordinary",
+  "folkways_vanilla.pasture.feed.quality.premium": "Premium"
 }

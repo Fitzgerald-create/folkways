@@ -2,7 +2,7 @@ package io.github.izakyl.folkways.core.feed.api;
 
 import net.minecraft.world.item.ItemStack;
 
-/** W16 extension point: item-tag matching for feed filters and automation. */
+/** Item-tag matching for feed filters, quality and automation gates. */
 public final class FeedItemTag {
 
     private FeedItemTag() {
@@ -14,5 +14,9 @@ public final class FeedItemTag {
 
     public static boolean matches(ItemStack stack, FeedSelector selector) {
         return selector != null && selector.matches(stack);
+    }
+
+    public static FeedQuality quality(ItemStack stack) {
+        return FeedQuality.of(stack);
     }
 }
