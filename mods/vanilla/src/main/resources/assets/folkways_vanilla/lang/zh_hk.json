@@ -1156,5 +1156,9 @@
   "folkways_vanilla.pasture.feed.guarantee.active": "生效",
   "folkways_vanilla.pasture.feed.guarantee.inactive": "未生效",
   "folkways_vanilla.pasture.move_animal": "把動物移到這裡",
-  "folkways_vanilla.pasture.handling.pending": "待搬運動物：%s"
+  "folkways_vanilla.pasture.handling.pending": "待搬運動物：%s",
+  "folkways_vanilla.pasture.pen.counts": "幼年 %s · 成年 %s · 容量 %s",
+  "folkways_vanilla.pasture.pen.nursery": "幼崽欄：%s",
+  "folkways_vanilla.pasture.pen.nursery.yes": "是",
+  "folkways_vanilla.pasture.pen.nursery.no": "否"
 }

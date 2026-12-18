@@ -33,8 +33,8 @@ public final class ParcelRoles {
     /** A pen parcel's functional marker for a young-animal pen. It is not a role of its own. */
     public static final String NURSERY_PEN_FLAG = "nursery_pen";
 
-    public static final Schema.Setting PEN_NURSERY = new Schema.Setting.Flag(NURSERY_PEN_FLAG, "",
-        ResourceLocation.withDefaultNamespace("lead"), false);
+    public static final Schema.Setting PEN_NURSERY = new Schema.Setting.Flag(NURSERY_PEN_FLAG,
+        "folkways.settings.parcel.nursery_pen", ResourceLocation.withDefaultNamespace("lead"), false);
 
     private static final Map<ResourceLocation, ParcelRole> ROLES = new LinkedHashMap<>();
     private static final Map<ResourceLocation, ResourceLocation> DELEGATIONS = new LinkedHashMap<>();

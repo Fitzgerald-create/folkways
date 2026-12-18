@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "calf": {
+    "growth_multiplier": 1.5,
+    "auto_move_adults": true
+  }
+}

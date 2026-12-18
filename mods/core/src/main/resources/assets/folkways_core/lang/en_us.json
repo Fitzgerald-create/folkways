@@ -1611,5 +1611,6 @@
   "folkways.operators.unselected": "Include",
   "folkways.quality.premium.name": "Premium",
   "folkways.quality.premium.tooltip": "Premium",
-  "folkways.quality.food_bonus": "Restores %s hunger and %s saturation"
+  "folkways.quality.food_bonus": "Restores %s hunger and %s saturation",
+  "folkways.settings.parcel.nursery_pen": "Nursery pen"
 }

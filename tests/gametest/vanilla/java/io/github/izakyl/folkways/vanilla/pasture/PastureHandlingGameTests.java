@@ -1,5 +1,7 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
@@ -26,6 +28,7 @@ import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.resident.api.Body;
+import io.github.izakyl.folkways.core.testing.Cleanup;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.work.api.Recourse;
@@ -42,6 +45,8 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -297,6 +302,263 @@ public final class PastureHandlingGameTests {
             fixture.close();
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 300)
+    public static void nurseryCalfGrowthMultiplierIsConfigurableAndReloadable(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper);
+        Cleanup.on(helper, () -> {
+            PastureNurseryConfig.reset();
+            fixture.close();
+        });
+        try {
+            fixture.flatFloor();
+            ZoneInfo nursery = fixture.zone("nursery", cells(helper, 1, 3, 1, 3), COW, 4, true);
+            ZoneInfo ordinary = fixture.zone("ordinary", cells(helper, 5, 7, 1, 3), COW, 4, false);
+            helper.assertTrue(ParcelRoles.isNurseryPen(nursery.parcel()), "the nursery pen keeps its flag");
+            helper.assertFalse(ParcelRoles.isNurseryPen(ordinary.parcel()),
+                "an ordinary pen is not marked as a nursery");
+            Cow calf = fixture.cowAt(fixture.ground(2, 2), true);
+            Cow control = fixture.cowAt(fixture.ground(6, 2), true);
+            calf.setNoAi(true);
+            control.setNoAi(true);
+            PastureNurseryConfig.reset();
+            helper.assertTrue(helper.getLevel().getServer().getResourceManager()
+                    .getResource(ResourceLocation.fromNamespaceAndPath("folkways_vanilla",
+                        "folkways/pasture/config.json")).isPresent(),
+                "the bundled pasture config resource is loaded");
+            fixture.presence.refresh(helper.getLevel().getServer());
+            helper.assertValueEqual(PastureNurseryConfig.growthMultiplier(), 1.5D,
+                "the bundled data config sets the default growth multiplier");
+            int[] started = {calf.getAge(), control.getAge()};
+            int[] first = new int[2];
+            helper.startSequence()
+                .thenIdle(60)
+                .thenExecute(() -> {
+                    int calfDelta = calf.getAge() - started[0];
+                    int controlDelta = control.getAge() - started[1];
+                    helper.assertTrue(controlDelta >= 45 && controlDelta <= 75,
+                        "the ordinary calf ages at vanilla pace: " + controlDelta);
+                    int extra = calfDelta - controlDelta;
+                    helper.assertTrue(extra >= 20 && extra <= 45,
+                        "the nursery calf ages faster with the 1.5 multiplier: " + calfDelta + " vs "
+                            + controlDelta);
+                    first[0] = extra;
+                    JsonObject json = JsonParser.parseString(
+                        "{\"schema_version\":1,\"calf\":{\"growth_multiplier\":2.0,\"auto_move_adults\":true}}")
+                        .getAsJsonObject();
+                    PastureNurseryConfig.set(PastureNurseryConfig.parse(json));
+                    helper.assertValueEqual(PastureNurseryConfig.growthMultiplier(), 2.0D,
+                        "the parsed multiplier applies");
+                    calf.setAge(-24000);
+                    control.setAge(-24000);
+                    started[0] = calf.getAge();
+                    started[1] = control.getAge();
+                })
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    int calfDelta = calf.getAge() - started[0];
+                    int controlDelta = control.getAge() - started[1];
+                    helper.assertTrue(controlDelta >= 30 && controlDelta <= 55,
+                        "the ordinary calf ages at vanilla pace again: " + controlDelta);
+                    int extra = calfDelta - controlDelta;
+                    helper.assertTrue(extra >= 25 && extra <= 50,
+                        "the reloaded 2.0 multiplier doubles the nursery calf's ageing: " + calfDelta + " vs "
+                            + controlDelta);
+                    helper.assertTrue(extra > first[0] + 5,
+                        "a higher reloaded multiplier ages faster than 1.5: " + extra + " vs " + first[0]);
+                    PastureNurseryConfig.reload(helper.getLevel().getServer().getResourceManager());
+                    helper.assertValueEqual(PastureNurseryConfig.growthMultiplier(), 1.5D,
+                        "a data-pack reload restores the bundled multiplier");
+                    helper.assertTrue(PastureNurseryConfig.autoMoveAdults(),
+                        "a data-pack reload restores automatic moves");
+                })
+                .thenSucceed();
+        } catch (RuntimeException | Error thrown) {
+            PastureNurseryConfig.reset();
+            fixture.close();
+            throw thrown;
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 150)
+    public static void nurseryAutoMoveAdultsConfigCanDisableAutomaticOrders(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper);
+        Cleanup.on(helper, () -> {
+            PastureNurseryConfig.reset();
+            fixture.close();
+        });
+        try {
+            fixture.flatFloor();
+            ZoneInfo nursery = fixture.zone("nursery", cells(helper, 1, 3, 1, 3), COW, 4, true);
+            fixture.zone("ordinary", cells(helper, 5, 7, 1, 3), COW, 4, false);
+            Cow adult = fixture.cowAt(fixture.ground(2, 2), false);
+            PastureNurseryConfig.set(new PastureNurseryConfig.Config(1.5D, false));
+            fixture.presence.refresh(helper.getLevel().getServer());
+            helper.assertTrue(chainFor(fixture.presence, fixture.view(), adult.getUUID()).isEmpty(),
+                "auto_move_adults=false creates no automatic nursery order");
+            PastureNurseryConfig.set(new PastureNurseryConfig.Config(1.5D, true));
+            fixture.presence.refresh(helper.getLevel().getServer());
+            List<Node> enabled = chainFor(fixture.presence, fixture.view(), adult.getUUID());
+            helper.assertTrue(!enabled.isEmpty() && enabled.getFirst() instanceof MoveOutOfNurseryNode,
+                "auto_move_adults=true creates the automatic move-out order");
+            PastureNurseryConfig.set(new PastureNurseryConfig.Config(1.5D, false));
+            fixture.presence.refresh(helper.getLevel().getServer());
+            helper.assertTrue(chainFor(fixture.presence, fixture.view(), adult.getUUID()).isEmpty(),
+                "turning auto_move_adults off removes the automatic order");
+            helper.assertTrue(PastureTargeting.inside(Fronts.of(fixture.colony), fixture.level, nursery.ref(), adult),
+                "the adult stays in the nursery while automatic moves are off");
+        } finally {
+            PastureNurseryConfig.reset();
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 150)
+    public static void nurseryAdultHangsWithPenFullWhenOrdinaryPenHasNoRoom(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper);
+        try {
+            fixture.flatFloor();
+            ZoneInfo nursery = fixture.zone("nursery", cells(helper, 1, 3, 1, 3), COW, 4, true);
+            ZoneInfo full = fixture.zone("full", cells(helper, 5, 7, 1, 3), COW, 1, false);
+            Cow adult = fixture.cowAt(fixture.ground(2, 2), false);
+            fixture.occupant(full, 6.5D, 2.5D, false);
+            fixture.workerAt(2.5D, 4.5D);
+            fixture.presence.refresh(helper.getLevel().getServer());
+            List<Node> chain = chainFor(fixture.presence, fixture.view(), adult.getUUID());
+            helper.assertTrue(!chain.isEmpty() && chain.getFirst() instanceof MoveOutOfNurseryNode,
+                "the nursery adult gets an automatic move-out order");
+            AnimalMoveNode first = (AnimalMoveNode) chain.getFirst();
+            helper.assertFalse(first.holds(fixture.level, fixture.worker), "the full ordinary pen blocks the move-out");
+            helper.assertValueEqual(first.task.phaseFailure, HandlingRefusal.PEN_FULL,
+                "the refusal names the full pen");
+            first.failing(fixture.level, HandlingRefusal.PEN_FULL);
+            helper.assertTrue(fixture.cardShows(nursery, "folkways.refusal.handling.pen_full"),
+                "the nursery card shows why the adult is waiting");
+            helper.assertTrue(PastureTargeting.inside(Fronts.of(fixture.colony), fixture.level, nursery.ref(), adult),
+                "the adult remains in the nursery rather than teleporting");
+            helper.assertTrue(!PastureTargeting.inside(Fronts.of(fixture.colony), fixture.level, full.ref(), adult),
+                "the adult is not silently placed into the full pen");
+            helper.assertTrue(!chainFor(fixture.presence, fixture.view(), adult.getUUID()).isEmpty(),
+                "the blocked automatic order stays pending");
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 150)
+    public static void nurseryAdultHangsWithUnreachableWhenOrdinaryPenIsWalledOff(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper);
+        try {
+            fixture.flatFloor();
+            ZoneInfo nursery = fixture.zone("nursery", cells(helper, 1, 3, 1, 3), COW, 4, true);
+            ZoneInfo walled = fixture.zone("walled", cells(helper, 5, 6, 1, 2), COW, 4, false);
+            fixture.wallAround(5, 6, 1, 2);
+            Cow adult = fixture.cowAt(fixture.ground(2, 2), false);
+            fixture.workerAt(2.5D, 4.5D);
+            fixture.presence.refresh(helper.getLevel().getServer());
+            List<Node> chain = chainFor(fixture.presence, fixture.view(), adult.getUUID());
+            helper.assertTrue(!chain.isEmpty() && chain.getFirst() instanceof MoveOutOfNurseryNode,
+                "the nursery adult gets an automatic move-out order");
+            AnimalMoveNode first = (AnimalMoveNode) chain.getFirst();
+            helper.assertFalse(first.holds(fixture.level, fixture.worker),
+                "a walled-off ordinary pen blocks the move-out");
+            helper.assertValueEqual(first.task.phaseFailure, HandlingRefusal.UNREACHABLE,
+                "the refusal names the unreachable pen");
+            first.failing(fixture.level, HandlingRefusal.UNREACHABLE);
+            helper.assertTrue(fixture.cardShows(nursery, "folkways.refusal.handling.unreachable"),
+                "the nursery card shows the unreachable reason");
+            helper.assertTrue(PastureTargeting.inside(Fronts.of(fixture.colony), fixture.level, nursery.ref(), adult),
+                "the adult remains in the nursery rather than teleporting");
+            helper.assertTrue(!PastureTargeting.inside(Fronts.of(fixture.colony), fixture.level, walled.ref(), adult),
+                "the adult is not silently placed into the walled pen");
+            helper.assertTrue(!chainFor(fixture.presence, fixture.view(), adult.getUUID()).isEmpty(),
+                "the blocked automatic order stays pending");
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void penCardShowsYoungAdultCountsCapacityAndNurseryMarker(GameTestHelper helper) {
+        Fixture fixture = new Fixture(helper);
+        try {
+            fixture.flatFloor();
+            ZoneInfo nursery = fixture.zone("nursery", cells(helper, 1, 3, 1, 3), COW, 5, true);
+            ZoneInfo ordinary = fixture.zone("ordinary", cells(helper, 5, 7, 1, 3), COW, 3, false);
+            fixture.cowAt(fixture.ground(1, 1), true);
+            fixture.cowAt(fixture.ground(2, 1), false);
+            fixture.cowAt(fixture.ground(3, 1), false);
+            fixture.cowAt(fixture.ground(6, 2), false);
+            List<Line> nurseryLines = fixture.presence.lines(fixture.held(nursery), fixture.view());
+            TranslatableContents nurseryCounts = cardText(nurseryLines, "folkways_vanilla.pasture.pen.counts");
+            helper.assertTrue(nurseryCounts != null, "the nursery pen card shows the counts line: " + nurseryLines);
+            helper.assertValueEqual(countArgs(nurseryCounts), List.of(1, 2, 5),
+                "the nursery card shows 1 young, 2 adults and capacity 5");
+            helper.assertTrue(mentionsKey(nurseryLines, "folkways_vanilla.pasture.pen.nursery"),
+                "the pen card shows the nursery marker line");
+            helper.assertTrue(mentionsKey(nurseryLines, "folkways_vanilla.pasture.pen.nursery.yes"),
+                "the nursery pen is marked as a nursery");
+            helper.assertTrue(!mentionsKey(nurseryLines, "folkways_vanilla.pasture.pen.nursery.no"),
+                "the nursery pen is not marked as ordinary");
+            List<Line> ordinaryLines = fixture.presence.lines(fixture.held(ordinary), fixture.view());
+            TranslatableContents ordinaryCounts = cardText(ordinaryLines, "folkways_vanilla.pasture.pen.counts");
+            helper.assertTrue(ordinaryCounts != null, "the ordinary pen card shows the counts line: " + ordinaryLines);
+            helper.assertValueEqual(countArgs(ordinaryCounts), List.of(0, 1, 3),
+                "the ordinary card shows 0 young, 1 adult and capacity 3");
+            helper.assertTrue(mentionsKey(ordinaryLines, "folkways_vanilla.pasture.pen.nursery.no"),
+                "an ordinary pen is marked as not a nursery");
+            helper.assertTrue(!mentionsKey(ordinaryLines, "folkways_vanilla.pasture.pen.nursery.yes"),
+                "an ordinary pen is not marked as a nursery");
+        } finally {
+            fixture.close();
+        }
+        helper.succeed();
+    }
+
+    private static TranslatableContents cardText(List<Line> lines, String key) {
+        for (Line line : lines) {
+            if (line instanceof Line.Text text && text.component().getContents() instanceof TranslatableContents translated
+                    && translated.getKey().equals(key)) {
+                return translated;
+            }
+        }
+        return null;
+    }
+
+    private static List<Object> countArgs(TranslatableContents contents) {
+        List<Object> args = new ArrayList<>();
+        for (Object arg : contents.getArgs()) {
+            args.add(arg instanceof Number number ? number.intValue() : arg);
+        }
+        return args;
+    }
+
+    private static boolean mentionsKey(List<Line> lines, String key) {
+        for (Line line : lines) {
+            if (line instanceof Line.Text text && mentions(text.component(), key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean mentions(Component component, String key) {
+        if (!(component.getContents() instanceof TranslatableContents translated)) {
+            return false;
+        }
+        if (translated.getKey().equals(key)) {
+            return true;
+        }
+        for (Object arg : translated.getArgs()) {
+            if (arg instanceof Component nested && mentions(nested, key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void tickChain(GameTestHelper helper, Fixture fixture, List<Node> chain, Runnable verify) {

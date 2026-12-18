@@ -1156,5 +1156,9 @@
   "folkways_vanilla.pasture.feed.guarantee.active": "Active",
   "folkways_vanilla.pasture.feed.guarantee.inactive": "Inactive",
   "folkways_vanilla.pasture.move_animal": "Move an animal here",
-  "folkways_vanilla.pasture.handling.pending": "Animal moves: %s"
+  "folkways_vanilla.pasture.handling.pending": "Animal moves: %s",
+  "folkways_vanilla.pasture.pen.counts": "Young %s · Adult %s · Capacity %s",
+  "folkways_vanilla.pasture.pen.nursery": "Nursery pen: %s",
+  "folkways_vanilla.pasture.pen.nursery.yes": "Yes",
+  "folkways_vanilla.pasture.pen.nursery.no": "No"
 }

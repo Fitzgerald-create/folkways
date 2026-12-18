@@ -38,6 +38,8 @@ import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,7 +104,14 @@ final class PasturePresence implements HoldingKind {
 
     private final Map<UUID, Map<UUID, HandlingRefusal>> failures = new LinkedHashMap<>();
 
+    private volatile List<NurseryRegion> nurseryRegions = List.of();
+
+    private final Map<UUID, Double> nurseryGrowth = new HashMap<>();
+
     private boolean ordersChanged;
+
+    private record NurseryRegion(ServerLevel level, ZoneView zone, Parcel parcel, AABB bounds) {
+    }
 
     PasturePresence(Colony colony) {
         this.colony = colony;
@@ -194,10 +203,22 @@ final class PasturePresence implements HoldingKind {
         List<Line> lines = new ArrayList<>();
         herd.enclosure(zone.id()).flatMap(PasturePresence::warning)
             .ifPresent(found -> lines.add(Line.blocked(Notice.of(found))));
+        lines.addAll(penLines(zone, view));
         lines.addAll(feedLines(zone, view));
         lines.addAll(handlingLines(zone));
         lines.addAll(made.lines(zone, view));
         return List.copyOf(lines);
+    }
+
+    private List<Line> penLines(ZoneView zone, ColonyView view) {
+        PenCensus.Counts counts = PenCensus.of(view.level(), zone);
+        return List.of(
+            Line.text(Component.translatable("folkways_vanilla.pasture.pen.counts",
+                counts.young(), counts.adults(), counts.capacity())),
+            Line.text(Component.translatable("folkways_vanilla.pasture.pen.nursery",
+                Component.translatable(counts.nursery()
+                    ? "folkways_vanilla.pasture.pen.nursery.yes"
+                    : "folkways_vanilla.pasture.pen.nursery.no"))));
     }
 
     private List<Line> handlingLines(ZoneView zone) {
@@ -360,12 +381,57 @@ final class PasturePresence implements HoldingKind {
 
     public void tick(MinecraftServer server) {
         sweep.tick(server, this::refresh, this::goals);
+        growNursery();
+    }
+
+    /** Lets the calves in nursery pens age faster than vanilla's one tick per tick, without any new age system. */
+    private void growNursery() {
+        double multiplier = PastureNurseryConfig.growthMultiplier();
+        if (!(multiplier > 1.0D) || nurseryRegions.isEmpty()) {
+            if (!nurseryGrowth.isEmpty()) {
+                nurseryGrowth.clear();
+            }
+            return;
+        }
+        double bonus = multiplier - 1.0D;
+        Set<UUID> seen = new HashSet<>();
+        for (NurseryRegion region : nurseryRegions) {
+            for (Animal animal : region.level().getEntitiesOfClass(Animal.class, region.bounds(),
+                    beast -> beast.isAlive() && !beast.isRemoved() && beast.isBaby())) {
+                UUID id = animal.getUUID();
+                if (seen.contains(id)) {
+                    continue;
+                }
+                if (!PastureTargeting.contains(region.level(), region.zone(), region.parcel(),
+                        WalkRoutes.feet(animal))) {
+                    continue;
+                }
+                seen.add(id);
+                double accumulated = nurseryGrowth.getOrDefault(id, 0.0D) + bonus;
+                int extra = (int) Math.floor(accumulated + 1.0E-9D);
+                double remainder = accumulated - extra;
+                if (remainder < 1.0E-9D) {
+                    remainder = 0.0D;
+                }
+                int age = animal.getAge();
+                if (extra > 0 && age < 0) {
+                    animal.setAge(Math.min(0, age + extra));
+                }
+                if (remainder > 0.0D) {
+                    nurseryGrowth.put(id, remainder);
+                } else {
+                    nurseryGrowth.remove(id);
+                }
+            }
+        }
+        nurseryGrowth.keySet().retainAll(seen);
     }
 
     void refresh(MinecraftServer server) {
         FrontView front = Fronts.of(colony);
         herd.begin();
         Set<UUID> standing = new LinkedHashSet<>();
+        List<NurseryRegion> regions = new ArrayList<>();
         for (ColonyView view : colony.views(server)) {
             apiaries.refresh(view, front);
             List<Workshop> udders = new ArrayList<>();
@@ -390,9 +456,10 @@ final class PasturePresence implements HoldingKind {
             for (Herd.Tally tally : tallies) {
                 settle(tally);
             }
-            scanNursery(view, front);
+            scanNursery(view, front, regions);
             colony.publish(PastureContent.ID, view.dimension(), udders);
         }
+        nurseryRegions = List.copyOf(regions);
         retireAllBut(standing);
         herd.settle(server.overworld().getGameTime());
         if (made.consumeChanged() || feedChanged || ordersChanged) {
@@ -400,14 +467,19 @@ final class PasturePresence implements HoldingKind {
         }
     }
 
-    private void scanNursery(ColonyView view, FrontView front) {
+    private void scanNursery(ColonyView view, FrontView front, List<NurseryRegion> regions) {
         ServerLevel level = view.level();
+        boolean autoMove = PastureNurseryConfig.autoMoveAdults();
         for (ZoneView zone : PastureTargeting.pastureZones(front, level)) {
             for (Parcel parcel : PastureTargeting.penParcels(zone)) {
                 if (!ParcelRoles.isNurseryPen(parcel)) {
                     continue;
                 }
                 AABB bounds = PastureTargeting.bounds(level, zone, parcel);
+                regions.add(new NurseryRegion(level, zone, parcel, bounds));
+                if (!autoMove) {
+                    continue;
+                }
                 for (Animal beast : level.getEntitiesOfClass(Animal.class, bounds, Animal::isAlive)) {
                     if (beast.isBaby() || beast.isRemoved() || orders.containsKey(beast.getUUID())) {
                         continue;
@@ -420,6 +492,12 @@ final class PasturePresence implements HoldingKind {
                     ordersChanged = true;
                 }
             }
+        }
+        if (!autoMove && orders.values().removeIf(order -> !order.manual())) {
+            transfers.keySet().retainAll(orders.keySet());
+            failures.values().forEach(found -> found.keySet().retainAll(orders.keySet()));
+            failures.values().removeIf(Map::isEmpty);
+            ordersChanged = true;
         }
         for (var entries = orders.entrySet().iterator(); entries.hasNext(); ) {
             Map.Entry<UUID, MoveOrder> entry = entries.next();
@@ -523,6 +601,8 @@ final class PasturePresence implements HoldingKind {
         retireAllBut(Set.of());
         transfers.clear();
         failures.clear();
+        nurseryRegions = List.of();
+        nurseryGrowth.clear();
         herd.close();
         apiaries.close();
         if (made.consumeChanged() || feedChanged || ordersChanged) {

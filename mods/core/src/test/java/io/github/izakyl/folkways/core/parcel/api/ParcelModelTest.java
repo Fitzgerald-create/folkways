@@ -66,6 +66,8 @@ public final class ParcelModelTest {
     @Test
     public void aPenCanBeMarkedAsAYoungAnimalPenWithoutANewRole() {
         BlockPos cell = new BlockPos(1, 64, 1);
+        assertEquals("folkways.settings.parcel.nursery_pen", ParcelRoles.PEN_NURSERY.nameKey());
+        assertFalse(((Schema.Setting.Flag) ParcelRoles.PEN_NURSERY).byDefault());
         Parcel regular = new Parcel("pen-a", ParcelRoles.PEN, Set.of(cell), penSettings(), Optional.empty());
         assertFalse(regular.settings().flag(ParcelRoles.NURSERY_PEN_FLAG));
         assertFalse(ParcelRoles.isNurseryPen(regular));
