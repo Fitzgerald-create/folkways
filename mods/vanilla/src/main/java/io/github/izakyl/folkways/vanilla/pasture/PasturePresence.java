@@ -2,6 +2,8 @@ package io.github.izakyl.folkways.vanilla.pasture;
 
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
+import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
+import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.api.notice.Notice;
@@ -36,6 +38,7 @@ import io.github.izakyl.folkways.core.plan.api.Workshop;
 import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -58,6 +61,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 
 final class PasturePresence implements HoldingKind {
@@ -108,6 +112,10 @@ final class PasturePresence implements HoldingKind {
 
     private final Map<UUID, Double> nurseryGrowth = new HashMap<>();
 
+    private final PastureStyles styles = new PastureStyles();
+
+    private final PastureStyles.Neighborhood neighborhood;
+
     private boolean ordersChanged;
 
     private record NurseryRegion(ServerLevel level, ZoneView zone, Parcel parcel, AABB bounds) {
@@ -115,6 +123,18 @@ final class PasturePresence implements HoldingKind {
 
     PasturePresence(Colony colony) {
         this.colony = colony;
+        this.neighborhood = new PastureStyles.Neighborhood() {
+            @Override
+            public BuildingMetrics linked(ServerLevel level, ZoneView zone, BuildingProfile profile) {
+                return linkedMetrics(level, zone, profile);
+            }
+
+            @Override
+            public Map<ResourceLocation, Integer> neighboringPenSpecies(ServerLevel level, ZoneView zone,
+                    BuildingProfile profile) {
+                return neighboringSpecies(level, zone, profile);
+            }
+        };
         PastDay.tally(colony, made);
         this.sweep = new Sweep(colony, PastureContent.ID, 100);
         this.herd = new Herd(this::remember, made, this::feedFactor, this::feedQualityRule);
@@ -207,6 +227,7 @@ final class PasturePresence implements HoldingKind {
         lines.addAll(feedLines(zone, view));
         lines.addAll(handlingLines(zone));
         lines.addAll(made.lines(zone, view));
+        lines.addAll(styles.lines(view.level(), zone, this::feedQualityRule, neighborhood));
         return List.copyOf(lines);
     }
 
@@ -431,6 +452,7 @@ final class PasturePresence implements HoldingKind {
         FrontView front = Fronts.of(colony);
         herd.begin();
         Set<UUID> standing = new LinkedHashSet<>();
+        Set<UUID> styled = new LinkedHashSet<>();
         List<NurseryRegion> regions = new ArrayList<>();
         for (ColonyView view : colony.views(server)) {
             apiaries.refresh(view, front);
@@ -458,7 +480,12 @@ final class PasturePresence implements HoldingKind {
             }
             scanNursery(view, front, regions);
             colony.publish(PastureContent.ID, view.dimension(), udders);
+            for (ZoneView zone : PastureTargeting.pastureZones(front, view.level())) {
+                styled.add(zone.id());
+                styles.observe(view.level(), zone, this::feedQualityRule, neighborhood);
+            }
         }
+        styles.retain(styled);
         nurseryRegions = List.copyOf(regions);
         retireAllBut(standing);
         herd.settle(server.overworld().getGameTime());
@@ -595,8 +622,105 @@ final class PasturePresence implements HoldingKind {
         return Optional.ofNullable(grazings.get(zone));
     }
 
+    private BuildingMetrics linkedMetrics(ServerLevel level, ZoneView zone, BuildingProfile profile) {
+        int radius = Math.max(0, Math.min(64, profile == null ? 16 : profile.intParameter("neighbor_radius", 16)));
+        BoundingBox bounds = box(zone);
+        int apiaries = 0;
+        int farms = 0;
+        int cropCells = 0;
+        if (bounds != null && radius > 0) {
+            for (ZoneView other : Fronts.of(colony).zonesIn(level)) {
+                if (other.id().equals(zone.id())) {
+                    continue;
+                }
+                boolean apiary = other.delegation().equals(PastureContent.APIARY);
+                boolean farm = other.delegation().equals(FarmingContent.PLOT);
+                if (!apiary && !farm) {
+                    continue;
+                }
+                BoundingBox otherBox = box(other);
+                if (otherBox == null) {
+                    continue;
+                }
+                int dx = gap(bounds.minX(), bounds.maxX(), otherBox.minX(), otherBox.maxX());
+                int dz = gap(bounds.minZ(), bounds.maxZ(), otherBox.minZ(), otherBox.maxZ());
+                if (dx > radius || dz > radius) {
+                    continue;
+                }
+                if (apiary) {
+                    apiaries++;
+                }
+                if (farm) {
+                    farms++;
+                    cropCells += FarmingContent.cropCells(level, other);
+                }
+            }
+        }
+        return BuildingMetrics.builder()
+            .metric("apiary_neighbors", apiaries, 1)
+            .metric("farm_neighbors", farms, 1)
+            .metric("neighbor_crop_cells", cropCells, 1)
+            .build();
+    }
+
+    private Map<ResourceLocation, Integer> neighboringSpecies(ServerLevel level, ZoneView zone,
+            BuildingProfile profile) {
+        int radius = Math.max(0, Math.min(64, profile == null ? 16 : profile.intParameter("neighbor_radius", 16)));
+        BoundingBox bounds = box(zone);
+        if (bounds == null || radius <= 0) {
+            return Map.of();
+        }
+        Map<ResourceLocation, Integer> species = new LinkedHashMap<>();
+        for (ZoneView other : PastureTargeting.pastureZones(Fronts.of(colony), level)) {
+            if (other.id().equals(zone.id())) {
+                continue;
+            }
+            BoundingBox otherBox = box(other);
+            if (otherBox == null) {
+                continue;
+            }
+            int dx = gap(bounds.minX(), bounds.maxX(), otherBox.minX(), otherBox.maxX());
+            int dz = gap(bounds.minZ(), bounds.maxZ(), otherBox.minZ(), otherBox.maxZ());
+            if (dx > radius || dz > radius) {
+                continue;
+            }
+            PastureStyles.penSpeciesCounts(level, other)
+                .forEach((id, count) -> species.merge(id, count, Integer::sum));
+        }
+        return Map.copyOf(species);
+    }
+
+    private static BoundingBox box(ZoneView zone) {
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockPos cell : zone.cells()) {
+            minX = Math.min(minX, cell.getX());
+            minY = Math.min(minY, cell.getY());
+            minZ = Math.min(minZ, cell.getZ());
+            maxX = Math.max(maxX, cell.getX());
+            maxY = Math.max(maxY, cell.getY());
+            maxZ = Math.max(maxZ, cell.getZ());
+        }
+        return minX > maxX ? null : new BoundingBox(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private static int gap(int minA, int maxA, int minB, int maxB) {
+        if (maxA < minB) {
+            return minB - maxA;
+        }
+        if (maxB < minA) {
+            return minA - maxB;
+        }
+        return 0;
+    }
+
     public void closed(Closing why) {
         PastureFeedGuard.forget(colony.id());
+        styles.close();
         made.untally();
         retireAllBut(Set.of());
         transfers.clear();

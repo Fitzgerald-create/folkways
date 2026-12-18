@@ -11,6 +11,7 @@ public final class PasturePlugin {
     }
 
     public static void install(IEventBus modBus) {
+        PastureStyles.installSource();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(BreedingPerks::born);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
             net.neoforged.neoforge.event.AddReloadListenerEvent.class, event ->

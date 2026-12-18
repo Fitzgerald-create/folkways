@@ -21,8 +21,11 @@ import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
+import io.github.izakyl.folkways.core.front.api.ZoneView;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -149,6 +152,26 @@ public final class FarmingContent {
     // What a farmer pulls up before tilling, for work that weeds ground it never tills: the grass, the flowers, or both.
     public static boolean weed(BlockState state, boolean grass, boolean flowers) {
         return new Tillage.Clearing(grass, flowers).clears(state);
+    }
+
+    /** Whether a block state is a standing crop, matching the farm building scanner. */
+    public static boolean isCrop(BlockState state) {
+        return FarmStyles.crop(state);
+    }
+
+    /** Counts the loaded cells of a farm zone that carry a standing crop, read as a neighbor fact. */
+    public static int cropCells(ServerLevel level, ZoneView zone) {
+        int count = 0;
+        for (BlockPos cell : zone.cells()) {
+            if (!level.isLoaded(cell)) {
+                continue;
+            }
+            BlockPos above = cell.above();
+            if (level.isLoaded(above) && FarmStyles.crop(level.getBlockState(above))) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static Schema.Setting harvestMode() {

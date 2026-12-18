@@ -8,7 +8,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.building.api.BuildingStability;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSource;
-import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
+import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
@@ -93,7 +93,7 @@ final class FarmStyles {
     }
 
     static void installSource() {
-        FacilityEffects.source(SOURCE);
+        FacilityEffectSources.register(FarmingContent.PLOT, SOURCE);
     }
 
     static void publish(UUID facility, BuildingEvaluation evaluation) {
