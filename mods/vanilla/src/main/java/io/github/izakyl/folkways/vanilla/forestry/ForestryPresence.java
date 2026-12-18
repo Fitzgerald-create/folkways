@@ -2,6 +2,8 @@ package io.github.izakyl.folkways.vanilla.forestry;
 
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
+import io.github.izakyl.folkways.core.building.api.BuildingProfile;
+import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.district.FieldFence;
@@ -216,6 +218,7 @@ public final class ForestryPresence implements HoldingKind {
         Objects.requireNonNull(zone, "zone");
         Objects.requireNonNull(plan, "plan");
         plans.setPlan(zone, plan);
+        plans.markConfigured(zone);
         syncedIntensity.put(zone, plan.harvestIntensity());
         ColonyFront front = ColonyFront.of(colony);
         front.drawn(zone).ifPresent(settings -> front.setDrawn(zone, settings.with(ForestryContent.INTENSITY,
@@ -301,7 +304,7 @@ public final class ForestryPresence implements HoldingKind {
     }
 
     private static boolean isTrail(BlockState state) {
-        return state.is(Blocks.DIRT_PATH) || state.is(Blocks.GRAVEL) || state.is(Blocks.COARSE_DIRT);
+        return ForestryStyles.isTrail(state);
     }
 
     static int health(int treeCount, int speciesKinds, int standSaplings, int felledSites,
@@ -442,21 +445,43 @@ public final class ForestryPresence implements HoldingKind {
     }
 
     private StandPlan syncPlan(ZoneView zone, ResourceLocation species, int intensity, boolean renew) {
+        if (intensity != StandPlan.DEFAULT_INTENSITY) {
+            plans.markConfigured(zone.id());
+        }
         StandPlan plan = plans.plan(zone.id());
         if (plan == null) {
-            plan = StandPlan.fromSettings(species, intensity, renew);
+            plan = seedPlan(species, intensity, renew);
             plans.setPlan(zone.id(), plan);
             syncedIntensity.put(zone.id(), intensity);
             return plan;
         }
         Integer last = syncedIntensity.put(zone.id(), intensity);
         if (last != null && last != intensity) {
-            plan = plan.withIntensity(intensity);
+            plan = plan.withIntensity(intensity).withRetention(retentionFor(intensity));
             plans.setPlan(zone.id(), plan);
             scanner.invalidate(zone.id());
             styles.markDirty(zone.id());
         }
         return plan;
+    }
+
+    /** Seeds a new facility plan from the zone settings and the data-pack style split and retention defaults. */
+    private static StandPlan seedPlan(ResourceLocation species, int intensity, boolean renew) {
+        return StandPlan.fromSettings(species, intensity, renew).withRetention(retentionFor(intensity));
+    }
+
+    /** The retention rate the data pack sets for an intensity: one rate for economic and one for scenic management. */
+    private static double retentionFor(int intensity) {
+        BuildingProfile profile = BuildingProfiles.of(ForestryStyles.PROFILE).orElse(null);
+        if (profile == null) {
+            return StandPlan.DEFAULT_RETENTION;
+        }
+        double split = profile.parameter("intensity_split", 0.5D);
+        double ratio = Math.clamp(intensity, 0, 100) / 100.0D;
+        double retention = ratio >= split
+            ? profile.parameter("harvest.retention_economic", StandPlan.DEFAULT_RETENTION)
+            : profile.parameter("harvest.retention_scenic", StandPlan.DEFAULT_RETENTION);
+        return Math.clamp(retention, 0.0D, 1.0D);
     }
 
     @Override
@@ -1003,7 +1028,7 @@ public final class ForestryPresence implements HoldingKind {
                     atmosphere.cue(level, zone.id(), center,
                         treeCount > 0 || felledSites > 0 || logPiles > 0 || trailCells > 0 || standSaplings > 0);
                 }
-                styles.observe(level, zone);
+                styles.observe(level, zone, plans.isConfigured(zone.id()));
             }
         }
         styles.retain(present);

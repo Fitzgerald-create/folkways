@@ -9,7 +9,23 @@
     "probe_reach": 4,
     "cover_height": 12
   },
-  "parameters": {},
+  "parameters": {
+    "intensity_split": 0.50,
+    "intensity_default": 0.50,
+    "node.mixed_species_min": 3,
+    "node.species_min_count": 1,
+    "node.canopy_layers_min": 2,
+    "node.understory_kinds_min": 2,
+    "node.light_gap_cells_min": 1,
+    "harvest.retention_economic": 0.40,
+    "harvest.retention_scenic": 0.65,
+    "harvest.intensity_min": 0.0,
+    "harvest.intensity_max": 1.0,
+    "stand.tree_count_min": 1,
+    "aesthetic.trail_run_min": 4,
+    "aesthetic.trail_amenities_min": 1,
+    "aesthetic.birdhouse_mix_min": 2
+  },
   "styles": [
     {
       "id": "economic",
@@ -18,7 +34,7 @@
         "any": [
           {
             "metric": "intensity_ratio",
-            "at_least": 0.5,
+            "at_least": 0.50,
             "min_sample": 1
           },
           {
@@ -45,7 +61,7 @@
         "all": [
           {
             "metric": "intensity_ratio",
-            "below": 0.5,
+            "below": 0.50,
             "min_sample": 1
           },
           {
@@ -71,12 +87,18 @@
             "metric": "tree_count",
             "at_least": 1,
             "min_sample": 1
+          },
+          {
+            "metric": "stand_cells",
+            "at_least": 1,
+            "min_sample": 1
           }
         ]
       },
       "requires_mechanism": [
         "M01",
         "M09",
+        "M11",
         "M16",
         "M21"
       ],
@@ -132,10 +154,16 @@
             "metric": "species_kinds",
             "at_least": 3,
             "min_sample": 1
+          },
+          {
+            "metric": "species_min_count",
+            "at_least": 1,
+            "min_sample": 1
           }
         ]
       },
       "requires_mechanism": [
+        "M09",
         "M10",
         "M16"
       ],
@@ -145,8 +173,121 @@
           "add": 0.05
         }
       ]
+    },
+    {
+      "id": "layered",
+      "name": "folkways.forestry.node.layered",
+      "style": "scenic",
+      "parent": "mixed",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "canopy_layers",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M09",
+        "M10",
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1.0
+        }
+      ]
+    },
+    {
+      "id": "understory",
+      "name": "folkways.forestry.node.understory",
+      "style": "scenic",
+      "parent": "mixed",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "understory_kinds",
+            "at_least": 2,
+            "min_sample": 1
+          },
+          {
+            "metric": "light_gap_cells",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M09",
+        "M10",
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1.0
+        }
+      ]
     }
   ],
   "craft": [],
-  "beauty": []
+  "beauty": [
+    {
+      "id": "trail",
+      "name": "folkways.forestry.beauty.trail",
+      "when": {
+        "all": [
+          {
+            "metric": "trail_run",
+            "at_least": 4,
+            "min_sample": 1
+          },
+          {
+            "metric": "trail_amenities",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "min_grade": 0,
+      "requires_mechanism": [
+        "M12"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1.0
+        }
+      ],
+      "scenery": 1.0
+    },
+    {
+      "id": "birdhouse",
+      "name": "folkways.forestry.beauty.birdhouse",
+      "when": {
+        "all": [
+          {
+            "metric": "birdhouse_mix",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "min_grade": 0,
+      "requires_mechanism": [
+        "M12"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1.0
+        }
+      ],
+      "scenery": 1.0
+    }
+  ]
 }

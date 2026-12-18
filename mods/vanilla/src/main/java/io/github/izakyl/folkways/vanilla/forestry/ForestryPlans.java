@@ -22,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 final class ForestryPlans {
 
-    static final int FORMAT = 3;
+    static final int FORMAT = 4;
     private static final String TAG_FORMAT = "format";
     private static final String TAG_MIGRATION = "migration";
     private static final String TAG_DONE = "done";
@@ -41,6 +41,7 @@ final class ForestryPlans {
     private static final String TAG_EXCLUSIONS = "exclusions";
     private static final String TAG_RETAINED = "retained";
     private static final String TAG_SELECTED = "selected";
+    private static final String TAG_CONFIGURED = "configured_plans";
 
     record Migrated(UUID zone, ResourceLocation dimension, ResourceLocation species, int cells, int parcels) {
     }
@@ -57,6 +58,7 @@ final class ForestryPlans {
     private final Map<UUID, Set<BlockPos>> exclusions = new LinkedHashMap<>();
     private final Map<UUID, Set<BlockPos>> retained = new LinkedHashMap<>();
     private final Map<UUID, Set<BlockPos>> selected = new LinkedHashMap<>();
+    private final Set<UUID> configuredPlans = new LinkedHashSet<>();
     private boolean changed;
 
     ForestryPlans() {
@@ -102,6 +104,9 @@ final class ForestryPlans {
         loadMarkers(reader, TAG_EXCLUSIONS, loaded.exclusions);
         loadMarkers(reader, TAG_RETAINED, loaded.retained);
         loadMarkers(reader, TAG_SELECTED, loaded.selected);
+        for (Reader entry : reader.children(TAG_CONFIGURED)) {
+            entry.uuid(TAG_ZONE).ifPresent(loaded.configuredPlans::add);
+        }
         loaded.changed = false;
         return loaded;
     }
@@ -157,6 +162,11 @@ final class ForestryPlans {
         saveMarkers(writer, TAG_EXCLUSIONS, exclusions);
         saveMarkers(writer, TAG_RETAINED, retained);
         saveMarkers(writer, TAG_SELECTED, selected);
+        List<CompoundTag> configured = new ArrayList<>();
+        for (UUID zone : configuredPlans) {
+            configured.add(Writer.of().uuid(TAG_ZONE, zone).tag());
+        }
+        writer.children(TAG_CONFIGURED, configured, tag -> tag);
         return writer.tag();
     }
 
@@ -272,6 +282,17 @@ final class ForestryPlans {
     void setPlan(UUID zone, StandPlan plan) {
         StandPlan previous = standPlans.put(zone, plan);
         if (!plan.equals(previous)) {
+            changed = true;
+        }
+    }
+
+    /** Whether the player or a seeded intensity change configured a management plan for this zone. */
+    boolean isConfigured(UUID zone) {
+        return configuredPlans.contains(zone);
+    }
+
+    void markConfigured(UUID zone) {
+        if (configuredPlans.add(zone)) {
             changed = true;
         }
     }

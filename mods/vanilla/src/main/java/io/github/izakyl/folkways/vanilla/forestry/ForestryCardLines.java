@@ -17,7 +17,9 @@ import net.minecraft.network.chat.MutableComponent;
 final class ForestryCardLines {
 
     private static final Set<String> KNOWN_METRICS = Set.of("intensity_ratio", "tree_count", "species_kinds",
-        "sapling_count", "nursery_cells", "stand_cells");
+        "species_min_count", "sapling_count", "nursery_cells", "stand_cells", "canopy_layers",
+        "understory_kinds", "light_gap_cells", "trail_cells", "trail_run", "trail_amenities",
+        "birdhouse_mix");
 
     private enum Truth {
         TRUE,

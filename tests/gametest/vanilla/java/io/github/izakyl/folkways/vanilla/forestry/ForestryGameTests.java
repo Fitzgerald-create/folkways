@@ -217,7 +217,9 @@ public final class ForestryGameTests {
                 "full intensity matches the economic forest style");
             Set<String> metricNames = new LinkedHashSet<>(reading.metrics().self().all().keySet());
             helper.assertTrue(metricNames.equals(Set.of("intensity_ratio", "tree_count", "species_kinds",
-                "sapling_count", "nursery_cells", "stand_cells")), "only the six forestry metrics exist: " + metricNames);
+                "species_min_count", "sapling_count", "nursery_cells", "stand_cells", "canopy_layers",
+                "understory_kinds", "light_gap_cells", "trail_cells", "trail_run", "trail_amenities",
+                "birdhouse_mix")), "only the forestry style metrics exist: " + metricNames);
 
             List<NurseryNode> nursery = nodesOf(colony, level, NurseryNode.class);
             List<ReplantNode> replanting = nodesOf(colony, level, ReplantNode.class);
@@ -494,7 +496,8 @@ public final class ForestryGameTests {
             CompoundTag savedPlans = kept.blob("plans").orElseThrow(
                 () -> new AssertionError("the forestry plan store is kept"));
             Reader plans = Reader.of(savedPlans);
-            helper.assertValueEqual(plans.integer("format").orElse(0), ForestryPlans.FORMAT, "plan format one");
+            helper.assertValueEqual(plans.integer("format").orElse(0), ForestryPlans.FORMAT,
+                "the plan store carries the current forestry format");
             Reader migration = plans.child("migration").orElseThrow();
             helper.assertTrue(migration.flag("done").orElse(false), "the one-time migration is marked done");
             boolean playersOnline = !level.getServer().getPlayerList().getPlayers().isEmpty();
@@ -546,7 +549,8 @@ public final class ForestryGameTests {
         CompoundTag freshTag = fresh.save();
         Set<String> freshTop = Reader.of(freshTag).keys();
         helper.assertTrue(freshTop.contains("format") && freshTop.contains("migration")
-            && freshTop.contains("felled"), "a fresh plan store keeps only format, migration and felled: " + freshTop);
+            && freshTop.contains("felled") && freshTop.contains("configured_plans"),
+            "a fresh plan store keeps only format, migration, felled and configured plans: " + freshTop);
 
         UUID zone = UUID.randomUUID();
         BlockPos site = new BlockPos(3, 4, 5);
@@ -554,6 +558,7 @@ public final class ForestryGameTests {
             ResourceLocation.withDefaultNamespace("overworld"), ForestryContent.OAK_SAPLING, 4, 2));
         ForestryPlans plans = new ForestryPlans();
         plans.markFelled(zone, site);
+        plans.markConfigured(zone);
         plans.markMigrationDone(1234L, entries);
         CompoundTag saved = plans.save();
         ForestryPlans loaded = ForestryPlans.load(saved);
@@ -564,6 +569,7 @@ public final class ForestryGameTests {
         helper.assertValueEqual(loaded.migrationOf(zone).orElseThrow().species(), ForestryContent.OAK_SAPLING,
             "the migrated species survives save and load");
         helper.assertTrue(loaded.isFelled(zone, site), "the felled site survives save and load");
+        helper.assertTrue(loaded.isConfigured(zone), "the configured management marker survives save and load");
         loaded.clearFelled(zone, site);
         helper.assertTrue(!loaded.isFelled(zone, site), "renewal clears the felled marker");
         loaded.markNotified();
