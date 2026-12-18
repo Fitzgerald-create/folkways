@@ -15,6 +15,8 @@ import io.github.izakyl.folkways.core.front.api.ui.FilterStacks;
 import io.github.izakyl.folkways.core.front.api.ui.Inks;
 import io.github.izakyl.folkways.core.front.api.ui.Picker;
 import io.github.izakyl.folkways.core.FolkwaysConfig;
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
+import io.github.izakyl.folkways.core.front.api.Settings;
 import io.github.izakyl.folkways.core.build.MissingBlocks;
 import io.github.izakyl.folkways.core.build.StructureNbt;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
@@ -84,7 +86,8 @@ public final class DraftPanel {
      * What the page held when its last preview went out: the pattern, its knobs and the name, and the way it
      * faced, so the page opens on them again and builds what was looked at.
      */
-    private record Kept(Hint hint, ResourceLocation pattern, CompoundTag values, String name, Direction front) {
+    private record Kept(Hint hint, ResourceLocation pattern, CompoundTag values, String name, Direction front,
+            CompoundTag house) {
     }
 
     private static Kept kept;
@@ -122,6 +125,9 @@ public final class DraftPanel {
     private Pattern chosen;
     private KnobValues values;
     private Asked asked;
+    private long houseSeed;
+    private final Map<String, String> houseOverrides = new LinkedHashMap<>();
+    private Label houseSeedValue;
 
     private DraftPanel(Hint hint, HandOff handOff, Taking taking) {
         this.hint = hint;
@@ -194,7 +200,8 @@ public final class DraftPanel {
             .filter(pattern -> pattern.id().equals(held.pattern())).findFirst());
         if (previewed.isPresent()) {
             // The preview can stay open across a pattern-library reload.
-            choose(previewed.get(), KnobValues.restore(previewed.get().knobs(), resumed.get().values()));
+            choose(previewed.get(), KnobValues.restore(previewed.get().knobs(), resumed.get().values()),
+                resumed.get().house());
             name.retype(resumed.get().name());
         } else {
             // Nothing is chosen to begin with: the knobs come once a pattern has been picked.
@@ -244,24 +251,93 @@ public final class DraftPanel {
             restored = RememberedPatternSettings.load("pattern/" + pattern.id())
                 .map(saved -> KnobValues.restore(pattern.knobs(), saved)).orElse(restored);
         } catch (RuntimeException ignored) { }
-        choose(pattern, restored);
+        choose(pattern, restored, null);
     }
 
     private void choose(Pattern pattern, KnobValues held) {
+        choose(pattern, held, null);
+    }
+
+    private void choose(Pattern pattern, KnobValues held, CompoundTag house) {
         // What was being drawn for the pattern chosen before is let go.
         asked = null;
         chosen = pattern;
         values = held;
         knobTable.clearAllChildren();
+        houseSeed = Patterns.seedOf(pattern, hint);
+        houseOverrides.clear();
+        if (HouseFreezes.isHouse(pattern) && house != null) {
+            HouseFreezes.Request request = HouseFreezes.readRequest(house, houseSeed);
+            houseSeed = request.seed();
+            houseOverrides.putAll(request.overrides());
+        }
         for (Schema.Setting setting : pattern.knobs().settings()) {
             knobTable.addChildren(new Knob(setting).row);
         }
+        addHouseControls();
         refusal.setDisplay(false);
         missing.setText(Component.empty());
         missingTold = false;
         previewedWith = null;
         previewIn = 0;
         refresh();
+    }
+
+    // A generated house adds a seed with a reroll button and one auto/unit picker per structural slot.
+    private void addHouseControls() {
+        if (!HouseFreezes.isHouse(chosen)) {
+            return;
+        }
+        UIElement seedRow = Rows.row();
+        houseSeedValue = Rows.value(Component.literal(Long.toString(houseSeed)));
+        Button reroll = new Button().setText(Component.translatable(TOKEN + ".house.reroll"));
+        reroll.setOnClick(event -> {
+            houseSeed = houseSeed * 31L + 17L;
+            houseSeedValue.setText(Component.literal(Long.toString(houseSeed)));
+            houseChanged();
+        });
+        Tokens.name(reroll, TOKEN + ".house.reroll");
+        seedRow.addChildren(Rows.name(Component.translatable(TOKEN + ".house.seed")), houseSeedValue, reroll);
+        knobTable.addChildren(seedRow);
+        for (String slot : HouseFreezes.slots()) {
+            UIElement row = Rows.row();
+            row.addChildren(Rows.name(Component.translatable(TOKEN + ".house.slot." + slot)));
+            List<Picker.Row> rows = new ArrayList<>();
+            rows.add(new Picker.Row("auto", Component.translatable(TOKEN + ".house.auto"), ItemStack.EMPTY));
+            for (String unit : HouseFreezes.units(slot)) {
+                rows.add(new Picker.Row(unit, Component.translatable(TOKEN + ".house.unit." + slot + "." + unit),
+                    ItemStack.EMPTY));
+            }
+            Button press = Rows.wearing();
+            press.layout(layout -> layout.widthAuto().minWidth(CONTROL_MIN).flexShrink(1));
+            Tokens.name(press, TOKEN + ".house.slot." + slot);
+            Runnable show = () -> {
+                String picked = houseOverrides.getOrDefault(slot, "auto");
+                Component label = picked.equals("auto") ? Component.translatable(TOKEN + ".house.auto")
+                    : Component.translatable(TOKEN + ".house.unit." + slot + "." + picked);
+                press.clearAllChildren();
+                press.addChildren(Rows.worn(label));
+            };
+            press.setOnClick(event -> Picker.open(press,
+                Component.translatable(TOKEN + ".house.slot." + slot), rows,
+                houseOverrides.getOrDefault(slot, "auto"), picked -> {
+                    if (picked.equals("auto")) {
+                        houseOverrides.remove(slot);
+                    } else {
+                        houseOverrides.put(slot, picked);
+                    }
+                    show.run();
+                    houseChanged();
+                }));
+            show.run();
+            row.addChildren(press);
+            knobTable.addChildren(row);
+        }
+    }
+
+    private void houseChanged() {
+        previewedWith = null;
+        previewIn = 0;
     }
 
     private void refresh() {
@@ -280,11 +356,25 @@ public final class DraftPanel {
     }
 
     private void preview() {
-        previewedWith = values.save(chosen.knobs());
+        previewedWith = signature();
+        CompoundTag house = HouseFreezes.isHouse(chosen)
+            ? HouseFreezes.requestTag(houseSeed, houseOverrides) : new CompoundTag();
         draw(null, ready -> {
-            kept = new Kept(hint, chosen.id(), values.save(chosen.knobs()), name.typed(), front);
+            kept = new Kept(hint, chosen.id(), values.save(chosen.knobs()), name.typed(), front, house);
             taking.preview(ghostsOf(ready));
         });
+    }
+
+    /** The knobs looked at, with the house preview's seed and overrides when the pattern generates houses. */
+    private CompoundTag signature() {
+        CompoundTag signature = values.save(chosen.knobs());
+        if (HouseFreezes.isHouse(chosen)) {
+            CompoundTag house = HouseFreezes.requestTag(houseSeed, houseOverrides);
+            for (String key : house.getAllKeys()) {
+                signature.put(key, house.get(key).copy());
+            }
+        }
+        return signature;
     }
 
     private static boolean creative() {
@@ -296,14 +386,20 @@ public final class DraftPanel {
         if (chosen == null) {
             return;
         }
-        Chosen settings = Chosen.of(chosen.knobs(), values);
+        CompoundTag payload = Chosen.of(chosen.knobs(), values).save();
+        if (HouseFreezes.isHouse(chosen)) {
+            CompoundTag house = HouseFreezes.requestTag(houseSeed, houseOverrides);
+            for (String key : house.getAllKeys()) {
+                payload.put(key, house.get(key).copy());
+            }
+        }
         String typed = name.typed();
         draw(by, ready -> {
             Runnable file = () -> {
                 if (LocalPatterns.local(chosen)) {
                     handOff.send(fileOf(ready), ready.corner(), typed, now, autoDamageControl);
                 } else {
-                    DraftOffer.commission(chosen, hint, settings, front, typed, now, autoDamageControl);
+                    DraftOffer.commission(chosen, hint, payload, front, typed, now, autoDamageControl);
                 }
                 RememberedPatternSettings.save("pattern/" + chosen.id(), values.save(chosen.knobs()));
                 kept = null;
@@ -330,8 +426,10 @@ public final class DraftPanel {
         Level level = Minecraft.getInstance().level;
         World world = level == null ? World.NONE : chosen.capture(level, hint);
         // The knobs are copied as they stand, as they may be turned while it is drawn.
-        Commission commission = new Commission(hint, Chosen.of(chosen.knobs(), values), world, front,
-            Patterns.seedOf(chosen, hint));
+        boolean house = HouseFreezes.isHouse(chosen);
+        Settings settings = house ? HouseFreezes.weights(houseOverrides) : Chosen.of(chosen.knobs(), values);
+        long seed = house ? houseSeed : Patterns.seedOf(chosen, hint);
+        Commission commission = new Commission(hint, settings, world, front, seed);
         asked = new Asked(Drafting.draw(chosen, commission), by, then);
         refusal.setDisplay(false);
         missing.setText(Component.empty());
@@ -354,7 +452,7 @@ public final class DraftPanel {
         if (chosen == null || values == null) {
             return;
         }
-        CompoundTag now = values.save(chosen.knobs());
+        CompoundTag now = signature();
         if (!now.equals(previewedWith) && previewIn < 0) {
             previewIn = PREVIEW_SETTLE_TICKS;
         }

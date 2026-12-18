@@ -119,7 +119,7 @@ public final class MineFacilityGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void spaceProfileAndSettingsAreConfigured(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 23, "the facility work admission update raises the data version to twenty-three");
+        helper.assertValueEqual(DataVersion.CURRENT, 24, "the house freeze update raises the data version to twenty-four");
 
         RoomUses.Use mine = RoomUses.spaces().stream().filter(use -> use.id().equals(MineContent.ID))
             .findFirst().orElseThrow(() -> new AssertionError("the mine space is loaded"));

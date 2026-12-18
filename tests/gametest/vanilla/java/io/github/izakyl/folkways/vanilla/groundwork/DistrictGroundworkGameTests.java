@@ -111,7 +111,8 @@ public final class DistrictGroundworkGameTests {
         District groundwork = f.paint("groundwork", lotGround, "");
         UUID fell = DistrictGroundwork.zone(groundwork.id(), Stage.FELL);
         helper.startSequence()
-            .thenExecuteAfter(5, () -> helper.assertTrue(!f.hasOrder("timber/"), "nothing is built on unready ground"))
+            .thenExecuteAfter(5, () -> helper.assertTrue(!f.hasOrder("house_generator"),
+                "nothing is built on unready ground"))
             .thenExecute(() -> {
                 f.sweep();
                 helper.assertTrue(f.front.zone(fell).isPresent(), "felling comes first");
@@ -138,7 +139,8 @@ public final class DistrictGroundworkGameTests {
                 District residential = f.paint("residential", lotGround, "");
                 helper.assertValueEqual(residential.plan().lots().size(), 1, "one lot after clearing");
             })
-            .thenWaitUntil(AsyncWait.until(helper, () -> f.hasOrder("timber/"), "the lot is filed after paint"))
+            .thenWaitUntil(AsyncWait.until(helper, () -> f.hasOrder("house_generator"),
+                "the lot is filed after paint"))
             .thenExecute(f::close).thenSucceed();
     }
 
@@ -164,7 +166,7 @@ public final class DistrictGroundworkGameTests {
         District residential = f.paint("residential", lotGround, "print");
         helper.startSequence().thenWaitUntil(AsyncWait.until(helper, () -> !DistrictGrowth.generating(f.colony,
                 residential.id()) && Buildings.all(f.colony).stream()
-                    .anyMatch(building -> building.source().contains("timber/")), "the house is printed"))
+                    .anyMatch(building -> building.source().contains("house_generator")), "the house is printed"))
             .thenExecute(f::close).thenSucceed();
     }
 

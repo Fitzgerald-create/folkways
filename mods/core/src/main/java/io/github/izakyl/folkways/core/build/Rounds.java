@@ -76,7 +76,16 @@ final class Rounds {
 
     sealed interface Once {
 
-        record Drafted(Blueprint blueprint, BlockPos corner, Marks marks) implements Once {
+        record Drafted(Blueprint blueprint, BlockPos corner, Marks marks, Map<String, Double> reports)
+                implements Once {
+
+            public Drafted {
+                reports = Map.copyOf(reports);
+            }
+
+            public Drafted(Blueprint blueprint, BlockPos corner, Marks marks) {
+                this(blueprint, corner, marks, Map.of());
+            }
         }
 
         record Refused(Component why, String key) implements Once {
@@ -89,8 +98,13 @@ final class Rounds {
 
     static CompletableFuture<Once> drawOnce(ServerLevel level, Pattern pattern, Hint hint, Settings settings,
             Direction facing) {
+        return drawOnce(level, pattern, hint, settings, facing, Patterns.seedOf(pattern, hint));
+    }
+
+    static CompletableFuture<Once> drawOnce(ServerLevel level, Pattern pattern, Hint hint, Settings settings,
+            Direction facing, long seed) {
         World world = pattern.capture(level, hint);
-        return onServer(level, draw(pattern, hint, settings, facing, world))
+        return onServer(level, Drafting.draw(pattern, new Commission(hint, settings, world, facing, seed)))
             .thenApply(drawn -> blueprinted(level, pattern, drawn));
     }
 
@@ -98,6 +112,13 @@ final class Rounds {
     static CompletableFuture<Once> drawDistrict(ServerLevel level, Pattern pattern, Hint hint, Settings settings,
             Direction facing, List<BlockPos> ground, Direction normal, Set<SurfaceCell> anchors,
             Map<Cell, Integer> graded, Map<Cell, District.Terrain> terrain) {
+        return drawDistrict(level, pattern, hint, settings, facing, ground, normal, anchors, graded, terrain,
+            Patterns.seedOf(pattern, hint));
+    }
+
+    static CompletableFuture<Once> drawDistrict(ServerLevel level, Pattern pattern, Hint hint, Settings settings,
+            Direction facing, List<BlockPos> ground, Direction normal, Set<SurfaceCell> anchors,
+            Map<Cell, Integer> graded, Map<Cell, District.Terrain> terrain, long seed) {
         World captured = pattern.capture(level, hint);
         Map<Cell, Integer> tops = ground.stream().collect(Collectors.toUnmodifiableMap(
             at -> new Cell(at.getX(), at.getZ()), BlockPos::getY, Math::max));
@@ -159,7 +180,7 @@ final class Rounds {
             }
         };
         return onServer(level, Drafting.draw(pattern, new Commission(hint, settings, world, facing,
-            Patterns.seedOf(pattern, hint), normal, anchors)))
+            seed, normal, anchors)))
             .thenApply(drawn -> blueprinted(level, pattern, drawn));
     }
 
@@ -174,7 +195,8 @@ final class Rounds {
         }
         Drawn.Ready ready = (Drawn.Ready) drawn;
         return blueprintOf(level, pattern.id().getPath(), ready)
-            .<Once>map(blueprint -> new Once.Drafted(blueprint, ready.corner(), Marks.of(ready.draft())))
+            .<Once>map(blueprint -> new Once.Drafted(blueprint, ready.corner(), Marks.of(ready.draft()),
+                ready.reports()))
             .orElseGet(() -> new Once.Refused(
                 Component.translatable("folkways.blueprint.too_large", BlueprintBook.maxCaptureBlocks())));
     }

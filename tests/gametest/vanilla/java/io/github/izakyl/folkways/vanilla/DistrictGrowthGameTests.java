@@ -266,7 +266,7 @@ public final class DistrictGrowthGameTests {
                     fixture.complete(order);
                 }
             })
-            .thenWaitUntil(AsyncWait.until(helper, () -> fixture.buildingCount("timber/") >= 2, "built lots"))
+            .thenWaitUntil(AsyncWait.until(helper, () -> fixture.buildingCount("house_generator") >= 2, "built lots"))
             .thenExecute(fixture::close).thenSucceed();
     }
 

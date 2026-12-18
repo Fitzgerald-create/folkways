@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.draft.client;
 
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.front.api.Ghost;
 import io.github.izakyl.folkways.core.front.api.GhostRecipes;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -117,10 +119,19 @@ public final class OrderPreviews implements GhostRecipes.Renderer {
             return;
         }
         try {
-            entry.drawing = RecipeDrawing.draw(level, pattern.get(), hint.get(),
+            Optional<HouseFreezes.Frozen> frozen = HouseFreezes.isHouse(pattern.get())
+                ? HouseFreezes.frozen(settings.get()) : Optional.empty();
+            CompletableFuture<Drawn> drawn;
+            if (frozen.isPresent()) {
+                drawn = RecipeDrawing.draw(level, pattern.get(), hint.get(), frozen.get().weights(), facing,
+                    frozen.get().seed());
+            } else {
                 // Filed recipes can predate a resource reload that changes the pattern's knobs.
-                Chosen.normalize(pattern.get().knobs(), settings.get()).save(), facing)
-                .thenCompose(drawn -> Drafting.prepare(() -> image(drawn))).exceptionally(failed -> null);
+                drawn = RecipeDrawing.draw(level, pattern.get(), hint.get(),
+                    Chosen.normalize(pattern.get().knobs(), settings.get()).save(), facing);
+            }
+            entry.drawing = drawn.thenCompose(ready -> Drafting.prepare(() -> image(ready)))
+                .exceptionally(failed -> null);
             CompletableFuture<Image> task = entry.drawing;
             pending.add(task);
             task.whenComplete((done, failed) -> pending.remove(task));

@@ -63,7 +63,7 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
   provides `attach()` for supports. A mounted draft must connect to its mounting blocks.
 - Loading and drawing are capped in steps, time (`blueprints.drawSeconds`) and memory, drafts in size
   (`blueprints.maxBuildCells`, `blueprints.maxBlueprintVolume`), and the pattern source sent to each player in size.
-- `folkways_vanilla:house_generator` is the single-style prototype house generator. It reuses `house_kit.star`, `site.rand`/`site.pick` and `piece`/`variants` to compose roof, wing, porch, facade and detail units; its minimal unit catalog and whole-number weights live in `data/<ns>/folkways/house_generator/config.json`, reloaded on `/reload`. The shipped default is the conservative baseline tier (only baseline units weigh 1). It is only called explicitly: it places and persists nothing, registers no buildings or blocks, and leaves fixed blueprints, captured buildings, old houses and roads unchanged.
+- `folkways_vanilla:house_generator` is the single-style timber house generator. It reuses `house_kit.star`, `site.rand`/`site.pick` and `piece`/`variants` to compose roof, wing, porch, facade and detail units; its minimal unit catalog and whole-number weights live in `data/<ns>/folkways/house_generator/config.json`, reloaded on `/reload`. The shipped default is the conservative baseline tier (only baseline units weigh 1). New residential `home`/`small_home` lots on level ground take it through the district kind's `generators` map, and manual placement previews of the generator offer a seed reroll and per-slot unit overrides. A confirmed house freezes: its confirmed blueprint stands as built, and a frozen record (order or building id, seed, pattern module version, settings fingerprint, slot selection and overrides) is kept in the colony's `folkways_core:houses` bag so later config or pattern reloads and ordinary construction cannot reshape it. Old lots, fixed roles (shop, tavern, well), other styles and local mounted lots are not migrated or redrawn, and fixed blueprints, captured buildings, old houses and roads are unchanged. It registers no buildings, blocks, containers, items or entities.
 - [CONTRIBUTING.md](CONTRIBUTING.md#translations-and-patterns) explains how patterns
   translate their own words.
 
@@ -84,6 +84,7 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
 - Vanilla provides residential, farm, forestry, road, wall, clearing and (with Create) railway kinds.
 - Building patterns can declare a static `footprint(width=(a,b), depth=(c,d), front="street")`
   and mark their entrance with the label `entry`.
+- A base kind may declare `generators = {"home": "house_generator", ...}` to draw new level-ground lots of those roles with a house generator instead of the role's fixed pattern; fixed roles and older or mounted lots keep their patterns.
 
 **`piece`** (`.nbt`)
 - Vanilla structure files, compressed or plain, up to 8 MiB each.

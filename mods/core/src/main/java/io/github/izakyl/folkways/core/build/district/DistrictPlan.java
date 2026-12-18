@@ -67,26 +67,36 @@ public record DistrictPlan(Set<Cell> streets, List<Lot> lots, Set<Cell> connecti
     }
 
     public record Lot(Rect rect, Direction facing, String role, long seed, Direction normal,
-            Set<SurfaceCell> anchors, boolean local) {
+            Set<SurfaceCell> anchors, boolean local, String generator) {
 
         public Lot {
             anchors = Set.copyOf(anchors);
+            generator = generator == null ? "" : generator;
         }
 
         public Lot(Rect rect, Direction facing, String role, long seed) {
-            this(rect, facing, role, seed, Direction.UP, Set.of(), false);
+            this(rect, facing, role, seed, Direction.UP, Set.of(), false, "");
+        }
+
+        public Lot(Rect rect, Direction facing, String role, long seed, Direction normal,
+                Set<SurfaceCell> anchors, boolean local) {
+            this(rect, facing, role, seed, normal, anchors, local, "");
         }
 
         public Lot mounted(Direction normal, Set<SurfaceCell> anchors) {
-            return new Lot(rect, facing, role, seed, normal, anchors, local);
+            return new Lot(rect, facing, role, seed, normal, anchors, local, generator);
         }
 
         public Lot inChart(Direction normal, Set<SurfaceCell> anchors) {
-            return new Lot(rect, facing, role, seed, normal, anchors, true);
+            return new Lot(rect, facing, role, seed, normal, anchors, true, generator);
         }
 
         public Lot withRole(String role) {
-            return new Lot(rect, facing, role, seed, normal, anchors, local);
+            return new Lot(rect, facing, role, seed, normal, anchors, local, generator);
+        }
+
+        public Lot withGenerator(String generator) {
+            return new Lot(rect, facing, role, seed, normal, anchors, local, generator);
         }
 
         public net.minecraft.world.level.levelgen.structure.BoundingBox box() {

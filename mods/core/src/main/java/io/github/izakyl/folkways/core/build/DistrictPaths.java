@@ -1010,6 +1010,6 @@ final class DistrictPaths {
         }
         return new Rounds.Once.Drafted(new Blueprint(blueprint.id(), blueprint.name(), kept, blueprint.unloaded(),
             blueprint.joints(), blueprint.volume(), blueprint.createdGameTime(), blueprint.confirmed(),
-            blueprint.missing()), draft.corner(), draft.marks());
+            blueprint.missing()), draft.corner(), draft.marks(), draft.reports());
     }
 }

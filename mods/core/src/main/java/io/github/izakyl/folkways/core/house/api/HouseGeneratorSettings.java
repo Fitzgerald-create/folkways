@@ -5,8 +5,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +100,68 @@ public record HouseGeneratorSettings(String style, Map<String, Map<String, Integ
             canonical.put(slot, Collections.unmodifiableMap(weights));
         }
         units = Collections.unmodifiableMap(canonical);
+    }
+
+    /**
+     * This configuration with the named slots forced to a single unit. Unknown slots and unsupported units are
+     * ignored, so a caller can pass a picked selection without checking a pack's catalog first.
+     */
+    public HouseGeneratorSettings overridden(Map<String, String> overrides) {
+        Objects.requireNonNull(overrides, "overrides");
+        Map<String, Map<String, Integer>> next = new LinkedHashMap<>();
+        for (String slot : SLOTS) {
+            List<String> allowed = SUPPORTED_UNITS.get(slot);
+            String override = overrides.get(slot);
+            boolean forced = override != null && allowed.contains(override);
+            Map<String, Integer> weights = new LinkedHashMap<>();
+            for (String unit : allowed) {
+                weights.put(unit, forced ? (unit.equals(override) ? 1 : 0)
+                    : units.get(slot).getOrDefault(unit, 0));
+            }
+            next.put(slot, Collections.unmodifiableMap(weights));
+        }
+        return new HouseGeneratorSettings(style, next);
+    }
+
+    /** Stable fingerprint of the style and every slot's whole-number weights. */
+    public String fingerprint() {
+        StringBuilder text = new StringBuilder("style=").append(style).append('\n');
+        for (String slot : SLOTS) {
+            text.append(slot).append(':');
+            for (String unit : SUPPORTED_UNITS.get(slot)) {
+                text.append(unit).append('=').append(weight(slot, unit)).append(',');
+            }
+            text.append('\n');
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(text.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /**
+     * The configuration that draws exactly the chosen unit in every slot. A frozen house keeps its selection
+     * whatever weights a pack later loads; a style or selection with an unsupported entry has no such config.
+     */
+    public static java.util.Optional<HouseGeneratorSettings> forced(String style, Map<String, String> selection) {
+        if (!STYLE_TIMBER.equals(style) || selection == null) {
+            return java.util.Optional.empty();
+        }
+        Map<String, Map<String, Integer>> units = new LinkedHashMap<>();
+        for (String slot : SLOTS) {
+            String picked = selection.get(slot);
+            if (picked == null || !SUPPORTED_UNITS.get(slot).contains(picked)) {
+                return java.util.Optional.empty();
+            }
+            Map<String, Integer> weights = new LinkedHashMap<>();
+            for (String unit : SUPPORTED_UNITS.get(slot)) {
+                weights.put(unit, unit.equals(picked) ? 1 : 0);
+            }
+            units.put(slot, Collections.unmodifiableMap(weights));
+        }
+        return java.util.Optional.of(new HouseGeneratorSettings(style, units));
     }
 
     /** The conservative defaults used when no valid config file has loaded. */

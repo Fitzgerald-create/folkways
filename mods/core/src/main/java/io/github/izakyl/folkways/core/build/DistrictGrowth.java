@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build;
 
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictKind;
 import io.github.izakyl.folkways.core.build.district.DistrictGroundwork;
@@ -23,6 +24,7 @@ import io.github.izakyl.folkways.core.build.draft.Pattern;
 import io.github.izakyl.folkways.core.build.draft.Patterns;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.api.Schema;
+import io.github.izakyl.folkways.core.front.api.Settings;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.world.api.Footing;
@@ -217,7 +219,10 @@ public final class DistrictGrowth {
             BlockPos frontage = frontage(level, district, lot);
             Set<UUID> after = print ? Set.of() : streetOrders(colony, district, frontage);
             String style = style(district);
-            var pattern = DistrictLayout.role(kind, lot, lot.role(), style);
+            var pattern = lot.generator().isEmpty() ? null : DistrictLayout.pattern(kind, lot.generator());
+            if (pattern == null) {
+                pattern = DistrictLayout.role(kind, lot, lot.role(), style);
+            }
             if (pattern == null) {
                 blocked(lotKey(lot), "pattern_does_not_fit");
                 continue;
@@ -270,12 +275,14 @@ public final class DistrictGrowth {
             for (int turn = 0; turn < pattern.footprint().orElseThrow().turns(); turn++) {
                 facing = facing.getClockWise();
             }
+            HouseFreezes.Request house = HouseFreezes.isHouse(pattern)
+                ? HouseFreezes.request(lot.seed(), Map.of()) : null;
             if (submit(level, colony, presence, district, pattern, new Hint.Zone(min, max), facing,
                     ground, lot.role(), () -> suitable(level, district, lot)
                         && style.equals(style(district)),
                     Direction.UP, lot.anchors(), lotKey(lot), frontage,
                     withTerrace(district, lot, after), new CompoundTag(),
-                    grade == null ? Map.of() : grade.columns())) {
+                    grade == null ? Map.of() : grade.columns(), house)) {
                 return;
             }
         }
@@ -980,6 +987,14 @@ public final class DistrictGrowth {
             Hint hint, Direction facing, List<BlockPos> ground, String role, BooleanSupplier vacant,
             Direction normal, Set<SurfaceCell> anchors, String lotKey, BlockPos start, Set<UUID> after,
             CompoundTag given, Map<Cell, Integer> graded) {
+        return submit(level, colony, presence, district, pattern, hint, facing, ground, role, vacant, normal,
+            anchors, lotKey, start, after, given, graded, null);
+    }
+
+    private boolean submit(ServerLevel level, Colony colony, BuildPresence presence, District district, Pattern pattern,
+            Hint hint, Direction facing, List<BlockPos> ground, String role, BooleanSupplier vacant,
+            Direction normal, Set<SurfaceCell> anchors, String lotKey, BlockPos start, Set<UUID> after,
+            CompoundTag given, Map<Cell, Integer> graded, HouseFreezes.Request house) {
         Attempt attempt = new Attempt(district.id(), pattern.id(), hint, facing);
         if (failed.contains(lotKey)) {
             return false;
@@ -992,8 +1007,10 @@ public final class DistrictGrowth {
         }
         try {
             Chosen chosen = settings(district, pattern, given);
-            Rounds.logged(Rounds.drawDistrict(level, pattern, hint, chosen, facing, ground, normal, anchors, graded,
-                district.terrain()).thenCompose(result -> {
+            Settings weights = house == null ? chosen : house.weights();
+            long seed = house == null ? Patterns.seedOf(pattern, hint) : house.seed();
+            Rounds.logged(Rounds.drawDistrict(level, pattern, hint, weights, facing, ground, normal, anchors, graded,
+                district.terrain(), seed).thenCompose(result -> {
                 // A strand's pieces never share cells; where one crosses another district's way, both are meant.
                 boolean overlaps = !role.equals("strand")
                     && (!role.equals("surface_street") && normal == Direction.UP ? drawing.get(attempt).stream().map(DistrictGrowth::column)
@@ -1080,6 +1097,9 @@ public final class DistrictGrowth {
                             SurfaceRoads.frontage(lot).subtract(draft.corner()))));
                 }
                 CompoundTag saved = chosen.save();
+                if (house != null) {
+                    HouseFreezes.stamp(saved, pattern, house, draft.reports());
+                }
                 saved.putBoolean("autoDamageControl", maintenance);
                 saved.putString("district:id", district.id().toString());
                 saved.putString("district:role", role);

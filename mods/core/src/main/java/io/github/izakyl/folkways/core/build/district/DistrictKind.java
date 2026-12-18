@@ -32,7 +32,8 @@ public record DistrictKind(ResourceLocation id, Layer layer, Schema knobs, Face 
         boolean network, String streetPattern, Map<String, String> mountedRoles,
         Parameters mountedLots, String gradingPattern, Map<String, String> mountedStreets,
         ResourceLocation field, String fence, String bridge, String breadth, List<String> requires,
-        net.minecraft.nbt.CompoundTag fixed, Map<String, String> bridgeKnobs) {
+        net.minecraft.nbt.CompoundTag fixed, Map<String, String> bridgeKnobs,
+        Map<String, String> generators) {
 
     /** A crossing drawn by the right of way itself, as part of its own path: the other side keeps its road. */
     public static final String SELF = "self";
@@ -61,8 +62,17 @@ public record DistrictKind(ResourceLocation id, Layer layer, Schema knobs, Face 
         roles = Map.copyOf(roles);
         mountedRoles = Map.copyOf(mountedRoles);
         mountedStreets = Map.copyOf(mountedStreets);
+        generators = Map.copyOf(generators);
         if (!roles.keySet().containsAll(mountedRoles.keySet())) {
             throw new IllegalArgumentException("Unknown mounted role");
+        }
+        for (var generator : generators.entrySet()) {
+            if (!roles.containsKey(generator.getKey())) {
+                throw new IllegalArgumentException("Unknown generator role");
+            }
+            if (generator.getValue().isBlank()) {
+                throw new IllegalArgumentException("Empty generator pattern");
+            }
         }
         layout = List.copyOf(layout);
         crossings = Map.copyOf(crossings);
@@ -181,7 +191,8 @@ public record DistrictKind(ResourceLocation id, Layer layer, Schema knobs, Face 
                 module.getGlobal("breadth") instanceof String breadth ? breadth : "width",
                 sequence(module.getGlobal("requires"), String.class, "requires"),
                 fixed(module.getGlobal("fixed")),
-                strings(module.getGlobal("bridge_knobs")));
+                strings(module.getGlobal("bridge_knobs")),
+                strings(module.getGlobal("generators")));
         } catch (EvalException | RuntimeException invalid) {
             throw new IllegalArgumentException("Invalid district kind " + id + ": " + invalid.getMessage(), invalid);
         }

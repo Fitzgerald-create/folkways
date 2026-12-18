@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.build;
 
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.front.api.Books;
 import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
 import io.github.izakyl.folkways.core.library.FileNames;
@@ -294,6 +295,20 @@ public final class BuildPackets {
                 refuse(player, Component.translatable("folkways.draft.stale", packet.pattern().toString()));
                 return;
             }
+            if (HouseFreezes.isHouse(pattern.get())) {
+                HouseFreezes.Request request = HouseFreezes.readRequest(packet.settings(),
+                    Patterns.seedOf(pattern.get(), hint.get()));
+                if (packet.raiseInCreative() && player.isCreative()) {
+                    raiseHouseOnce(level, player, site.get(), pattern.get(), hint.get(), request, packet.facing(),
+                        packet.autoDamageControl());
+                } else {
+                    Rounds.logged(Commissions.fileHouse(level, site.get(), pattern.get(), hint.get(), request,
+                        packet.facing(), packet.siteName(), Optional.of(player.getUUID()),
+                        player.getGameProfile().getName(), packet.autoDamageControl())
+                        .thenAccept(said -> player.displayClientMessage(said.message(), true)));
+                }
+                return;
+            }
             if (packet.raiseInCreative() && player.isCreative()) {
                 raiseOnce(level, player, site.get(), pattern.get(), hint.get(), settings, packet.facing(),
                     packet.autoDamageControl());
@@ -316,6 +331,21 @@ public final class BuildPackets {
             raise(player, site, drafted.blueprint(), drafted.corner(), "pattern:" + pattern.id(),
                 maintenance(settings.save(), autoDamageControl), facing, drafted.marks());
         }));
+    }
+
+    private static void raiseHouseOnce(ServerLevel level, ServerPlayer player, BuildPresence site, Pattern pattern,
+            Hint hint, HouseFreezes.Request request, Direction facing, boolean autoDamageControl) {
+        Rounds.logged(Rounds.drawOnce(level, pattern, hint, request.weights(), facing, request.seed())
+            .thenAccept(once -> {
+                if (!(once instanceof Rounds.Once.Drafted drafted)) {
+                    refuse(player, ((Rounds.Once.Refused) once).why());
+                    return;
+                }
+                CompoundTag saved = Chosen.defaults(pattern.knobs()).save();
+                HouseFreezes.stamp(saved, pattern, request, drafted.reports());
+                raise(player, site, drafted.blueprint(), drafted.corner(), "pattern:" + pattern.id(),
+                    maintenance(saved, autoDamageControl), facing, drafted.marks());
+            }));
     }
 
     private static void raise(ServerPlayer player, BuildPresence site, Blueprint blueprint, BlockPos anchor,

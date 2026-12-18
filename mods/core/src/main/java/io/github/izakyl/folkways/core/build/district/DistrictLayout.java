@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.district;
 
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.build.draft.Pattern;
 import io.github.izakyl.folkways.core.build.draft.Patterns;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Lot;
@@ -117,7 +118,7 @@ public final class DistrictLayout {
                     .sorted(Comparator.comparingInt((Lot lot) -> lot.rect().area()).thenComparing(Lot::entry))
                     .limit(Math.max(0, remaining)).toList();
                 for (Lot lot : ordered) {
-                    result.set(result.indexOf(lot), lot.withRole(entry.role()));
+                    result.set(result.indexOf(lot), assigned(kind, lot, entry.role(), style));
                 }
             } else {
                 for (int index = 0; index < result.size(); index++) {
@@ -136,7 +137,7 @@ public final class DistrictLayout {
                             }
                             weights.remove(role);
                             if (role(kind, lot, role, style) != null) {
-                                result.set(index, lot.withRole(role));
+                                result.set(index, assigned(kind, lot, role, style));
                                 weights.clear();
                             }
                             break;
@@ -146,5 +147,33 @@ public final class DistrictLayout {
             }
         }
         return List.copyOf(result);
+    }
+
+    private static Lot assigned(DistrictKind kind, Lot lot, String role, String style) {
+        Lot next = lot.withRole(role);
+        String written = generator(kind, role, style, lot);
+        return written.isEmpty() ? next : next.withGenerator(written);
+    }
+
+    // Only new timber ground homes and cottages are handed to the generator; fixed roles, other styles, mounted
+    // stores and lots too small for its footprint keep the role's fixed pattern.
+    private static String generator(DistrictKind kind, String role, String style, Lot lot) {
+        String written = kind.generators().getOrDefault(role, "");
+        ResourceLocation id = ResourceLocation.tryParse(style);
+        String name = id == null ? style : id.getPath();
+        if (written.isEmpty() || !HouseFreezes.supportsStyle(name)) {
+            return "";
+        }
+        if (lot.normal() != Direction.UP || lot.local()) {
+            return "";
+        }
+        Pattern generated = pattern(kind, written);
+        if (!HouseFreezes.isHouse(generated)) {
+            return "";
+        }
+        boolean sideways = lot.facing().getAxis() == Direction.Axis.X;
+        int width = sideways ? lot.rect().depth() : lot.rect().width();
+        int depth = sideways ? lot.rect().width() : lot.rect().depth();
+        return fits(generated, lot, width, depth) ? written : "";
     }
 }

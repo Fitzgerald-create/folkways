@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.district.DistrictReach;
 import io.github.izakyl.folkways.core.facility.api.FacilityDeclarations;
+import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.card.api.Card;
@@ -221,6 +222,7 @@ public final class BuildPresence implements GhostSource {
             marks.moved(anchor), level.getGameTime());
         spend("");
         Building completed = Buildings.completed(colony, building);
+        HouseFreezes.remember(colony, completed.id(), settings);
         if (!settings.contains("autoDamageControl") || settings.getBoolean("autoDamageControl")) {
             Buildings.maintain(colony, level, blueprint, anchor, completed);
         }
@@ -369,6 +371,7 @@ public final class BuildPresence implements GhostSource {
         Optional<BlueprintBuildOrder> filed = place(level, blueprint, anchor, siteName(typed), playerId, playerName);
         filed.ifPresent(order -> {
             drafted.put(order.id(), new Drafted(order.id(), pattern, hint, settings.copy(), facing, source, marks));
+            HouseFreezes.remember(colony, order.id(), settings);
             book.maintaining(order.id(),
                 !settings.contains("autoDamageControl") || settings.getBoolean("autoDamageControl"));
             spend(typed);
@@ -434,6 +437,7 @@ public final class BuildPresence implements GhostSource {
         BlueprintBuildOrder order = book.placeDistrict(blueprint, siteName(""),
             WorldPos.of(level, drawing.corner()), level.getGameTime());
         drafted.put(order.id(), new Drafted(order.id(), pattern, hint, settings, facing, Optional.empty(), marks));
+        HouseFreezes.remember(colony, order.id(), settings);
         book.maintaining(order.id(),
             !settings.contains("autoDamageControl") || settings.getBoolean("autoDamageControl"));
         book.source(order.id(), "district:" + district, facing);

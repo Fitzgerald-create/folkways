@@ -1,6 +1,8 @@
 package io.github.izakyl.folkways.core.house.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -143,6 +145,48 @@ public final class HouseGeneratorSettingsTest {
         assertEquals(1, HouseGeneratorSettings.diagnostics().size());
         assertEquals("invalid_house_generator_config", HouseGeneratorSettings.diagnostics().get(0).code());
         assertEquals(HouseGeneratorSettings.defaults(), HouseGeneratorSettings.current());
+    }
+
+    @Test
+    public void overridesFingerprintAndForcedSelection() {
+        HouseGeneratorSettings defaults = HouseGeneratorSettings.defaults();
+        HouseGeneratorSettings overridden = defaults.overridden(
+            Map.of("roof", "hip", "wing", "bogus", "tower", "left"));
+        assertEquals(0, overridden.weight("roof", "gable"));
+        assertEquals(1, overridden.weight("roof", "hip"));
+        assertEquals(0, overridden.weight("roof", "flat"));
+        assertEquals(1, overridden.weight("wing", "none"));
+        assertEquals(1, defaults.weight("roof", "gable"));
+        assertEquals(0, defaults.weight("roof", "hip"));
+        assertEquals(64, defaults.fingerprint().length());
+        assertEquals(defaults.fingerprint(), HouseGeneratorSettings.defaults().fingerprint());
+        assertNotEquals(defaults.fingerprint(), overridden.fingerprint());
+
+        Map<String, String> full = Map.of("roof", "hip", "wing", "left", "porch", "canopy",
+            "facade", "trimmed", "detail", "chimney");
+        Optional<HouseGeneratorSettings> forced = HouseGeneratorSettings.forced("timber", full);
+        assertTrue(forced.isPresent());
+        assertEquals(1, forced.get().weight("roof", "hip"));
+        assertEquals(0, forced.get().weight("roof", "gable"));
+        assertEquals(1, forced.get().weight("wing", "left"));
+        assertEquals(1, forced.get().weight("porch", "canopy"));
+        assertEquals(1, forced.get().weight("facade", "trimmed"));
+        assertEquals(1, forced.get().weight("detail", "chimney"));
+        assertEquals(forced.get().fingerprint(), defaults.overridden(full).fingerprint());
+        assertFalse(HouseGeneratorSettings.forced("med", full).isPresent());
+        assertFalse(HouseGeneratorSettings.forced("timber", Map.of("roof", "hip")).isPresent());
+        assertFalse(HouseGeneratorSettings.forced("timber", Map.of("roof", "spire", "wing", "left",
+            "porch", "canopy", "facade", "trimmed", "detail", "chimney")).isPresent());
+
+        HouseGeneratorSettings weighted = HouseGeneratorSettings.parse("test", json("""
+            {"schema_version": 1, "units": {"roof": [{"id": "gable", "weight": 3},
+                {"id": "hip", "weight": 2}]}}
+            """));
+        HouseGeneratorSettings pressed = weighted.overridden(Map.of("roof", "hip"));
+        assertEquals(0, pressed.weight("roof", "gable"));
+        assertEquals(1, pressed.weight("roof", "hip"));
+        assertEquals(0, pressed.weight("roof", "flat"));
+        assertNotEquals(weighted.fingerprint(), pressed.fingerprint());
     }
 
     private static JsonObject json(String text) {

@@ -44,7 +44,7 @@
   和 `site.normal` 描述挂载方式，Vanilla 的 `house_kit.star` 提供生成支撑的 `attach()`。挂载的草图必须连到挂载格。
 - 载入和绘制有步数、时间（`blueprints.drawSeconds`）和内存上限，草图有尺寸上限（`blueprints.maxBuildCells`、`blueprints.maxBlueprintVolume`），
   服务器发给每名玩家的样式源码也有总量上限。
-- `folkways_vanilla:house_generator` 是单风格住宅生成器原型，复用 `house_kit.star`、`site.rand`/`site.pick` 与 `piece`/`variants` 组合屋顶、侧翼、门廊、立面与细部单元；最小单元清单与整数权重放在 `data/<ns>/folkways/house_generator/config.json`，随 `/reload` 重载，默认取最保守档（只有基线单元权重为 1）。它只在显式调用时绘制：不放置、不落盘、不登记建筑或方块，也不改变固定蓝图、捕获建筑、旧住宅与既有道路规则。
+- `folkways_vanilla:house_generator` 是单风格（timber）住宅生成器，复用 `house_kit.star`、`site.rand`/`site.pick` 与 `piece`/`variants` 组合屋顶、侧翼、门廊、立面与细部单元；最小单元清单与整数权重放在 `data/<ns>/folkways/house_generator/config.json`，随 `/reload` 重载，默认取最保守档（只有基线单元权重为 1）。新建在平地上的居民区 `home`/`small_home` 地块通过区划种类的 `generators` 映射接入它；手动布置预览提供 seed 换一栋与五个槽位单元覆盖。确认施工后冻结：已确认蓝图照原样建造，同时把冻结记录（订单或建筑 ID、seed、样式模块版本、设置指纹、槽位选择与覆盖）存入殖民地的 `folkways_core:houses` 数据包，之后重载配置/样式或普通施工都不会改变它。旧地块、固定角色（shop/tavern/well）、其他风格与本地挂载地块不迁移也不重抽，固定蓝图、捕获建筑、旧住宅与既有道路规则不变。不登记建筑、方块、容器、物品或实体。
 - 样式自身文本的翻译方式见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md#翻译与建筑样式)。
 
 **`district`（`.star`）**
@@ -58,6 +58,7 @@
 - 基础种类可改用 `field = "namespace:zone_kind"`：在涂抹的地面上建一个区域设施，同名参数传给设施，可选用 `fence` 样式和 `street` 栅栏门交叉围起来。
 - 原版模块提供居民区、农场、林场、道路、城墙、清场以及（安装 Create 时的）铁路种类。
 - 建筑样式可静态声明 `footprint(width=(a,b), depth=(c,d), front="street")`，并以标签 `entry` 标记入口。
+- 基础种类可用 `generators = {"home": "house_generator", ...}` 声明这些角色的新建平地地块改由住宅生成器绘制，而不是该角色的固定样式；固定角色及旧地块、挂载地块仍保持原样式。
 
 **`piece`（`.nbt`）**
 - 原版结构文件，压缩或未压缩均可，每个上限 8 MiB。

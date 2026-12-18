@@ -191,7 +191,7 @@ final class DistrictApproach {
         Map<String, List<BlockPos>> marks = new HashMap<>(draft.marks().moved(shift).cells());
         marks.put("district:approach", route.path().stream().map(at -> at.subtract(corner)).toList());
         marks.put("district:approach_street", List.of(route.street().subtract(corner)));
-        return Optional.of(new Rounds.Once.Drafted(blueprint, corner, new Marks(marks)));
+        return Optional.of(new Rounds.Once.Drafted(blueprint, corner, new Marks(marks), draft.reports()));
     }
 
     private static Route route(ServerLevel level, Map<BlockPos, BlueprintBlock> drawn, Map<Cell, Integer> heights,

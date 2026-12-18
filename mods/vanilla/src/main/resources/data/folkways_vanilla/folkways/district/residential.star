@@ -8,6 +8,8 @@ street = "road"
 fixed = {"kerb_lights": True, "spacing": 24, "surface": "minecraft:stone_bricks", "edge": "minecraft:polished_andesite"}
 roles = {"home": "{style}/house", "small_home": "{style}/cottage", "shop": "{style}/shop",
          "well": "{style}/well", "tavern": "{style}/tavern"}
+# New timber homes and cottages are drawn by the single-style house generator instead of the fixed patterns.
+generators = {"home": "house_generator", "small_home": "house_generator"}
 layout = [
     place("well", per = 12),
     place("tavern", per = 20),

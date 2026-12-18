@@ -70,13 +70,18 @@ public final class DraftOffer {
 
     static void commission(Pattern pattern, Hint hint, Chosen settings, Direction facing, String siteName,
             boolean raise, boolean autoDamageControl) {
+        commission(pattern, hint, settings.save(), facing, siteName, raise, autoDamageControl);
+    }
+
+    static void commission(Pattern pattern, Hint hint, CompoundTag settings, Direction facing, String siteName,
+            boolean raise, boolean autoDamageControl) {
         Optional<UUID> colony = colonyInHand();
         if (colony.isEmpty()) {
             LOGGER.warn("no bound colony book in hand; the drawing was not sent");
             return;
         }
         PacketDistributor.sendToServer(new CommissionPacket(colony.get(), pattern.id(), hint.save(),
-            settings.save(), facing, siteName, raise, autoDamageControl));
+            settings, facing, siteName, raise, autoDamageControl));
     }
 
     private static Optional<UUID> colonyInHand() {

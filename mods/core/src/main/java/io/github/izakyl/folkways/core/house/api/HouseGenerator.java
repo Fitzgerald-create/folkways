@@ -182,7 +182,8 @@ public final class HouseGenerator {
         digest.update((byte) '\n');
     }
 
-    private static Selection selection(Map<String, Double> reports) {
+    /** Parses the unit each slot chose out of a drawing's reports. */
+    public static Selection selection(Map<String, Double> reports) {
         return new Selection(unit(reports, "roof"), unit(reports, "wing"), unit(reports, "porch"),
             unit(reports, "facade"), unit(reports, "detail"));
     }
@@ -195,6 +196,11 @@ public final class HouseGenerator {
             .sorted()
             .findFirst()
             .orElseThrow(() -> new IllegalStateException("house generator reported no " + slot + " unit"));
+    }
+
+    /** The settings adapter the generator pattern draws with; it reads site.count("slot.unit") only. */
+    public static Settings weights(HouseGeneratorSettings settings) {
+        return new Weights(Objects.requireNonNull(settings, "settings"));
     }
 
     /** Presses the configured whole-number weights into the generic site.count knobs the pattern reads. */

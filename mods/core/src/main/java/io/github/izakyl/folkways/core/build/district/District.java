@@ -105,7 +105,8 @@ public record District(UUID id, ResourceLocation kind, ResourceLocation dimensio
                 .intArray("rect", new int[]{lot.rect().x(), lot.rect().z(), lot.rect().width(), lot.rect().depth()})
                 .string("facing", lot.facing().getName()).string("role", lot.role())
                 .longValue("seed", lot.seed()).string("normal", lot.normal().getName())
-                .intArray("anchors", packSurfaces(lot.anchors())).flag("local", lot.local()).tag()).tag();
+                .intArray("anchors", packSurfaces(lot.anchors())).flag("local", lot.local())
+                .string("generator", lot.generator()).tag()).tag();
     }
 
     public static District load(Reader reader) {
@@ -122,7 +123,8 @@ public record District(UUID id, ResourceLocation kind, ResourceLocation dimensio
                 return new Lot(new Rect(rect[0], rect[1], rect[2], rect[3]),
                     Direction.byName(lot.string("facing").orElseThrow()), lot.string("role").orElseThrow(),
                     lot.longValue("seed").orElseThrow(), Direction.byName(lot.string("normal").orElseThrow()),
-                    unpackSurfaces(lot, "anchors"), lot.flag("local").orElseThrow());
+                    unpackSurfaces(lot, "anchors"), lot.flag("local").orElseThrow(),
+                    lot.string("generator").orElse(""));
             }).toList(), unpack(reader, "connections"), reader.children("crossings").stream()
                 .collect(Collectors.toUnmodifiableMap(crossing -> new Cell(crossing.integer("x").orElseThrow(),
                     crossing.integer("z").orElseThrow()), crossing -> crossing.string("pattern").orElseThrow()))),
