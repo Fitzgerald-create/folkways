@@ -257,6 +257,7 @@ public final class FolkwaysCoreMod {
         NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
             event.addListener((ResourceManagerReloadListener) OutputProfiles::reload);
             event.addListener((ResourceManagerReloadListener) BuildingProfiles::reload);
+            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.feed.api.FeedProfiles::reload);
         });
         NeoForge.EVENT_BUS.addListener(Charters::tick);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.class, event -> {

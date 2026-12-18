@@ -24,11 +24,15 @@ final class MilkNode extends AnimalNode {
     private final Herd herd;
 
     MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd) {
-        this(at, stances, cow, herd, Optional.empty());
+        this(at, stances, cow, herd, Optional.empty(), 1.0D);
     }
 
     MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd, Optional<UUID> facility) {
-        super(declare(at, stances, facility), cow, herd.made(), facility);
+        this(at, stances, cow, herd, facility, 1.0D);
+    }
+
+    MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd, Optional<UUID> facility, double feedFactor) {
+        super(declare(at, stances, facility), cow, herd.made(), facility, feedFactor);
         this.herd = herd;
     }
 

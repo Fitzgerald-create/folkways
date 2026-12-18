@@ -127,7 +127,7 @@ public final class PastureContent {
         registering.holding(PASTURE,
             colony -> colony.service(ID, PasturePresence.class).map(HoldingKind.class::cast));
         registering.holding(APIARY,
-            colony -> colony.service(ID, PasturePresence.class).map(HoldingKind.class::cast));
+            colony -> colony.service(ID, PasturePresence.class).map(PasturePresence::apiaryHolding));
         registering.enrollment(ID, new Enrollment(List.of(pen(),
             new Delegation(APIARY, new Shape.Volume(FolkwaysVanillaConfig.maxPastureCells()),
                 new Schema(List.of(PRODUCT)), ResourceLocation.withDefaultNamespace("beehive")).in(Category.FOOD)),

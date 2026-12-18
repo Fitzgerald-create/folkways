@@ -702,6 +702,11 @@ public final class PastureBreedingGameTests {
                 case "settings" -> settings;
                 case "parcelSettings" -> io.github.izakyl.folkways.core.parcel.api.ParcelSettings
                     .wrapping(settings);
+                case "parts" -> io.github.izakyl.folkways.core.parcel.api.ZoneParts.of(zoneId,
+                    PastureContent.PASTURE, cells,
+                    io.github.izakyl.folkways.core.parcel.api.ParcelSettings.wrapping(settings),
+                    io.github.izakyl.folkways.core.parcel.api.ParcelRoles.defaultRole(PastureContent.PASTURE),
+                    List.of());
                 default -> throw new AssertionError(method.getName());
             });
         }

@@ -276,6 +276,49 @@ both hold. Evaluation is derived from the world and is never saved.
 - Unknown fields, ids, references and out-of-range values reject the file. Limits: 8 styles, 8 modes, 128 nodes, 16
   craft, 16 beauty, condition depth 8, 64 conditions per `when`, 8 effects per entry.
 
+**Feed profiles**
+
+Feed diets and the grazing delivery table live at `data/<ns>/folkways/feed/<name>.json` and are reloaded on
+world start and `/reload`; invalid files are reported in the log and skipped. Every file except the reserved
+`config.json` is one diet profile: `animal` names the entity type, or `fallback: true` marks the single fallback
+for species without a profile, `feeds` lists 1–16 item selectors (`minecraft:wheat` or `#namespace:tag`), and
+`daily_demand` is feed per head per game day. `config.json` keeps the pen delivery table:
+`delivery_coefficients` lists `{min_grazing_cells_per_head, coefficient}` tiers in increasing threshold order with
+non-increasing coefficients, and a pen's `grazing_cells / heads` ratio picks the lowest tier whose threshold it
+reaches, so more grazing lowers the facility delivery share. `shortage_output_floor` (0–1) is the fraction of
+main output left when a pen is completely unfed.
+
+Pens settle one feed ledger per game day: the facility draws `ceil(daily_demand × coefficient)` matching feed
+items from storage blocks already standing inside the pasture zone, records grazing supply
+`daily_demand × (1 − coefficient)` and the drawn delivery, and scales the main output count between the floor and
+full when underfed. Missing feed never kills animals, never consumes other stored goods and never produces negative
+stock. No new block or container is added; the pen card's feed button moves held feed into the pen's existing
+storage blocks.
+
+```json
+{
+  "schema_version": 1,
+  "animal": "minecraft:cow",
+  "feeds": ["#folkways_vanilla:animal_feed/forage", "#folkways_vanilla:animal_feed/grain"],
+  "daily_demand": 4.0
+}
+```
+
+`config.json`:
+
+```json
+{
+  "schema_version": 1,
+  "delivery_coefficients": [
+    {"min_grazing_cells_per_head": 0.0, "coefficient": 1.0},
+    {"min_grazing_cells_per_head": 2.0, "coefficient": 0.75},
+    {"min_grazing_cells_per_head": 4.0, "coefficient": 0.55},
+    {"min_grazing_cells_per_head": 8.0, "coefficient": 0.35}
+  ],
+  "shortage_output_floor": 0.25
+}
+```
+
 ## Tags
 
 None of the shipped tags use `"replace": true`, so a data pack can add entries.
@@ -307,6 +350,8 @@ Item filters in patterns and colony settings also accept any `#tag`.
 | `folkways_vanilla:unsafe_food` | item | Never eaten |
 | `folkways_vanilla:fine_meals` | item | Eating one lifts mood |
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | item | Meal variety for mood; untagged food counts as "other" |
+| `folkways_vanilla:animal_feed` | item | All animal feed; built from the four subtags below |
+| `folkways_vanilla:animal_feed/{forage,grain,vegetable,treat}` | item | Feed groups diet profiles accept and species check against |
 
 **Quality**
 

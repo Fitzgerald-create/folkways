@@ -43,6 +43,10 @@ public final class Reader {
         return tag.contains(key, Tag.TAG_FLOAT) ? Optional.of(tag.getFloat(key)) : Optional.empty();
     }
 
+    public Optional<Double> doubleValue(String key) {
+        return tag.contains(key, Tag.TAG_DOUBLE) ? Optional.of(tag.getDouble(key)) : Optional.empty();
+    }
+
     public Optional<Long> longValue(String key) {
         return tag.contains(key, Tag.TAG_LONG) ? Optional.of(tag.getLong(key)) : Optional.empty();
     }

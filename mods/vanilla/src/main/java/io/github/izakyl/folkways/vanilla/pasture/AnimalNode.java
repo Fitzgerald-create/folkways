@@ -19,12 +19,20 @@ abstract class AnimalNode extends PenNode {
         super(spec, chore);
     }
 
+    AnimalNode(NodeSpec spec, Chore chore, double feedFactor) {
+        super(spec, chore, feedFactor);
+    }
+
     AnimalNode(NodeSpec spec, UUID animal, PastDay made) {
         super(spec, animal, made);
     }
 
     AnimalNode(NodeSpec spec, UUID animal, PastDay made, Optional<UUID> facility) {
         super(spec, animal, made, facility);
+    }
+
+    AnimalNode(NodeSpec spec, UUID animal, PastDay made, Optional<UUID> facility, double feedFactor) {
+        super(spec, animal, made, facility, feedFactor);
     }
 
     final UUID animal() {

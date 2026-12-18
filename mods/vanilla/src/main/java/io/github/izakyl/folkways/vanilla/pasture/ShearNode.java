@@ -26,8 +26,12 @@ final class ShearNode extends AnimalNode {
     private static final List<Amount> FLEECE = List.of(new Amount(ItemSpec.of(ItemTags.WOOL), 6));
 
     ShearNode(Chore chore) {
+        this(chore, 1.0D);
+    }
+
+    ShearNode(Chore chore, double feedFactor) {
         super(PenNode.declare(chore, Herd.Job.SHEAR).tools(SHEARS).leaves(FLEECE).doing(PastureContent.SHEARING)
-            .done(), chore);
+            .done(), chore, feedFactor);
     }
 
     @Override

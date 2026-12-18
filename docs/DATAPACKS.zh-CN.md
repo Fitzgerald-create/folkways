@@ -210,6 +210,36 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - 内置效果键：`folkways_core:primary_output_count`（分数，设施上限 +0.40）、`folkways_core:high_tier_chance`（分数，+0.10）、`folkways_core:premium_chance`（分数，+0.10）、`folkways_core:scenery`（点数，只接受 `add`，上限取配置）。加法求和、乘法按 1 为基准相乘、合计 clamp 到 0 与该键上限之间；`scenery` 不接受 `multiply`，效果值不得为负。未知键会拒绝整个文件；其他模块可用 `FacilityEffectKeys.register` 注册扩展键。
 - 未知字段、未知 ID、无效引用与越界数值都会拒绝整个文件。上限：8 个风格根、8 个模式根、128 个节点、16 个工艺、16 个美感、条件深度 8、每个 `when` 最多 64 个条件、每个条目最多 8 个效果。
 
+**饲料档案**
+
+饲料配方与放牧投料系数表放在 `data/<ns>/folkways/feed/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。除保留名 `config.json` 外，每个文件都是一份物种食性档案：`animal` 指定实体类型，或用 `fallback: true` 标记唯一一份无档案物种的兜底；`feeds` 列出 1–16 个物品选择器（`minecraft:wheat` 或 `#命名空间:标签`）；`daily_demand` 是该物种每头每游戏日的饲料需求。`config.json` 保存栏舍投料表：`delivery_coefficients` 按阈值递增、系数不升的顺序列出 `{min_grazing_cells_per_head, coefficient}` 档位，栏舍按「草场格数 / 头数」取达到的最低档，草场越大设施投料占比越低；`shortage_output_floor`（0–1）为完全缺料时主产出保留的最低比例。
+
+栏舍按游戏日结算一次饲料账本：设施从栏舍范围内已有的存储方块取走 `ceil(每日需求 × 投料系数)` 份匹配饲料，记录草场供料 `每日需求 × (1 − 投料系数)` 与实际设施投料；缺料时主产出数量在最低比例与满额之间缩减。缺料不会致死、不会吞掉其他库存物品、也不会出现负库存。本轮不新增任何方块或容器；栏舍卡片上的投喂按钮会把玩家手中的饲料存入栏舍范围内既有存储方块。
+
+```json
+{
+  "schema_version": 1,
+  "animal": "minecraft:cow",
+  "feeds": ["#folkways_vanilla:animal_feed/forage", "#folkways_vanilla:animal_feed/grain"],
+  "daily_demand": 4.0
+}
+```
+
+`config.json`：
+
+```json
+{
+  "schema_version": 1,
+  "delivery_coefficients": [
+    {"min_grazing_cells_per_head": 0.0, "coefficient": 1.0},
+    {"min_grazing_cells_per_head": 2.0, "coefficient": 0.75},
+    {"min_grazing_cells_per_head": 4.0, "coefficient": 0.55},
+    {"min_grazing_cells_per_head": 8.0, "coefficient": 0.35}
+  ],
+  "shortage_output_floor": 0.25
+}
+```
+
 ## 标签
 
 内置标签都没有使用 `"replace": true`，数据包可以直接追加条目。样式和殖民地设置中的物品过滤器也接受任意 `#标签`。
@@ -240,6 +270,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_vanilla:unsafe_food` | 物品 | 永远不会被食用 |
 | `folkways_vanilla:fine_meals` | 物品 | 吃到后心情提升 |
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | 物品 | 用于心情的饮食多样性；未加标签的食物算作“其他” |
+| `folkways_vanilla:animal_feed` | 物品 | 全部动物饲料，由下面四个子标签组成 |
+| `folkways_vanilla:animal_feed/{forage,grain,vegetable,treat}` | 物品 | 饲料档案按类别引用的草料/谷物/蔬菜/零食标签 |
 
 **精品**
 

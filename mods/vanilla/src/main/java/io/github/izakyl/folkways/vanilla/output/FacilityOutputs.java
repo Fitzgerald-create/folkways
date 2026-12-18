@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.vanilla.output;
 
 import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
+import io.github.izakyl.folkways.core.feed.api.FeedTags;
 import io.github.izakyl.folkways.core.output.api.FacilityOutput;
 import io.github.izakyl.folkways.core.output.api.OutputCycle;
 import io.github.izakyl.folkways.core.output.api.OutputModifier;
@@ -13,6 +14,7 @@ import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,19 +80,39 @@ public final class FacilityOutputs {
             List<ItemStack> produced) {
         int facilityLevel = facility.isPresent() && at != null
             ? HousingRooms.facilityLevel(level, at, source.facilityType()) : DEFAULT_LEVEL;
-        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced);
+        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced, 1.0D);
+    }
+
+    /** Settles a pen's main output, scaling the count down when the pen's feed ledger fell short. */
+    public static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            BlockPos at, ResourceLocation work, List<ItemStack> produced, double feedFactor) {
+        int facilityLevel = facility.isPresent() && at != null
+            ? HousingRooms.facilityLevel(level, at, source.facilityType()) : DEFAULT_LEVEL;
+        return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced,
+            feedFactor);
     }
 
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, List<ItemStack> produced) {
-        return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced);
+        return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced, 1.0D);
     }
 
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId, List<ItemStack> produced) {
+        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced, 1.0D);
+    }
+
+    static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
+            ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId, List<ItemStack> produced,
+            double feedFactor) {
         WorkContext context = context(level, source, facility, work, parcelRole, parcelId);
-        List<OutputModifier> modifiers = facility.isPresent()
-            ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of();
+        List<OutputModifier> modifiers = new ArrayList<>(facility.isPresent()
+            ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of());
+        double factor = Double.isFinite(feedFactor) ? Math.clamp(feedFactor, 0.0D, 1.0D) : 0.0D;
+        if (factor < 1.0D - 1.0E-9D) {
+            modifiers.add(OutputModifier.multiply(FeedTags.SHORTAGE_SOURCE, OutputModifier.Target.COUNT, factor,
+                OutputModifier.Scope.ALL));
+        }
         List<PremiumChanceModifier> premiumModifiers = facility.isPresent()
             ? FacilityEffects.premiumChanceModifiers() : List.of();
         QualityRoll roll = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);

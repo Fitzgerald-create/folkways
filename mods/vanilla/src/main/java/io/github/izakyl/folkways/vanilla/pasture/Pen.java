@@ -9,6 +9,7 @@ import io.github.izakyl.folkways.core.world.api.WorldSpaces;
 import io.github.izakyl.folkways.core.front.api.FrontView;
 import io.github.izakyl.folkways.core.front.api.Settings;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,7 +33,12 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 record Pen(UUID zone, Livestock keeps, int target, boolean shear, WorldPos anchor,
-           Set<BlockPos> floor, int minY, int maxY) {
+           Set<BlockPos> floor, int minY, int maxY, int grazingCells) {
+
+    Pen(UUID zone, Livestock keeps, int target, boolean shear, WorldPos anchor,
+        Set<BlockPos> floor, int minY, int maxY) {
+        this(zone, keeps, target, shear, anchor, floor, minY, maxY, 0);
+    }
 
     private static final int HEADROOM = 4;
 
@@ -207,8 +213,10 @@ record Pen(UUID zone, Livestock keeps, int target, boolean shear, WorldPos ancho
                 anchor = cell.immutable();
             }
         }
+        int grazing = zone.parts().byRole(ParcelRoles.GRAZING).stream()
+            .mapToInt(parcel -> parcel.cells().size()).sum();
         return new Pen(zone.id(), keeps, target, shear, zone.at(zone.cells().iterator().next()).at(anchor),
-            Set.copyOf(cells), minY, maxY);
+            Set.copyOf(cells), minY, maxY, grazing);
     }
 
     private static int compare(BlockPos left, BlockPos right) {

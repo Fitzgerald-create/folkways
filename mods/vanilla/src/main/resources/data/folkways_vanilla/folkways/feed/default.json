@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "fallback": true,
+  "feeds": [
+    "#folkways_vanilla:animal_feed"
+  ],
+  "daily_demand": 2.0
+}

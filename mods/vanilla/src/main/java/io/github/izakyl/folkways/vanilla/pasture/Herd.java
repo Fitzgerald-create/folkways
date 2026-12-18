@@ -24,6 +24,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
+import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -60,7 +62,7 @@ final class Herd {
     private static final String TAG_COW = "cow";
     private static final String TAG_WHEN = "at";
 
-    record Tally(Pen pen, Map<Job, List<Quarry>> work) {
+    record Tally(Pen pen, Map<Job, List<Quarry>> work, int heads, DoubleSupplier feedFactor) {
     }
 
     private record Seen(WorldPos at, Pen pen, Enclosure enclosure, Stances footings) {
@@ -69,6 +71,8 @@ final class Herd {
     private final Runnable changed;
 
     private final PastDay made;
+
+    private final Function<UUID, Double> feedFactor;
 
     private final Map<UUID, Long> milked = new LinkedHashMap<>();
     private final GeometryCache<UUID, Enclosure> penGeometry = new GeometryCache<>();
@@ -81,8 +85,13 @@ final class Herd {
     private volatile Map<UUID, Enclosure> enclosures = Map.of();
 
     Herd(Runnable changed, PastDay made) {
+        this(changed, made, zone -> 1.0D);
+    }
+
+    Herd(Runnable changed, PastDay made, Function<UUID, Double> feedFactor) {
         this.changed = changed;
         this.made = made;
+        this.feedFactor = feedFactor;
     }
 
     PastDay made() {
@@ -118,13 +127,17 @@ final class Herd {
                     workable.add(beast);
                 }
             }
+            DoubleSupplier factor = () -> {
+                Double value = feedFactor.apply(pen.zone());
+                return value == null || !Double.isFinite(value) ? 1.0D : Math.clamp(value, 0.0D, 1.0D);
+            };
             Map<Job, List<Quarry>> work = new EnumMap<>(Job.class);
             if (pen.shear()) {
                 work.put(Job.SHEAR, shear(level, workable));
             }
             pen.keeps().lays().ifPresent(produce ->
                 work.put(Job.GLEAN, glean(level, pen, enclosure, produce)));
-            milk(level, workable, now, udders, pen.zone());
+            milk(level, workable, now, udders, pen.zone(), factor);
             work.put(Job.NURTURE, workable.stream().filter(Animal::isBaby)
                 .filter(beast -> !beast.getPersistentData().getBoolean(BreedingPerks.NURTURED))
                 .map(beast -> quarry(level, beast)).toList());
@@ -136,7 +149,7 @@ final class Herd {
             if (feedings > 0) {
                 work.put(Job.FEED, feed(level, workable, feedings));
             }
-            tallies.add(new Tally(pen, Map.copyOf(work)));
+            tallies.add(new Tally(pen, Map.copyOf(work), standing.size(), factor));
         }
         return List.copyOf(tallies);
     }
@@ -265,13 +278,14 @@ final class Herd {
         return List.copyOf(found);
     }
 
-    private void milk(ServerLevel level, List<Animal> workable, long now, List<Workshop> udders, UUID zone) {
+    private void milk(ServerLevel level, List<Animal> workable, long now, List<Workshop> udders, UUID zone,
+            DoubleSupplier factor) {
         for (Animal beast : workable) {
             if (!(beast instanceof Cow) || beast.isBaby() || !rested(beast.getUUID(), now)) {
                 continue;
             }
             Quarry cow = quarry(level, beast);
-            udders.add(new MilkHost(cow, this, zone));
+            udders.add(new MilkHost(cow, this, zone, factor));
         }
     }
 

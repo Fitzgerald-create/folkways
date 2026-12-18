@@ -65,6 +65,11 @@ public final class Writer {
         return this;
     }
 
+    public Writer doubleValue(String key, double value) {
+        tag.putDouble(key, value);
+        return this;
+    }
+
     public Writer longValue(String key, long value) {
         tag.putLong(key, value);
         return this;

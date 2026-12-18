@@ -23,6 +23,8 @@ final class PenChores {
 
     private volatile List<Quarry> standing = List.of();
 
+    private volatile double feedFactor = 1.0D;
+
     private final Set<UUID> worked = ConcurrentHashMap.newKeySet();
 
     PenChores(Pen pen, Herd.Job job, Runnable changed, PastDay made,
@@ -36,7 +38,12 @@ final class PenChores {
     }
 
     void settle(Pen pen, List<Quarry> found) {
+        settle(pen, found, 1.0D);
+    }
+
+    void settle(Pen pen, List<Quarry> found, double feedFactor) {
         this.pen = pen;
+        this.feedFactor = Double.isFinite(feedFactor) ? Math.clamp(feedFactor, 0.0D, 1.0D) : 0.0D;
         standing = List.copyOf(found);
         worked.clear();
     }
@@ -60,7 +67,7 @@ final class PenChores {
 
     private Node node(ServerLevel level, PenNode.Chore chore, java.util.Optional<UUID> nurturer) {
         return switch (job) {
-            case SHEAR -> new ShearNode(chore);
+            case SHEAR -> new ShearNode(chore, feedFactor);
             case NURTURE -> new NurtureNode(chore, pen.keeps().feed(), nurturer.orElseThrow());
             case FEED -> new FeedNode(chore, pen.keeps().feed(), pen, current);
             case CULL -> new CullNode(chore, current);

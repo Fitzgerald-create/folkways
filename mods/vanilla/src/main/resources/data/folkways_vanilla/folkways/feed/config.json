@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "delivery_coefficients": [
+    {
+      "min_grazing_cells_per_head": 0.0,
+      "coefficient": 1.0
+    },
+    {
+      "min_grazing_cells_per_head": 2.0,
+      "coefficient": 0.75
+    },
+    {
+      "min_grazing_cells_per_head": 4.0,
+      "coefficient": 0.55
+    },
+    {
+      "min_grazing_cells_per_head": 8.0,
+      "coefficient": 0.35
+    }
+  ],
+  "shortage_output_floor": 0.25
+}

@@ -1132,5 +1132,12 @@
   "folkways.mood.memory.sawDie": "目睹亲友去世: %s",
   "folkways.effect.source.social.friend": "朋友",
   "folkways.effect.source.social.rival": "对头",
-  "folkways.effect.source.social.mentor": "导师"
+  "folkways.effect.source.social.mentor": "导师",
+  "folkways_vanilla.pasture.feed.deposit": "投喂动物",
+  "folkways_vanilla.pasture.feed.demand": "饲料需求：%s 头，每日 %s",
+  "folkways_vanilla.pasture.feed.intake": "已摄入：%s / %s",
+  "folkways_vanilla.pasture.feed.grazing": "草场供料：%s 格，每日 %s",
+  "folkways_vanilla.pasture.feed.delivery": "设施投料：%s / %s",
+  "folkways_vanilla.pasture.feed.fed": "已喂饱",
+  "folkways_vanilla.pasture.feed.underfed": "缺料：%s"
 }

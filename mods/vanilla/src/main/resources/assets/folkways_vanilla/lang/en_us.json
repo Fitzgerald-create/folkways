@@ -1132,5 +1132,12 @@
   "folkways.mood.memory.sawDie": "Saw a friend die: %s",
   "folkways.effect.source.social.friend": "Friend",
   "folkways.effect.source.social.rival": "Rival",
-  "folkways.effect.source.social.mentor": "Mentor"
+  "folkways.effect.source.social.mentor": "Mentor",
+  "folkways_vanilla.pasture.feed.deposit": "Feed animals",
+  "folkways_vanilla.pasture.feed.demand": "Feed demand: %s head(s), %s/day",
+  "folkways_vanilla.pasture.feed.intake": "Intake: %s / %s",
+  "folkways_vanilla.pasture.feed.grazing": "Grazing: %s cells, %s/day",
+  "folkways_vanilla.pasture.feed.delivery": "Delivered: %s / %s",
+  "folkways_vanilla.pasture.feed.fed": "Well fed",
+  "folkways_vanilla.pasture.feed.underfed": "Underfed: %s short"
 }
