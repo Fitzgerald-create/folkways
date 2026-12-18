@@ -52,13 +52,29 @@ public record FeedLedger(long day, ResourceLocation animal, int heads, int grazi
         return fed() ? 1.0D : config.outputFactor(fedRatio);
     }
 
-    /** The demand and source split before any feed is drawn from facility storage. */
+    /** The grazing share of the day's demand: what the pen wants from its grazing parcels each day. */
+    public double grazingDemand() {
+        return dailyDemand * (1.0D - deliveryCoefficient);
+    }
+
+    /** The demand and source split assuming grazing has all the forage it wants. */
     public static Demand demand(DietProfile diet, int heads, int grazingCells, FeedConfig config) {
+        return demand(diet, heads, grazingCells, config, Double.POSITIVE_INFINITY);
+    }
+
+    /**
+     * The demand and source split before any feed is drawn from facility storage. Grazing comes first: it supplies
+     * at most its area share {@code dailyDemand × (1 − coefficient)} and at most the forage on hand, and the facility
+     * delivery requirement is whatever the daily demand still lacks.
+     */
+    public static Demand demand(DietProfile diet, int heads, int grazingCells, FeedConfig config, double forage) {
         int count = Math.max(0, heads);
         double total = count * diet.dailyDemand();
         double coefficient = count == 0 ? 1.0D : config.deliveryCoefficient(grazingCells, count);
-        double grazing = total * (1.0D - coefficient);
-        int required = (int) Math.ceil(total * coefficient - EPSILON);
+        double share = total * (1.0D - coefficient);
+        double onHand = Double.isNaN(forage) ? 0.0D : Math.max(0.0D, forage);
+        double grazing = Math.min(share, onHand);
+        int required = (int) Math.ceil(Math.max(0.0D, total - grazing) - EPSILON);
         return new Demand(total, coefficient, grazing, Math.max(0, required));
     }
 
@@ -74,8 +90,17 @@ public record FeedLedger(long day, ResourceLocation animal, int heads, int grazi
      */
     public static FeedLedger settle(long day, ResourceLocation animal, int heads, int grazingCells,
                                     DietProfile diet, FeedConfig config, FeedDraw drawn) {
+        return settle(day, animal, heads, grazingCells, diet, config, drawn, Double.POSITIVE_INFINITY);
+    }
+
+    /**
+     * Settles one game day with the forage on hand limiting how much of its grazing share the pen actually grazes.
+     * Whatever grazing cannot cover is asked of the facility feed point, and nothing ever goes negative.
+     */
+    public static FeedLedger settle(long day, ResourceLocation animal, int heads, int grazingCells,
+                                    DietProfile diet, FeedConfig config, FeedDraw drawn, double forage) {
         Objects.requireNonNull(drawn, "drawn");
-        Demand demand = demand(diet, heads, grazingCells, config);
+        Demand demand = demand(diet, heads, grazingCells, config, forage);
         int taken = (int) Math.clamp(drawn.total(), 0L, (long) demand.deliveryRequired());
         double intake = Math.min(demand.dailyDemand(), demand.grazingSupply() + taken);
         double ratio = demand.dailyDemand() <= EPSILON ? 1.0D

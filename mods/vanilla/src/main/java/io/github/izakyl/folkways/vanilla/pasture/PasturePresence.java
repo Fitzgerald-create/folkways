@@ -16,6 +16,7 @@ import io.github.izakyl.folkways.core.feed.api.FeedConfig;
 import io.github.izakyl.folkways.core.feed.api.FeedDraw;
 import io.github.izakyl.folkways.core.feed.api.FeedLedger;
 import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
+import io.github.izakyl.folkways.core.feed.api.GrazingStock;
 import io.github.izakyl.folkways.core.front.api.FrontView;
 import io.github.izakyl.folkways.core.front.api.Fronts;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
@@ -45,6 +46,7 @@ final class PasturePresence implements HoldingKind {
 
     private static final String TAG_MADE = "made";
     private static final String TAG_FEED = "feed";
+    private static final String TAG_GRAZING = "grazing";
     private static final String FEED_DEPOSIT = "feed_deposit";
 
     private static final List<Card.Element> ELEMENTS = List.of(new Card.Element.Button(
@@ -58,6 +60,8 @@ final class PasturePresence implements HoldingKind {
     private final PastDay made = new PastDay();
 
     private final Map<UUID, FeedLedger> ledgers = new LinkedHashMap<>();
+
+    private final Map<UUID, GrazingStock> grazings = new LinkedHashMap<>();
 
     private boolean feedChanged;
 
@@ -83,6 +87,15 @@ final class PasturePresence implements HoldingKind {
                     Optional<FeedLedger> ledger = entry.child("ledger").flatMap(FeedLedger::load);
                     if (zone.isPresent() && ledger.isPresent()) {
                         ledgers.put(zone.get(), ledger.get());
+                    }
+                }
+            });
+            kept.blob(TAG_GRAZING).ifPresent(grazing -> {
+                for (Reader entry : Reader.of(grazing).children("entries")) {
+                    Optional<UUID> zone = entry.uuid("zone");
+                    Optional<GrazingStock> stock = entry.child("stock").flatMap(GrazingStock::load);
+                    if (zone.isPresent() && stock.isPresent()) {
+                        grazings.put(zone.get(), stock.get());
                     }
                 }
             });
@@ -143,6 +156,21 @@ final class PasturePresence implements HoldingKind {
             amount(ledger.intake()), amount(ledger.dailyDemand()))));
         lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.grazing",
             ledger.grazingCells(), amount(ledger.grazingSupply()))));
+        GrazingStock forage = grazings.get(zone.id());
+        lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.forage",
+            amount(forage == null ? 0.0D : forage.stock()),
+            amount(forage == null ? 0.0D : forage.capacity()),
+            forage == null ? 0 : forage.cells())));
+        double grazingNeed = ledger.grazingDemand();
+        lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.grazing.need",
+            amount(grazingNeed))));
+        int grazingDays = forage == null ? -1 : forage.days(grazingNeed);
+        if (grazingDays < 0) {
+            lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.grazing.days.none")));
+        } else {
+            lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.grazing.days",
+                grazingDays)));
+        }
         lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.delivery",
             ledger.delivered(), ledger.deliveryRequired())));
         Optional<DietProfile> diet = FeedProfiles.dietFor(ledger.animal());
@@ -254,6 +282,8 @@ final class PasturePresence implements HoldingKind {
         if (diet.isEmpty()) {
             return;
         }
+        FeedConfig config = FeedProfiles.config();
+        GrazingStock forage = settleGrazing(level, zone, day, config);
         FeedLedger existing = ledgers.get(zoneId);
         int heads = tally.heads();
         if (heads <= 0) {
@@ -265,16 +295,41 @@ final class PasturePresence implements HoldingKind {
         if (existing != null && existing.day() == day) {
             return;
         }
-        FeedConfig config = FeedProfiles.config();
         int grazing = tally.pen().grazingCells();
-        FeedLedger.Demand demand = FeedLedger.demand(diet.get(), heads, grazing, config);
+        FeedLedger.Demand demand = FeedLedger.demand(diet.get(), heads, grazing, config, forage.stock());
         FacilityFeedStore store = new FacilityFeedStore(level, zone);
         FacilityFeedTask task = new FacilityFeedTask(zoneId, new FacilityFeedPoint(zoneId),
             demand.deliveryRequired());
         FeedDraw drawn = task.ready(store, diet.get()) ? task.run(store, diet.get()) : FeedDraw.EMPTY;
-        ledgers.put(zoneId, FeedLedger.settle(day, tally.pen().keeps().type(), heads, grazing, diet.get(), config,
-            drawn));
+        FeedLedger ledger = FeedLedger.settle(day, tally.pen().keeps().type(), heads, grazing, diet.get(), config,
+            drawn, forage.stock());
+        ledgers.put(zoneId, ledger);
+        GrazingStock remaining = forage.consume(day, ledger.grazingSupply());
+        if (!remaining.equals(grazings.put(zoneId, remaining))) {
+            feedChanged = true;
+        }
         feedChanged = true;
+    }
+
+    /**
+     * Settles one zone's forage at most once a game day: scans its grazing parcels for grazeable cells, resizes the
+     * capacity and applies one day's regrowth. Repeated refreshes within the same day reuse the settled reading
+     * without touching a single block.
+     */
+    private GrazingStock settleGrazing(ServerLevel level, ZoneView zone, long day, FeedConfig config) {
+        GrazingStock existing = grazings.get(zone.id());
+        if (existing != null && existing.day() == day) {
+            return existing;
+        }
+        int cells = GrazingGround.grazeableCells(level, zone);
+        FeedConfig.Forage forage = config.forage();
+        GrazingStock next = existing == null
+            ? GrazingStock.full(day, cells, forage.capacityPerCell())
+            : existing.resized(cells, forage.capacityPerCell()).recover(day, forage.regrowthPerCellPerDay());
+        if (!next.equals(grazings.put(zone.id(), next))) {
+            feedChanged = true;
+        }
+        return next;
     }
 
     double feedFactor(UUID zone) {
@@ -284,6 +339,10 @@ final class PasturePresence implements HoldingKind {
 
     Optional<FeedLedger> ledger(UUID zone) {
         return Optional.ofNullable(ledgers.get(zone));
+    }
+
+    Optional<GrazingStock> grazing(UUID zone) {
+        return Optional.ofNullable(grazings.get(zone));
     }
 
     public void closed(Closing why) {
@@ -331,13 +390,18 @@ final class PasturePresence implements HoldingKind {
         if (ledgers.keySet().retainAll(standing)) {
             feedChanged = true;
         }
+        if (grazings.keySet().retainAll(standing)) {
+            feedChanged = true;
+        }
     }
 
     private void remember() {
         CompoundTag feed = Writer.of().children("entries", ledgers.entrySet(), entry ->
             Writer.of().uuid("zone", entry.getKey()).blob("ledger", entry.getValue().save()).tag()).tag();
+        CompoundTag grazing = Writer.of().children("entries", grazings.entrySet(), entry ->
+            Writer.of().uuid("zone", entry.getKey()).blob("stock", entry.getValue().save()).tag()).tag();
         colony.keep(PastureContent.ID, Writer.of(herd.save()).blob(TAG_MADE, made.save())
-            .blob(TAG_FEED, feed).tag());
+            .blob(TAG_FEED, feed).blob(TAG_GRAZING, grazing).tag());
         feedChanged = false;
     }
 }

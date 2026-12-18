@@ -212,11 +212,11 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 
 **饲料档案**
 
-饲料配方与放牧投料系数表放在 `data/<ns>/folkways/feed/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。除保留名 `config.json` 外，每个文件都是一份物种食性档案：`animal` 指定实体类型，或用 `fallback: true` 标记唯一一份无档案物种的兜底；`feeds` 列出 1–16 个物品选择器（`minecraft:wheat` 或 `#命名空间:标签`）；`daily_demand` 是该物种每头每游戏日的饲料需求。`config.json` 保存栏舍投料表：`delivery_coefficients` 按阈值递增、系数不升的顺序列出 `{min_grazing_cells_per_head, coefficient}` 档位，栏舍按「草场格数 / 头数」取达到的最低档，草场越大设施投料占比越低；`shortage_output_floor`（0–1）为完全缺料时主产出保留的最低比例。
+饲料配方与放牧投料系数表放在 `data/<ns>/folkways/feed/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。除保留名 `config.json` 外，每个文件都是一份物种食性档案：`animal` 指定实体类型，或用 `fallback: true` 标记唯一一份无档案物种的兜底；`feeds` 列出 1–16 个物品选择器（`minecraft:wheat` 或 `#命名空间:标签`）；`daily_demand` 是该物种每头每游戏日的饲料需求。`config.json` 保存栏舍投料表：`delivery_coefficients` 按阈值递增、系数不升的顺序列出 `{min_grazing_cells_per_head, coefficient}` 档位，栏舍按「草场格数 / 头数」取达到的最低档，草场越大设施投料占比越低；`shortage_output_floor`（0–1）为完全缺料时主产出保留的最低比例。`forage` 设置草场草量模型：`capacity_per_cell` 是位于 `folkways_vanilla:grazeable` 方块标签内的每个可放牧格能容纳的草量，`regrowth_per_cell_per_day` 是每游戏日每格恢复的草量；省略该对象时默认 1.0 与 0.5。
 
-栏舍按游戏日结算一次饲料账本，喂料经由设施自身的喂料点位与喂料任务打通：`FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` 从栏舍范围内已有的物品存储方块（箱子、木桶、保险库及其他可用物品端口）取走 `ceil(每日需求 × 投料系数)` 份匹配饲料，记录草场供料 `每日需求 × (1 − 投料系数)` 与实际设施投料；缺料时主产出数量在最低比例与满额之间缩减。缺料不会致死、不会吞掉其他库存物品、也不会出现负库存。全程不新增任何方块、方块实体、容器或物品；栏舍卡片上的投喂按钮会把玩家手中的饲料存入栏舍范围内既有存储方块。
+栏舍按游戏日结算一次饲料账本，喂料经由设施自身的喂料点位与喂料任务打通：`FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` 从栏舍范围内已有的物品存储方块（箱子、木桶、保险库及其他可用物品端口）取走当日设施投料需求份匹配饲料，记录草场供料与实际设施投料；缺料时主产出数量在最低比例与满额之间缩减。供料顺序为草场优先：`delivery_coefficients` 的系数仍决定草场目标份额 `每日需求 × (1 − 投料系数)`，但栏舍只采食草量库存里实际有的部分，因此设施投料需求为 `ceil(每日需求 − 实际草场供料)`——草量充足时与原来的 `ceil(每日需求 × 投料系数)` 完全一致，草量不足时设施需要补得更多。每个栏舍每游戏日至多扫描一次（绝不每 tick 或每次 sweep 扫描）草场 Parcel 内位于 `#folkways_vanilla:grazeable` 方块标签的格子；容量 = 可放牧格数 × `capacity_per_cell`，随后加上一天的恢复量（每格至多 `regrowth_per_cell_per_day`，不超过容量）、扣掉当日草场采食量，库存永不为负。同一游戏日内重复刷新复用已结算的读数；新增的可放牧格从满草开始，失去的格子从容量中裁掉；草量库存随殖民地存档保存并在读档时恢复。两种来源都缺料时不会致死、不会吞掉其他库存物品、也不会出现负库存。全程不新增任何方块、方块实体、容器或物品；栏舍卡片上的投喂按钮会把玩家手中的饲料存入栏舍范围内既有存储方块。
 
-栏舍卡片显示饲料需求、已摄入、草场供料、设施投料/需求、仓储饲料（含其中精品数量）、仓储可支撑的设施投料天数（草场已满足时显示不限）、设施仓储与草场的来源拆分、栏舍当日实际使用的饲料品质（普通/精品）以及是否已喂饱。
+栏舍卡片显示饲料需求、已摄入、草场供料、草料库存/容量与可放牧格数、草场每日需求、可放牧天数（草量库存 ÷ 草场每日需求，无需草场供料时单独显示）、设施投料/需求、仓储饲料（含其中精品数量）、仓储可支撑的设施投料天数（草场已满足时显示不限）、设施仓储与草场的来源拆分、栏舍当日实际使用的饲料品质（普通/精品）以及是否已喂饱。
 
 只有位于 `folkways_vanilla:premium_feed` 且带有已注册、且其饲料保底适用于动物产品的品质组件的物品堆才计为精品饲料；精品饲料仍是带品质组件的普通饲料，没有单独物品。栏舍当日实际取用为正且取用的全部单位都是精品时账本才记录精品；混入普通饲料或没有投料则记录普通。品质随账本保存，读档后保持一致。
 
@@ -242,7 +242,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
     {"min_grazing_cells_per_head": 4.0, "coefficient": 0.55},
     {"min_grazing_cells_per_head": 8.0, "coefficient": 0.35}
   ],
-  "shortage_output_floor": 0.25
+  "shortage_output_floor": 0.25,
+  "forage": {"capacity_per_cell": 1.0, "regrowth_per_cell_per_day": 0.5}
 }
 ```
 
@@ -278,6 +279,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | 物品 | 用于心情的饮食多样性；未加标签的食物算作“其他” |
 | `folkways_vanilla:animal_feed` | 物品 | 全部动物饲料，由下面四个子标签组成 |
 | `folkways_vanilla:animal_feed/{forage,grain,vegetable,treat}` | 物品 | 饲料档案按类别引用的草料/谷物/蔬菜/零食标签 |
+| `folkways_vanilla:grazeable` | 方块 | 草场 Parcel 内可提供草料的方块；Java 不硬编码方块或物品列表 |
 
 **精品**
 

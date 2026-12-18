@@ -286,19 +286,32 @@ for species without a profile, `feeds` lists 1–16 item selectors (`minecraft:w
 `delivery_coefficients` lists `{min_grazing_cells_per_head, coefficient}` tiers in increasing threshold order with
 non-increasing coefficients, and a pen's `grazing_cells / heads` ratio picks the lowest tier whose threshold it
 reaches, so more grazing lowers the facility delivery share. `shortage_output_floor` (0–1) is the fraction of
-main output left when a pen is completely unfed.
+main output left when a pen is completely unfed. `forage` sets the grass model of the grazing parcels:
+`capacity_per_cell` is the forage one cell whose block is in the `folkways_vanilla:grazeable` block tag holds,
+and `regrowth_per_cell_per_day` is how much of it grows back each game day; both default to 1.0 and 0.5 when the
+object is omitted.
 
 Pens settle one feed ledger per game day through the facility's own feed point and feed task:
-`FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` draws `ceil(daily_demand × coefficient)`
+`FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` draws the day's facility delivery requirement in
 matching feed items from item storage blocks already standing inside the pasture zone (chests, barrels, vaults and
-other usable item ports), records grazing supply `daily_demand × (1 − coefficient)` and the drawn delivery, and
-scales the main output count between the floor and full when underfed. Missing feed never kills animals, never
-consumes other stored goods and never produces negative stock. No new block, block entity, container or item is
-added; the pen card's feed button moves held feed into the pen's existing storage blocks.
+other usable item ports), records the grazing supply and the drawn delivery, and scales the main output count
+between the floor and full when underfed. Grazing comes first: the `delivery_coefficients` share still sets the
+grazing target `daily_demand × (1 − coefficient)`, but a pen only grazes what its forage stock holds, so the
+facility requirement is `ceil(daily_demand − grazed)` — the same `ceil(daily_demand × coefficient)` while the
+grass is full, and larger once grass runs short. At most once per zone per game day — never every tick or every
+sweep — the grazing parcels are scanned for cells in `#folkways_vanilla:grazeable`; capacity is grazeable cells ×
+`capacity_per_cell`, one day's regrowth (up to `regrowth_per_cell_per_day` per cell, capped at capacity) is added,
+grazing takes its supply, and the stock never goes below zero. Same-day refreshes reuse the settled reading, newly
+grazeable cells start full and lost cells are clipped from capacity, and the forage stock is saved with the colony
+and read back on reload. Missing feed from both sources never kills animals, never consumes other stored goods and
+never produces negative stock. No new block, block entity, container or item is added; the pen card's feed button
+moves held feed into the pen's existing storage blocks.
 
-The pen card reports feed demand, intake, grazing, delivered/required, stored feed (with its premium part), how many
-days the storage covers the daily delivery requirement (or that grazing covers it), the source split between
-facility storage and grazing, the quality the pen actually used (ordinary or premium) and whether it is fed.
+The pen card reports feed demand, intake, grazing, forage stock/capacity with the grazeable cell count, the daily
+grazing need, grazeable days (stock divided by the grazing need, or that grazing is not needed), delivered/required,
+stored feed (with its premium part), how many days the storage covers the daily delivery requirement (or that grazing
+covers it), the source split between facility storage and grazing, the quality the pen actually used (ordinary or
+premium) and whether it is fed.
 
 A stack counts as premium feed only when it is in `folkways_vanilla:premium_feed` and carries a registered quality
 whose feed guarantee applies to animal products; premium feed stays an ordinary feed stack with a quality component,
@@ -330,7 +343,8 @@ Direct player container access is not restricted.
     {"min_grazing_cells_per_head": 4.0, "coefficient": 0.55},
     {"min_grazing_cells_per_head": 8.0, "coefficient": 0.35}
   ],
-  "shortage_output_floor": 0.25
+  "shortage_output_floor": 0.25,
+  "forage": {"capacity_per_cell": 1.0, "regrowth_per_cell_per_day": 0.5}
 }
 ```
 
@@ -367,6 +381,7 @@ Item filters in patterns and colony settings also accept any `#tag`.
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | item | Meal variety for mood; untagged food counts as "other" |
 | `folkways_vanilla:animal_feed` | item | All animal feed; built from the four subtags below |
 | `folkways_vanilla:animal_feed/{forage,grain,vegetable,treat}` | item | Feed groups diet profiles accept and species check against |
+| `folkways_vanilla:grazeable` | block | Blocks inside a grazing parcel that hold forage; nothing is hard-coded in Java |
 
 **Quality**
 

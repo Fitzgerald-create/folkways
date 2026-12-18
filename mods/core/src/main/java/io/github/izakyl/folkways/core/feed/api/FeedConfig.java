@@ -3,8 +3,8 @@ package io.github.izakyl.folkways.core.feed.api;
 import java.util.List;
 import java.util.Objects;
 
-/** Data-driven grazing-to-delivery coefficient table and shortage output floor. */
-public record FeedConfig(List<Tier> tiers, double shortageOutputFloor) {
+/** Data-driven grazing-to-delivery coefficient table, forage stock settings and shortage output floor. */
+public record FeedConfig(List<Tier> tiers, double shortageOutputFloor, Forage forage) {
 
     public record Tier(double minGrazingCellsPerHead, double deliveryCoefficient) {
 
@@ -19,12 +19,32 @@ public record FeedConfig(List<Tier> tiers, double shortageOutputFloor) {
         }
     }
 
+    /** Forage a single grazeable cell holds and how much of it grows back each game day. */
+    public record Forage(double capacityPerCell, double regrowthPerCellPerDay) {
+
+        public static final Forage DEFAULT = new Forage(1.0D, 0.5D);
+
+        public Forage {
+            if (!Double.isFinite(capacityPerCell) || capacityPerCell <= 0.0D) {
+                throw new IllegalArgumentException("forage capacity per cell must be finite and positive");
+            }
+            if (!Double.isFinite(regrowthPerCellPerDay) || regrowthPerCellPerDay < 0.0D) {
+                throw new IllegalArgumentException("forage regrowth per cell must be finite and non-negative");
+            }
+        }
+    }
+
     public static final FeedConfig DEFAULT = new FeedConfig(
         List.of(new Tier(0.0D, 1.0D), new Tier(2.0D, 0.75D), new Tier(4.0D, 0.55D), new Tier(8.0D, 0.35D)),
-        0.25D);
+        0.25D, Forage.DEFAULT);
+
+    public FeedConfig(List<Tier> tiers, double shortageOutputFloor) {
+        this(tiers, shortageOutputFloor, Forage.DEFAULT);
+    }
 
     public FeedConfig {
         tiers = List.copyOf(Objects.requireNonNull(tiers, "tiers"));
+        forage = Objects.requireNonNull(forage, "forage");
         if (tiers.isEmpty()) {
             throw new IllegalArgumentException("feed config needs at least one grazing tier");
         }

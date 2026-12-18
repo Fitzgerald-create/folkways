@@ -18,5 +18,9 @@
       "coefficient": 0.35
     }
   ],
-  "shortage_output_floor": 0.25
+  "shortage_output_floor": 0.25,
+  "forage": {
+    "capacity_per_cell": 1.0,
+    "regrowth_per_cell_per_day": 0.5
+  }
 }

@@ -24,8 +24,9 @@ public final class FeedProfiles {
     private static final Set<String> DIET_KEYS = Set.of("schema_version", "animal", "fallback", "feeds",
         "daily_demand");
     private static final Set<String> CONFIG_KEYS = Set.of("schema_version", "delivery_coefficients",
-        "shortage_output_floor");
+        "shortage_output_floor", "forage");
     private static final Set<String> TIER_KEYS = Set.of("min_grazing_cells_per_head", "coefficient");
+    private static final Set<String> FORAGE_KEYS = Set.of("capacity_per_cell", "regrowth_per_cell_per_day");
 
     public record Diagnostic(String source, String code, String message) {
         public Diagnostic {
@@ -165,7 +166,19 @@ public final class FeedProfiles {
                 number(tier.get("coefficient"), "coefficient of " + source)));
         }
         double floor = number(json.get("shortage_output_floor"), "shortage_output_floor of " + source);
-        return new FeedConfig(tiers, floor);
+        FeedConfig.Forage forage = FeedConfig.Forage.DEFAULT;
+        JsonElement forageElement = json.get("forage");
+        if (forageElement != null) {
+            if (!forageElement.isJsonObject()) {
+                throw new IllegalArgumentException(source + " forage must be an object");
+            }
+            JsonObject forageJson = forageElement.getAsJsonObject();
+            allowOnly(forageJson, FORAGE_KEYS, source + " forage");
+            forage = new FeedConfig.Forage(
+                number(forageJson.get("capacity_per_cell"), "capacity_per_cell of " + source),
+                number(forageJson.get("regrowth_per_cell_per_day"), "regrowth_per_cell_per_day of " + source));
+        }
+        return new FeedConfig(tiers, floor, forage);
     }
 
     private static String nameOf(ResourceLocation file) {
