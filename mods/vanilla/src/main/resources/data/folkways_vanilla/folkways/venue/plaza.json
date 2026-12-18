@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:plaza",
+  "implemented": false,
+  "name": "folkways.venue.plaza.name"
+}

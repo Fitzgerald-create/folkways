@@ -1,0 +1,487 @@
+package io.github.izakyl.folkways.vanilla.venue;
+
+import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
+import io.github.izakyl.folkways.core.card.api.Card;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.colony.api.Colonies;
+import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
+import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
+import io.github.izakyl.folkways.core.output.api.OutputProfiles;
+import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
+import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
+import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
+import io.github.izakyl.folkways.core.venue.api.VenueFamily;
+import io.github.izakyl.folkways.core.venue.api.VenueScenerySources;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
+import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
+import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
+import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
+import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
+import io.github.izakyl.folkways.vanilla.mine.MineContent;
+import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
+import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@EventBusSubscriber(modid = FolkwaysVanillaMod.ID, bus = EventBusSubscriber.Bus.MOD)
+@GameTestHolder("folkways_vanilla")
+@PrefixGameTestTemplate(false)
+public final class VenueFamilyGameTests {
+
+    private static final List<ResourceLocation> RESERVED = List.of(
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "botanical_garden"),
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "museum"),
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "observation_tower"),
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "plaza"));
+
+    @SubscribeEvent
+    public static void register(RegisterGameTestsEvent event) {
+        event.register(VenueFamilyGameTests.class);
+    }
+
+    private static void walk(Component component, List<String> keys) {
+        if (component.getContents() instanceof TranslatableContents translated) {
+            keys.add(translated.getKey());
+            for (Object arg : translated.getArgs()) {
+                if (arg instanceof Component child) {
+                    walk(child, keys);
+                }
+            }
+        }
+        for (Component sibling : component.getSiblings()) {
+            walk(sibling, keys);
+        }
+    }
+
+    private static List<String> keys(List<Line> lines) {
+        List<String> keys = new ArrayList<>();
+        for (Line line : lines) {
+            if (line instanceof Line.Text text) {
+                walk(text.component(), keys);
+            }
+        }
+        return keys;
+    }
+
+    private static String argument(List<Line> lines, String key) {
+        for (Line line : lines) {
+            if (line instanceof Line.Text text) {
+                String found = argument(text.component(), key);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String argument(Component component, String key) {
+        if (component.getContents() instanceof TranslatableContents translated) {
+            if (translated.getKey().equals(key) && translated.getArgs().length > 0) {
+                return String.valueOf(translated.getArgs()[0]);
+            }
+            for (Object arg : translated.getArgs()) {
+                if (arg instanceof Component child) {
+                    String found = argument(child, key);
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            }
+        }
+        for (Component sibling : component.getSiblings()) {
+            String found = argument(sibling, key);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static void assertClose(GameTestHelper helper, double expected, double actual, String message) {
+        helper.assertTrue(Math.abs(expected - actual) <= 1.0E-9D,
+            message + " (expected " + expected + ", got " + actual + ")");
+    }
+
+    private static Set<BlockPos> placeZoo(ServerLevel level, BlockPos center, Mob cow) {
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockPos cell = center.offset(dx, 0, dz);
+                level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+                cells.add(cell);
+            }
+        }
+        level.setBlockAndUpdate(center.offset(-1, 0, -1), Blocks.GRASS_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(center.offset(0, 0, -1), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(center.offset(1, 0, -1), Blocks.OAK_STAIRS.defaultBlockState());
+        level.setBlockAndUpdate(center.offset(-1, 0, 0), Blocks.LANTERN.defaultBlockState());
+        cow.setNoAi(true);
+        cow.moveTo(center.getX() + 0.5D, center.getY(), center.getZ() + 0.5D, 0.0F, 0.0F);
+        level.addFreshEntity(cow);
+        return cells;
+    }
+
+    private static Set<BlockPos> placeAquarium(ServerLevel level, BlockPos origin, Mob fish, boolean water) {
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        for (int dx = 0; dx <= 1; dx++) {
+            for (int dz = 0; dz <= 1; dz++) {
+                BlockPos cell = origin.offset(dx, 0, dz);
+                level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+                cells.add(cell);
+            }
+        }
+        if (water) {
+            level.setBlockAndUpdate(origin, Blocks.WATER.defaultBlockState());
+            level.setBlockAndUpdate(origin.east(), Blocks.WATER.defaultBlockState());
+            level.setBlockAndUpdate(origin.south(), Blocks.WATER.defaultBlockState());
+        }
+        if (fish != null) {
+            fish.setNoAi(true);
+            fish.moveTo(origin.getX() + 1.5D, origin.getY() + 0.2D, origin.getZ() + 1.5D, 0.0F, 0.0F);
+            level.addFreshEntity(fish);
+        }
+        return cells;
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void venueZonesRecognizeFromWorldEvidenceAndPublishOneScenerySource(GameTestHelper helper) {
+        SceneryField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        Mob cow = EntityType.COW.create(level);
+        Mob fish = EntityType.TROPICAL_FISH.create(level);
+        try {
+            helper.assertTrue(cow != null && fish != null, "the test animals are created");
+            ColonyFront front = ColonyFront.of(colony);
+
+            BlockPos zooCenter = helper.absolutePos(new BlockPos(2, 3, 2));
+            Set<BlockPos> zooCells = placeZoo(level, zooCenter, cow);
+            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the zoo zone is added"));
+            helper.assertTrue(SceneryField.sources().isEmpty(),
+                "holding a zoo zone does not publish scenery before its card is read");
+            HeldFacilities.Held zooHeld = HeldFacilities.find(colony, zoo.id())
+                .orElseThrow(() -> new AssertionError("the zoo zone has a facility card"));
+            List<Line> zooLines = zooHeld.lines(level, Map.of());
+            List<String> zooKeys = keys(zooLines);
+            helper.assertTrue(zooKeys.contains("folkways.venue.zoo.name"),
+                "the zoo card names its family: " + zooKeys);
+            helper.assertTrue(zooKeys.contains("folkways.venue.card.recognized"),
+                "the zoo card is recognized: " + zooKeys);
+            helper.assertTrue(zooKeys.contains("folkways.venue.zoo.evidence.animals"),
+                "the zoo card lists the required animals: " + zooKeys);
+            helper.assertTrue(zooKeys.contains("folkways.venue.zoo.evidence.plants"),
+                "the zoo card lists the planted habitat: " + zooKeys);
+            helper.assertTrue(!zooKeys.contains("folkways.venue.card.unrecognized"),
+                "the zoo card is not marked unrecognized: " + zooKeys);
+
+            ResourceLocation zooSource = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
+            ScenerySource publishedZoo = SceneryField.source(zooSource)
+                .orElseThrow(() -> new AssertionError("the recognized zoo publishes a scenery source"));
+            helper.assertTrue(publishedZoo.family().equals(VenueContent.ZOO),
+                "the zoo source keeps its own family");
+            assertClose(helper, 5.0D, publishedZoo.score(), "the zoo counts each satisfied evidence rule once");
+            SceneryValue zooLocal = SceneryField.local(level.dimension(),
+                FacilityScenerySources.anchor(zooCells));
+            assertClose(helper, 5.0D, zooLocal.display(), "the zoo local scenery display");
+            helper.assertTrue("5.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
+                "the zoo card shows its local scenery: " + argument(zooLines, "folkways.venue.card.scenery"));
+
+            zooHeld.lines(level, Map.of());
+            helper.assertTrue(SceneryField.sources().size() == 1 && SceneryField.source(zooSource).isPresent(),
+                "reading the zoo card again keeps its one source");
+            assertClose(helper, 5.0D, SceneryField.source(zooSource).orElseThrow().score(),
+                "reading the zoo card again does not double count");
+
+            BlockPos aquariumOrigin = helper.absolutePos(new BlockPos(8, 3, 2));
+            Set<BlockPos> aquariumCells = placeAquarium(level, aquariumOrigin, fish, true);
+            ColonyZone aquarium = front.addZone(level, VenueContent.AQUARIUM, aquariumCells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the aquarium zone is added"));
+            ResourceLocation aquariumSource = VenueScenerySources.sourceId(VenueContent.AQUARIUM, aquarium.id());
+            helper.assertTrue(SceneryField.source(aquariumSource).isEmpty(),
+                "holding an aquarium zone does not publish scenery before its card is read");
+            HeldFacilities.Held aquariumHeld = HeldFacilities.find(colony, aquarium.id())
+                .orElseThrow(() -> new AssertionError("the aquarium zone has a facility card"));
+            List<Line> aquariumLines = aquariumHeld.lines(level, Map.of());
+            List<String> aquariumKeys = keys(aquariumLines);
+            helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.name"),
+                "the aquarium card names its family: " + aquariumKeys);
+            helper.assertTrue(aquariumKeys.contains("folkways.venue.card.recognized"),
+                "the aquarium card is recognized: " + aquariumKeys);
+            helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.evidence.water"),
+                "the aquarium card lists the required water: " + aquariumKeys);
+            helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.evidence.fish"),
+                "the aquarium card lists the fish: " + aquariumKeys);
+            ScenerySource publishedAquarium = SceneryField.source(aquariumSource)
+                .orElseThrow(() -> new AssertionError("the recognized aquarium publishes a scenery source"));
+            assertClose(helper, 2.0D, publishedAquarium.score(), "water and fish satisfy two aquarium weights");
+            SceneryValue aquariumLocal = SceneryField.local(level.dimension(),
+                FacilityScenerySources.anchor(aquariumCells));
+            assertClose(helper, 2.0D, aquariumLocal.display(), "the aquarium local scenery display");
+            helper.assertTrue("2.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
+                "the aquarium card shows its local scenery: "
+                    + argument(aquariumLines, "folkways.venue.card.scenery"));
+            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
+                "the regional index counts both venues once");
+            assertClose(helper, 7.0D, SceneryField.region(level.dimension()).display(),
+                "the regional display adds both venues once");
+
+            BlockPos dryAt = helper.absolutePos(new BlockPos(13, 3, 6));
+            level.setBlockAndUpdate(dryAt.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(dryAt, Blocks.STONE.defaultBlockState());
+            ColonyZone dry = front.addZone(level, VenueContent.AQUARIUM, Set.of(dryAt), ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the dry aquarium zone is added"));
+            ResourceLocation drySource = VenueScenerySources.sourceId(VenueContent.AQUARIUM, dry.id());
+            HeldFacilities.Held dryHeld = HeldFacilities.find(colony, dry.id()).orElseThrow();
+            List<String> dryKeys = keys(dryHeld.lines(level, Map.of()));
+            helper.assertTrue(dryKeys.contains("folkways.venue.card.unrecognized"),
+                "an aquarium without water is not recognized: " + dryKeys);
+            helper.assertTrue(!dryKeys.contains("folkways.venue.card.recognized"),
+                "an unrecognized aquarium never shows recognized: " + dryKeys);
+            helper.assertTrue(SceneryField.source(drySource).isEmpty(),
+                "an unrecognized venue publishes no scenery source");
+            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
+                "an unrecognized venue adds nothing to the regional index");
+            helper.succeed();
+        } finally {
+            if (cow != null) {
+                cow.discard();
+            }
+            if (fish != null) {
+                fish.discard();
+            }
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            SceneryField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void reservedAndProductionFamiliesNeverBecomeVenuesAndSourcesStayExplicit(GameTestHelper helper) {
+        SceneryField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+            BlockPos origin = helper.absolutePos(new BlockPos(2, 3, 2));
+            BlockPos second = origin.east();
+            level.setBlockAndUpdate(origin.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(second.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(origin, Blocks.WATER.defaultBlockState());
+            level.setBlockAndUpdate(second, Blocks.WATER.defaultBlockState());
+            ColonyZone fishery = front.addZone(level, FishingContent.FISHERY, Set.of(origin, second),
+                ColonySettings.empty()).orElseThrow(() -> new AssertionError("the fishery zone is added"));
+            HeldFacilities.Held fisheryHeld = HeldFacilities.find(colony, fishery.id())
+                .orElseThrow(() -> new AssertionError("the fishery zone has a facility card"));
+            List<String> fisheryKeys = keys(fisheryHeld.lines(level, Map.of()));
+            helper.assertTrue(fisheryKeys.stream().noneMatch(key -> key.startsWith("folkways.venue.")),
+                "a fishery card never shows venue lines: " + fisheryKeys);
+            helper.assertTrue(SceneryField.sources().stream().noneMatch(source ->
+                    source.family().equals(VenueContent.ZOO) || source.family().equals(VenueContent.AQUARIUM)),
+                "a fishery zone never publishes a venue scenery source");
+
+            for (ResourceLocation production : List.of(FarmingContent.PLOT, PastureContent.PASTURE, MineContent.ID,
+                    FishingContent.FISHERY, ForestryContent.FORESTRY)) {
+                helper.assertTrue(VenueFamilies.of(production).isEmpty(),
+                    "production facility " + production + " is not a venue family");
+            }
+            for (ResourceLocation reserved : RESERVED) {
+                VenueFamily family = VenueFamilies.of(reserved)
+                    .orElseThrow(() -> new AssertionError("reserved family " + reserved + " is registered"));
+                helper.assertTrue(!family.implemented(),
+                    "reserved family " + reserved + " is a data slot only");
+                helper.assertTrue(family.evidence().isEmpty(),
+                    "reserved family " + reserved + " declares no evidence rules");
+                VenueEvaluation evaluation = VenueEvaluation.evaluate(family, Map.of());
+                helper.assertTrue(!evaluation.recognized(),
+                    "reserved family " + reserved + " can never be recognized");
+                helper.assertTrue(VenueScenerySources.publish(family, new UUID(0L, reserved.hashCode()),
+                        level.dimension(), origin, evaluation) == null,
+                    "reserved family " + reserved + " cannot publish scenery");
+            }
+
+            UUID productionId = new UUID(0L, 0xA11L);
+            UUID venueId = new UUID(0L, 0xB22L);
+            BlockPos venueOrigin = helper.absolutePos(new BlockPos(6, 3, 2));
+            BlockPos productionOrigin = venueOrigin.offset(4, 0, 0);
+            VenueFamily zoo = VenueFamilies.required(VenueContent.ZOO);
+            helper.assertTrue(zoo.implemented(), "the zoo family is implemented");
+            VenueFamily aquarium = VenueFamilies.required(VenueContent.AQUARIUM);
+            helper.assertTrue(aquarium.implemented(), "the aquarium family is implemented");
+
+            SceneryField.register(new ScenerySource(ScenerySource.facilityId(FishingContent.FISHERY, productionId),
+                FishingContent.FISHERY, Set.of(), 1.0D, level.dimension(), productionOrigin));
+            VenueEvaluation recognized = VenueEvaluation.evaluate(zoo, Map.of("animals", 1, "plants", 1));
+            assertClose(helper, 2.0D, recognized.score(), "two satisfied evidence rules weigh two");
+            ResourceLocation venueSourceId = VenueScenerySources.sourceId(VenueContent.ZOO, venueId);
+            helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,
+                    recognized) != null, "a recognized venue explicitly publishes to the scenery field");
+            helper.assertTrue(SceneryField.sources().size() == 2,
+                "the venue source sits beside the production source instead of replacing it");
+            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
+                "each source contributes its own family once");
+            assertClose(helper, 3.0D, SceneryField.region(level.dimension()).display(),
+                "production and venue scenery add once each");
+            VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin, recognized);
+            helper.assertTrue(SceneryField.sources().size() == 2,
+                "republishing the same venue keeps one source");
+            assertClose(helper, 3.0D, SceneryField.region(level.dimension()).display(),
+                "republishing the same venue does not double count");
+            VenueEvaluation missing = VenueEvaluation.evaluate(zoo, Map.of());
+            helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,
+                    missing) == null, "an unrecognized evaluation publishes nothing");
+            helper.assertTrue(SceneryField.source(venueSourceId).isEmpty(),
+                "an unrecognized evaluation removes the venue source");
+            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 1,
+                "the production source stays alone after the venue is removed");
+            helper.succeed();
+        } finally {
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            SceneryField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void venueCardsCarryNoProductionProfileGradeOrW9Settings(GameTestHelper helper) {
+        SceneryField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        Mob cow = EntityType.COW.create(level);
+        try {
+            helper.assertTrue(cow != null, "the test animal is created");
+            ColonyFront front = ColonyFront.of(colony);
+            BlockPos center = helper.absolutePos(new BlockPos(2, 3, 2));
+            Set<BlockPos> zooCells = placeZoo(level, center, cow);
+            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the zoo zone is added"));
+            HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id())
+                .orElseThrow(() -> new AssertionError("the zoo zone has a facility card"));
+            helper.assertTrue(held.kind().equals(VenueContent.ZOO),
+                "the zoo zone is held under the zoo delegation");
+            helper.assertTrue(held.invalidReason(level).isEmpty(),
+                "a venue card carries no invalid state");
+            helper.assertTrue(held.projections(level, Map.of()).isEmpty(),
+                "a venue has no production projections");
+            helper.assertTrue(held.routines().isEmpty(), "a venue offers no production routines");
+            helper.assertTrue(held.readings(level).isEmpty(), "a venue has no production readings");
+            helper.assertTrue(held.switches().isEmpty(), "a venue has no production switches");
+            helper.assertTrue(held.parameters().isEmpty(),
+                "a venue has no style, craft or beauty parameters: " + held.parameters());
+            helper.assertTrue(held.card().parameters().isEmpty(),
+                "the venue card adds no parameter elements");
+            helper.assertTrue(held.card().elements().stream().noneMatch(element ->
+                    element instanceof Card.Element.Toggle || element instanceof Card.Element.Rows
+                        || element instanceof Card.Element.Readout),
+                "the venue card adds no production elements");
+            helper.assertTrue(BuildingProfiles.of(VenueContent.ZOO).isEmpty(),
+                "the zoo has no building profile or facility grade");
+            helper.assertTrue(OutputProfiles.of(VenueContent.ZOO).isEmpty(),
+                "the zoo has no production output profile");
+            helper.assertTrue(HousingRooms.facilityLevel(level, center, VenueContent.ZOO) == 0,
+                "the zoo earns no W12 housing facility level");
+            List<String> zooKeys = keys(held.lines(level, Map.of()));
+            helper.assertTrue(zooKeys.contains("folkways.venue.card.evidence_required"),
+                "the venue card marks the required evidence: " + zooKeys);
+
+            BlockPos aquariumAt = helper.absolutePos(new BlockPos(8, 3, 2));
+            level.setBlockAndUpdate(aquariumAt.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(aquariumAt, Blocks.WATER.defaultBlockState());
+            ColonyZone aquarium = front.addZone(level, VenueContent.AQUARIUM, Set.of(aquariumAt),
+                ColonySettings.empty()).orElseThrow(() -> new AssertionError("the aquarium zone is added"));
+            HeldFacilities.Held aquariumHeld = HeldFacilities.find(colony, aquarium.id())
+                .orElseThrow(() -> new AssertionError("the aquarium zone has a facility card"));
+            helper.assertTrue(aquariumHeld.kind().equals(VenueContent.AQUARIUM),
+                "the aquarium zone is held under the aquarium delegation");
+            helper.assertTrue(!aquariumHeld.kind().equals(FishingContent.FISHERY),
+                "an aquarium is never held as a fishery");
+            helper.assertTrue(BuildingProfiles.of(VenueContent.AQUARIUM).isEmpty(),
+                "the aquarium has no building profile or facility grade");
+            helper.assertTrue(OutputProfiles.of(VenueContent.AQUARIUM).isEmpty(),
+                "the aquarium has no production output profile");
+            helper.assertTrue(HousingRooms.facilityLevel(level, aquariumAt, VenueContent.AQUARIUM) == 0,
+                "the aquarium earns no W12 housing facility level");
+            helper.assertTrue(VenueFamilies.of(FishingContent.FISHERY).isEmpty(),
+                "the fishery delegation is not an aquarium family");
+            List<String> aquariumKeys = keys(aquariumHeld.lines(level, Map.of()));
+            helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.name")
+                && aquariumKeys.contains("folkways.venue.card.recognized"),
+                "the aquarium card reads its own venue family: " + aquariumKeys);
+            helper.assertTrue(aquariumKeys.stream().noneMatch(key -> key.startsWith("folkways.fishing.")),
+                "the aquarium card shows no fishery lines: " + aquariumKeys);
+            helper.succeed();
+        } finally {
+            if (cow != null) {
+                cow.discard();
+            }
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            SceneryField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void releasingVenueRemovesItsExplicitScenerySource(GameTestHelper helper) {
+        SceneryField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        Mob cow = EntityType.COW.create(level);
+        try {
+            helper.assertTrue(cow != null, "the test animal is created");
+            ColonyFront front = ColonyFront.of(colony);
+            BlockPos center = helper.absolutePos(new BlockPos(2, 3, 2));
+            Set<BlockPos> zooCells = placeZoo(level, center, cow);
+            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the zoo zone is added"));
+            HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id()).orElseThrow();
+            held.lines(level, Map.of());
+            ResourceLocation sourceId = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
+            helper.assertTrue(SceneryField.source(sourceId).isPresent(),
+                "the recognized zoo publishes its source when its card is read");
+            helper.assertTrue(front.erase(zoo.id()), "the venue zone is released");
+            helper.assertTrue(colony.claim(zoo.id()).isEmpty(),
+                "the released venue zone is no longer held");
+            helper.assertTrue(HeldFacilities.find(colony, zoo.id()).isEmpty(),
+                "the released venue zone has no facility card");
+            helper.assertTrue(SceneryField.source(sourceId).isEmpty(),
+                "releasing the venue removes its scenery source");
+            helper.assertTrue(SceneryField.region(level.dimension()).contributions().isEmpty(),
+                "the released venue contributes nothing to the regional index");
+            helper.succeed();
+        } finally {
+            if (cow != null) {
+                cow.discard();
+            }
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            SceneryField.clear();
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:observation_tower",
+  "implemented": false,
+  "name": "folkways.venue.observation_tower.name"
+}

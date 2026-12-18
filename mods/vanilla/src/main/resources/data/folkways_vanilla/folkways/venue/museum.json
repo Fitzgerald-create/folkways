@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:museum",
+  "implemented": false,
+  "name": "folkways.venue.museum.name"
+}

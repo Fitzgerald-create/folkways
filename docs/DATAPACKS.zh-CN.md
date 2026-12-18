@@ -318,6 +318,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
+景观设施家族配置放在 `data/<ns>/folkways/venue/<name>.json`（家族 ID 为 `<ns>:<name>`），随数据包重载；校验失败的文件会记录日志、保留在 `VenueFamilies.diagnostics()` 中并跳过。家族声明所持场馆区域要读取的只读世界证据，所有阈值、权重与扫描外扩都在文件内：`schema_version`（1）、`family`（必须与文件 ID 一致）、`implemented`（默认 false）、`name`（翻译键）、可选的场馆风景来源 `tags`、`scan_margin`（整数，默认 0，只扫描区域自身格）以及 `evidence` 规则（`id`、`name`、`kind` 为 `block` 或 `entity`、`match` 为方块或实体 ID、`at_least`、`weight`、`required` 默认 false）。已实现的家族至少需要一条必需规则；未实现的家族只是保留的数据位，不含证据规则且永远不会被识别。证据只在读取场馆卡时按需统计，并复用既有方块监听缓存；被识别的场馆以自身家族与来源 ID 在 M30 读取层显式登记一个来源，不与生产设施来源合并。当前仅实现 `folkways_vanilla:zoo` 与 `folkways_vanilla:aquarium`，`botanical_garden`、`museum`、`observation_tower`、`plaza` 为保留数据位。
+
 ## 调试命令
 
 `/folkways debug`（权限等级 2）从玩法与卡片使用的同一批注册表读取答案，只读查询、不改动世界：

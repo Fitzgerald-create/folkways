@@ -452,6 +452,19 @@ is shown as value × 100). Readings are derived on demand from the explicit sour
 }
 ```
 
+Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
+data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
+read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the
+file: `schema_version` (1), `family` (must match the file id), `implemented` (default false), `name`
+(translation key), optional `tags` published on the venue scenery source, `scan_margin` (integer, default 0: only
+the zone's own cells) and `evidence` rules with `id`, `name`, `kind` (`block` or `entity`), `match` (block
+or entity ids), `at_least`, `weight` and `required` (default false). An implemented family needs at least one
+required rule; an unimplemented family is a reserved data slot with no evidence rules and is never recognized.
+Evidence is counted on demand when a venue card is read and cached by the existing block watch; a recognized venue
+registers one source explicitly on the M30 read layer under its own family and source id, never merged with a
+production facility source. Only `folkways_vanilla:zoo` and `folkways_vanilla:aquarium` are implemented;
+`botanical_garden`, `museum`, `observation_tower` and `plaza` are reserved slots.
+
 ## Debug commands
 
 `/folkways debug` (permission level 2) answers read-only questions from the same registries gameplay and cards use,

@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:aquarium",
+  "implemented": true,
+  "name": "folkways.venue.aquarium.name",
+  "tags": [
+    "folkways_vanilla:water",
+    "folkways_vanilla:fish"
+  ],
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "water",
+      "name": "folkways.venue.aquarium.evidence.water",
+      "kind": "block",
+      "match": [
+        "minecraft:water"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "fish",
+      "name": "folkways.venue.aquarium.evidence.fish",
+      "kind": "entity",
+      "match": [
+        "minecraft:cod",
+        "minecraft:salmon",
+        "minecraft:tropical_fish",
+        "minecraft:pufferfish",
+        "minecraft:axolotl",
+        "minecraft:turtle"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "coral",
+      "name": "folkways.venue.aquarium.evidence.coral",
+      "kind": "block",
+      "match": [
+        "minecraft:tube_coral_block",
+        "minecraft:brain_coral_block",
+        "minecraft:bubble_coral_block",
+        "minecraft:fire_coral_block",
+        "minecraft:horn_coral_block",
+        "minecraft:tube_coral",
+        "minecraft:brain_coral",
+        "minecraft:bubble_coral",
+        "minecraft:fire_coral",
+        "minecraft:horn_coral",
+        "minecraft:sea_pickle"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "plants",
+      "name": "folkways.venue.aquarium.evidence.plants",
+      "kind": "block",
+      "match": [
+        "minecraft:seagrass",
+        "minecraft:tall_seagrass",
+        "minecraft:kelp",
+        "minecraft:kelp_plant",
+        "minecraft:lily_pad"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "paths",
+      "name": "folkways.venue.aquarium.evidence.paths",
+      "kind": "block",
+      "match": [
+        "minecraft:dirt_path",
+        "minecraft:gravel",
+        "minecraft:stone_bricks",
+        "minecraft:mossy_stone_bricks",
+        "minecraft:cobblestone",
+        "minecraft:stone",
+        "minecraft:andesite",
+        "minecraft:polished_andesite",
+        "minecraft:oak_planks",
+        "minecraft:spruce_planks",
+        "minecraft:coarse_dirt"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "seats",
+      "name": "folkways.venue.aquarium.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.venue.aquarium.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:sea_lantern",
+        "minecraft:glowstone",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:shroomlight",
+        "minecraft:ochre_froglight",
+        "minecraft:verdant_froglight",
+        "minecraft:pearlescent_froglight"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ]
+}

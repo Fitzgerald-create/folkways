@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:botanical_garden",
+  "implemented": false,
+  "name": "folkways.venue.botanical_garden.name"
+}

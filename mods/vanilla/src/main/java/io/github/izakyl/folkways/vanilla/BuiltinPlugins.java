@@ -33,5 +33,6 @@ public final class BuiltinPlugins {
         DamageControlPlugin.install(modBus);
         OrdersPlugin.install(modBus);
         io.github.izakyl.folkways.vanilla.supply.SupplyContent.install(modBus);
+        io.github.izakyl.folkways.vanilla.venue.VenuePlugin.install(modBus);
     }
 }
