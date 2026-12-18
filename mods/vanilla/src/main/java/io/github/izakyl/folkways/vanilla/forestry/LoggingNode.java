@@ -14,7 +14,6 @@ import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.work.support.BreakingProgress;
 import io.github.izakyl.folkways.core.work.support.Leaves;
 import io.github.izakyl.folkways.vanilla.farming.FarmRefusal;
-import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.farming.Felling;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
@@ -49,7 +48,7 @@ class LoggingNode extends ForestryNode {
                 ForestryContent.ticksFor(ForestryContent.LOG_TICKS_PER_LOG, chore.job().cells().size()
                     + chore.job().canopy().size()
                         * (double) ForestryContent.LOG_TICKS_PER_LEAF / ForestryContent.LOG_TICKS_PER_LOG),
-                FarmingContent::haste))
+                ForestryContent::haste))
             .tools(ToolUse.preferred(AXE)).gesture(BreakingProgress.MINING)
             .focus(chore.job().cells().getFirst())
             .leaves(leaves(chore)).doing(doing).done(), chore);

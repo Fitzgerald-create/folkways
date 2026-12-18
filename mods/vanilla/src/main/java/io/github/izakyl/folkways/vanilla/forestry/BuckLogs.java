@@ -6,7 +6,6 @@ import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.vanilla.farming.FarmRefusal;
-import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +23,7 @@ final class BuckLogs extends ForestryNode {
     BuckLogs(Chore chore) {
         super(ForestryNode.declare(chore, Workload.Once.of(
                 ForestryContent.ticksFor(ForestryContent.CELL_TICKS, Math.max(1, chore.job().cells().size())),
-                FarmingContent::haste))
+                ForestryContent::haste))
             .focus(chore.job().cell())
             .doing(ForestryContent.BUCKING).done(), chore);
     }

@@ -56,6 +56,7 @@ public final class FolkwaysVanillaConfig {
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> CRAFTING_HASTE;
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> HERDING_HASTE;
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> FARMING_HASTE;
+    private static final ModConfigSpec.ConfigValue<List<? extends Number>> FORESTRY_HASTE;
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> FISHING_HASTE;
     private static final ModConfigSpec.DoubleValue PATH_SEARCH_BUDGET;
     private static final ModConfigSpec.IntValue DINING_MEAL_TICKS;
@@ -217,6 +218,10 @@ public final class FolkwaysVanillaConfig {
             .comment("The farmer's quick hands, as a multiplier on the wind-up of tilling, sowing, reaping",
                 "and felling. One entry per rank, below 1 for faster.")
             .<Number>defineList("farmingHaste", List.of(1.0D / 1.1D, 1.0D / 1.2D, 1.0D / 1.35D), () -> 1.0D, HASTE_STEP);
+        FORESTRY_HASTE = BUILDER
+            .comment("The forester's quick hands, as a multiplier on the wind-up of marking, felling,",
+                "bucking, hauling, planting and tending a stand. One entry per rank, below 1 for faster.")
+            .<Number>defineList("forestryHaste", List.of(1.0D / 1.1D, 1.0D / 1.2D, 1.0D / 1.35D), () -> 1.0D, HASTE_STEP);
         FISHING_HASTE = BUILDER
             .comment("The fisher's quick hands, as a multiplier on how long a cast waits for a bite. One",
                 "entry per rank, below 1 for faster.")
@@ -401,6 +406,10 @@ public final class FolkwaysVanillaConfig {
 
     public static List<? extends Number> farmingHaste() {
         return read(FARMING_HASTE);
+    }
+
+    public static List<? extends Number> forestryHaste() {
+        return read(FORESTRY_HASTE);
     }
 
     public static List<? extends Number> fishingHaste() {

@@ -6,7 +6,6 @@ import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.vanilla.farming.FarmRefusal;
-import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -21,7 +20,7 @@ class SkidNode extends ForestryNode {
     SkidNode(Chore chore) {
         super(ForestryNode.declare(chore, Workload.Once.of(
                 ForestryContent.ticksFor(ForestryContent.CELL_TICKS, chore.job().cells().size()),
-                FarmingContent::haste))
+                ForestryContent::haste))
             .doing(ForestryContent.SKIDDING).done(), chore);
     }
 

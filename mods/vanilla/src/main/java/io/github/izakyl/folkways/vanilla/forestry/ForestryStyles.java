@@ -46,8 +46,8 @@ final class ForestryStyles {
 
     static final ResourceLocation PROFILE = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "forestry");
 
-    /** Mechanisms the current implementation can actually back in W22. */
-    static final Set<String> MECHANISMS = Set.of("M01", "M09", "M16", "M21");
+    /** Mechanisms the current implementation can actually back. */
+    static final Set<String> MECHANISMS = Set.of("M01", "M09", "M10", "M11", "M12", "M16", "M17", "M21");
 
     private static final Map<UUID, BuildingEvaluation> PUBLISHED = new ConcurrentHashMap<>();
     private static final FacilityEffectSource SOURCE = (facility, facilityType) -> {

@@ -1,5 +1,9 @@
 package io.github.izakyl.folkways.vanilla.forestry;
 
+import io.github.izakyl.folkways.core.effect.Modifier;
+import io.github.izakyl.folkways.core.effect.Scope;
+import io.github.izakyl.folkways.core.effect.Stats;
+import io.github.izakyl.folkways.core.effect.perk.Perk;
 import io.github.izakyl.folkways.core.extension.api.Declaring;
 import io.github.izakyl.folkways.core.front.api.Category;
 import io.github.izakyl.folkways.core.front.api.Delegation;
@@ -8,17 +12,26 @@ import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.Shape;
+import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.vocation.api.Keenness;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
+import io.github.izakyl.folkways.core.vocation.api.VocationGroup;
+import io.github.izakyl.folkways.core.vocation.api.VocationSpec;
+import io.github.izakyl.folkways.core.vocation.api.Vocations;
+import io.github.izakyl.folkways.core.work.api.Worker;
+import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
 
 /**
- * The independent forestry facility: a tree stand holding with its own delegation, parcel roles, plan settings
- * and work nodes. It reuses the farming trade until the forestry vocation arrives in W25.
+ * The independent forestry facility: a tree stand holding with its own delegation, parcel roles, plan settings,
+ * work nodes and the forester vocation. Its residents work the stand under their own trade rather than reusing
+ * farming, and every node accrues forestry experience and speed.
  */
 public final class ForestryContent {
 
@@ -26,6 +39,27 @@ public final class ForestryContent {
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "forestry");
 
     public static final ResourceLocation FORESTRY = ID;
+
+    public static final ResourceLocation VOCATION =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "forestry");
+
+    public static final String QUICK_HANDS = "forestry_quick_hands";
+    public static final String TOOL_CARE = "forestry_tool_care";
+
+    private static final VocationSpec SPEC = new VocationSpec(VOCATION, List.of(
+        new Perk(QUICK_HANDS, 3, Perk.Grant.haste(VOCATION, FolkwaysVanillaConfig::forestryHaste)),
+        new Perk(TOOL_CARE, 3, rank -> List.of(new Modifier.Multiply(Stats.TOOL_WEAR,
+            new double[] {.85D, .7D, .55D}[rank - 1], Scope.trade(VOCATION))))),
+        List.of(ItemSpec.of(ItemTags.AXES)))
+        .ordered(150)
+        .priority(Keenness.SECOND)
+        .grouped(VocationGroup.GATHERING);
+
+    private static final Workload.Haste HASTE = Workload.Haste.of(VOCATION);
+
+    public static double haste(Worker who) {
+        return HASTE.of(who);
+    }
 
     public static final ResourceLocation NURSERY =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "nursery");
@@ -53,6 +87,9 @@ public final class ForestryContent {
 
     public static final ResourceLocation TIDYING =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "tidying_understory");
+
+    public static final ResourceLocation INSPECTING =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "inspecting");
 
     public static final String CROP = "crop";
     public static final String INTENSITY = "intensity";
@@ -110,6 +147,7 @@ public final class ForestryContent {
     }
 
     public static void declare(Declaring declaring) {
+        declaring.vocation(SPEC);
         declaring.colony(ID, scope -> {
             // The presence also runs while an old farm is held so the one-time sapling-farm migration can move it.
             scope.activeWhileHeld(FORESTRY, FarmingContent.PLOT);
@@ -130,7 +168,7 @@ public final class ForestryContent {
     }
 
     public static Vocation trade() {
-        return FarmingContent.trade();
+        return Vocations.required(VOCATION);
     }
 
     // Work done in one go takes longer the more of it there is, but less and less so.
