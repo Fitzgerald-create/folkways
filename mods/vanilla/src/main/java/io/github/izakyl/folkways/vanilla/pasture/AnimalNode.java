@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.support.WorkerTopics;
 import io.github.izakyl.folkways.core.work.api.NodeSpec;
 import io.github.izakyl.folkways.core.work.api.Outcome;
@@ -23,6 +24,10 @@ abstract class AnimalNode extends PenNode {
         super(spec, chore, feedFactor);
     }
 
+    AnimalNode(NodeSpec spec, Chore chore, double feedFactor, QualityFeedRule qualityRule) {
+        super(spec, chore, feedFactor, qualityRule);
+    }
+
     AnimalNode(NodeSpec spec, UUID animal, PastDay made) {
         super(spec, animal, made);
     }
@@ -33,6 +38,11 @@ abstract class AnimalNode extends PenNode {
 
     AnimalNode(NodeSpec spec, UUID animal, PastDay made, Optional<UUID> facility, double feedFactor) {
         super(spec, animal, made, facility, feedFactor);
+    }
+
+    AnimalNode(NodeSpec spec, UUID animal, PastDay made, Optional<UUID> facility, double feedFactor,
+            QualityFeedRule qualityRule) {
+        super(spec, animal, made, facility, feedFactor, qualityRule);
     }
 
     final UUID animal() {

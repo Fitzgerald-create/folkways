@@ -311,13 +311,20 @@ The pen card reports feed demand, intake, grazing, forage stock/capacity with th
 grazing need, grazeable days (stock divided by the grazing need, or that grazing is not needed), delivered/required,
 stored feed (with its premium part), how many days the storage covers the daily delivery requirement (or that grazing
 covers it), the source split between facility storage and grazing, the quality the pen actually used (ordinary or
-premium) and whether it is fed.
+premium), whether the premium feed guarantee is active and whether it is fed.
 
 A stack counts as premium feed only when it is in `folkways_vanilla:premium_feed` and carries a registered quality
 whose feed guarantee applies to animal products; premium feed stays an ordinary feed stack with a quality component,
 with no separate item. A pen's ledger records premium only when it drew a positive delivery and every drawn unit
 was premium; mixing ordinary feed or drawing nothing records ordinary. The quality is saved with the ledger and read
 back on reload.
+
+When the ledger records premium feed for the day, the pen's `QualityFeedRule` guarantee is active: every unit of
+that pen's animal main output comes out premium, bypassing the facility premium chance and the usual item
+eligibility tag, so wool and other animal products are covered as well. Mixing ordinary feed, drawing nothing or
+running out ends the guarantee; ordinary feed never activates it. The guarantee only changes the quality of that
+pen's main output — counts and drops stay the same and every pen is independent — and it is derived from the
+persisted ledger quality, so it survives reload.
 
 Automated insertion into a pasture's feed storage (hoppers, item pipes and other item-handler capabilities) is
 guarded per facility: only items tagged `folkways_vanilla:animal_feed` are admitted, so human food is filtered out.
@@ -396,7 +403,8 @@ A stack's quality is the `folkways_core:quality` data component; without it the 
 that carries a quality gains that quality's direct-eating bonus: hunger and saturation are scaled and rounded as the
 quality defines, then capped by the player's food bar, and the tooltip shows the same final values. Facility output
 rolls each unit separately for premium before delivery: the chance is the facility level baseline plus capped
-facility modifiers, only items in `folkways_vanilla:premium_eligible` can come out premium, and the units are split
+facility modifiers, only items in `folkways_vanilla:premium_eligible` can come out premium (a pen with an active
+premium-feed guarantee is the exception: its animal main output is premium regardless), and the units are split
 into ordinary and premium stacks without changing the total.
 
 **Spaces and dining**

@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Amount;
 import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.work.api.ToolNeed;
@@ -30,8 +31,12 @@ final class ShearNode extends AnimalNode {
     }
 
     ShearNode(Chore chore, double feedFactor) {
+        this(chore, feedFactor, QualityFeedRule.inactive());
+    }
+
+    ShearNode(Chore chore, double feedFactor, QualityFeedRule qualityRule) {
         super(PenNode.declare(chore, Herd.Job.SHEAR).tools(SHEARS).leaves(FLEECE).doing(PastureContent.SHEARING)
-            .done(), chore, feedFactor);
+            .done(), chore, feedFactor, qualityRule);
     }
 
     @Override

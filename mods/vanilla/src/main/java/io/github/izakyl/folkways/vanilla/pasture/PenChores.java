@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
 import io.github.izakyl.folkways.core.plan.api.Grown;
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.front.api.PastDay;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,8 @@ final class PenChores {
 
     private volatile double feedFactor = 1.0D;
 
+    private volatile QualityFeedRule qualityRule = QualityFeedRule.inactive();
+
     private final Set<UUID> worked = ConcurrentHashMap.newKeySet();
 
     PenChores(Pen pen, Herd.Job job, Runnable changed, PastDay made,
@@ -42,8 +45,13 @@ final class PenChores {
     }
 
     void settle(Pen pen, List<Quarry> found, double feedFactor) {
+        settle(pen, found, feedFactor, QualityFeedRule.inactive());
+    }
+
+    void settle(Pen pen, List<Quarry> found, double feedFactor, QualityFeedRule qualityRule) {
         this.pen = pen;
         this.feedFactor = Double.isFinite(feedFactor) ? Math.clamp(feedFactor, 0.0D, 1.0D) : 0.0D;
+        this.qualityRule = qualityRule == null ? QualityFeedRule.inactive() : qualityRule;
         standing = List.copyOf(found);
         worked.clear();
     }
@@ -67,11 +75,11 @@ final class PenChores {
 
     private Node node(ServerLevel level, PenNode.Chore chore, java.util.Optional<UUID> nurturer) {
         return switch (job) {
-            case SHEAR -> new ShearNode(chore, feedFactor);
+            case SHEAR -> new ShearNode(chore, feedFactor, qualityRule);
             case NURTURE -> new NurtureNode(chore, pen.keeps().feed(), nurturer.orElseThrow());
             case FEED -> new FeedNode(chore, pen.keeps().feed(), pen, current);
-            case CULL -> new CullNode(chore, current);
-            case GLEAN -> new GleanNode(level, chore);
+            case CULL -> new CullNode(chore, current, qualityRule);
+            case GLEAN -> new GleanNode(level, chore, qualityRule);
         };
     }
 

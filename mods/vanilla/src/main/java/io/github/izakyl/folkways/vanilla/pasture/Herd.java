@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.plan.api.Workshop;
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.world.api.Stances;
 import io.github.izakyl.folkways.core.work.api.WorkSite;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
@@ -26,6 +27,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -74,6 +76,8 @@ final class Herd {
 
     private final Function<UUID, Double> feedFactor;
 
+    private final Function<UUID, QualityFeedRule> feedQualityRule;
+
     private final Map<UUID, Long> milked = new LinkedHashMap<>();
     private final GeometryCache<UUID, Enclosure> penGeometry = new GeometryCache<>();
     private final GeometryCache<UUID, Optional<Stances>> workGeometry = new GeometryCache<>();
@@ -85,13 +89,19 @@ final class Herd {
     private volatile Map<UUID, Enclosure> enclosures = Map.of();
 
     Herd(Runnable changed, PastDay made) {
-        this(changed, made, zone -> 1.0D);
+        this(changed, made, zone -> 1.0D, zone -> QualityFeedRule.inactive());
     }
 
     Herd(Runnable changed, PastDay made, Function<UUID, Double> feedFactor) {
+        this(changed, made, feedFactor, zone -> QualityFeedRule.inactive());
+    }
+
+    Herd(Runnable changed, PastDay made, Function<UUID, Double> feedFactor,
+            Function<UUID, QualityFeedRule> feedQualityRule) {
         this.changed = changed;
         this.made = made;
         this.feedFactor = feedFactor;
+        this.feedQualityRule = feedQualityRule == null ? zone -> QualityFeedRule.inactive() : feedQualityRule;
     }
 
     PastDay made() {
@@ -280,12 +290,16 @@ final class Herd {
 
     private void milk(ServerLevel level, List<Animal> workable, long now, List<Workshop> udders, UUID zone,
             DoubleSupplier factor) {
+        Supplier<QualityFeedRule> qualityRule = () -> {
+            QualityFeedRule rule = feedQualityRule.apply(zone);
+            return rule == null ? QualityFeedRule.inactive() : rule;
+        };
         for (Animal beast : workable) {
             if (!(beast instanceof Cow) || beast.isBaby() || !rested(beast.getUUID(), now)) {
                 continue;
             }
             Quarry cow = quarry(level, beast);
-            udders.add(new MilkHost(cow, this, zone, factor));
+            udders.add(new MilkHost(cow, this, zone, factor, qualityRule));
         }
     }
 

@@ -1150,5 +1150,8 @@
   "folkways_vanilla.pasture.feed.source": "Feed source: facility storage %s, grazing %s",
   "folkways_vanilla.pasture.feed.quality": "Feed quality: %s",
   "folkways_vanilla.pasture.feed.quality.ordinary": "Ordinary",
-  "folkways_vanilla.pasture.feed.quality.premium": "Premium"
+  "folkways_vanilla.pasture.feed.quality.premium": "Premium",
+  "folkways_vanilla.pasture.feed.guarantee": "Premium feed guarantee: %s",
+  "folkways_vanilla.pasture.feed.guarantee.active": "Active",
+  "folkways_vanilla.pasture.feed.guarantee.inactive": "Inactive"
 }

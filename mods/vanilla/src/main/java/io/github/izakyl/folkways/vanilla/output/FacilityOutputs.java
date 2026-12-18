@@ -9,6 +9,7 @@ import io.github.izakyl.folkways.core.output.api.OutputModifier;
 import io.github.izakyl.folkways.core.output.api.OutputSource;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
@@ -86,25 +87,44 @@ public final class FacilityOutputs {
     /** Settles a pen's main output, scaling the count down when the pen's feed ledger fell short. */
     public static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
             BlockPos at, ResourceLocation work, List<ItemStack> produced, double feedFactor) {
+        return settle(level, source, facility, at, work, produced, feedFactor, QualityFeedRule.inactive());
+    }
+
+    /**
+     * Settles a pen's main output with its feed quality rule: while the pen's feed guarantee is active every unit
+     * comes out premium instead of using the facility premium chance, without changing counts or drops.
+     */
+    public static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            BlockPos at, ResourceLocation work, List<ItemStack> produced, double feedFactor,
+            QualityFeedRule feedRule) {
         int facilityLevel = facility.isPresent() && at != null
             ? HousingRooms.facilityLevel(level, at, source.facilityType()) : DEFAULT_LEVEL;
         return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced,
-            feedFactor);
+            feedFactor, feedRule);
     }
 
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, List<ItemStack> produced) {
-        return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced, 1.0D);
+        return settle(level, source, facility, facilityLevel, work, Optional.empty(), Optional.empty(), produced, 1.0D,
+            QualityFeedRule.inactive());
     }
 
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId, List<ItemStack> produced) {
-        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced, 1.0D);
+        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced, 1.0D,
+            QualityFeedRule.inactive());
     }
 
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
             ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId, List<ItemStack> produced,
             double feedFactor) {
+        return settle(level, source, facility, facilityLevel, work, parcelRole, parcelId, produced, feedFactor,
+            QualityFeedRule.inactive());
+    }
+
+    static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility, int facilityLevel,
+            ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId, List<ItemStack> produced,
+            double feedFactor, QualityFeedRule feedRule) {
         WorkContext context = context(level, source, facility, work, parcelRole, parcelId);
         List<OutputModifier> modifiers = new ArrayList<>(facility.isPresent()
             ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of());
@@ -115,7 +135,9 @@ public final class FacilityOutputs {
         }
         List<PremiumChanceModifier> premiumModifiers = facility.isPresent()
             ? FacilityEffects.premiumChanceModifiers() : List.of();
-        QualityRoll roll = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
+        QualityRoll chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
+        QualityFeedRule rule = feedRule == null ? QualityFeedRule.inactive() : feedRule;
+        QualityRoll roll = rule.roll(chance);
         return FacilityOutput.settleProduced(source, context, modifiers, produced, roll, level.random);
     }
 

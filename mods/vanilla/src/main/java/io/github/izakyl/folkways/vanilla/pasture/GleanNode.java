@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.resident.api.WorkGesture;
 import io.github.izakyl.folkways.core.work.api.Amount;
 import io.github.izakyl.folkways.core.work.api.Outcome;
@@ -19,9 +20,13 @@ import net.minecraft.world.item.ItemStack;
 final class GleanNode extends PenNode {
 
     GleanNode(ServerLevel level, Chore chore) {
+        this(level, chore, QualityFeedRule.inactive());
+    }
+
+    GleanNode(ServerLevel level, Chore chore, QualityFeedRule qualityRule) {
         super(PenNode.declare(chore, Herd.Job.GLEAN).leaves(leaves(level, chore)).doing(PastureContent.GLEANING)
             .gesture(WorkGesture.GATHER)
-            .done(), chore);
+            .done(), chore, 1.0D, qualityRule);
     }
 
     // The stack as it lies now, or a cell for it when it cannot be seen.

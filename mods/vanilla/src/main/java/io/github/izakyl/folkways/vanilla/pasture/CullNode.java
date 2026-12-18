@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Amount;
 import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.work.api.Worker;
@@ -27,7 +28,12 @@ final class CullNode extends AnimalNode {
     private final Function<ServerLevel, Optional<Pen>> current;
 
     CullNode(Chore chore, Function<ServerLevel, Optional<Pen>> current) {
-        super(PenNode.declare(chore, Herd.Job.CULL).leaves(CARCASS).doing(PastureContent.CULLING).done(), chore);
+        this(chore, current, QualityFeedRule.inactive());
+    }
+
+    CullNode(Chore chore, Function<ServerLevel, Optional<Pen>> current, QualityFeedRule qualityRule) {
+        super(PenNode.declare(chore, Herd.Job.CULL).leaves(CARCASS).doing(PastureContent.CULLING).done(), chore,
+            1.0D, qualityRule);
         this.current = current;
     }
 

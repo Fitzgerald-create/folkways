@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
 import io.github.izakyl.folkways.core.output.api.OutputSource;
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.work.api.NodeSpec;
@@ -34,13 +35,14 @@ abstract class PenNode implements Node {
     private final PastDay made;
     private final Optional<UUID> facility;
     private final double feedFactor;
+    private final QualityFeedRule qualityRule;
 
     PenNode(NodeSpec spec, UUID subject, PastDay made) {
-        this(spec, subject, () -> { }, made, Optional.empty(), 1.0D);
+        this(spec, subject, () -> { }, made, Optional.empty(), 1.0D, QualityFeedRule.inactive());
     }
 
     PenNode(NodeSpec spec, UUID subject, PastDay made, Optional<UUID> facility) {
-        this(spec, subject, () -> { }, made, facility, 1.0D);
+        this(spec, subject, () -> { }, made, facility, 1.0D, QualityFeedRule.inactive());
     }
 
     PenNode(NodeSpec spec, Chore chore) {
@@ -48,21 +50,31 @@ abstract class PenNode implements Node {
     }
 
     PenNode(NodeSpec spec, Chore chore, double feedFactor) {
-        this(spec, chore.beast().subject(), chore.worked(), chore.made(), chore.facility(), feedFactor);
+        this(spec, chore, feedFactor, QualityFeedRule.inactive());
+    }
+
+    PenNode(NodeSpec spec, Chore chore, double feedFactor, QualityFeedRule qualityRule) {
+        this(spec, chore.beast().subject(), chore.worked(), chore.made(), chore.facility(), feedFactor, qualityRule);
     }
 
     PenNode(NodeSpec spec, UUID subject, PastDay made, Optional<UUID> facility, double feedFactor) {
-        this(spec, subject, () -> { }, made, facility, feedFactor);
+        this(spec, subject, () -> { }, made, facility, feedFactor, QualityFeedRule.inactive());
+    }
+
+    PenNode(NodeSpec spec, UUID subject, PastDay made, Optional<UUID> facility, double feedFactor,
+            QualityFeedRule qualityRule) {
+        this(spec, subject, () -> { }, made, facility, feedFactor, qualityRule);
     }
 
     private PenNode(NodeSpec spec, UUID subject, Runnable worked, PastDay made, Optional<UUID> facility,
-            double feedFactor) {
+            double feedFactor, QualityFeedRule qualityRule) {
         this.spec = spec;
         this.subject = subject;
         this.worked = worked;
         this.made = made;
         this.facility = facility == null ? Optional.empty() : facility;
         this.feedFactor = Double.isFinite(feedFactor) ? Math.clamp(feedFactor, 0.0D, 1.0D) : 0.0D;
+        this.qualityRule = qualityRule == null ? QualityFeedRule.inactive() : qualityRule;
     }
 
     static NodeSpec.Builder declare(Chore chore, Herd.Job job) {
@@ -96,7 +108,7 @@ abstract class PenNode implements Node {
     // counts.
     final List<ItemStack> mainOutput(ServerLevel level, OutputSource source, List<ItemStack> produced) {
         return FacilityOutputs.settle(level, source, facility, spec.site().cell(), spec.doing(), produced,
-            feedFactor);
+            feedFactor, qualityRule);
     }
 
     final Outcome counted(ServerLevel level, Outcome outcome) {

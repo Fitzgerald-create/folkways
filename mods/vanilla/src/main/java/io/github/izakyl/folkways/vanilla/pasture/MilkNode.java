@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Amount;
 import io.github.izakyl.folkways.core.work.api.Need;
 import io.github.izakyl.folkways.core.work.api.NodeSpec;
@@ -32,7 +33,12 @@ final class MilkNode extends AnimalNode {
     }
 
     MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd, Optional<UUID> facility, double feedFactor) {
-        super(declare(at, stances, facility), cow, herd.made(), facility, feedFactor);
+        this(at, stances, cow, herd, facility, feedFactor, QualityFeedRule.inactive());
+    }
+
+    MilkNode(WorkSite at, Stances stances, UUID cow, Herd herd, Optional<UUID> facility, double feedFactor,
+            QualityFeedRule qualityRule) {
+        super(declare(at, stances, facility), cow, herd.made(), facility, feedFactor, qualityRule);
         this.herd = herd;
     }
 

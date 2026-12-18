@@ -1150,5 +1150,8 @@
   "folkways_vanilla.pasture.feed.source": "饲料来源：设施仓储 %s，草场 %s",
   "folkways_vanilla.pasture.feed.quality": "饲料品质：%s",
   "folkways_vanilla.pasture.feed.quality.ordinary": "普通",
-  "folkways_vanilla.pasture.feed.quality.premium": "精品"
+  "folkways_vanilla.pasture.feed.quality.premium": "精品",
+  "folkways_vanilla.pasture.feed.guarantee": "精品饲料保底：%s",
+  "folkways_vanilla.pasture.feed.guarantee.active": "生效",
+  "folkways_vanilla.pasture.feed.guarantee.inactive": "未生效"
 }

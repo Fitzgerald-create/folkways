@@ -24,6 +24,7 @@ import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.plan.api.Workshop;
+import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -75,7 +76,7 @@ final class PasturePresence implements HoldingKind {
         this.colony = colony;
         PastDay.tally(colony, made);
         this.sweep = new Sweep(colony, PastureContent.ID, 100);
-        this.herd = new Herd(this::remember, made, this::feedFactor);
+        this.herd = new Herd(this::remember, made, this::feedFactor, this::feedQualityRule);
         this.apiaries = new Apiaries(colony, made, sweep::nudge);
         Reader kept = Reader.of(colony.kept(PastureContent.ID));
         if (!kept.keys().isEmpty()) {
@@ -192,6 +193,11 @@ final class PasturePresence implements HoldingKind {
             : "folkways_vanilla.pasture.feed.quality.ordinary";
         lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.quality",
             Component.translatable(quality))));
+        String guarantee = feedQualityRule(zone.id()).active()
+            ? "folkways_vanilla.pasture.feed.guarantee.active"
+            : "folkways_vanilla.pasture.feed.guarantee.inactive";
+        lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.guarantee",
+            Component.translatable(guarantee))));
         if (ledger.fed()) {
             lines.add(Line.text(Component.translatable("folkways_vanilla.pasture.feed.fed")));
         } else {
@@ -337,6 +343,12 @@ final class PasturePresence implements HoldingKind {
         return ledger == null ? 1.0D : ledger.outputFactor(FeedProfiles.config());
     }
 
+    /** The pen's premium-feed guarantee for its settled day, derived from the persisted feed quality. */
+    QualityFeedRule feedQualityRule(UUID zone) {
+        FeedLedger ledger = ledgers.get(zone);
+        return QualityFeedRule.of(ledger != null && ledger.quality().premium());
+    }
+
     Optional<FeedLedger> ledger(UUID zone) {
         return Optional.ofNullable(ledgers.get(zone));
     }
@@ -365,8 +377,9 @@ final class PasturePresence implements HoldingKind {
             }
             return chores;
         });
+        QualityFeedRule rule = feedQualityRule(tally.pen().zone());
         here.forEach((job, chores) -> chores.settle(tally.pen(), tally.work().getOrDefault(job, List.of()),
-            tally.feedFactor().getAsDouble()));
+            tally.feedFactor().getAsDouble(), rule));
     }
 
     public List<Grown> goals(ColonyView view) {
