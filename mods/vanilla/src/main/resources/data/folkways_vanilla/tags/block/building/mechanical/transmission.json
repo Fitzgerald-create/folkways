@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:activator_rail",
+    "minecraft:comparator",
+    "minecraft:detector_rail",
+    "minecraft:hopper",
+    "minecraft:observer",
+    "minecraft:rail",
+    "minecraft:redstone_wire",
+    "minecraft:repeater"
+  ]
+}

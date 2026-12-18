@@ -1612,5 +1612,16 @@
   "folkways.quality.premium.name": "Premium",
   "folkways.quality.premium.tooltip": "Premium",
   "folkways.quality.food_bonus": "Restores %s hunger and %s saturation",
-  "folkways.settings.parcel.nursery_pen": "Nursery pen"
+  "folkways.settings.parcel.nursery_pen": "Nursery pen",
+  "folkways.machine.work.folkways_core.till": "Till soil",
+  "folkways.machine.work.folkways_core.plant": "Plant seeds",
+  "folkways.machine.work.folkways_core.harvest": "Harvest crops",
+  "folkways.machine.work.folkways_core.fell": "Fell trees",
+  "folkways.machine.work.folkways_core.mine": "Mine rock",
+  "folkways.machine.work.folkways_core.haul": "Haul goods",
+  "folkways.machine.maintenance.folkways_core.overstress": "Overstressed",
+  "folkways.machine.metric.machine_power": "Mechanical power",
+  "folkways.machine.metric.machine_transmission": "Transmission",
+  "folkways.machine.metric.machine_actuators": "Actuators",
+  "folkways.machine.metric.machine_work_area": "Work area"
 }

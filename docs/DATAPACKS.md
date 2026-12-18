@@ -355,6 +355,28 @@ Direct player container access is not restricted.
 }
 ```
 
+Machine rules for the machine and automation interface live at `data/<ns>/folkways/machine/<name>.json` and reload
+with data packs; invalid files are logged and skipped. Each file configures one machine provider named by `provider`:
+`enabled` turns that provider's indicators, works and status on or off, `automation` marks whether its machines run
+unattended, `work_area_reach` (0–16, default 1) is how many cells ahead an actuator's work area reaches, and
+`weights` scales its four mechanical indicators `power`, `transmission`, `actuators` and `work_area` (default 1.0
+each). Reading machine works, status or indicators never produces items, changes blocks or changes work speed. The
+vanilla provider `folkways_vanilla:vanilla` reads blocks tagged `folkways_vanilla:building/mechanical` (with
+`power`, `transmission` and `actuators` sub-tags) at reduced weight and declares no parcel work; the optional
+Create provider `folkways_core:create` reads kinetic parts at full weight and declares mining, felling, harvesting
+and tilling for its drill, saw, harvester and plough on matching parcel roles.
+
+```json
+{
+  "schema_version": 1,
+  "provider": "folkways_vanilla:vanilla",
+  "enabled": true,
+  "automation": false,
+  "work_area_reach": 1,
+  "weights": {"power": 0.5, "transmission": 0.5, "actuators": 0.5, "work_area": 0.25}
+}
+```
+
 ## Tags
 
 None of the shipped tags use `"replace": true`, so a data pack can add entries.

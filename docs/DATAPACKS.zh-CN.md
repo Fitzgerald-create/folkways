@@ -249,6 +249,19 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
+机械与自动化接口的机械规则放在 `data/<ns>/folkways/machine/<name>.json`，随数据包重载；校验失败的文件会记录日志并跳过。每个文件配置一个由 `provider` 指定的机械提供器：`enabled` 开关该提供器的指标、工作声明与状态；`automation` 标记其机械是否无人值守运行；`work_area_reach`（0–16，默认 1）为执行部件朝前的工作区格数；`weights` 按 `power`、`transmission`、`actuators`、`work_area` 缩放四项机械指标（默认各 1.0）。查询机械工作、状态或指标不会产出物品、改动方块或改变工作速度。原版提供器 `folkways_vanilla:vanilla` 以较低权重读取 `folkways_vanilla:building/mechanical` 标签（含 `power`、`transmission`、`actuators` 子标签）中的方块且不声明任何地块工作；可选 Create 提供器 `folkways_core:create` 以全权重读取动力部件，并为其钻头、锯、收割机与犁按匹配的地块角色声明采矿、伐木、收获与翻耕。
+
+```json
+{
+  "schema_version": 1,
+  "provider": "folkways_vanilla:vanilla",
+  "enabled": true,
+  "automation": false,
+  "work_area_reach": 1,
+  "weights": {"power": 0.5, "transmission": 0.5, "actuators": 0.5, "work_area": 0.25}
+}
+```
+
 ## 标签
 
 内置标签都没有使用 `"replace": true`，数据包可以直接追加条目。样式和殖民地设置中的物品过滤器也接受任意 `#标签`。

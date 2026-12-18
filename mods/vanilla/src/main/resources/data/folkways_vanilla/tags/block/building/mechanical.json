@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#folkways_vanilla:building/mechanical/power",
+    "#folkways_vanilla:building/mechanical/transmission",
+    "#folkways_vanilla:building/mechanical/actuators"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "folkways_core:create",
+  "enabled": true,
+  "automation": true,
+  "work_area_reach": 1,
+  "weights": {
+    "power": 1.0,
+    "transmission": 1.0,
+    "actuators": 1.0,
+    "work_area": 0.25
+  }
+}

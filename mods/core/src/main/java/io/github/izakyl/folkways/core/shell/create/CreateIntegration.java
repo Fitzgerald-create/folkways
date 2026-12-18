@@ -12,6 +12,7 @@ import io.github.izakyl.folkways.core.shell.create.control.ControlHub;
 import io.github.izakyl.folkways.core.shell.create.kinetic.CreateCranks;
 import io.github.izakyl.folkways.core.shell.create.kinetic.CreateFans;
 import io.github.izakyl.folkways.core.shell.create.kinetic.CreateMechanisms;
+import io.github.izakyl.folkways.core.shell.create.machine.CreateMachines;
 import io.github.izakyl.folkways.core.shell.create.firefighting.ResidentSprayVisuals;
 import io.github.izakyl.folkways.core.shell.create.rail.RailCargo;
 import io.github.izakyl.folkways.core.shell.create.rail.RailDrive;
@@ -47,6 +48,7 @@ public final class CreateIntegration {
         CreateActuators.install();
         CreateCranks.install();
         CreateMechanisms.install();
+        CreateMachines.install();
         CreateFans.install();
         if (OptionalIntegrations.SIMULATED.enabled()) {
             ControlHub.install(bus);

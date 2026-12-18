@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "folkways_vanilla:vanilla",
+  "enabled": true,
+  "automation": false,
+  "work_area_reach": 1,
+  "weights": {
+    "power": 0.5,
+    "transmission": 0.5,
+    "actuators": 0.5,
+    "work_area": 0.25
+  }
+}

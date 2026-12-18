@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:daylight_detector",
+    "minecraft:lever",
+    "minecraft:powered_rail",
+    "minecraft:redstone_block",
+    "minecraft:redstone_torch",
+    "minecraft:redstone_wall_torch",
+    "minecraft:stone_button",
+    "minecraft:oak_button"
+  ]
+}

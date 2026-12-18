@@ -1612,5 +1612,16 @@
   "folkways.quality.premium.name": "精品",
   "folkways.quality.premium.tooltip": "精品",
   "folkways.quality.food_bonus": "恢復 %s 點飢餓值與 %s 點飽和度",
-  "folkways.settings.parcel.nursery_pen": "幼崽欄"
+  "folkways.settings.parcel.nursery_pen": "幼崽欄",
+  "folkways.machine.work.folkways_core.till": "翻耕土地",
+  "folkways.machine.work.folkways_core.plant": "播種",
+  "folkways.machine.work.folkways_core.harvest": "收穫作物",
+  "folkways.machine.work.folkways_core.fell": "伐木",
+  "folkways.machine.work.folkways_core.mine": "採礦",
+  "folkways.machine.work.folkways_core.haul": "搬運物資",
+  "folkways.machine.maintenance.folkways_core.overstress": "過載",
+  "folkways.machine.metric.machine_power": "機械動力",
+  "folkways.machine.metric.machine_transmission": "傳動",
+  "folkways.machine.metric.machine_actuators": "執行部件",
+  "folkways.machine.metric.machine_work_area": "工作區"
 }
