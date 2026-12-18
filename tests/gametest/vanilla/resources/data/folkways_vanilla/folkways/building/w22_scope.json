@@ -1,0 +1,65 @@
+{
+  "facility": "folkways_vanilla:forestry",
+  "schema_version": 1,
+  "styles": [
+    {
+      "id": "scope_root",
+      "name": "folkways.forestry.style.economic",
+      "when": {
+        "metric": "tree_count",
+        "at_least": 1,
+        "min_sample": 1
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "east_output",
+      "name": "folkways.forestry.node.timber",
+      "style": "scope_root",
+      "when": {
+        "metric": "tree_count",
+        "at_least": 1,
+        "min_sample": 1
+      },
+      "requires_mechanism": [
+        "M09"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.1,
+          "scope": {
+            "type": "parcel",
+            "role": "folkways_core:forest_stand",
+            "id": "east"
+          }
+        }
+      ]
+    },
+    {
+      "id": "east_premium",
+      "name": "folkways.forestry.node.mixed",
+      "style": "scope_root",
+      "when": {
+        "metric": "tree_count",
+        "at_least": 1,
+        "min_sample": 1
+      },
+      "requires_mechanism": [
+        "M09"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.05,
+          "scope": {
+            "type": "parcel",
+            "role": "folkways_core:forest_stand",
+            "id": "east"
+          }
+        }
+      ]
+    }
+  ]
+}

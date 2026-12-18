@@ -1,0 +1,15 @@
+{
+  "region": "facility",
+  "serves": [
+    "folkways_vanilla:forestry"
+  ],
+  "criteria": [
+    "storage",
+    {
+      "scorer": "light",
+      "minimum": 8
+    },
+    "comfort"
+  ],
+  "delegation": "folkways_vanilla:forestry"
+}

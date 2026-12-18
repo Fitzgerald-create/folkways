@@ -1,0 +1,152 @@
+{
+  "facility": "folkways_vanilla:forestry",
+  "variant": "forest",
+  "schema_version": 1,
+  "craft_slots": 2,
+  "beauty_slots": 1,
+  "sampling": {
+    "stable_samples": 2,
+    "probe_reach": 4,
+    "cover_height": 12
+  },
+  "parameters": {},
+  "styles": [
+    {
+      "id": "economic",
+      "name": "folkways.forestry.style.economic",
+      "when": {
+        "any": [
+          {
+            "metric": "intensity_ratio",
+            "at_least": 0.5,
+            "min_sample": 1
+          },
+          {
+            "all": [
+              {
+                "metric": "nursery_cells",
+                "at_least": 1,
+                "min_sample": 1
+              },
+              {
+                "metric": "tree_count",
+                "at_most": 0,
+                "min_sample": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scenic",
+      "name": "folkways.forestry.style.scenic",
+      "when": {
+        "all": [
+          {
+            "metric": "intensity_ratio",
+            "below": 0.5,
+            "min_sample": 1
+          },
+          {
+            "metric": "tree_count",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      }
+    }
+  ],
+  "modes": [],
+  "nodes": [
+    {
+      "id": "timber",
+      "name": "folkways.forestry.node.timber",
+      "style": "economic",
+      "parent": "economic",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "tree_count",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M01",
+        "M09",
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        }
+      ]
+    },
+    {
+      "id": "nursery",
+      "name": "folkways.forestry.node.nursery",
+      "style": "economic",
+      "parent": "economic",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "nursery_cells",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "sapling_count",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M01",
+        "M09",
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        }
+      ]
+    },
+    {
+      "id": "mixed",
+      "name": "folkways.forestry.node.mixed",
+      "style": "scenic",
+      "parent": "scenic",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "species_kinds",
+            "at_least": 3,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M10",
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.05
+        }
+      ]
+    }
+  ],
+  "craft": [],
+  "beauty": []
+}

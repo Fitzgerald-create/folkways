@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
+import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ public final class FacilityOutputs {
     public static final OutputSource PASTURE = new NativeSource(PastureContent.PASTURE);
     public static final OutputSource APIARY = new NativeSource(PastureContent.APIARY);
     public static final OutputSource FISHERY = new NativeSource(FishingContent.FISHERY);
+    public static final OutputSource FORESTRY = new NativeSource(ForestryContent.FORESTRY);
 
     private FacilityOutputs() {
     }

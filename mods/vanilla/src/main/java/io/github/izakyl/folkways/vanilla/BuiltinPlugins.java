@@ -3,6 +3,7 @@ package io.github.izakyl.folkways.vanilla;
 import io.github.izakyl.folkways.vanilla.damagecontrol.DamageControlPlugin;
 import io.github.izakyl.folkways.vanilla.farming.FarmingPlugin;
 import io.github.izakyl.folkways.vanilla.fishing.FishingPlugin;
+import io.github.izakyl.folkways.vanilla.forestry.ForestryPlugin;
 import io.github.izakyl.folkways.vanilla.groundwork.GroundworkPlugin;
 import io.github.izakyl.folkways.vanilla.orders.OrdersPlugin;
 import io.github.izakyl.folkways.vanilla.pasture.PasturePlugin;
@@ -23,6 +24,7 @@ public final class BuiltinPlugins {
         FarmingPlugin.install(modBus);
         io.github.izakyl.folkways.vanilla.compost.CompostContent.install(modBus);
         PasturePlugin.install(modBus);
+        ForestryPlugin.install(modBus);
         FishingPlugin.install(modBus);
         GroundworkPlugin.install(modBus);
         PatrolPlugin.install(modBus);

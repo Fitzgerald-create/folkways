@@ -1,5 +1,5 @@
 layer = "base"
-field = "folkways_vanilla:farm"
+field = "folkways_vanilla:forestry"
 # A fence round the field's edge, with a gate wherever a road meets it.
 fence = "district_field_fence"
 crossings = {"street": "district_field_gate"}

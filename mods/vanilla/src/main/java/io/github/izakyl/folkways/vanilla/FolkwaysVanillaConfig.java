@@ -30,6 +30,7 @@ public final class FolkwaysVanillaConfig {
     private static final ModConfigSpec.IntValue MAX_FISH_CELLS;
     private static final ModConfigSpec.IntValue MAX_PASTURE_CELLS;
     private static final ModConfigSpec.IntValue MAX_FARM_CELLS;
+    private static final ModConfigSpec.IntValue MAX_FORESTRY_CELLS;
     private static final ModConfigSpec.IntValue MAX_GROUNDWORK_CELLS;
     private static final ModConfigSpec.IntValue MAX_PATROL_POINTS;
     private static final ModConfigSpec.IntValue PATROL_WARD_RADIUS;
@@ -108,6 +109,10 @@ public final class FolkwaysVanillaConfig {
                 "work is looked for, so raising this lets one zone stand in for several and makes each",
                 "sweep over it longer.")
             .defineInRange("maxFarmCells", 4_096, 1, 262_144);
+        MAX_FORESTRY_CELLS = BUILDER
+            .comment("Largest forestry stand a player may mark out, in cells. Every stand is walked cell by",
+                "cell when work is looked for, so a wide wood costs more to keep watch on than a small one.")
+            .defineInRange("maxForestryCells", 4_096, 1, 262_144);
         MAX_GROUNDWORK_CELLS = BUILDER
             .comment("Largest box a player may mark out to clear, fill, weed, fell or haul from, in cells. It",
                 "is walked cell by cell when work is looked for, so a deep box costs more to keep watch on",
@@ -347,6 +352,10 @@ public final class FolkwaysVanillaConfig {
 
     public static int maxFarmCells() {
         return read(MAX_FARM_CELLS);
+    }
+
+    public static int maxForestryCells() {
+        return read(MAX_FORESTRY_CELLS);
     }
 
     public static int maxGroundworkCells() {

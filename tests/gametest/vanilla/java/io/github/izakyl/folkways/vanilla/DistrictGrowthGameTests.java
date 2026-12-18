@@ -39,6 +39,7 @@ import io.github.izakyl.folkways.core.travel.internal.graph.Roaming;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.world.api.Footing;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
+import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.PersonContent;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
@@ -817,8 +818,10 @@ public final class DistrictGrowthGameTests {
         var helper = fixture.helper;
         helper.assertTrue(district.plan().lots().isEmpty() && district.plan().roads().isEmpty(),
             "no construction lots or streets");
+        var facility = "forestry".equals(district.kind().getPath())
+            ? ForestryContent.FORESTRY : FarmingContent.PLOT;
         var zones = ColonyFront.of(fixture.colony).zonesIn(fixture.level).stream()
-            .filter(zone -> zone.delegation().equals(FarmingContent.PLOT)).toList();
+            .filter(zone -> zone.delegation().equals(facility)).toList();
         helper.assertValueEqual(zones.size(), Districts.all(fixture.colony).size(), "one facility per field");
         var zone = zones.stream().filter(found -> found.id().equals(district.id())).findFirst().orElseThrow();
         Set<Cell> kept = FieldFence.kept(fixture.level, fixture.colony, district);
