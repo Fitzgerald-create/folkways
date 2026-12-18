@@ -1269,5 +1269,13 @@
   "folkways.forestry.node.timber": "Timber stand",
   "folkways.forestry.node.nursery": "Tree nursery",
   "folkways.forestry.node.mixed": "Mixed wood",
-  "folkways.forestry.migration.notice": "Migrated %s legacy sapling farm zone(s) to forestry."
+  "folkways.forestry.migration.notice": "Migrated %s legacy sapling farm zone(s) to forestry.",
+  "folkways.doing.folkways_vanilla.selecting": "Marking a tree",
+  "folkways.doing.folkways_vanilla.bucking": "Bucking logs",
+  "folkways.doing.folkways_vanilla.thinning": "Thinning the stand",
+  "folkways.doing.folkways_vanilla.tidying_understory": "Clearing understory",
+  "folkways.forestry.card.harvest_plan": "Planned harvest: %s, retained: %s, renewal: %s",
+  "folkways.forestry.card.standing_percent": "Standing trees: %s%%",
+  "folkways.forestry.card.recovery_active": "Recovery: in progress",
+  "folkways.forestry.card.recovery_clear": "Recovery: clear"
 }

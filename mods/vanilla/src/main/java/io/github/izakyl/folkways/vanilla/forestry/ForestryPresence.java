@@ -26,11 +26,12 @@ import io.github.izakyl.folkways.core.world.api.Loaded;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
-import io.github.izakyl.folkways.vanilla.farming.Felling;
 import io.github.izakyl.folkways.vanilla.forestry.stand.ForestryWork;
 import io.github.izakyl.folkways.vanilla.forestry.stand.StandInventory;
 import io.github.izakyl.folkways.vanilla.forestry.stand.StandPlan;
 import io.github.izakyl.folkways.vanilla.forestry.stand.StandScanner;
+import io.github.izakyl.folkways.vanilla.forestry.stand.TreeRef;
+import io.github.izakyl.folkways.vanilla.forestry.stand.TreeSpecies;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -75,9 +76,10 @@ public final class ForestryPresence implements HoldingKind {
             .thenComparingInt(BlockPos::getX)
             .thenComparingInt(BlockPos::getZ);
 
-    private record Summary(ResourceLocation species, int intensity, boolean renewal, int treeCount, int speciesKinds,
+    record Summary(ResourceLocation species, int intensity, boolean renewal, int treeCount, int speciesKinds,
             int saplingCount, int standCells, int nurseryCells, int nurseryJobs, int replantJobs, int loggingJobs,
-            int skidJobs, int renewalJobs) {
+            int skidJobs, int renewalJobs, int selectionJobs, int buckJobs, int tidyJobs, int plannedHarvest,
+            int plannedRetain, int plannedRenewal, int standingPercent, boolean recovering) {
     }
 
     private final Colony colony;
@@ -91,8 +93,12 @@ public final class ForestryPresence implements HoldingKind {
     private final ForestryChores nursery;
     private final ForestryChores replanting;
     private final ForestryChores logging;
+    private final ForestryChores thinning;
+    private final ForestryChores selection;
     private final ForestryChores skidding;
+    private final ForestryChores bucking;
     private final ForestryChores renewal;
+    private final ForestryChores tidying;
     private final Map<UUID, Summary> summaries = new LinkedHashMap<>();
 
     ForestryPresence(Colony colony, MinecraftServer server) {
@@ -108,21 +114,53 @@ public final class ForestryPresence implements HoldingKind {
         for (UUID zone : plans.zonesWithPlans()) {
             syncedIntensity.put(zone, plans.plan(zone).harvestIntensity());
         }
-        this.logging = new ForestryChores("logging", LoggingNode::new, sweep::nudge, made, chore -> {
-            plans.markFelled(chore.job().zone(), chore.job().cell());
+        this.logging = new ForestryChores("logging", FellTree::new, sweep::nudge, made, chore -> {
+            felled(chore, FellTree.class.getSimpleName());
+        });
+        this.thinning = new ForestryChores("thinning", ThinStand::new, sweep::nudge, made, chore -> {
+            felled(chore, ThinStand.class.getSimpleName());
+        });
+        this.selection = new ForestryChores("selection", SelectTree::new, sweep::nudge, made, chore -> {
+            plans.setSelected(chore.job().zone(), chore.job().cell(), true);
             keepState();
-            styles.markDirty(chore.job().zone());
             sweep.nudge();
         });
-        this.renewal = new ForestryChores("renewal", RenewalNode::new, sweep::nudge, made, chore -> {
+        this.renewal = new ForestryChores("renewal", ReplenishStand::new, sweep::nudge, made, chore -> {
             plans.clearFelled(chore.job().zone(), chore.job().cell());
+            plans.clearSelected(chore.job().zone(), chore.job().cell());
+            scanner.invalidate(chore.job().zone());
             keepState();
             styles.markDirty(chore.job().zone());
             sweep.nudge();
         });
-        this.nursery = new ForestryChores("nursery", NurseryNode::new, sweep::nudge, made);
-        this.replanting = new ForestryChores("replanting", ReplantNode::new, sweep::nudge, made);
-        this.skidding = new ForestryChores("skidding", SkidNode::new, sweep::nudge, made);
+        this.tidying = new ForestryChores("tidying", TidyUnderstory::new, sweep::nudge, made, chore -> {
+            scanner.invalidate(chore.job().zone());
+            keepState();
+            styles.markDirty(chore.job().zone());
+            sweep.nudge();
+        });
+        this.nursery = new ForestryChores("nursery", NurseryNode::new, sweep::nudge, made, chore -> {
+            keepState();
+            styles.markDirty(chore.job().zone());
+            sweep.nudge();
+        });
+        this.replanting = new ForestryChores("replanting", PlantSapling::new, sweep::nudge, made, chore -> {
+            scanner.invalidate(chore.job().zone());
+            keepState();
+            styles.markDirty(chore.job().zone());
+            sweep.nudge();
+        });
+        this.skidding = new ForestryChores("skidding", HaulLog::new, sweep::nudge, made);
+        this.bucking = new ForestryChores("bucking", BuckLogs::new, sweep::nudge, made);
+    }
+
+    private void felled(ForestryNode.Chore chore, String kind) {
+        plans.markFelled(chore.job().zone(), chore.job().cell());
+        plans.clearSelected(chore.job().zone(), chore.job().cell());
+        scanner.invalidate(chore.job().zone());
+        keepState();
+        styles.markDirty(chore.job().zone());
+        sweep.nudge();
     }
 
     /** The facility-level management plan; every forest_stand parcel inherits it. */
@@ -168,6 +206,27 @@ public final class ForestryPresence implements HoldingKind {
 
     public Set<BlockPos> retainedTrees(UUID zone) {
         return plans.retained(zone);
+    }
+
+    /** Trees the plan marked for harvest by a SelectTree job, waiting to be felled. */
+    public Set<BlockPos> selectedTrees(UUID zone) {
+        return plans.selected(zone);
+    }
+
+    /** Whether the zone currently holds felled sites, renewal work or stand saplings awaiting regrowth. */
+    public boolean inRecovery(UUID zone) {
+        Summary summary = summaries.get(zone);
+        return summary != null && summary.recovering();
+    }
+
+    /** Actual standing trees as a percentage of the stand's standing trees, felled sites and saplings. */
+    public int standingPercent(UUID zone) {
+        Summary summary = summaries.get(zone);
+        return summary == null ? 0 : summary.standingPercent();
+    }
+
+    Summary summary(UUID zone) {
+        return summaries.get(zone);
     }
 
     public void setRetained(UUID zone, BlockPos treeCell, boolean retained) {
@@ -233,6 +292,13 @@ public final class ForestryPresence implements HoldingKind {
                     lines.add(Line.text(Component.translatable("folkways.forestry.card.work",
                         summary.nurseryJobs(), summary.replantJobs(), summary.loggingJobs(),
                         summary.skidJobs(), summary.renewalJobs())));
+                    lines.add(Line.text(Component.translatable("folkways.forestry.card.harvest_plan",
+                        summary.plannedHarvest(), summary.plannedRetain(), summary.plannedRenewal())));
+                    lines.add(Line.text(Component.translatable("folkways.forestry.card.standing_percent",
+                        summary.standingPercent())));
+                    lines.add(Line.text(Component.translatable(summary.recovering()
+                        ? "folkways.forestry.card.recovery_active"
+                        : "folkways.forestry.card.recovery_clear")));
                 }
                 if (plans.migratedZone(zone.id())) {
                     lines.add(Line.text(Component.translatable("folkways.forestry.card.migrated_zone")));
@@ -322,6 +388,7 @@ public final class ForestryPresence implements HoldingKind {
                 }
             }
         }
+        scanner.invalidate(zone.id());
         styles.markDirty(zone.id());
         sweep.nudge();
     }
@@ -383,7 +450,8 @@ public final class ForestryPresence implements HoldingKind {
     public void closed(Closing why) {
         styles.close();
         made.untally();
-        List.of(nursery, replanting, logging, skidding, renewal).forEach(ForestryChores::close);
+        List.of(nursery, replanting, logging, thinning, selection, skidding, bucking, renewal, tidying)
+            .forEach(ForestryChores::close);
         summaries.clear();
         scanner.forgetAll();
         keepState();
@@ -405,8 +473,12 @@ public final class ForestryPresence implements HoldingKind {
         nursery.goals(view.level(), work);
         replanting.goals(view.level(), work);
         logging.goals(view.level(), work);
+        thinning.goals(view.level(), work);
+        selection.goals(view.level(), work);
         skidding.goals(view.level(), work);
+        bucking.goals(view.level(), work);
         renewal.goals(view.level(), work);
+        tidying.goals(view.level(), work);
         goals.addAll(work);
         return goals;
     }
@@ -423,13 +495,21 @@ public final class ForestryPresence implements HoldingKind {
         List<ForestryJob> nurseryJobs = new ArrayList<>();
         List<ForestryJob> replantJobs = new ArrayList<>();
         List<ForestryJob> loggingJobs = new ArrayList<>();
+        List<ForestryJob> thinningJobs = new ArrayList<>();
+        List<ForestryJob> selectionJobs = new ArrayList<>();
         List<ForestryJob> skidJobs = new ArrayList<>();
+        List<ForestryJob> buckJobs = new ArrayList<>();
         List<ForestryJob> renewalJobs = new ArrayList<>();
+        List<ForestryJob> tidyJobs = new ArrayList<>();
         Set<BlockPos> nurseryAllowed = new LinkedHashSet<>();
         Set<BlockPos> replantAllowed = new LinkedHashSet<>();
         Set<BlockPos> loggingAllowed = new LinkedHashSet<>();
+        Set<BlockPos> thinningAllowed = new LinkedHashSet<>();
+        Set<BlockPos> selectionAllowed = new LinkedHashSet<>();
         Set<BlockPos> skidAllowed = new LinkedHashSet<>();
+        Set<BlockPos> buckAllowed = new LinkedHashSet<>();
         Set<BlockPos> renewalAllowed = new LinkedHashSet<>();
+        Set<BlockPos> tidyAllowed = new LinkedHashSet<>();
         Map<UUID, Summary> nextSummaries = new LinkedHashMap<>();
         Map<BlockPos, Boolean> footed = new HashMap<>();
         int scanBudget = FolkwaysVanillaConfig.forestryScanBudget();
@@ -449,24 +529,37 @@ public final class ForestryPresence implements HoldingKind {
                 boolean renew = !zone.parcelSettings().isPresent(ForestryContent.RENEW)
                     || zone.parcelSettings().flag(ForestryContent.RENEW);
                 StandPlan plan = syncPlan(zone, species, intensity, renew);
+                Set<BlockPos> excluded = plans.excluded(zone.id());
+                Set<BlockPos> retained = plans.retained(zone.id());
                 if (scanBudget > 0) {
                     scanner.advance(level, zone.id(), parts.byRole(ParcelRoles.FOREST_STAND), plan,
-                        plans.excluded(zone.id()), plans.retained(zone.id()), scanBudget);
+                        excluded, retained, scanBudget);
                     scanBudget -= Math.max(0, scanner.processedLastCall());
                 }
-                Set<BlockPos> felled = plans.felled(zone.id());
+                Set<BlockPos> felled = new LinkedHashSet<>(plans.felled(zone.id()));
+                List<BlockPos> stores = ForestryStore.positions(level, zone.cells());
                 List<BlockPos> ordered = zone.cells().stream().sorted(SCAN_ORDER).toList();
                 int treeCount = 0;
                 Set<ResourceLocation> kinds = new LinkedHashSet<>();
                 int saplingCount = 0;
+                int standSaplings = 0;
                 int standCells = 0;
                 int nurseryCells = 0;
+                int felledSites = 0;
                 Set<BlockPos> seenLogs = new HashSet<>();
                 List<ForestryJob> zoneNursery = new ArrayList<>();
                 List<ForestryJob> zoneReplant = new ArrayList<>();
                 List<ForestryJob> zoneLogging = new ArrayList<>();
+                List<ForestryJob> zoneThinning = new ArrayList<>();
+                List<ForestryJob> zoneSelection = new ArrayList<>();
                 List<ForestryJob> zoneSkid = new ArrayList<>();
+                List<ForestryJob> zoneBuck = new ArrayList<>();
                 List<ForestryJob> zoneRenewal = new ArrayList<>();
+                List<ForestryJob> zoneTidy = new ArrayList<>();
+                Map<String, List<BlockPos>> plantEligible = new LinkedHashMap<>();
+                Map<String, List<BlockPos>> renewEligible = new LinkedHashMap<>();
+                List<BlockPos> recovered = new ArrayList<>();
+                ResourceLocation seedSpecies = ForestryTrees.saplingId(species);
                 for (BlockPos cell : ordered) {
                     if (!Loaded.around(level, cell, 2)) {
                         continue;
@@ -487,6 +580,9 @@ public final class ForestryPresence implements HoldingKind {
                     boolean sapling = standing != null && ForestryTrees.isSapling(standing);
                     if (sapling) {
                         saplingCount++;
+                        if (!nurseryParcel) {
+                            standSaplings++;
+                        }
                         kinds.add(ForestryTrees.canonical(BuiltInRegistries.BLOCK.getKey(standing.getBlock())));
                     }
                     Optional<ForestryTrees.Trunk> trunk = nurseryParcel
@@ -507,37 +603,43 @@ public final class ForestryPresence implements HoldingKind {
                     WorldPos ground = WorldPos.of(level, cell);
                     if (nurseryParcel) {
                         nurseryAllowed.add(cell);
-                        if (!sapling && ForestryTrees.canPlant(level, cell, species)) {
+                        if (!sapling && ForestryTrees.canPlant(level, cell, seedSpecies)) {
                             ForestryTrees.footings(level, base, footed).ifPresent(stances ->
-                                zoneNursery.add(new ForestryJob(zone.id(), species, ground, List.of(cell),
-                                    List.of(), stances, cell, cell, parcelRole, parcelId)));
+                                zoneNursery.add(new ForestryJob(zone.id(), seedSpecies, ground, List.of(cell),
+                                    List.of(), stances, cell, cell, parcelRole, parcelId, stores)));
                         }
                         continue;
                     }
+                    if (excluded.contains(cell)) {
+                        continue;
+                    }
                     loggingAllowed.add(cell);
+                    thinningAllowed.add(cell);
+                    selectionAllowed.add(cell);
                     replantAllowed.add(cell);
                     skidAllowed.add(cell);
+                    buckAllowed.add(cell);
+                    renewalAllowed.add(cell);
+                    tidyAllowed.add(cell);
                     boolean isFelled = felled.contains(cell);
+                    if (isFelled && loadedBase && (sapling || trunk.isPresent())) {
+                        recovered.add(cell);
+                        felled.remove(cell);
+                        isFelled = false;
+                    }
                     if (isFelled) {
-                        renewalAllowed.add(cell);
+                        felledSites++;
                     }
-                    if (trunk.isPresent() && !isFelled && ForestryTrees.matches(species, trunk.get().log())) {
-                        ForestryTrees.Trunk found = trunk.get();
-                        List<BlockPos> canopy = Felling.canopy(level, found.cells());
-                        ForestryTrees.footings(level, found.base(), footed).ifPresent(stances ->
-                            zoneLogging.add(new ForestryJob(zone.id(), species, ground,
-                                found.cells(), canopy, stances, cell, found.base(), parcelRole, parcelId)));
+                    if (!isFelled && trunk.isEmpty() && !sapling && ForestryTrees.canPlant(level, cell, seedSpecies)) {
+                        plantEligible.computeIfAbsent(parcelId, ignored -> new ArrayList<>()).add(cell);
                     }
-                    if (!isFelled && trunk.isEmpty() && !sapling && ForestryTrees.canPlant(level, cell, species)) {
+                    if (isFelled && trunk.isEmpty() && !sapling && ForestryTrees.canPlant(level, cell, seedSpecies)) {
+                        renewEligible.computeIfAbsent(parcelId, ignored -> new ArrayList<>()).add(cell);
+                    }
+                    if (standing != null && TreeSpecies.isUnderstory(standing)) {
                         ForestryTrees.footings(level, base, footed).ifPresent(stances ->
-                            zoneReplant.add(new ForestryJob(zone.id(), species, ground, List.of(cell),
-                                List.of(), stances, cell, cell, parcelRole, parcelId)));
-                    }
-                    if (isFelled && renew && trunk.isEmpty() && !sapling
-                            && ForestryTrees.canPlant(level, cell, species)) {
-                        ForestryTrees.footings(level, base, footed).ifPresent(stances ->
-                            zoneRenewal.add(new ForestryJob(zone.id(), species, ground, List.of(cell),
-                                List.of(), stances, cell, cell, parcelRole, parcelId)));
+                            zoneTidy.add(new ForestryJob(zone.id(), seedSpecies, ground, List.of(cell),
+                                List.of(), stances, cell, cell, parcelRole, parcelId, stores)));
                     }
                     if (loadedBase) {
                         List<ItemEntity> items = level.getEntitiesOfClass(ItemEntity.class, new AABB(base),
@@ -545,25 +647,106 @@ public final class ForestryPresence implements HoldingKind {
                                 && entity.getItem().is(ItemTags.LOGS));
                         if (!items.isEmpty()) {
                             BlockPos itemPos = items.getFirst().blockPosition();
-                            ForestryTrees.footings(level, base, footed).ifPresent(stances ->
-                                zoneSkid.add(new ForestryJob(zone.id(), species, ground, List.of(itemPos),
-                                    List.of(), stances, cell, itemPos, parcelRole, parcelId)));
+                            if (isFelled) {
+                                ForestryTrees.footings(level, base, footed).ifPresent(stances ->
+                                    zoneBuck.add(new ForestryJob(zone.id(), seedSpecies, ground, List.of(cell),
+                                        List.of(), stances, cell, cell, parcelRole, parcelId, stores)));
+                            } else {
+                                ForestryTrees.footings(level, base, footed).ifPresent(stances ->
+                                    zoneSkid.add(new ForestryJob(zone.id(), seedSpecies, ground, List.of(itemPos),
+                                        List.of(), stances, cell, itemPos, parcelRole, parcelId, stores)));
+                            }
                         }
                     }
                 }
-                int keep = intensity <= 0 ? 0
-                    : Math.min(zoneLogging.size(),
-                        Math.max(1, (int) Math.ceil(zoneLogging.size() * intensity / 100.0D)));
-                List<ForestryJob> chosen = zoneLogging.size() <= keep
-                    ? zoneLogging : zoneLogging.subList(0, keep);
-                loggingJobs.addAll(chosen);
+                for (BlockPos cell : recovered) {
+                    plans.clearFelled(zone.id(), cell);
+                }
+                int standingTrees = 0;
+                int plannedHarvest = 0;
+                for (Parcel parcel : parts.byRole(ParcelRoles.FOREST_STAND)) {
+                    String parcelId = parcel.id();
+                    String parcelRole = parcel.scopeRole();
+                    StandInventory inventory = scanner.inventory(zone.id(), parcelId).orElse(null);
+                    if (inventory != null) {
+                        standingTrees += inventory.treeCount();
+                        ForestryPlanning.HarvestSelection selection = ForestryPlanning.chooseHarvest(inventory, plan);
+                        boolean thin = plan.harvestMethod().equals(ForestryWork.THINNING);
+                        for (TreeRef tree : selection.chosen()) {
+                            BlockPos root = tree.root();
+                            if (felled.contains(root) || Facilities.protectedAt(level, root)
+                                    || Facilities.protectedAt(level, tree.base())) {
+                                continue;
+                            }
+                            String jobRole = parts.parcelAt(root).map(Parcel::scopeRole).orElse(parcelRole);
+                            String jobParcel = parts.parcelAt(root).map(Parcel::scopeId).orElse(parcelId);
+                            WorldPos ground = WorldPos.of(level, root);
+                            ResourceLocation treeSpecies = tree.species().sapling();
+                            List<BlockPos> trunkCells = tree.trunk();
+                            List<BlockPos> canopy = tree.canopy();
+                            boolean selected = plans.isSelected(zone.id(), root);
+                            ForestryTrees.footings(level, tree.base(), footed).ifPresent(stances -> {
+                                if (thin) {
+                                    zoneThinning.add(new ForestryJob(zone.id(), treeSpecies, ground, trunkCells,
+                                        canopy, stances, root, root, jobRole, jobParcel, stores));
+                                } else {
+                                    zoneLogging.add(new ForestryJob(zone.id(), treeSpecies, ground, trunkCells,
+                                        canopy, stances, root, root, jobRole, jobParcel, stores));
+                                }
+                                if (!selected) {
+                                    zoneSelection.add(new ForestryJob(zone.id(), treeSpecies, ground, trunkCells,
+                                        canopy, stances, root, root, jobRole, jobParcel, stores));
+                                }
+                            });
+                            plannedHarvest++;
+                        }
+                    }
+                    List<BlockPos> plantCells = plantEligible.getOrDefault(parcelId, List.of());
+                    for (ForestryPlanning.PlantSlot slot
+                            : ForestryPlanning.planPlanting(parcel.cells(), excluded, plantCells, plan, seedSpecies)) {
+                        BlockPos cell = slot.cell();
+                        if (Facilities.protectedAt(level, cell) || Facilities.protectedAt(level, cell.above())
+                                || !ForestryTrees.canPlant(level, cell, slot.species())) {
+                            continue;
+                        }
+                        WorldPos ground = WorldPos.of(level, cell);
+                        ForestryTrees.footings(level, cell.above(), footed).ifPresent(stances ->
+                            zoneReplant.add(new ForestryJob(zone.id(), slot.species(), ground, List.of(cell),
+                                List.of(), stances, cell, cell, parcelRole, parcelId, stores)));
+                    }
+                    List<BlockPos> renewCells = renewEligible.getOrDefault(parcelId, List.of());
+                    for (ForestryPlanning.PlantSlot slot
+                            : ForestryPlanning.planPlanting(parcel.cells(), excluded, renewCells, plan, seedSpecies)) {
+                        BlockPos cell = slot.cell();
+                        if (Facilities.protectedAt(level, cell) || Facilities.protectedAt(level, cell.above())
+                                || !ForestryTrees.canPlant(level, cell, slot.species())) {
+                            continue;
+                        }
+                        WorldPos ground = WorldPos.of(level, cell);
+                        ForestryTrees.footings(level, cell.above(), footed).ifPresent(stances ->
+                            zoneRenewal.add(new ForestryJob(zone.id(), slot.species(), ground, List.of(cell),
+                                List.of(), stances, cell, cell, parcelRole, parcelId, stores)));
+                    }
+                }
+                int harvestJobs = zoneLogging.size() + zoneThinning.size();
+                int plannedRetain = Math.max(0, standingTrees - plannedHarvest);
+                int stock = standingTrees + felledSites + standSaplings;
+                int standingPercent = stock <= 0 ? 0 : (int) Math.round(100.0D * standingTrees / stock);
+                boolean recovering = felledSites > 0 || !zoneRenewal.isEmpty() || standSaplings > 0;
+                loggingJobs.addAll(zoneLogging);
+                thinningJobs.addAll(zoneThinning);
+                selectionJobs.addAll(zoneSelection);
                 nurseryJobs.addAll(zoneNursery);
                 replantJobs.addAll(zoneReplant);
                 skidJobs.addAll(zoneSkid);
+                buckJobs.addAll(zoneBuck);
                 renewalJobs.addAll(zoneRenewal);
+                tidyJobs.addAll(zoneTidy);
                 nextSummaries.put(zone.id(), new Summary(species, intensity, renew, treeCount, kinds.size(),
                     saplingCount, standCells, nurseryCells, zoneNursery.size(), zoneReplant.size(),
-                    chosen.size(), zoneSkid.size(), zoneRenewal.size()));
+                    harvestJobs, zoneSkid.size(), zoneRenewal.size(), zoneSelection.size(), zoneBuck.size(),
+                    zoneTidy.size(), plannedHarvest, plannedRetain, zoneRenewal.size(), standingPercent,
+                    recovering));
                 styles.observe(level, zone);
             }
         }
@@ -571,13 +754,18 @@ public final class ForestryPresence implements HoldingKind {
         scanner.retain(present);
         plans.retainFelled(presentCells);
         plans.retainMarkers(presentCells);
+        plans.retainSelected(presentCells);
         summaries.clear();
         summaries.putAll(nextSummaries);
         nursery.settle(nurseryJobs, nurseryAllowed);
         replanting.settle(replantJobs, replantAllowed);
         logging.settle(loggingJobs, loggingAllowed);
+        thinning.settle(thinningJobs, thinningAllowed);
+        selection.settle(selectionJobs, selectionAllowed);
         skidding.settle(skidJobs, skidAllowed);
+        bucking.settle(buckJobs, buckAllowed);
         renewal.settle(renewalJobs, renewalAllowed);
+        tidying.settle(tidyJobs, tidyAllowed);
         announce(server);
         keepState();
     }

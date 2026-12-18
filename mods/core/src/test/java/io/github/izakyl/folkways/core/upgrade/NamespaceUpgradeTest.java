@@ -37,7 +37,7 @@ public final class NamespaceUpgradeTest {
 
     @Test
     public void versionFourRewritesOnlyDeclaredIdsOnEverySurface() {
-        assertEquals(17, DataVersion.CURRENT);
+        assertEquals(18, DataVersion.CURRENT);
         for (Surface surface : Surface.values()) {
             CompoundTag raw = new CompoundTag();
             raw.putInt("folkways_carving:resolution", 8);

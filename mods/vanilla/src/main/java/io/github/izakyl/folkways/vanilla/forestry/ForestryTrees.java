@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.world.api.Footing;
 import io.github.izakyl.folkways.core.world.api.Reach;
 import io.github.izakyl.folkways.core.world.api.Stances;
 import io.github.izakyl.folkways.vanilla.farming.Felling;
+import io.github.izakyl.folkways.vanilla.forestry.stand.TreeSpecies;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,21 @@ final class ForestryTrees {
         String path = species.getPath();
         int slash = path.indexOf('/');
         return slash < 0 ? species : species.withPath(path.substring(0, slash));
+    }
+
+    /** The sapling item/block id for a plan species setting, whether it names the species or its sapling. */
+    static ResourceLocation saplingId(ResourceLocation species) {
+        if (species == null) {
+            return ResourceLocation.withDefaultNamespace("oak_sapling");
+        }
+        ResourceLocation canonical = TreeSpecies.canonicalSpeciesId(canonical(species));
+        return TreeSpecies.byId(canonical).map(TreeSpecies::sapling).orElseGet(() -> {
+            String path = canonical.getPath();
+            if (path.equals("mangrove")) {
+                return ResourceLocation.fromNamespaceAndPath(canonical.getNamespace(), "mangrove_propagule");
+            }
+            return ResourceLocation.fromNamespaceAndPath(canonical.getNamespace(), path + "_sapling");
+        });
     }
 
     /** The log a species choice aims at, or null when the species is unknown and any log may be felled. */

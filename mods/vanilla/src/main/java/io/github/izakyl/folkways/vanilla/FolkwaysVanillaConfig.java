@@ -32,6 +32,7 @@ public final class FolkwaysVanillaConfig {
     private static final ModConfigSpec.IntValue MAX_FARM_CELLS;
     private static final ModConfigSpec.IntValue MAX_FORESTRY_CELLS;
     private static final ModConfigSpec.IntValue FORESTRY_SCAN_BUDGET;
+    private static final ModConfigSpec.IntValue FORESTRY_MIN_STANDING;
     private static final ModConfigSpec.IntValue MAX_GROUNDWORK_CELLS;
     private static final ModConfigSpec.IntValue MAX_PATROL_POINTS;
     private static final ModConfigSpec.IntValue PATROL_WARD_RADIUS;
@@ -118,6 +119,10 @@ public final class FolkwaysVanillaConfig {
             .comment("Stand cells examined per colony per forestry sweep, shared across its stands. Stand",
                 "scanning is incremental: a large forest spreads its reading over several sweeps.")
             .defineInRange("forestryScanBudget", 64, 0, 16_384);
+        FORESTRY_MIN_STANDING = BUILDER
+            .comment("Fewest standing trees left behind after a stand's harvest when it holds more than one",
+                "tree. The plan's retention rate is the other lower bound; a stand is never cut clear.")
+            .defineInRange("forestryMinStanding", 1, 0, 256);
         MAX_GROUNDWORK_CELLS = BUILDER
             .comment("Largest box a player may mark out to clear, fill, weed, fell or haul from, in cells. It",
                 "is walked cell by cell when work is looked for, so a deep box costs more to keep watch on",
@@ -365,6 +370,10 @@ public final class FolkwaysVanillaConfig {
 
     public static int forestryScanBudget() {
         return read(FORESTRY_SCAN_BUDGET);
+    }
+
+    public static int forestryMinStanding() {
+        return read(FORESTRY_MIN_STANDING);
     }
 
     public static int maxGroundworkCells() {

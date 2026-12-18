@@ -1269,5 +1269,13 @@
   "folkways.forestry.node.timber": "用材林分",
   "folkways.forestry.node.nursery": "苗圃",
   "folkways.forestry.node.mixed": "混交林",
-  "folkways.forestry.migration.notice": "已将 %s 个旧树苗农场区域迁移为林场。"
+  "folkways.forestry.migration.notice": "已将 %s 个旧树苗农场区域迁移为林场。",
+  "folkways.doing.folkways_vanilla.selecting": "标记采伐木",
+  "folkways.doing.folkways_vanilla.bucking": "造材归堆",
+  "folkways.doing.folkways_vanilla.thinning": "疏伐林分",
+  "folkways.doing.folkways_vanilla.tidying_understory": "清理林下植被",
+  "folkways.forestry.card.harvest_plan": "计划采伐：%s，保留：%s，更新：%s",
+  "folkways.forestry.card.standing_percent": "实际立木：%s%%",
+  "folkways.forestry.card.recovery_active": "恢复期：进行中",
+  "folkways.forestry.card.recovery_clear": "恢复期：无"
 }

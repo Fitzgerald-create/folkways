@@ -147,6 +147,30 @@ abstract class ForestryNode implements Node {
         return FacilityOutputs.settle(level, source, facility, job.cell(), spec.doing(), produced);
     }
 
+    // Merges identical produced stacks into one before M21 settlement so an output-count bonus applies to the
+    // whole batch instead of rounding away on one-log stacks.
+    static List<ItemStack> mergeProduced(List<ItemStack> produced) {
+        List<ItemStack> merged = new ArrayList<>();
+        for (ItemStack stack : produced) {
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            ItemStack match = null;
+            for (ItemStack held : merged) {
+                if (ItemStack.isSameItemSameComponents(held, stack)) {
+                    match = held;
+                    break;
+                }
+            }
+            if (match == null) {
+                merged.add(stack.copy());
+            } else {
+                match.grow(stack.getCount());
+            }
+        }
+        return List.copyOf(merged);
+    }
+
     // Plants the job's target sapling on every cell it names, using one supplied sapling per planted cell.
     final Outcome plant(ServerLevel level, Worker who, ForestryJob job) {
         ItemSpec seedSpec = ItemSpec.of(ForestryTrees.canonical(job.species()));

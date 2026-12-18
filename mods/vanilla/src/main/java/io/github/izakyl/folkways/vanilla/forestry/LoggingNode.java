@@ -33,13 +33,18 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.ItemAbilities;
 
-final class LoggingNode extends ForestryNode {
+/** Felling one selected tree: logs are the sole main output and are settled through M21, then stowed. */
+class LoggingNode extends ForestryNode {
 
     private static final int CANOPY_KINDS = 5;
     private static final ToolNeed AXE = new ToolNeed.Ability(ItemAbilities.AXE_DIG);
     private static final ItemSpec LOGS = ItemSpec.of(ItemTags.LOGS);
 
     LoggingNode(Chore chore) {
+        this(chore, ForestryContent.LOGGING);
+    }
+
+    LoggingNode(Chore chore, ResourceLocation doing) {
         super(ForestryNode.declare(chore, Workload.Once.of(
                 ForestryContent.ticksFor(ForestryContent.LOG_TICKS_PER_LOG, chore.job().cells().size()
                     + chore.job().canopy().size()
@@ -47,7 +52,7 @@ final class LoggingNode extends ForestryNode {
                 FarmingContent::haste))
             .tools(ToolUse.preferred(AXE)).gesture(BreakingProgress.MINING)
             .focus(chore.job().cells().getFirst())
-            .leaves(leaves(chore)).doing(ForestryContent.LOGGING).done(), chore);
+            .leaves(leaves(chore)).doing(doing).done(), chore);
     }
 
     private static List<Amount> leaves(Chore chore) {
@@ -58,7 +63,7 @@ final class LoggingNode extends ForestryNode {
 
     @Override
     Outcome work(ServerLevel level, Worker who, ForestryJob tree) {
-        List<ItemStack> logs = new ArrayList<>();
+        List<ItemStack> logDrops = new ArrayList<>();
         List<WorkNoise> heard = new ArrayList<>();
         Set<Block> voiced = new HashSet<>();
         if (java.util.stream.Stream.concat(tree.cells().stream(), tree.canopy().stream())
@@ -73,7 +78,7 @@ final class LoggingNode extends ForestryNode {
             if (!Felling.attachment(state)) {
                 continue;
             }
-            logs.addAll(ForestryTrees.take(level, who.body(), vine, state, who.held(AXE)));
+            takeLogs(level, who, AXE, vine, state, logDrops);
             shed(heard, voiced, vine, state);
         }
         int cut = 0;
@@ -89,7 +94,7 @@ final class LoggingNode extends ForestryNode {
             if (!ForestryTrees.matches(tree.species(), log)) {
                 continue;
             }
-            logs.addAll(ForestryTrees.take(level, who.body(), cell, state, who.held(AXE)));
+            takeLogs(level, who, AXE, cell, state, logDrops);
             shed(heard, voiced, cell, state);
             cut++;
         }
@@ -101,14 +106,46 @@ final class LoggingNode extends ForestryNode {
             if (!Felling.leaf(state)) {
                 continue;
             }
-            logs.addAll(ForestryTrees.take(level, who.body(), leaf, state, who.held(AXE)));
+            takeLogs(level, who, AXE, leaf, state, logDrops);
             shed(heard, voiced, leaf, state);
         }
-        if (cut == 0 && logs.isEmpty()) {
+        if (cut == 0 && logDrops.isEmpty()) {
             return refuse(FarmRefusal.NOTHING_TO_WORK);
         }
-        return new Outcome.Done(List.copyOf(heard), mainOutput(level, FacilityOutputs.FORESTRY, logs),
-            Optional.of(new Xp(ForestryContent.trade(), Math.max(1, cut))));
+        List<ItemStack> settled = mainOutput(level, FacilityOutputs.FORESTRY, mergeProduced(logDrops));
+        List<ItemStack> left = stow(level, tree, settled);
+        return new Outcome.Done(List.copyOf(heard), left, Optional.of(new Xp(ForestryContent.trade(), Math.max(1, cut))));
+    }
+
+    // Leaves and attached growth shed their foliage without becoming secondary products; only logs are output.
+    private static void takeLogs(ServerLevel level, Worker who, ToolNeed axe, BlockPos cell, BlockState state,
+            List<ItemStack> logDrops) {
+        List<ItemStack> drops = ForestryTrees.take(level, who.body(), cell, state, who.held(axe));
+        for (ItemStack stack : drops) {
+            if (!stack.isEmpty() && stack.is(ItemTags.LOGS)) {
+                logDrops.add(stack);
+            }
+        }
+    }
+
+    // Each settled log goes into the facility's existing storage blocks when it has any; what does not fit returns
+    // to the worker's pack, which keeps the no-storage path working.
+    private static List<ItemStack> stow(ServerLevel level, ForestryJob tree, List<ItemStack> settled) {
+        if (tree.stores().isEmpty()) {
+            return List.copyOf(settled);
+        }
+        List<ItemStack> left = new ArrayList<>();
+        for (ItemStack stack : settled) {
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ItemStack copy = stack.copy();
+            ForestryStore.deposit(level, tree.stores(), copy);
+            if (!copy.isEmpty()) {
+                left.add(copy);
+            }
+        }
+        return List.copyOf(left);
     }
 
     private static void shed(List<WorkNoise> heard, Set<Block> voiced, BlockPos cell, BlockState state) {

@@ -53,6 +53,16 @@ public final class ForestryWork {
         "folkways.forestry.work.tidy_understory");
     public static final ForestryWork REPLENISH_STAND = define("replenish_stand", Category.TASK,
         "folkways.forestry.work.replenish_stand");
+    public static final ForestryWork SELECT_TREE = define("select_tree", Category.TASK,
+        "folkways.forestry.work.select_tree");
+    public static final ForestryWork FELL_TREE = define("fell_tree", Category.TASK,
+        "folkways.forestry.work.fell_tree");
+    public static final ForestryWork BUCK_LOGS = define("buck_logs", Category.TASK,
+        "folkways.forestry.work.buck_logs");
+    public static final ForestryWork HAUL_LOG = define("haul_log", Category.TASK,
+        "folkways.forestry.work.haul_log");
+    public static final ForestryWork PLANT_SAPLING = define("plant_sapling", Category.TASK,
+        "folkways.forestry.work.plant_sapling");
 
     private final ResourceLocation id;
     private final Category category;

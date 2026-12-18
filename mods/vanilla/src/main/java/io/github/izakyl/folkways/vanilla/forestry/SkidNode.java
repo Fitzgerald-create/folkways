@@ -16,7 +16,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 
-final class SkidNode extends ForestryNode {
+class SkidNode extends ForestryNode {
 
     SkidNode(Chore chore) {
         super(ForestryNode.declare(chore, Workload.Once.of(
@@ -39,7 +39,11 @@ final class SkidNode extends ForestryNode {
         ItemEntity entity = found.getFirst();
         ItemStack stack = entity.getItem().copy();
         entity.discard();
-        return new Outcome.Done(List.of(WorkNoise.stowed()), List.of(stack),
-            Optional.of(new Xp(ForestryContent.trade(), Math.max(1, stack.getCount()))));
+        ItemStack left = stack.copy();
+        ForestryStore.deposit(level, job.stores(), left);
+        List<ItemStack> made = left.isEmpty() ? List.of() : List.of(left);
+        int handled = Math.max(1, stack.getCount());
+        return new Outcome.Done(List.of(WorkNoise.stowed()), made,
+            Optional.of(new Xp(ForestryContent.trade(), handled)));
     }
 }

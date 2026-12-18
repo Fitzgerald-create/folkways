@@ -109,7 +109,7 @@ public record StandPlan(int harvestIntensity, double retentionRate, Set<Resource
     }
 
     public static StandPlan scenic() {
-        return new StandPlan(30, 0.65D, Set.of(), Set.of(), ForestryWork.SELECTION, ForestryWork.MIXED,
+        return new StandPlan(30, 0.65D, Set.of(), Set.of(), ForestryWork.SELECTION, ForestryWork.NATURAL,
             Set.of(), 0.02D, PlantingPattern.GROUP_MIXED);
     }
 
@@ -186,6 +186,25 @@ public record StandPlan(int harvestIntensity, double retentionRate, Set<Resource
 
     public int retentionPercent() {
         return (int) Math.round(retentionRate * 100.0D);
+    }
+
+    /**
+     * Whether gaps are planted by hand. Timber-biased (higher-intensity) mixed plans lean artificial; mixed wood
+     * and scenic plans lean natural; a natural method or natural pattern never plants by hand.
+     */
+    public boolean plantsByHand() {
+        if (regenerationMethod.equals(ForestryWork.NATURAL) || plantingPattern == PlantingPattern.NATURAL) {
+            return false;
+        }
+        if (regenerationMethod.equals(ForestryWork.PLANTING)) {
+            return true;
+        }
+        return harvestIntensity >= DEFAULT_INTENSITY;
+    }
+
+    /** Whether unplanted ground is left for natural regeneration (natural or mixed regeneration). */
+    public boolean leavesNaturalRegeneration() {
+        return !regenerationMethod.equals(ForestryWork.PLANTING);
     }
 
     /** Empty target species means any species in the stand is a harvest target. */

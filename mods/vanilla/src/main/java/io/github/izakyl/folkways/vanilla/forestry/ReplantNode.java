@@ -9,7 +9,7 @@ import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 
-final class ReplantNode extends ForestryNode {
+class ReplantNode extends ForestryNode {
 
     ReplantNode(Chore chore) {
         super(ForestryNode.declare(chore, Workload.Once.of(

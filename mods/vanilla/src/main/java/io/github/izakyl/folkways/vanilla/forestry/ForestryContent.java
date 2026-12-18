@@ -42,6 +42,18 @@ public final class ForestryContent {
     public static final ResourceLocation RENEWAL =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "renewal");
 
+    public static final ResourceLocation SELECTING =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "selecting");
+
+    public static final ResourceLocation BUCKING =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "bucking");
+
+    public static final ResourceLocation THINNING =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "thinning");
+
+    public static final ResourceLocation TIDYING =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "tidying_understory");
+
     public static final String CROP = "crop";
     public static final String INTENSITY = "intensity";
     public static final String RENEW = "renew";

@@ -22,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 final class ForestryPlans {
 
-    static final int FORMAT = 2;
+    static final int FORMAT = 3;
     private static final String TAG_FORMAT = "format";
     private static final String TAG_MIGRATION = "migration";
     private static final String TAG_DONE = "done";
@@ -40,6 +40,7 @@ final class ForestryPlans {
     private static final String TAG_PLAN = "plan";
     private static final String TAG_EXCLUSIONS = "exclusions";
     private static final String TAG_RETAINED = "retained";
+    private static final String TAG_SELECTED = "selected";
 
     record Migrated(UUID zone, ResourceLocation dimension, ResourceLocation species, int cells, int parcels) {
     }
@@ -55,6 +56,7 @@ final class ForestryPlans {
     private final Map<UUID, StandPlan> standPlans = new LinkedHashMap<>();
     private final Map<UUID, Set<BlockPos>> exclusions = new LinkedHashMap<>();
     private final Map<UUID, Set<BlockPos>> retained = new LinkedHashMap<>();
+    private final Map<UUID, Set<BlockPos>> selected = new LinkedHashMap<>();
     private boolean changed;
 
     ForestryPlans() {
@@ -99,6 +101,7 @@ final class ForestryPlans {
         }
         loadMarkers(reader, TAG_EXCLUSIONS, loaded.exclusions);
         loadMarkers(reader, TAG_RETAINED, loaded.retained);
+        loadMarkers(reader, TAG_SELECTED, loaded.selected);
         loaded.changed = false;
         return loaded;
     }
@@ -153,6 +156,7 @@ final class ForestryPlans {
         writer.children(TAG_STAND_PLANS, planTags, tag -> tag);
         saveMarkers(writer, TAG_EXCLUSIONS, exclusions);
         saveMarkers(writer, TAG_RETAINED, retained);
+        saveMarkers(writer, TAG_SELECTED, selected);
         return writer.tag();
     }
 
@@ -340,6 +344,69 @@ final class ForestryPlans {
                 removed = true;
                 if (entry.getValue().isEmpty()) {
                     retained.remove(entry.getKey());
+                }
+            }
+        }
+        if (removed) {
+            changed = true;
+        }
+    }
+
+
+    Set<BlockPos> selected(UUID zone) {
+        Set<BlockPos> cells = selected.get(zone);
+        return cells == null ? Set.of() : Set.copyOf(cells);
+    }
+
+    boolean isSelected(UUID zone, BlockPos cell) {
+        Set<BlockPos> cells = selected.get(zone);
+        return cells != null && cells.contains(cell);
+    }
+
+    void setSelected(UUID zone, BlockPos cell, boolean present) {
+        setMarker(selected, zone, cell, present);
+    }
+
+    void clearSelected(UUID zone, BlockPos cell) {
+        setMarker(selected, zone, cell, false);
+    }
+
+    /** Replaces the marked selection of a zone with the given set, keeping only cells present. */
+    void replaceSelected(UUID zone, Set<BlockPos> cells, Set<BlockPos> present) {
+        Set<BlockPos> kept = new LinkedHashSet<>();
+        for (BlockPos cell : cells) {
+            if (present.contains(cell)) {
+                kept.add(cell.immutable());
+            }
+        }
+        Set<BlockPos> existing = selected.get(zone);
+        if (kept.isEmpty()) {
+            if (existing != null && selected.remove(zone) != null) {
+                changed = true;
+            }
+            return;
+        }
+        if (existing == null || !existing.equals(kept)) {
+            selected.put(zone, kept);
+            changed = true;
+        }
+    }
+
+    /** Drops selection markers of known zones to the zone cells they still cover. */
+    void retainSelected(Map<UUID, Set<BlockPos>> present) {
+        boolean removed = false;
+        for (Map.Entry<UUID, Set<BlockPos>> entry : new ArrayList<>(selected.entrySet())) {
+            Set<BlockPos> kept = present.get(entry.getKey());
+            if (kept == null) {
+                if (selected.remove(entry.getKey()) != null) {
+                    removed = true;
+                }
+                continue;
+            }
+            if (entry.getValue().removeIf(cell -> !kept.contains(cell))) {
+                removed = true;
+                if (entry.getValue().isEmpty()) {
+                    selected.remove(entry.getKey());
                 }
             }
         }
