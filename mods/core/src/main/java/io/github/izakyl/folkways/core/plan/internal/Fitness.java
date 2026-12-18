@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.plan.internal;
 
+import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
 import io.github.izakyl.folkways.core.work.api.NodeSpec;
 import io.github.izakyl.folkways.core.work.support.Tools;
 import java.util.List;
@@ -39,6 +40,9 @@ final class Fitness {
             return Optional.of(Unfit.BOUND_ELSEWHERE);
         }
         for (NodeSpec step : work.steps()) {
+            if (WorkAssignmentResolver.refuses(hand.assignments(), step.facility())) {
+                return Optional.of(Unfit.NOT_ASSIGNED);
+            }
             if (step.facility().filter(facility -> !hand.operators().allows(facility)).isPresent()) {
                 return Optional.of(Unfit.NOT_ASSIGNED);
             }

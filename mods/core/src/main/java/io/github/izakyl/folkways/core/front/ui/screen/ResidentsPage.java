@@ -12,11 +12,19 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import io.github.izakyl.folkways.core.assignment.api.AssignmentState;
+import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
+import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
+import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
 import io.github.izakyl.folkways.core.card.api.notice.Notice;
 import io.github.izakyl.folkways.core.card.api.notice.Sentence;
+import io.github.izakyl.folkways.core.card.client.ClientCards;
+import io.github.izakyl.folkways.core.card.net.CardOrders;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.effect.perk.PerkPool;
+import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.facility.api.Operators;
+import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.ResidentLines;
 import io.github.izakyl.folkways.core.front.api.ui.Bay;
 import io.github.izakyl.folkways.core.front.api.ui.Children;
@@ -46,9 +54,11 @@ import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -104,6 +114,8 @@ public final class ResidentsPage implements Draw {
     private UIElement tracksHeading;
     private UIElement sharedHeading;
     private Perks sharedPerks;
+    // Facilities the player picked for a batch state on the selected resident's detail, held only while it is open.
+    private final Set<UUID> picked = new LinkedHashSet<>();
     private final Map<ResourceLocation, Track> tradeTracks = new LinkedHashMap<>();
     private final Map<VocationGroup, UIElement> groupHeadings = new LinkedHashMap<>();
     private UIElement doing;
@@ -262,6 +274,96 @@ public final class ResidentsPage implements Draw {
             fixed(NAME_WIDTH).setText(Component.translatable("folkways.ui.residents.name")),
             fixed(DOING_WIDTH).setText(Component.translatable("folkways.ui.residents.doing")),
             columns.header());
+    }
+
+    private void pressBatch(UUID colony, UUID resident, AssignmentState state) {
+        if (picked.isEmpty()) {
+            return;
+        }
+        String ids = String.join(",", picked.stream().map(UUID::toString).toList());
+        UUID facility = picked.iterator().next();
+        ClientCards.press(colony, facility, new CardOrders.Press.Set(-1, "resident_assignment_batch",
+            new Value.Text(resident + "/" + state.key() + "/" + ids)), ignored -> { });
+    }
+
+    private void pressState(UUID colony, UUID resident, UUID facility, AssignmentState state) {
+        ClientCards.press(colony, facility, new CardOrders.Press.Set(-1, "resident_assignment",
+            new Value.Text(resident + "/" + facility + "/" + state.key())), ignored -> { });
+    }
+
+    private static Button stateButton(AssignmentState option, boolean chosen, String token) {
+        Button button = new Button().setText(Component.translatable("folkways.assignment.state." + option.key()));
+        if (chosen) {
+            button.addClass("folkways_chosen");
+        }
+        button.layout(layout -> layout.flexShrink(0));
+        Tokens.name(button, token);
+        return button;
+    }
+
+    private UIElement facilityRow(UUID colony, UUID resident, CompoundTag entry, Component title,
+            Component where, Label place, boolean missing) {
+        UUID facility = entry.getUUID(ID);
+        Button pick = new Button().setText(Component.translatable(
+            picked.contains(facility) ? "folkways.assignment.picked" : "folkways.assignment.pick"));
+        if (picked.contains(facility)) {
+            pick.addClass("folkways_chosen");
+        }
+        pick.layout(layout -> layout.flexShrink(0));
+        pick.setOnClick(event -> {
+            boolean on = !picked.contains(facility);
+            if (on) {
+                picked.add(facility);
+            } else {
+                picked.remove(facility);
+            }
+            pick.setText(Component.translatable(on ? "folkways.assignment.picked" : "folkways.assignment.pick"));
+            if (on) {
+                pick.addClass("folkways_chosen");
+            } else {
+                pick.removeClass("folkways_chosen");
+            }
+        });
+        Tokens.name(pick, "folkways.resident.pick." + facility);
+        Label name = Rows.name(title);
+        if (where != null) {
+            name.style(style -> style.tooltips(title, where.copy().withStyle(ChatFormatting.GRAY)));
+        } else if (missing) {
+            name.style(style -> style.tooltips(Component.literal(facility.toString())));
+        }
+        UIElement strip = Rows.strip().addChildren(pick, name);
+        if (place != null) {
+            strip.addChildren(place);
+        }
+        if (!missing) {
+            boolean on = entry.getBoolean("selected");
+            Button toggle = new Button().setText(Component.translatable(
+                on ? "folkways.operators.selected" : "folkways.operators.unselected"));
+            if (on) {
+                toggle.addClass("folkways_chosen");
+            }
+            toggle.setOnClick(event -> ClientCards.press(colony, facility,
+                new CardOrders.Press.Set(-1, "resident_facilities", new Value.Text(resident + "/" + !on)),
+                ignored -> { }));
+            Tokens.name(toggle, "folkways.resident.facility." + facility);
+            strip.addChildren(toggle);
+        }
+        String state = entry.getString("state");
+        UIElement states = Rows.strip();
+        states.layout(layout -> layout.flexWrap(FlexWrap.WRAP));
+        for (AssignmentState option : AssignmentState.values()) {
+            Button button = stateButton(option, option.key().equals(state),
+                "folkways.resident.assignment." + facility + "." + option.key());
+            button.setOnClick(event -> pressState(colony, resident, facility, option));
+            states.addChildren(button);
+        }
+        Component note = Component.translatable(
+            "folkways.assignment.source." + (entry.getBoolean("override") ? "resident" : "default"));
+        if (entry.contains("conflict")) {
+            note = note.copy().append(" · ").append(Component.translatable(
+                "folkways.assignment.conflict." + entry.getString("conflict")));
+        }
+        return Rows.page().addChildren(strip, states, Rows.note(note));
     }
 
     private static Component vocationName(ResourceLocation trade) {
@@ -441,9 +543,14 @@ public final class ResidentsPage implements Draw {
         if (colony.isPresent()) {
             tag.putUUID("colony", colony.get().id());
             ListTag facilities = new ListTag();
-            var selected = Operators.read(colony.get()).residents()
-                .getOrDefault(body.get().id(), java.util.Set.of());
-            for (var facility : io.github.izakyl.folkways.core.facility.api.Operations.shown(colony.get())) {
+            var operators = Operators.read(colony.get());
+            var selected = operators.residents().getOrDefault(body.get().id(), java.util.Set.of());
+            var permits = operators.permissions(body.get().id());
+            ResidentAssignments assignments =
+                ResidentFacilityAssignments.read(colony.get()).forResident(body.get().id());
+            Set<UUID> listed = new LinkedHashSet<>();
+            for (var facility : Operations.shown(colony.get())) {
+                listed.add(facility.id());
                 CompoundTag entry = new CompoundTag();
                 entry.putUUID(ID, facility.id());
                 entry.put(NAME, Pages.text(player.registryAccess(), facility.title()));
@@ -453,9 +560,26 @@ public final class ResidentsPage implements Draw {
                     // A facility with no place of its own is told by its title alone.
                 }
                 entry.putBoolean("selected", selected.contains(facility.id()));
+                entry.putString("state", assignments.stateOf(facility.id()).key());
+                entry.putBoolean("override", assignments.overridden(facility.id()));
+                WorkAssignmentResolver.conflict(assignments, facility.id(), true, permits.allows(facility.id()))
+                    .ifPresent(reason -> entry.putString("conflict", reason));
                 facilities.add(entry);
             }
             tag.put("facilities", facilities);
+            ListTag missing = new ListTag();
+            for (UUID facility : assignments.facilities().keySet()) {
+                if (listed.contains(facility)) {
+                    continue;
+                }
+                CompoundTag entry = new CompoundTag();
+                entry.putUUID(ID, facility);
+                entry.putString("state", assignments.stateOf(facility).key());
+                entry.putBoolean("override", true);
+                entry.putString("conflict", "missing");
+                missing.add(entry);
+            }
+            tag.put("missing", missing);
         }
         ListTag tracks = new ListTag();
         for (ResourceLocation vocation : Vocations.ids()) {
@@ -689,6 +813,7 @@ public final class ResidentsPage implements Draw {
         }
         if (!open) {
             state.filled = "";
+            picked.clear();
             return;
         }
         String showing = compound.getString(ID);
@@ -705,6 +830,7 @@ public final class ResidentsPage implements Draw {
             selectDetailTab(0);
             nameField.setText(Pages.readText(registries, compound.get(NAME)).getString());
             state.filled = showing;
+            picked.clear();
         }
         if (detail != null) {
             detail.title(Pages.readText(registries, compound.get(NAME)));
@@ -718,6 +844,24 @@ public final class ResidentsPage implements Draw {
             UUID colony = compound.getUUID("colony");
             UUID resident = UUID.fromString(showing);
             ListTag list = compound.getList("facilities", Tag.TAG_COMPOUND);
+            ListTag missing = compound.getList("missing", Tag.TAG_COMPOUND);
+            Set<UUID> offered = new LinkedHashSet<>();
+            for (int index = 0; index < list.size(); index++) {
+                offered.add(list.getCompound(index).getUUID(ID));
+            }
+            for (int index = 0; index < missing.size(); index++) {
+                offered.add(missing.getCompound(index).getUUID(ID));
+            }
+            picked.retainAll(offered);
+            facilities.addChildren(Rows.note(Component.translatable("folkways.assignment.batch")));
+            UIElement batch = Rows.strip();
+            batch.layout(layout -> layout.flexWrap(FlexWrap.WRAP));
+            for (AssignmentState option : AssignmentState.values()) {
+                Button button = stateButton(option, false, "folkways.resident.assignment.batch." + option.key());
+                button.setOnClick(event -> pressBatch(colony, resident, option));
+                batch.addChildren(button);
+            }
+            facilities.addChildren(batch);
             // Two facilities of one title, two furnaces, are told apart by where they stand.
             Map<String, Integer> titles = new HashMap<>();
             for (int index = 0; index < list.size(); index++) {
@@ -725,32 +869,24 @@ public final class ResidentsPage implements Draw {
             }
             for (int index = 0; index < list.size(); index++) {
                 CompoundTag entry = list.getCompound(index);
-                UUID facility = entry.getUUID(ID);
-                boolean on = entry.getBoolean("selected");
-                Button toggle = new Button().setText(Component.translatable(
-                    on ? "folkways.operators.selected" : "folkways.operators.unselected"));
-                if (on) {
-                    toggle.addClass("folkways_chosen");
-                }
-                toggle.setOnClick(event -> io.github.izakyl.folkways.core.card.client.ClientCards.press(
-                    colony, facility, new io.github.izakyl.folkways.core.card.net.CardOrders.Press.Set(
-                        -1, "resident_facilities", new io.github.izakyl.folkways.core.facility.api.control.Value.Text(
-                            resident + "/" + !on)), ignored -> { }));
-                Tokens.name(toggle, "folkways.resident.facility." + facility);
                 Component title = Pages.readText(registries, entry.get(NAME));
-                Label name = Rows.name(title);
-                UIElement strip = Rows.strip().addChildren(name);
+                Label place = null;
                 if (entry.contains("at")) {
                     BlockPos at = BlockPos.of(entry.getLong("at"));
                     Component where = Component.translatable("folkways.book.facilities.at", at.getX(), at.getY(), at.getZ());
-                    name.style(style -> style.tooltips(title, where.copy().withStyle(ChatFormatting.GRAY)));
                     if (titles.getOrDefault(title.getString(), 0) > 1) {
-                        Label place = Rows.value(where);
+                        place = Rows.value(where);
                         place.textStyle(style -> style.textColor(Rows.QUIET));
-                        strip.addChildren(place);
                     }
+                    facilities.addChildren(facilityRow(colony, resident, entry, title, where, place, false));
+                } else {
+                    facilities.addChildren(facilityRow(colony, resident, entry, title, null, null, false));
                 }
-                facilities.addChildren(strip.addChildren(toggle));
+            }
+            for (int index = 0; index < missing.size(); index++) {
+                CompoundTag entry = missing.getCompound(index);
+                facilities.addChildren(facilityRow(colony, resident, entry, Component.translatable(
+                    "folkways.assignment.missing"), null, null, true));
             }
         }
         if (tracks == null) {

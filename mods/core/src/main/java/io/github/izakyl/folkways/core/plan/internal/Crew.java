@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.plan.internal;
 
 import io.github.izakyl.folkways.core.colony.api.KitRules;
+import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
 import io.github.izakyl.folkways.core.facility.api.Operators;
 import io.github.izakyl.folkways.core.resident.api.Licence;
 import io.github.izakyl.folkways.core.resident.api.Resident;
@@ -26,12 +27,21 @@ public record Crew(List<Hand> hands) {
     public record Hand(Resident who, WorldPos at, int packCells, int packCapacity, double pace,
                        List<Licence> licences, List<ItemStack> tools, Optional<UUID> holding,
                        List<ItemStack> cargo, ToolPolicy toolRules, PackSpace space, boolean personalOnly,
-                       Operators.Permissions operators) {
+                       Operators.Permissions operators, ResidentAssignments assignments) {
 
         public Hand {
             licences = List.copyOf(licences);
             tools = tools.stream().map(ItemStack::copy).toList();
             cargo = cargo.stream().map(ItemStack::copy).toList();
+            assignments = assignments == null ? ResidentAssignments.EMPTY : assignments;
+        }
+
+        public Hand(Resident who, WorldPos at, int packCells, int packCapacity, double pace,
+                    List<Licence> licences, List<ItemStack> tools, Optional<UUID> holding,
+                    List<ItemStack> cargo, ToolPolicy toolRules, PackSpace space, boolean personalOnly,
+                    Operators.Permissions operators) {
+            this(who, at, packCells, packCapacity, pace, licences, tools, holding, cargo, toolRules, space,
+                personalOnly, operators, ResidentAssignments.EMPTY);
         }
 
         public Hand(Resident who, WorldPos at, int packCells, int packCapacity, double pace,

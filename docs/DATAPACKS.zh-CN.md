@@ -318,6 +318,15 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
+居民设施工作状态的调参文件放在 `data/<ns>/folkways/work_assignment/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `WorkAssignmentSettings.diagnostics()` 中并跳过。字段均可省略：`priority_tier_steps`（整数，默认 1）是居民的「优先」状态在候选排序中降低多少档工种优先级，不改变工作速度、产出、工种权限或个人需求；「不处理」与「只处理」直接过滤候选。
+
+```json
+{
+  "schema_version": 1,
+  "priority_tier_steps": 1
+}
+```
+
 风景心情来源的调参文件放在 `data/<ns>/folkways/scenery/mood.json`，随数据包重载；校验失败的文件会记录日志、保留在 `SceneryMoodSettings.diagnostics()` 中并跳过。字段均可省略，内置默认取最保守档：`enabled`（默认 false，关闭）、`scope`（只能是 `region`，使用区域/聚落景致指数而非局部值）、`strength`（默认 0，最大心情加成点数，非负）、`index_min` 与 `index_max`（默认 0 到 1，将景致指数线性映射到 0..strength，并钳制在区间内）。来源只在既有心情刷新节奏读取已缓存的区域景致指数，不新增扫描器；心情贡献只取非负值（轻微正面，无默认惩罚），关闭或没有风景数据时返回 0 且不写入心情来源。只读的 `SceneryQualitySignal`（core 风景读取层 API）仅为未来居民素质系统预留，不落盘、不参与任何结算。
 
 ```json

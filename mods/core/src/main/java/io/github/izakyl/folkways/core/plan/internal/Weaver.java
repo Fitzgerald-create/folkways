@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.plan.internal;
 
 import io.github.izakyl.folkways.core.FolkwaysConfig;
+import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
 import io.github.izakyl.folkways.core.facility.api.Operators;
 import io.github.izakyl.folkways.core.inventory.api.Stash;
 import io.github.izakyl.folkways.core.facility.api.control.Port.Operation;
@@ -945,7 +946,7 @@ public final class Weaver {
     private record Able(UUID id, ResourceLocation kind, int pack, Set<ResourceLocation> trades,
                         List<ResourceLocation> tools,
                         ToolPolicy toolRules, Set<UUID> carried,
-                        Operators.Permissions operators) {
+                        Operators.Permissions operators, ResidentAssignments assignments) {
 
         static Able of(Crew.Hand hand, List<Workshop> workshops) {
             Set<ResourceLocation> trades = new LinkedHashSet<>();
@@ -954,7 +955,8 @@ public final class Weaver {
                 hand.tools().stream().map(tool -> BuiltInRegistries.ITEM.getKey(tool.getItem())).toList(),
                 hand.toolRules(), workshops.stream()
                     .filter(workshop -> workshop.bearer().filter(hand.id()::equals).isPresent())
-                    .map(Workshop::key).collect(java.util.stream.Collectors.toSet()), hand.operators());
+                    .map(Workshop::key).collect(java.util.stream.Collectors.toSet()), hand.operators(),
+                hand.assignments());
         }
     }
 

@@ -1,5 +1,7 @@
 package io.github.izakyl.folkways.core.plan.internal;
 
+import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
+import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentSettings;
 import io.github.izakyl.folkways.core.plan.api.RunBoundary;
 import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
@@ -1121,7 +1123,9 @@ final class Tours {
     }
 
     private static int tier(Seat seat, NodeSpec spec) {
-        return spec.vocation().flatMap(seat.hand::keennessOf).orElse(Keenness.DEFAULT).ordinal();
+        int base = spec.vocation().flatMap(seat.hand::keennessOf).orElse(Keenness.DEFAULT).ordinal();
+        return WorkAssignmentResolver.tier(seat.hand.assignments(), spec.facility(), base,
+            WorkAssignmentSettings.current().priorityTierSteps());
     }
 
     private void settle(Seat seat, UUID id, Placed placed) {

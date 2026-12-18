@@ -1,13 +1,18 @@
 package io.github.izakyl.folkways.core.card.net;
 
+import io.github.izakyl.folkways.core.assignment.api.AssignmentState;
+import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
 import io.github.izakyl.folkways.core.card.api.notice.Notice;
+import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
 import io.github.izakyl.folkways.core.card.client.ClientCards;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.colony.charter.CurrentColony;
 import io.github.izakyl.folkways.core.facility.api.Operators;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.UUID;
@@ -55,6 +60,13 @@ public final class CardPackets {
         if (colony == null) {
             return new CardReply(packet.request(), packet.facility(), Optional.of(new Notice("missing", List.of())));
         }
+        if (packet.press() instanceof CardOrders.Press.Set set
+                && (set.name().equals("resident_assignment") || set.name().equals("resident_assignment_batch"))) {
+            boolean changed = set.value() instanceof io.github.izakyl.folkways.core.facility.api.control.Value.Text text
+                && applyAssignment(colony, set.name(), text.value());
+            return new CardReply(packet.request(), packet.facility(), changed ? Optional.empty()
+                : Optional.of(new Notice("missing", List.of())));
+        }
         var operating = Operations.find(colony, packet.facility()).orElse(null);
         if (operating == null) {
             return new CardReply(packet.request(), packet.facility(), Optional.of(new Notice("missing", List.of())));
@@ -85,5 +97,36 @@ public final class CardPackets {
                 : Optional.of(new Notice("missing", List.of())));
         }
         return new CardReply(packet.request(), packet.facility(), CardOrders.apply(player, operating, packet.press()));
+    }
+
+    private static boolean applyAssignment(Colony colony, String press, String value) {
+        String[] parts = value.split("/", -1);
+        try {
+            if (press.equals("resident_assignment")) {
+                if (parts.length != 3) {
+                    return false;
+                }
+                AssignmentState state = AssignmentState.parse(parts[2]).orElse(null);
+                return state != null && ResidentFacilityAssignments.set(colony, UUID.fromString(parts[0]),
+                    UUID.fromString(parts[1]), state);
+            }
+            if (parts.length != 3 || parts[2].isEmpty()) {
+                return false;
+            }
+            UUID resident = UUID.fromString(parts[0]);
+            AssignmentState state = AssignmentState.parse(parts[1]).orElse(null);
+            if (state == null) {
+                return false;
+            }
+            Set<UUID> facilities = new LinkedHashSet<>();
+            for (String token : parts[2].split(",")) {
+                if (!token.isEmpty()) {
+                    facilities.add(UUID.fromString(token));
+                }
+            }
+            return ResidentFacilityAssignments.setBatch(colony, Set.of(resident), facilities, state);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 }

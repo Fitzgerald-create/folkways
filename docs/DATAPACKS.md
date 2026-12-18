@@ -452,6 +452,19 @@ is shown as value × 100). Readings are derived on demand from the explicit sour
 }
 ```
 
+Resident facility work-state tuning lives at `data/<ns>/folkways/work_assignment/config.json` and reloads with
+data packs; invalid files are logged, reported in `WorkAssignmentSettings.diagnostics()` and skipped. Every field
+is optional: `priority_tier_steps` (integer, default 1) is how many keenness tiers a resident's Priority state
+lowers in candidate ordering. It never changes work speed, output, licences or personal needs; Ignore and
+Exclusive filter candidates directly.
+
+```json
+{
+  "schema_version": 1,
+  "priority_tier_steps": 1
+}
+```
+
 Scenery mood source tuning lives at `data/<ns>/folkways/scenery/mood.json` and reloads with data packs; invalid
 files are logged, reported in `SceneryMoodSettings.diagnostics()` and skipped. Every field is optional and the shipped
 defaults are the most conservative tier: `enabled` (default false), `scope` (only `region`: the regional/colony

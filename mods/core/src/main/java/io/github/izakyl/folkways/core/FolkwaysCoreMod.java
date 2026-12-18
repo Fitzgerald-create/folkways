@@ -260,6 +260,7 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.feed.api.FeedProfiles::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.machine.api.MachineRules::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.processing.api.ProcessingProfiles::reload);
+            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.assignment.api.WorkAssignmentSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.scenery.api.ScenerySettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.venue.api.VenueFamilies::reload);
         });
