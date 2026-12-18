@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "facility": "folkways_vanilla:fish",
+  "work": "folkways_vanilla:fish_sorting",
+  "name": "folkways.processing.work.fish_sorting",
+  "station_tag": "folkways_vanilla:building/fish/sort_station",
+  "stations_min": 1,
+  "stores_min": 2,
+  "premium_chance_add": 0.02,
+  "classify_outputs": true,
+  "recipes": [
+    {
+      "id": "sort_fish",
+      "inputs": [
+        {"tag": "minecraft:fishes", "count": 1}
+      ],
+      "time_ticks": 40,
+      "premium_chance_add": 0.0,
+      "skip_premium_inputs": true
+    }
+  ]
+}

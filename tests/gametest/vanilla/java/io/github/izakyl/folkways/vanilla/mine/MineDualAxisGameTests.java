@@ -328,19 +328,21 @@ public final class MineDualAxisGameTests {
             .metric("fuel_sources", 1, 1)
             .metric("storage_blocks", 2, 1)
             .build();
-        BuildingEvaluation notReady = evaluate(profile, smelting, 0, MineStyles.MECHANISMS);
+        Set<String> withoutProcessing = Set.of("M13", "M15", "M16", "M21");
+        BuildingEvaluation notReady = evaluate(profile, smelting, 0, withoutProcessing);
         helper.assertValueEqual(notReady.entry("smelting").orElseThrow().status(),
             BuildingEvaluation.EntryStatus.MECHANISM_NOT_READY,
-            "smelting reports mechanism not ready until M14 is present");
+            "smelting reports mechanism not ready while M14 is absent");
         helper.assertTrue(notReady.entry("smelting").orElseThrow().missingMechanisms().contains("M14"),
             "smelting names the missing M14 mechanism");
         helper.assertTrue(notReady.contributions().stream().noneMatch(contribution ->
                 contribution.sourceId().equals("smelting")),
             "a not-ready smelting entry contributes no effect");
-        BuildingEvaluation smeltingReady = evaluate(profile, smelting, 0,
-            Set.of("M13", "M14", "M15", "M16", "M21"));
+        helper.assertTrue(MineStyles.MECHANISMS.contains("M14"),
+            "the mine mechanisms include M14 after W30");
+        BuildingEvaluation smeltingReady = evaluate(profile, smelting, 0, MineStyles.MECHANISMS);
         helper.assertValueEqual(smeltingReady.entry("smelting").orElseThrow().status(),
-            BuildingEvaluation.EntryStatus.ACTIVE, "smelting activates once M14 is present");
+            BuildingEvaluation.EntryStatus.ACTIVE, "smelting activates with M14 ready");
         helper.assertTrue(hasContribution(smeltingReady, "smelting", FacilityEffectKeys.PRIMARY_OUTPUT_COUNT),
             "smelting raises the primary count: " + smeltingReady.contributions());
 
@@ -556,12 +558,18 @@ public final class MineDualAxisGameTests {
             .metric("fuel_sources", 1, 1)
             .metric("storage_blocks", 2, 1)
             .build();
-        BuildingEvaluation extra = evaluate(profile, extraMetrics, 0, MineStyles.MECHANISMS);
+        BuildingEvaluation extra = evaluate(profile, extraMetrics, 0, Set.of("M13", "M15", "M16", "M21"));
         List<String> extraKeys = keys(MineCardLines.lines(profile, extra, extraMetrics, 0));
         helper.assertTrue(extraKeys.contains("folkways.mine.card.entry_not_ready"),
-            "the card shows smelting as mechanism not ready: " + extraKeys);
+            "the card shows smelting as mechanism not ready when M14 is absent: " + extraKeys);
         helper.assertTrue(extraKeys.contains("folkways.mine.card.entry_over_limit"),
             "the card shows a beauty entry over the slot limit: " + extraKeys);
+        BuildingEvaluation extraReady = evaluate(profile, extraMetrics, 0, MineStyles.MECHANISMS);
+        List<String> extraReadyKeys = keys(MineCardLines.lines(profile, extraReady, extraMetrics, 0));
+        helper.assertValueEqual(extraReady.entry("smelting").orElseThrow().status(),
+            BuildingEvaluation.EntryStatus.ACTIVE, "smelting is active with M14 ready");
+        helper.assertTrue(!extraReadyKeys.contains("folkways.mine.card.entry_not_ready"),
+            "the ready card does not show smelting as not ready: " + extraReadyKeys);
 
         BuildingProfile conflict = BuildingProfiles.required(CONFLICT_PROFILE);
         helper.assertTrue(!BuildingProfiles.staticConflicts(conflict).isEmpty(),

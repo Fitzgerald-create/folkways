@@ -18,6 +18,8 @@ import io.github.izakyl.folkways.core.output.api.OutputBatch;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
+import io.github.izakyl.folkways.vanilla.processing.FacilityProcessing;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,6 +48,7 @@ import net.minecraft.world.phys.Vec3;
 public final class MinePresence implements HoldingKind {
 
     private static final String TAG_CYCLES = "cycles";
+    private static final String TAG_PROCESSING = "processing";
 
     public enum Status {
         READY,
@@ -63,6 +66,7 @@ public final class MinePresence implements HoldingKind {
     private final MinecraftServer server;
     private final Sweep sweep;
     private final MineCycles cycles;
+    private final FacilityProcessing processing;
     private final MineStyles styles = new MineStyles();
     private final Map<UUID, Summary> summaries = new LinkedHashMap<>();
 
@@ -72,6 +76,7 @@ public final class MinePresence implements HoldingKind {
         this.sweep = new Sweep(colony, MineContent.ID, 100);
         Reader kept = Reader.of(colony.kept(MineContent.ID));
         this.cycles = kept.blob(TAG_CYCLES).map(MineCycles::load).orElseGet(MineCycles::new);
+        this.processing = new FacilityProcessing(colony, MineContent.ID, MineContent.ID);
     }
 
     public void tick(MinecraftServer server) {
@@ -96,6 +101,7 @@ public final class MinePresence implements HoldingKind {
         }
         styles.retain(present);
         cycles.retain(present);
+        processing.retain(present);
         summaries.clear();
         summaries.putAll(next);
         keepState();
@@ -109,6 +115,7 @@ public final class MinePresence implements HoldingKind {
             : BuildingProfiles.of(MineContent.PROFILE).orElse(null);
         MineSettings settings = MineSettings.of(profile);
         int grade = reading != null ? reading.grade() : MineStyles.grade(level, zone);
+        processing.advance(level, zone.id(), cells, grade, FacilityOutputs.MINE);
         String style = reading != null && reading.evaluation().style().status()
                 == io.github.izakyl.folkways.core.building.api.BuildingEvaluation.AxisStatus.MATCHED
             ? reading.evaluation().style().matched().orElse(null) : null;
@@ -244,6 +251,7 @@ public final class MinePresence implements HoldingKind {
             if (summary != null && summary.status() != Status.READY) {
                 lines.add(Line.text(statusLine(summary)));
             }
+            lines.addAll(processing.lines(zone.id()));
             return List.copyOf(lines);
         }).orElseGet(List::of);
     }
@@ -283,11 +291,13 @@ public final class MinePresence implements HoldingKind {
     }
 
     private void keepState() {
-        if (!cycles.changed()) {
+        if (!cycles.changed() && !processing.changed()) {
             return;
         }
-        Writer writer = Writer.of().blob(TAG_CYCLES, cycles.save());
+        Writer writer = Writer.of().blob(TAG_CYCLES, cycles.save())
+            .blob(TAG_PROCESSING, processing.save());
         colony.keep(MineContent.ID, writer.tag());
         cycles.clearChanged();
+        processing.clearChanged();
     }
 }

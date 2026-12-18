@@ -1403,5 +1403,17 @@
   "folkways.mine.op.at_most": "≤%s",
   "folkways.mine.op.above": ">%s",
   "folkways.mine.op.below": "<%s",
-  "folkways.mine.op.equals": "=%s"
+  "folkways.mine.op.equals": "=%s",
+  "folkways.processing.work.mine_smelting": "选冶",
+  "folkways.processing.work.fish_sorting": "渔获分拣",
+  "folkways.processing.work.fish_preserving": "鲜坊保存",
+  "folkways.processing.card.running": "%s · 加工中（%s/%s）",
+  "folkways.processing.card.started": "%s · 已开工",
+  "folkways.processing.card.completed": "%s · 已完成（累计 %s）",
+  "folkways.processing.card.waiting_input": "%s · 等待输入",
+  "folkways.processing.card.waiting_fuel": "%s · 等待燃料",
+  "folkways.processing.card.waiting_output": "%s · 等待输出空间",
+  "folkways.processing.card.no_station": "%s · 缺少工作站点",
+  "folkways.processing.card.no_storage": "%s · 缺少仓储",
+  "folkways.processing.card.no_fuel": "%s · 缺少燃料块"
 }

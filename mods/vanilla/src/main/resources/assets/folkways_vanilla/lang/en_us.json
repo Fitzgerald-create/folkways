@@ -1403,5 +1403,17 @@
   "folkways.mine.op.at_most": "≤%s",
   "folkways.mine.op.above": ">%s",
   "folkways.mine.op.below": "<%s",
-  "folkways.mine.op.equals": "=%s"
+  "folkways.mine.op.equals": "=%s",
+  "folkways.processing.work.mine_smelting": "Smelting",
+  "folkways.processing.work.fish_sorting": "Fish sorting",
+  "folkways.processing.work.fish_preserving": "Fish preserving",
+  "folkways.processing.card.running": "%s · Processing (%s/%s)",
+  "folkways.processing.card.started": "%s · Started",
+  "folkways.processing.card.completed": "%s · Completed (%s total)",
+  "folkways.processing.card.waiting_input": "%s · Waiting for input",
+  "folkways.processing.card.waiting_fuel": "%s · Waiting for fuel",
+  "folkways.processing.card.waiting_output": "%s · Waiting for output room",
+  "folkways.processing.card.no_station": "%s · Station required",
+  "folkways.processing.card.no_storage": "%s · Storage required",
+  "folkways.processing.card.no_fuel": "%s · Fuel block required"
 }

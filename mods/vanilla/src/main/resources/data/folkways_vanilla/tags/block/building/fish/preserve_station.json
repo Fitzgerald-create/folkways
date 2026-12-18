@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:smoker",
+    "minecraft:campfire",
+    "minecraft:soul_campfire",
+    "minecraft:furnace",
+    "minecraft:blast_furnace",
+    "minecraft:barrel"
+  ]
+}

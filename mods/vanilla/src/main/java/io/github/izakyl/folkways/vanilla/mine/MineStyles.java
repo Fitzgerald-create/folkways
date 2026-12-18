@@ -62,8 +62,8 @@ final class MineStyles {
 
     static final ResourceLocation PROFILE = MineContent.PROFILE;
 
-    /** Mechanisms the current implementation can actually back: M14 (smelting) arrives with W30. */
-    static final Set<String> MECHANISMS = Set.of("M13", "M15", "M16", "M21");
+    /** Mechanisms the current implementation can actually back: M14 covers facility-local processing works. */
+    static final Set<String> MECHANISMS = Set.of("M13", "M14", "M15", "M16", "M21");
 
     private static final Direction[] SUPPORT_DIRECTIONS = {
         Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST

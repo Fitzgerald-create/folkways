@@ -10,12 +10,20 @@ import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.Fronts;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.core.front.api.ZoneView;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
+import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
+import io.github.izakyl.folkways.vanilla.processing.FacilityProcessing;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import java.util.UUID;
@@ -24,6 +32,7 @@ import net.minecraft.server.MinecraftServer;
 final class FishingPresence implements HoldingKind {
 
     private static final String TAG_MADE = "made";
+    private static final String TAG_PROCESSING = "processing";
 
     private final Colony colony;
 
@@ -31,6 +40,7 @@ final class FishingPresence implements HoldingKind {
 
     private final Fisheries geometry = new Fisheries();
     private final PastDay made = new PastDay();
+    private final FacilityProcessing processing;
 
     private volatile Map<UUID, Spot> fisheries = Map.of();
 
@@ -39,9 +49,8 @@ final class FishingPresence implements HoldingKind {
         PastDay.tally(colony, made);
         this.sweep = new Sweep(colony, FishingContent.ID, 100);
         Reader kept = Reader.of(colony.kept(FishingContent.ID));
-        if (!kept.keys().isEmpty()) {
-            made.load(kept.child(TAG_MADE).orElseThrow());
-        }
+        kept.child(TAG_MADE).ifPresent(made::load);
+        this.processing = new FacilityProcessing(colony, FishingContent.ID, FishingContent.FISHERY);
     }
 
     @Override
@@ -53,7 +62,11 @@ final class FishingPresence implements HoldingKind {
     @Override
     public List<Line> lines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(FishingContent.FISHERY))
-            .map(zone -> made.lines(zone, view)).orElseGet(List::of);
+            .map(zone -> {
+                List<Line> lines = new ArrayList<>(made.lines(zone, view));
+                lines.addAll(processing.lines(zone.id()));
+                return List.copyOf(lines);
+            }).orElseGet(List::of);
     }
 
     public void tick(MinecraftServer server) {
@@ -62,7 +75,32 @@ final class FishingPresence implements HoldingKind {
 
     void refresh(MinecraftServer server) {
         fisheries = Map.copyOf(geometry.waters(Fronts.of(colony), colony.views(server)));
+        Set<UUID> present = new LinkedHashSet<>();
+        ColonyFront front = ColonyFront.of(colony);
+        for (ColonyView view : colony.views(server)) {
+            ServerLevel level = view.level();
+            for (ZoneView zone : front.zonesIn(level)) {
+                if (!zone.delegation().equals(FishingContent.FISHERY)) {
+                    continue;
+                }
+                present.add(zone.id());
+                int grade = grade(level, zone.cells());
+                processing.advance(level, zone.id(), zone.cells(), grade, FacilityOutputs.FISHERY);
+            }
+        }
+        processing.retain(present);
         keepMade();
+    }
+
+    private static int grade(ServerLevel level, Set<BlockPos> cells) {
+        int grade = 0;
+        for (BlockPos cell : cells) {
+            if (!level.isLoaded(cell)) {
+                continue;
+            }
+            grade = Math.max(grade, HousingRooms.facilityLevel(level, cell, FishingContent.FISHERY));
+        }
+        return grade;
     }
 
     public List<Grown> goals(ColonyView view) {
@@ -90,8 +128,13 @@ final class FishingPresence implements HoldingKind {
     }
 
     private void keepMade() {
-        if (made.consumeChanged()) {
-            colony.keep(FishingContent.ID, Writer.of().blob(TAG_MADE, made.save()).tag());
+        boolean madeChanged = made.consumeChanged();
+        boolean processingChanged = processing.changed();
+        if (!madeChanged && !processingChanged) {
+            return;
         }
+        colony.keep(FishingContent.ID, Writer.of().blob(TAG_MADE, made.save())
+            .blob(TAG_PROCESSING, processing.save()).tag());
+        processing.clearChanged();
     }
 }

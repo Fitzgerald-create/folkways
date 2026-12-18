@@ -218,6 +218,43 @@ byproducts.
   number or `{"min", "max"}` (default 1, 0–65536 per draw); `high_tier` marks a high-tier entry.
 - Unknown fields, unknown items and out-of-range values reject the file.
 
+**Facility processing**
+
+A processing work at `data/<ns>/folkways/processing/<name>.json` (work id `<ns>:<name>`) defines one processing node for a facility. Files load on world start and `/reload`; files that fail validation are reported in the log and skipped. Processing works only through existing station, fuel and storage blocks inside the facility cells and the space above them: it registers no block, block entity, container or item, consumes inputs and fuel from those stores, waits `time_ticks`, then settles one main output stack through M21 and the quality rules into the stores. Recipes never produce byproducts.
+
+```json
+{
+  "schema_version": 1,
+  "facility": "folkways_vanilla:mine",
+  "work": "folkways_vanilla:smelting",
+  "name": "folkways.processing.work.mine_smelting",
+  "station_tag": "folkways_vanilla:building/mine/smelt_station",
+  "fuel_block_tag": "folkways_vanilla:building/mine/fuel",
+  "stations_min": 1,
+  "fuel_blocks_min": 1,
+  "stores_min": 2,
+  "premium_chance_add": 0.05,
+  "classify_outputs": false,
+  "recipes": [
+    {
+      "id": "smelt_iron",
+      "inputs": [{"item": "minecraft:raw_iron", "count": 1}],
+      "fuel": {"tag": "folkways_vanilla:building/mine/fuel_items", "count": 1},
+      "time_ticks": 100,
+      "output": {"item": "minecraft:iron_ingot", "count": 1},
+      "premium_chance_add": 0.0,
+      "skip_premium_inputs": false
+    }
+  ]
+}
+```
+
+- `schema_version`, `facility`, `work` (activity id), `name` (card translation key), `station_tag`, `stores_min` and `recipes` are required. `stations_min` defaults to 1; `stores_min` must be at least 1. `fuel_block_tag` is a block tag for fuel blocks, with `fuel_blocks_min` defaulting to 1 when it is present and 0 otherwise. Blocks matching any processing work's station or fuel tags for the facility are never used as storage.
+- `premium_chance_add` (0–1, default 0) adds to the facility's premium chance for this work. `classify_outputs` (`true`/`false`, default false) spreads outputs across output stores by item hash instead of always preferring the first store.
+- Each recipe needs `id` (unique in the work; ids without a namespace take the work's namespace), 1–8 `inputs` and `time_ticks` (1–1200000). An input or fuel is `{"item" | "tag", "count"}` with count defaulting to 1. `output` is `{"item", "count"}` with count defaulting to 1.
+- Omitting `output` keeps the input item and its components, changing only count and quality; such identity recipes need one input with count 1 and output count 1. `skip_premium_inputs` (default false) ignores already premium units when selecting inputs. A recipe's `premium_chance_add` is added to the work's value.
+- Unknown fields, unknown items or tags, duplicate recipe ids and out-of-range values reject the whole file.
+
 **Building profiles**
 
 A building profile at `data/<ns>/folkways/building/<name>.json` (profile id `<ns>:<name>`) defines the four

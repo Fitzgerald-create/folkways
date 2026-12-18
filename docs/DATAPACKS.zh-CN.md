@@ -175,6 +175,43 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - 每个条目必须有 `item`；`weight`（整数，默认 1）决定它在抽取中的权重占比；`count` 是整数或 `{"min", "max"}`（默认 1，单次抽取 0–65536）；`high_tier` 标记高阶条目。
 - 未知字段、未知物品和越界数值都会使整个文件被拒绝。
 
+**设施加工**
+
+设施加工节点放在 `data/<ns>/folkways/processing/<name>.json`（工作 ID 为 `<ns>:<name>`），为一座设施定义一个加工节点。文件随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。加工只通过设施格及其上方空间内既有的站点、燃料与存储方块运作：不注册任何方块、方块实体、容器或物品，从这些存储中取走输入与燃料，等待 `time_ticks`，再经 M21 与品质规则结算一份主产出放回存储。配方不产生副产物。
+
+```json
+{
+  "schema_version": 1,
+  "facility": "folkways_vanilla:mine",
+  "work": "folkways_vanilla:smelting",
+  "name": "folkways.processing.work.mine_smelting",
+  "station_tag": "folkways_vanilla:building/mine/smelt_station",
+  "fuel_block_tag": "folkways_vanilla:building/mine/fuel",
+  "stations_min": 1,
+  "fuel_blocks_min": 1,
+  "stores_min": 2,
+  "premium_chance_add": 0.05,
+  "classify_outputs": false,
+  "recipes": [
+    {
+      "id": "smelt_iron",
+      "inputs": [{"item": "minecraft:raw_iron", "count": 1}],
+      "fuel": {"tag": "folkways_vanilla:building/mine/fuel_items", "count": 1},
+      "time_ticks": 100,
+      "output": {"item": "minecraft:iron_ingot", "count": 1},
+      "premium_chance_add": 0.0,
+      "skip_premium_inputs": false
+    }
+  ]
+}
+```
+
+- `schema_version`、`facility`、`work`（活动 ID）、`name`（卡片翻译键）、`station_tag`、`stores_min` 与 `recipes` 必填。`stations_min` 默认 1；`stores_min` 至少为 1。`fuel_block_tag` 是燃料方块的方块标签，存在时 `fuel_blocks_min` 默认为 1，否则为 0。设施内任意加工节点的站点或燃料标签方块都不会被当作存储。
+- `premium_chance_add`（0–1，默认 0）为该工作叠加设施精品概率；`classify_outputs`（`true`/`false`，默认 false）按物品哈希把产出分摊到不同输出仓，而不是总偏向第一个仓。
+- 每个配方需要 `id`（同一工作内唯一；无命名空间时沿用工作的命名空间）、1–8 个 `inputs` 与 `time_ticks`（1–1200000）。输入或燃料写作 `{"item" | "tag", "count"}`，`count` 默认 1；`output` 写作 `{"item", "count"}`，`count` 默认 1。
+- 省略 `output` 会保留输入物品及其组件，只改变数量与品质；这类同物品配方要求单个输入且 `count` 为 1、输出数量为 1。`skip_premium_inputs`（默认 false）在选择输入时忽略已是精品的单位；配方的 `premium_chance_add` 与工作的数值相加。
+- 未知字段、未知物品或标签、重复配方 ID 与越界数值都会拒绝整个文件。
+
 **建筑词条档案**
 
 建筑词条档案放在 `data/<ns>/folkways/building/<name>.json`（档案 ID 为 `<ns>:<name>`），为一座设施（`facility` 及可选 `variant`）定义四层求值。档案随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过，`/reload` 还会报告同一轴两个根节点可能同时成立的静态冲突。求值结果从世界实时推导，不写入存档。

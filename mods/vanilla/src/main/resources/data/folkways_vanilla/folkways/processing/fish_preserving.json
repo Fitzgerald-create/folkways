@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "facility": "folkways_vanilla:fish",
+  "work": "folkways_vanilla:fish_preserving",
+  "name": "folkways.processing.work.fish_preserving",
+  "station_tag": "folkways_vanilla:building/fish/preserve_station",
+  "stations_min": 1,
+  "stores_min": 2,
+  "premium_chance_add": 0.03,
+  "classify_outputs": false,
+  "recipes": [
+    {
+      "id": "preserve_fish",
+      "inputs": [
+        {"tag": "minecraft:fishes", "count": 1}
+      ],
+      "time_ticks": 60,
+      "premium_chance_add": 0.0,
+      "skip_premium_inputs": true
+    }
+  ]
+}
