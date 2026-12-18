@@ -45,7 +45,7 @@ public final class FacilityOutputs {
     public static final OutputSource FARM = new NativeSource(FarmingContent.PLOT);
     public static final OutputSource PASTURE = new NativeSource(PastureContent.PASTURE);
     public static final OutputSource APIARY = new NativeSource(PastureContent.APIARY);
-    public static final OutputSource FISHERY = new NativeSource(FishingContent.FISHERY);
+    public static final OutputSource FISHERY = new ProfileSource(FishingContent.FISHERY, FishingContent.PROFILE);
     public static final OutputSource FORESTRY = new NativeSource(ForestryContent.FORESTRY);
     public static final OutputSource MINE = new ProfileSource(MineContent.ID, MineContent.PROFILE);
 

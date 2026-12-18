@@ -38,6 +38,13 @@ public final class FishingContent {
     public static final ResourceLocation FISHERY =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "fish");
 
+    /** The data-pack building profile and main output table id for the fishery. */
+    public static final ResourceLocation PROFILE = FISHERY;
+
+    /** The modifier source used for the resident water-sense perk on the output table. */
+    public static final ResourceLocation MODIFIER_SOURCE =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "fishing_water_sense");
+
     public static final String QUICK_HANDS = "fishing_quick_hands";
 
     public static final Stat EXTRA_FISH =

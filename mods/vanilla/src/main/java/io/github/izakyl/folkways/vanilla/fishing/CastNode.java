@@ -19,7 +19,16 @@ import io.github.izakyl.folkways.core.work.support.Leaves;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.world.api.WorldSpaces;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
+import io.github.izakyl.folkways.core.output.api.FacilityOutput;
+import io.github.izakyl.folkways.core.output.api.OutputBatch;
+import io.github.izakyl.folkways.core.output.api.OutputCycle;
+import io.github.izakyl.folkways.core.output.api.OutputModifier;
+import io.github.izakyl.folkways.core.output.api.WorkContext;
+import io.github.izakyl.folkways.core.quality.api.QualityRoll;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,7 +37,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -96,22 +104,48 @@ final class CastNode implements Node {
             .withParameter(LootContextParams.THIS_ENTITY, body)
             .withLuck(0.0F)
             .create(LootContextParamSets.FISHING);
-        List<ItemStack> caught = new java.util.ArrayList<>(level.getServer().reloadableRegistries()
-            .getLootTable(BuiltInLootTables.FISHING).getRandomItems(params));
-        for (int i = 0; i < caught.size(); i++) {
-            ItemStack stack = WaterLoot.uncommon(level, params, caught.get(i),
-                who.effects().value(FishingContent.RARE_FISH));
-            caught.set(i, stack);
-            if (WaterLoot.fish(stack)
-                    && level.random.nextDouble() < who.effects().value(FishingContent.EXTRA_FISH)) {
-                stack.grow((int) who.effects().value(FishingContent.SCHOOL_SIZE));
+        WorkContext context = new WorkContext(facility.orElse(FacilityOutputs.UNATTACHED),
+            FishingContent.FISHERY, Optional.empty(), Optional.of(spec.doing()),
+            new OutputCycle(Math.max(0L, level.getGameTime())), Optional.empty(), Optional.empty());
+        int grade = facility.isPresent()
+            ? HousingRooms.facilityLevel(level, spec.site().cell(), FishingContent.FISHERY)
+            : FacilityOutputs.DEFAULT_LEVEL;
+        List<OutputModifier> modifiers = new ArrayList<>(facility.isPresent()
+            ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, grade) : List.of());
+        double rareRank = who.effects().value(FishingContent.RARE_FISH);
+        if (rareRank > 0.0D) {
+            modifiers.add(OutputModifier.add(FishingContent.MODIFIER_SOURCE,
+                OutputModifier.Target.HIGH_TIER_CHANCE, rareRank * 0.04D,
+                OutputModifier.Scope.facility(FishingContent.FISHERY)));
+        }
+        List<ItemStack> products = new ArrayList<>();
+        Optional<OutputBatch> settled = FacilityOutput.settle(FacilityOutputs.FISHERY, context, modifiers,
+            level.random);
+        if (settled.isPresent()) {
+            OutputBatch batch = settled.get();
+            double extraFish = who.effects().value(FishingContent.EXTRA_FISH);
+            int schoolSize = (int) who.effects().value(FishingContent.SCHOOL_SIZE);
+            if (extraFish > 0.0D && schoolSize > 0) {
+                List<OutputBatch.Unit> units = new ArrayList<>(batch.units());
+                int initial = batch.units().size();
+                for (int index = 0; index < initial; index++) {
+                    OutputBatch.Unit unit = batch.units().get(index);
+                    if (level.random.nextDouble() < extraFish) {
+                        for (int extra = 0; extra < schoolSize; extra++) {
+                            units.add(new OutputBatch.Unit(unit.item(), unit.highTier()));
+                        }
+                    }
+                }
+                batch = new OutputBatch(batch.context(), units);
             }
+            QualityRoll roll = QualityRoll.forFacility(context.premiumChanceContext(), grade,
+                FacilityEffects.premiumChanceModifiers());
+            batch = batch.roll(roll, level.random);
+            products.addAll(batch.stacks());
         }
         if (level.random.nextDouble() < who.effects().value(FishingContent.TREASURE_CHANCE)) {
-            caught.addAll(WaterLoot.discoveries(level, params));
+            products.addAll(WaterLoot.discoveries(level, params));
         }
-        List<ItemStack> products = FacilityOutputs.settle(level, FacilityOutputs.FISHERY, facility,
-            spec.site().cell(), spec.doing(), caught);
         Outcome done = new Outcome.Done(List.of(WorkNoise.stowed()), products,
             Optional.of(new Xp(FishingContent.trade(), 1)));
         made.record(spec, done, level.getGameTime());

@@ -1,0 +1,445 @@
+{
+  "facility": "folkways_vanilla:fish",
+  "variant": "bank",
+  "schema_version": 1,
+  "craft_slots": 2,
+  "beauty_slots": 1,
+  "sampling": {
+    "stable_samples": 2,
+    "probe_reach": 8,
+    "cover_height": 12
+  },
+  "parameters": {
+    "fish.style.clear_spots_max": 2,
+    "fish.style.work_spots_min": 3,
+    "fish.style.processing_marks_work": 1,
+    "fish.node.continuous_spots_min": 4,
+    "fish.node.decoration_kinds_min": 2,
+    "fish.node.sorting_stores_min": 2,
+    "fish.node.preserving_stores_min": 2,
+    "fish.node.rail_min": 1,
+    "fish.craft.deep_water_depth_min": 3,
+    "fish.craft.deep_water_area_min": 9,
+    "fish.craft.living_water_min": 4,
+    "fish.craft.night_light_radius": 4,
+    "fish.craft.night_reach_required": 1,
+    "fish.craft.night_start_tick": 13000,
+    "fish.craft.night_end_tick": 23000,
+    "fish.aesthetic.continuous_lights": 3,
+    "fish.aesthetic.curved_bank_run_min": 3
+  },
+  "styles": [
+    {
+      "id": "clear_fishing",
+      "name": "folkways.fish.style.clear_fishing",
+      "when": {
+        "all": [
+          {
+            "metric": "spots",
+            "at_most": 2,
+            "min_sample": 1
+          },
+          {
+            "metric": "processing_marks",
+            "at_most": 0,
+            "min_sample": 1
+          },
+          {
+            "any": [
+              {
+                "metric": "shaded_spots",
+                "at_least": 1,
+                "min_sample": 1
+              },
+              {
+                "metric": "seat_blocks",
+                "at_least": 1,
+                "min_sample": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fishery_work",
+      "name": "folkways.fish.style.fishery_work",
+      "when": {
+        "any": [
+          {
+            "metric": "spots",
+            "at_least": 3,
+            "min_sample": 1
+          },
+          {
+            "metric": "processing_marks",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      }
+    }
+  ],
+  "modes": [],
+  "nodes": [
+    {
+      "id": "scenic",
+      "name": "folkways.fish.node.scenic",
+      "style": "clear_fishing",
+      "parent": "clear_fishing",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "decoration_kinds",
+            "at_least": 2,
+            "min_sample": 1
+          },
+          {
+            "metric": "water_cells",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "water_openness",
+            "at_least": 0.5,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "continuous_spots",
+      "name": "folkways.fish.node.continuous_spots",
+      "style": "fishery_work",
+      "parent": "fishery_work",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "continuous_spots",
+            "at_least": 4,
+            "min_sample": 1
+          },
+          {
+            "metric": "rail_blocks",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sorting",
+      "name": "folkways.fish.node.sorting",
+      "style": "fishery_work",
+      "parent": "fishery_work",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "sorting_stations",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "storage_blocks",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M14",
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.03,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "preserving",
+      "name": "folkways.fish.node.preserving",
+      "style": "fishery_work",
+      "parent": "sorting",
+      "min_grade": 2,
+      "when": {
+        "all": [
+          {
+            "metric": "preserving_stations",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "storage_blocks",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M14",
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    }
+  ],
+  "craft": [
+    {
+      "id": "deep_water",
+      "name": "folkways.fish.craft.deep_water",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "deep_water_depth",
+            "at_least": 3,
+            "min_sample": 1
+          },
+          {
+            "metric": "deep_water_area",
+            "at_least": 9,
+            "min_sample": 1
+          },
+          {
+            "metric": "water_openness",
+            "at_least": 0.5,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:high_tier_chance",
+          "add": 0.05,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "flowing",
+      "name": "folkways.fish.craft.flowing",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "living_water_cells",
+            "at_least": 4,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.03,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_fishing",
+      "name": "folkways.fish.craft.night_fishing",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "lit_spots",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "night_reachable",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "night_time",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16",
+        "M21"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:high_tier_chance",
+          "add": 0.05,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "lamp_shadow",
+      "name": "folkways.fish.craft.lamp_shadow",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "lamp_run",
+            "at_least": 3,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1,
+          "scope": {
+            "type": "work",
+            "id": "folkways_vanilla:fishing"
+          }
+        }
+      ]
+    }
+  ],
+  "beauty": [
+    {
+      "id": "water_pavilion",
+      "name": "folkways.fish.beauty.water_pavilion",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "roofed_cells",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "seat_blocks",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "lamp_blocks",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "decoration_kinds",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        }
+      ],
+      "scenery": 1
+    },
+    {
+      "id": "curved_bank",
+      "name": "folkways.fish.beauty.curved_bank",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "shore_decor_run",
+            "at_least": 3,
+            "min_sample": 1
+          },
+          {
+            "metric": "lamp_blocks",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "sign_blocks",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "water_cells",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M16"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        }
+      ],
+      "scenery": 1
+    }
+  ]
+}

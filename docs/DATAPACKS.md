@@ -190,7 +190,7 @@ and readings on the control side. Either side may be omitted; optional `ui.place
 | File | What it does |
 |---|---|
 | `data/<recipe ns>/crafting_perks/<recipe path>.json` | Refund or byproduct for one recipe when a resident crafter has the matching perk, e.g. `{"refund": true, "byproduct": "minecraft:wheat_seeds", "count": 1}`. Recipes without a file get nothing. |
-| `folkways_vanilla:gameplay/fishing_discoveries` (loot table) | Treasure finds while fishing. The uncommon-fish perk samples `minecraft:gameplay/fishing`, so edits to that table carry through. |
+| `folkways_vanilla:gameplay/fishing_discoveries` (loot table) | Local discoveries found by the treasure-fishing perk. They are extra ordinary finds outside the fishery main output table, so style/effect modifiers and quality rolls do not touch them; the rare-fish perk raises the M21 high-tier chance rather than resampling `minecraft:gameplay/fishing`. |
 | `folkways_core:colony_book` (recipe) | The colony book recipe. |
 
 **Facility output**
@@ -217,6 +217,7 @@ byproducts.
 - Each entry needs `item`; `weight` (whole number, default 1) sets its share of a draw; `count` is a whole
   number or `{"min", "max"}` (default 1, 0–65536 per draw); `high_tier` marks a high-tier entry.
 - Unknown fields, unknown items and out-of-range values reject the file.
+- The built-in fishery table `folkways_vanilla:fish` lists ordinary cod and salmon and the high-tier rare fish pufferfish and tropical fish; the fish building profile's work-scoped effects adjust its high-tier chance and count through M21. Treasure discoveries stay in `folkways_vanilla:gameplay/fishing_discoveries` and are not entries of this table.
 
 **Facility processing**
 
@@ -312,6 +313,15 @@ both hold. Evaluation is derived from the world and is never saved.
   (shaft vs open pit). Its thresholds, node conditions and attendance attributes all live in the profile. Mine
   readings read blocks and items from `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}`
   and the item tag `folkways_vanilla:building/mine/ore_items`.
+- The fish profile `folkways_vanilla:fish` has two exclusive styles: `clear_fishing` (at most two spots, a shaded spot
+  or a seat, no sorting/preserving mark) and `fishery_work` (three or more spots, or any sorting/preserving mark);
+  anything else is undetermined. Its style nodes are `scenic` under clear fishing and `continuous_spots`, `sorting` and
+  `preserving` under fishery work. Craft entries are `deep_water`, `flowing`, `night_fishing` and `lamp_shadow`; beauty
+  entries are `water_pavilion` and `curved_bank`. Fishery readings count water surface cells, depth and deep area,
+  water openness, living-water blocks, dry fishing spots that can cast onto water, shade, seats, rails, lamps, signs,
+  decorations, storage containers and sorting/preserving stations; thresholds and the night tick window live in the
+  profile parameters. Work-scoped effects reach only the fishing work through M16/M21 and beauty scenery is
+  facility-wide; sorting and preserving require M14 from W30.
 - Built-in effect keys are `folkways_core:primary_output_count` (fraction, facility cap +0.40),
   `folkways_core:high_tier_chance` (fraction, +0.10), `folkways_core:premium_chance` (fraction, +0.10) and
   `folkways_core:scenery` (points, add only, ceiling from config). Adds are summed, multipliers multiplied around 1
@@ -522,6 +532,8 @@ smithy, farm, pasture and mine spaces.
 | `folkways_vanilla:damage_control_excluded` | block | Never recorded for repair |
 | `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` | block | Mine style/mode/node readings: timber, ore veins, paths, work rock, smelt stations, fuel and lamps |
 | `folkways_vanilla:building/mine/ore_items` | item | Ore items found in mine storage count as an ore store for prospecting |
+| `folkways_vanilla:building/fish/{sort_station,preserve_station}` | block | W30 fishery processing stations for sorting and preserving works |
+| `folkways_vanilla:building/fish/{saving_facility,lamp,seat,rail,flower,living_water}` | block | Fishery readings: preserving facilities and ice, lamps, seats, rail boundaries, flowers and living-water blocks |
 
 **Extension mods**
 

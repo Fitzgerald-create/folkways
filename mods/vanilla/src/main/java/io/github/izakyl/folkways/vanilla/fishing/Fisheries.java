@@ -72,7 +72,7 @@ final class Fisheries {
     // Prefer water several blocks from every bank, while keeping the fisher at the nearest dry footing.
     // Small pools retain the nearest cast.
     private static Optional<Spot> spotIn(ServerLevel level, ZoneView zone) {
-        Set<BlockPos> footings = footingsOf(level, zone);
+        Set<BlockPos> footings = footingsOf(level, zone.cells());
         if (footings.isEmpty()) {
             return Optional.empty();
         }
@@ -118,7 +118,7 @@ final class Fisheries {
         return Optional.empty();
     }
 
-    private static boolean openWater(ServerLevel level, BlockPos water, int bankDistance) {
+    static boolean openWater(ServerLevel level, BlockPos water, int bankDistance) {
         for (BlockPos offset : SHORE_OFFSETS) {
             if (offset.distSqr(BlockPos.ZERO) < bankDistance * bankDistance) {
                 BlockPos cell = water.offset(offset);
@@ -130,14 +130,14 @@ final class Fisheries {
         return true;
     }
 
-    private static boolean surface(ServerLevel level, BlockPos cell) {
+    static boolean surface(ServerLevel level, BlockPos cell) {
         return !level.isOutsideBuildHeight(cell) && !level.isOutsideBuildHeight(cell.above())
             && level.isLoaded(cell) && level.getFluidState(cell).is(FluidTags.WATER)
             && level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()
             && level.getBlockState(cell.above()).isAir();
     }
 
-    private static boolean clearCast(ServerLevel level, BlockPos feet, BlockPos water) {
+    static boolean clearCast(ServerLevel level, BlockPos feet, BlockPos water) {
         Vec3 eye = Vec3.atBottomCenterOf(feet).add(0, Reach.EYE_HEIGHT, 0);
         Vec3 surface = Vec3.atBottomCenterOf(water).add(0, level.getFluidState(water).getHeight(level, water), 0);
         return level.clip(new ClipContext(eye, surface, ClipContext.Block.COLLIDER,
@@ -207,8 +207,8 @@ final class Fisheries {
         return byReach.values().stream().map(List::copyOf).toList();
     }
 
-    private static Set<BlockPos> footingsOf(ServerLevel level, ZoneView zone) {
-        List<BlockPos> marked = new ArrayList<>(zone.cells());
+    static Set<BlockPos> footingsOf(ServerLevel level, Set<BlockPos> cells) {
+        List<BlockPos> marked = new ArrayList<>(cells);
         marked.sort(Comparator.comparingLong(BlockPos::asLong));
         Set<BlockPos> found = new LinkedHashSet<>();
         for (BlockPos cell : marked) {

@@ -39,6 +39,7 @@ final class FishingPresence implements HoldingKind {
     private final Sweep sweep;
 
     private final Fisheries geometry = new Fisheries();
+    private final FishStyles styles = new FishStyles();
     private final PastDay made = new PastDay();
     private final FacilityProcessing processing;
 
@@ -63,7 +64,8 @@ final class FishingPresence implements HoldingKind {
     public List<Line> lines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(FishingContent.FISHERY))
             .map(zone -> {
-                List<Line> lines = new ArrayList<>(made.lines(zone, view));
+                List<Line> lines = new ArrayList<>(styles.lines(view.level(), zone));
+                lines.addAll(made.lines(zone, view));
                 lines.addAll(processing.lines(zone.id()));
                 return List.copyOf(lines);
             }).orElseGet(List::of);
@@ -85,9 +87,11 @@ final class FishingPresence implements HoldingKind {
                 }
                 present.add(zone.id());
                 int grade = grade(level, zone.cells());
+                styles.observe(level, zone);
                 processing.advance(level, zone.id(), zone.cells(), grade, FacilityOutputs.FISHERY);
             }
         }
+        styles.retain(present);
         processing.retain(present);
         keepMade();
     }
@@ -122,6 +126,7 @@ final class FishingPresence implements HoldingKind {
 
     public void closed(Closing why) {
         geometry.close();
+        styles.close();
         made.untally();
         fisheries = Map.of();
         keepMade();

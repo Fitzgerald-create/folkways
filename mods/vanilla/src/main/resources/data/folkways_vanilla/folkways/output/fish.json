@@ -1,0 +1,28 @@
+{
+  "rolls": 1,
+  "high_tier_chance": 0.05,
+  "entries": [
+    {
+      "item": "minecraft:cod",
+      "weight": 60,
+      "count": 1
+    },
+    {
+      "item": "minecraft:salmon",
+      "weight": 30,
+      "count": 1
+    },
+    {
+      "item": "minecraft:pufferfish",
+      "weight": 6,
+      "count": 1,
+      "high_tier": true
+    },
+    {
+      "item": "minecraft:tropical_fish",
+      "weight": 4,
+      "count": 1,
+      "high_tier": true
+    }
+  ]
+}

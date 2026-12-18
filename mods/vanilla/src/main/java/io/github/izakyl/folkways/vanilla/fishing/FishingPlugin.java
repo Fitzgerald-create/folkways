@@ -11,6 +11,7 @@ public final class FishingPlugin {
     }
 
     public static void install(IEventBus modBus) {
+        FishStyles.installSource();
         modBus.addListener(Declaring.class, FishingContent::declare);
         modBus.addListener(Registering.class, FishingContent::enroll);
         if (FMLEnvironment.dist.isClient()) {

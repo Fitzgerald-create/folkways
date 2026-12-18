@@ -151,7 +151,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | 文件 | 作用 |
 |---|---|
 | `data/<配方命名空间>/crafting_perks/<配方路径>.json` | 居民工匠拥有对应专长时，为某个配方返还材料或产出副产品，例如 `{"refund": true, "byproduct": "minecraft:wheat_seeds", "count": 1}`。没有对应文件的配方不会获得这些效果。 |
-| `folkways_vanilla:gameplay/fishing_discoveries`（战利品表） | 钓鱼时的宝藏发现。稀有鱼专长抽取的是 `minecraft:gameplay/fishing`，修改该表同样生效。 |
+| `folkways_vanilla:gameplay/fishing_discoveries`（战利品表） | 宝藏钓鱼专长找到的本地发现物。它们是主产出表之外的额外普通发现，不受风格/词条修正和品质判定影响；稀有鱼专长改为提高 M21 产出表的高阶概率，不再重采样 `minecraft:gameplay/fishing`。 |
 | `folkways_core:colony_book`（配方） | 殖民之书的配方。 |
 
 **设施主产出**
@@ -174,6 +174,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - `high_tier_chance`（0–1，默认 0）：一次抽取选中高阶条目的概率；掷中高阶但没有可用的高阶条目时退回普通条目，反之亦然。
 - 每个条目必须有 `item`；`weight`（整数，默认 1）决定它在抽取中的权重占比；`count` 是整数或 `{"min", "max"}`（默认 1，单次抽取 0–65536）；`high_tier` 标记高阶条目。
 - 未知字段、未知物品和越界数值都会使整个文件被拒绝。
+- 内置钓鱼台产出表 `folkways_vanilla:fish` 列出普通条目鳕鱼、鲑鱼与高阶稀有鱼河豚、热带鱼；钓鱼台建筑词条的工作作用域效果经 M21 调整其高阶概率与数量。宝藏发现物留在 `folkways_vanilla:gameplay/fishing_discoveries` 中，不属于主产出表条目。
 
 **设施加工**
 
@@ -246,6 +247,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - 效果由 `stat`（已注册的设施效果键）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果，子区、格、实体或工作作用域不会泄漏到其他上下文或设施级查询。
 - 风格根或模式根还可以声明 `effects` 与由具名有限数值组成的 `attributes` 对象。根效果只在该根命中时应用，与节点效果相同；属性是供所属设施读取的结构化数值（矿场读取 `attributes.attendance`，不再通过风格 ID 字符串判断）。
 - 矿场档案 `folkways_vanilla:mine` 同时求值两条独立轴：风格（木作/机动）与模式（井巷/露天）。阈值、节点条件与到场属性都在档案中配置。矿场指标读取 `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` 方块标签与 `folkways_vanilla:building/mine/ore_items` 物品标签。
+- 钓鱼台档案 `folkways_vanilla:fish` 包含两条互斥风格：`clear_fishing`（钓位不超过两个、有遮荫钓位或座位、没有分拣/加工标记）与 `fishery_work`（钓位三个及以上，或有任意分拣/加工标记）；两者都不成立为未定。风格节点包括清钓下的 `scenic`，以及渔作下的 `continuous_spots`、`sorting` 与 `preserving`。工艺条目为 `deep_water`、`flowing`、`night_fishing` 与 `lamp_shadow`；美感条目为 `water_pavilion` 与 `curved_bank`。钓鱼台指标统计水面格、水深与深水面积、水面开阔度、活水方块、可向水面抛竿的干燥钓位、遮荫、座位、护栏、灯具、告示牌、装饰、存储容器与分拣/保存站点；阈值和夜间时段都在档案参数中配置。工作作用域效果经 M16/M21 只作用于钓鱼工作，美感风景值为设施级；分拣与鲜坊依赖 W30 的 M14。
 - 内置效果键：`folkways_core:primary_output_count`（分数，设施上限 +0.40）、`folkways_core:high_tier_chance`（分数，+0.10）、`folkways_core:premium_chance`（分数，+0.10）、`folkways_core:scenery`（点数，只接受 `add`，上限取配置）。加法求和、乘法按 1 为基准相乘、合计 clamp 到 0 与该键上限之间；`scenery` 不接受 `multiply`，效果值不得为负。未知键会拒绝整个文件；其他模块可用 `FacilityEffectKeys.register` 注册扩展键。
 - 未知字段、未知 ID、无效引用与越界数值都会拒绝整个文件。上限：8 个风格根、8 个模式根、128 个节点、16 个工艺、16 个美感、条件深度 8、每个 `when` 最多 64 个条件、每个条目最多 8 个效果。
 
@@ -395,6 +397,8 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 | `folkways_vanilla:damage_control_excluded` | 方块 | 不记录到修复基准中 |
 | `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` | 方块 | 矿场风格/模式/节点指标：木结构、矿脉、通道、工作岩面、冶炼站点、燃料与灯具 |
 | `folkways_vanilla:building/mine/ore_items` | 物品 | 矿场仓储中的矿石物品，作为探矿节点的矿石存放点证据 |
+| `folkways_vanilla:building/fish/{sort_station,preserve_station}` | 方块 | W30 钓鱼台分拣与鲜坊加工站点 |
+| `folkways_vanilla:building/fish/{saving_facility,lamp,seat,rail,flower,living_water}` | 方块 | 钓鱼台指标：保存设施与冰、灯具、座位、护栏边界、花卉与活水方块 |
 
 **扩展模组**
 

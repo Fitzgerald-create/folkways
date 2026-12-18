@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#folkways_vanilla:building/fish/preserve_station",
+    "minecraft:ice",
+    "minecraft:packed_ice",
+    "minecraft:blue_ice"
+  ]
+}
