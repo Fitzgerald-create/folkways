@@ -505,7 +505,7 @@ Spaces are defined in data-pack `folkways/space/*.json` files. `region` is `encl
 tag, with functional block tags in `needs`), `facility` (a drawn facility kind, by `delegation`) or `excavation`;
 `serves` names the vocations, activities or uses it helps; `criteria` lists named world scorers, optionally with
 parameters such as `{"scorer":"light","minimum":8}`. Vanilla ships bedroom, dining, kitchen, leisure, workshop,
-smithy, farm, pasture and mine spaces.
+smithy, farm, pasture, forestry, mine and fishery spaces.
 
 | Tag | Kind | Purpose |
 |---|---|---|

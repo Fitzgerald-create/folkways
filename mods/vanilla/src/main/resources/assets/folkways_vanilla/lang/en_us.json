@@ -1218,6 +1218,8 @@
   "folkways_vanilla.pasture.pen.nursery.no": "No",
   "folkways.effect.source.space.forestry": "Forestry",
   "folkways.housing.use.forestry": "Forestry",
+  "folkways.effect.source.space.fish": "Fishery",
+  "folkways.housing.use.fish": "Fishery",
   "folkways.delegation.folkways_vanilla.forestry": "Forestry",
   "folkways.settings.forestry.species": "Tree species",
   "folkways.settings.forestry.intensity": "Logging intensity",

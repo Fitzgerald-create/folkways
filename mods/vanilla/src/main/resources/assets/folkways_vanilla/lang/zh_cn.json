@@ -1218,6 +1218,8 @@
   "folkways_vanilla.pasture.pen.nursery.no": "否",
   "folkways.effect.source.space.forestry": "林场",
   "folkways.housing.use.forestry": "林场",
+  "folkways.effect.source.space.fish": "渔场",
+  "folkways.housing.use.fish": "渔场",
   "folkways.delegation.folkways_vanilla.forestry": "林场",
   "folkways.settings.forestry.species": "树种",
   "folkways.settings.forestry.intensity": "采伐强度",

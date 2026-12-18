@@ -365,7 +365,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 
 空间由数据包的 `folkways/space/*.json` 定义。`region` 为 `enclosed`（从锚点方块标签 `anchor` 找出，功能件标签写在 `needs`）、
 `facility`（按 `delegation` 指定绘制的设施种类）或 `excavation`；`serves` 列出受益的职业、活动或用途；`criteria` 列出具名的世界评分项，
-可带参数，例如 `{"scorer":"light","minimum":8}`。Vanilla 提供卧室、餐厅、厨房、娱乐、工坊、铁匠铺、农田、牧场和矿场空间。
+可带参数，例如 `{"scorer":"light","minimum":8}`。Vanilla 提供卧室、餐厅、厨房、娱乐、工坊、铁匠铺、农田、牧场、林场、矿场和渔场空间。
 
 | 标签 | 类型 | 作用 |
 |---|---|---|

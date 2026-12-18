@@ -22,9 +22,14 @@ import io.github.izakyl.folkways.core.output.api.OutputModifier;
 import io.github.izakyl.folkways.core.output.api.OutputProfile;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
+import io.github.izakyl.folkways.core.world.api.BlockWatch;
+import io.github.izakyl.folkways.core.world.api.Fields;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
+import io.github.izakyl.folkways.core.world.api.RoomUses;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -790,6 +795,267 @@ public final class FishMainlineGameTests {
         } finally {
             FishStyles.unpublish(zone);
             FishStyles.clearPublished();
+        }
+        helper.succeed();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void forgetRoomsNear(ServerLevel level, BlockPos ground) {
+        try {
+            var field = Fields.class.getDeclaredField("ROOMS");
+            field.setAccessible(true);
+            var rooms = (Map<ServerLevel, Map<BlockPos, Set<BlockPos>>>) field.get(null);
+            var byCell = rooms.get(level);
+            if (byCell == null) {
+                return;
+            }
+            int minX = ground.getX() - 4;
+            int maxX = ground.getX() + 1;
+            int minY = ground.getY() - 3;
+            int maxY = ground.getY() + 2;
+            int minZ = ground.getZ();
+            int maxZ = ground.getZ() + 5;
+            byCell.keySet().removeIf(at -> at.getX() >= minX && at.getX() <= maxX
+                && at.getY() >= minY && at.getY() <= maxY
+                && at.getZ() >= minZ && at.getZ() <= maxZ);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("the fields room cache is readable", failure);
+        }
+    }
+
+    private static void tickSurveys(HousingRooms spaces) {
+        for (int i = 0; i < 100; i++) {
+            spaces.tick();
+        }
+    }
+
+    private static RoomUses.Use fishSpace(GameTestHelper helper) {
+        RoomUses.Use fish = RoomUses.spaces().stream().filter(use -> use.id().getPath().equals("fish"))
+            .findFirst().orElseThrow(() -> new AssertionError("the fish space data is loaded"));
+        helper.assertValueEqual(fish.region(), "facility", "the fish space is a facility");
+        helper.assertValueEqual(fish.delegation(), FishingContent.FISHERY.toString(),
+            "the fish space delegates to the fishery");
+        helper.assertTrue(fish.serves().contains(FishingContent.ID.toString()),
+            "the fish space serves fishing: " + fish.serves());
+        helper.assertValueEqual(fish.criteria(), List.of("water", "light", "comfort"),
+            "the fish space criteria keep the data's order");
+        helper.assertValueEqual(RoomUses.parameter(fish, "light", "minimum", 8), 8,
+            "the fish space requires light eight");
+        return fish;
+    }
+
+    private static void pondAndPlatform(ServerLevel level, BlockPos ground) {
+        int gx = ground.getX();
+        int gy = ground.getY();
+        int gz = ground.getZ();
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -2; z <= 6; z++) {
+                boolean pond = x >= 1 && x <= 4 && z >= 1 && z <= 4;
+                if (pond) {
+                    boolean living = z == 1;
+                    level.setBlockAndUpdate(new BlockPos(gx + x, gy - 3, gz + z),
+                        living ? Blocks.TUBE_CORAL_BLOCK.defaultBlockState() : Blocks.STONE.defaultBlockState());
+                    for (int dy = 0; dy >= -2; dy--) {
+                        level.setBlockAndUpdate(new BlockPos(gx + x, gy + dy, gz + z),
+                            Blocks.WATER.defaultBlockState());
+                    }
+                } else {
+                    for (int dy = 0; dy >= -3; dy--) {
+                        level.setBlockAndUpdate(new BlockPos(gx + x, gy + dy, gz + z),
+                            Blocks.STONE.defaultBlockState());
+                    }
+                }
+                for (int dy = 1; dy <= 6; dy++) {
+                    level.setBlockAndUpdate(new BlockPos(gx + x, gy + dy, gz + z),
+                        Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 300)
+    public static void fishSpaceScenicGradeUnlocksScenicNode(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long savedDayTime = level.getDayTime();
+        BlockPos ground = helper.absolutePos(new BlockPos(2, 10, 2));
+        int gx = ground.getX();
+        int gy = ground.getY();
+        int gz = ground.getZ();
+        clearArea(level, ground, 5, 6, 5, 6);
+        try {
+            level.setDayTime(6000L);
+            forgetRoomsNear(level, ground);
+            pondAndPlatform(level, ground);
+            Set<BlockPos> cells = new LinkedHashSet<>();
+            for (int z = 1; z <= 2; z++) {
+                cells.add(new BlockPos(gx, gy, gz + z));
+            }
+            // Roof over one bank cell, a seat, a sign and three lamps (two decoration kinds), and two chests.
+            level.setBlockAndUpdate(new BlockPos(gx, gy + 3, gz + 1), Blocks.OAK_PLANKS.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx, gy + 1, gz), Blocks.OAK_STAIRS.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx - 2, gy, gz + 1), Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx - 2, gy + 1, gz + 1), Blocks.OAK_SIGN.defaultBlockState());
+            for (int z = 1; z <= 3; z++) {
+                level.setBlockAndUpdate(new BlockPos(gx - 1, gy + 1, gz + z),
+                    Blocks.SEA_LANTERN.defaultBlockState());
+            }
+            level.setBlockAndUpdate(new BlockPos(gx + 5, gy + 1, gz), Blocks.CHEST.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx + 5, gy + 1, gz + 2), Blocks.CHEST.defaultBlockState());
+            BlockWatch.flush(level.getServer());
+            long now = level.getGameTime();
+            Fields.event(level, new Object(), new Fields.Source(Fields.COMFORT,
+                new BlockPos(gx, gy + 1, gz + 1), 2.8D, 8.0D, now, now + 1, false));
+
+            FishStyles styles = new FishStyles();
+            HousingRooms spaces = new HousingRooms();
+            Colony colony = Colonies.mint(level.getServer());
+            try {
+                RoomUses.Use fish = fishSpace(helper);
+                spaces.refreshSpaces(level, Map.of(fish, List.of(cells)), Set.of());
+                tickSurveys(spaces);
+                HousingRooms.register(UUID.randomUUID(), spaces);
+                var survey = spaces.spacesAt(level, new BlockPos(gx, gy + 1, gz + 1)).getFirst();
+                helper.assertValueEqual(survey.criteria().get("water"), 4, "the pond gives full water");
+                helper.assertValueEqual(survey.criteria().get("light"), 4, "the open sky gives full light");
+                helper.assertValueEqual(survey.criteria().get("comfort"), 3,
+                    "the temporary comfort source gives partial comfort");
+                helper.assertValueEqual(survey.room().grade().tier, 3, "water, light and comfort reach tier three");
+                helper.assertValueEqual(HousingRooms.facilityLevel(level, new BlockPos(gx, gy + 1, gz + 1),
+                    FishingContent.FISHERY), 1, "the fish space gives the fishery facility level one");
+
+                ColonyFront front = ColonyFront.of(colony);
+                ColonyZone zone = front.addZone(level, FishingContent.FISHERY, cells, ColonySettings.empty())
+                    .orElseThrow(() -> new AssertionError("the fishing zone is added"));
+                ZoneView view = viewOf(front, level, zone.id());
+                FishStyles.Reading reading = styles.observe(level, view);
+                helper.assertTrue(reading != null, "the fishery is observed");
+                BuildingEvaluation evaluation = reading.evaluation();
+                helper.assertValueEqual(evaluation.grade(), 1,
+                    "the fish space raises the observed fishery grade to one");
+                helper.assertValueEqual(metric(reading.metrics().self(), "spots"), 2.0D,
+                    "the two bank cells make two fishing spots");
+                helper.assertValueEqual(evaluation.style().matched().orElseThrow(), "clear_fishing",
+                    "two shaded spots match clear fishing");
+                helper.assertValueEqual(evaluation.entry("scenic").orElseThrow().status(),
+                    BuildingEvaluation.EntryStatus.ACTIVE, "the fish space level one unlocks the scenic node");
+                helper.assertTrue(hasContribution(evaluation, "scenic", FacilityEffectKeys.SCENERY),
+                    "scenic contributes scenery once unlocked: " + evaluation.contributions());
+            } finally {
+                spaces.clear();
+                forgetRoomsNear(level, ground);
+                styles.close();
+                ColonyFront.forget(colony.id());
+                colony.raze();
+            }
+        } finally {
+            level.setDayTime(savedDayTime);
+            FishStyles.clearPublished();
+            clearArea(level, ground, 5, 6, 5, 6);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 300)
+    public static void fishSpaceWorkGradeUnlocksContinuousSortingAndPreserving(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long savedDayTime = level.getDayTime();
+        BlockPos ground = helper.absolutePos(new BlockPos(2, 10, 2));
+        int gx = ground.getX();
+        int gy = ground.getY();
+        int gz = ground.getZ();
+        clearArea(level, ground, 5, 6, 5, 6);
+        try {
+            level.setDayTime(6000L);
+            forgetRoomsNear(level, ground);
+            pondAndPlatform(level, ground);
+            Set<BlockPos> cells = new LinkedHashSet<>();
+            for (int z = 1; z <= 4; z++) {
+                cells.add(new BlockPos(gx, gy, gz + z));
+            }
+            // Four bookshelves behind the bank give full comfort; fence rails, two separate chests,
+            // a crafting table and a smoker turn the bank into a worked fishery.
+            for (int z = 1; z <= 4; z++) {
+                level.setBlockAndUpdate(new BlockPos(gx - 1, gy + 1, gz + z),
+                    Blocks.BOOKSHELF.defaultBlockState());
+            }
+            level.setBlockAndUpdate(new BlockPos(gx, gy + 1, gz), Blocks.OAK_FENCE.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx, gy + 1, gz + 5), Blocks.OAK_FENCE.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx - 3, gy + 1, gz + 1), Blocks.CHEST.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx - 3, gy + 1, gz + 3), Blocks.CHEST.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx - 2, gy + 1, gz + 1),
+                Blocks.CRAFTING_TABLE.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(gx - 2, gy + 1, gz + 3), Blocks.SMOKER.defaultBlockState());
+            BlockWatch.flush(level.getServer());
+            long now = level.getGameTime();
+            Fields.event(level, new Object(), new Fields.Source(Fields.COMFORT,
+                new BlockPos(gx, gy + 1, gz + 2), 4.0D, 8.0D, now, now + 1, false));
+
+            FishStyles styles = new FishStyles();
+            HousingRooms spaces = new HousingRooms();
+            Colony colony = Colonies.mint(level.getServer());
+            try {
+                RoomUses.Use fish = fishSpace(helper);
+                spaces.refreshSpaces(level, Map.of(fish, List.of(cells)), Set.of());
+                tickSurveys(spaces);
+                HousingRooms.register(UUID.randomUUID(), spaces);
+                var survey = spaces.spacesAt(level, new BlockPos(gx, gy + 1, gz + 1)).getFirst();
+                helper.assertValueEqual(survey.criteria().get("water"), 4, "the pond gives full water");
+                helper.assertValueEqual(survey.criteria().get("light"), 4, "the open sky gives full light");
+                helper.assertValueEqual(survey.criteria().get("comfort"), 4,
+                    "the bookshelves and comfort source give full comfort");
+                helper.assertValueEqual(survey.room().grade().tier, 4, "all three criteria at four reach tier four");
+                helper.assertValueEqual(HousingRooms.facilityLevel(level, new BlockPos(gx, gy + 1, gz + 1),
+                    FishingContent.FISHERY), 2, "a full fish space gives facility level two");
+
+                ColonyFront front = ColonyFront.of(colony);
+                ColonyZone zone = front.addZone(level, FishingContent.FISHERY, cells, ColonySettings.empty())
+                    .orElseThrow(() -> new AssertionError("the fishing zone is added"));
+                ZoneView view = viewOf(front, level, zone.id());
+                FishStyles.Reading reading = styles.observe(level, view);
+                helper.assertTrue(reading != null, "the fishery is observed");
+                BuildingEvaluation evaluation = reading.evaluation();
+                helper.assertValueEqual(evaluation.grade(), 2,
+                    "the fish space raises the observed fishery grade to two");
+                helper.assertValueEqual(evaluation.style().matched().orElseThrow(), "fishery_work",
+                    "four spots with sorting and preserving match fishery work");
+                helper.assertValueEqual(metric(reading.metrics().self(), "spots"), 4.0D,
+                    "four bank cells make four fishing spots");
+                helper.assertValueEqual(metric(reading.metrics().self(), "continuous_spots"), 4.0D,
+                    "the four adjacent spots form one run of four");
+                helper.assertTrue(metric(reading.metrics().self(), "rail_blocks") >= 1.0D,
+                    "fences count as rails: " + metric(reading.metrics().self(), "rail_blocks"));
+                helper.assertTrue(metric(reading.metrics().self(), "storage_blocks") >= 2.0D,
+                    "the two chests and the smoker give at least two storage blocks: "
+                        + metric(reading.metrics().self(), "storage_blocks"));
+                helper.assertValueEqual(metric(reading.metrics().self(), "sorting_stations"), 1.0D,
+                    "the crafting table counts as a sorting station");
+                helper.assertValueEqual(metric(reading.metrics().self(), "preserving_stations"), 1.0D,
+                    "the smoker counts as a preserving station");
+                helper.assertValueEqual(evaluation.entry("continuous_spots").orElseThrow().status(),
+                    BuildingEvaluation.EntryStatus.ACTIVE, "facility level one unlocks continuous spots");
+                helper.assertValueEqual(evaluation.entry("sorting").orElseThrow().status(),
+                    BuildingEvaluation.EntryStatus.ACTIVE, "facility level one unlocks sorting");
+                helper.assertValueEqual(evaluation.entry("preserving").orElseThrow().status(),
+                    BuildingEvaluation.EntryStatus.ACTIVE, "facility level two unlocks preserving");
+                helper.assertTrue(hasContribution(evaluation, "continuous_spots",
+                        FacilityEffectKeys.PRIMARY_OUTPUT_COUNT),
+                    "continuous spots contribute the count bonus: " + evaluation.contributions());
+                helper.assertTrue(hasContribution(evaluation, "sorting", FacilityEffectKeys.PREMIUM_CHANCE),
+                    "sorting contributes the premium bonus: " + evaluation.contributions());
+                helper.assertTrue(hasContribution(evaluation, "preserving",
+                        FacilityEffectKeys.PRIMARY_OUTPUT_COUNT),
+                    "preserving contributes the count bonus: " + evaluation.contributions());
+            } finally {
+                spaces.clear();
+                forgetRoomsNear(level, ground);
+                styles.close();
+                ColonyFront.forget(colony.id());
+                colony.raze();
+            }
+        } finally {
+            level.setDayTime(savedDayTime);
+            FishStyles.clearPublished();
+            clearArea(level, ground, 5, 6, 5, 6);
         }
         helper.succeed();
     }
