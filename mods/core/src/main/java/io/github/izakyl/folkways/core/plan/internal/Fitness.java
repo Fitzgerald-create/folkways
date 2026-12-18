@@ -1,6 +1,8 @@
 package io.github.izakyl.folkways.core.plan.internal;
 
 import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
+import io.github.izakyl.folkways.core.resident.api.ResidentKind;
+import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
 import io.github.izakyl.folkways.core.work.api.NodeSpec;
 import io.github.izakyl.folkways.core.work.support.Tools;
 import java.util.List;
@@ -43,6 +45,10 @@ final class Fitness {
             if (WorkAssignmentResolver.refuses(hand.assignments(), step.facility())) {
                 return Optional.of(Unfit.NOT_ASSIGNED);
             }
+            if (human(hand) && WorkAssignmentResolver.facilityRefusal(hand.facilityPolicies(), hand.id(),
+                    step.facility()).isPresent()) {
+                return Optional.of(Unfit.NOT_ASSIGNED);
+            }
             if (step.facility().filter(facility -> !hand.operators().allows(facility)).isPresent()) {
                 return Optional.of(Unfit.NOT_ASSIGNED);
             }
@@ -61,6 +67,11 @@ final class Fitness {
             return Optional.of(Unfit.NO_ROOM);
         }
         return Optional.empty();
+    }
+
+    // Facility admission covers human work residents in this version; golems and other kinds keep their old rules.
+    private static boolean human(Crew.Hand hand) {
+        return ResidentKinds.of(hand.who().kind()).map(ResidentKind::workDefaults).orElse(false);
     }
 
     static boolean anyone(Crew crew, Work work) {

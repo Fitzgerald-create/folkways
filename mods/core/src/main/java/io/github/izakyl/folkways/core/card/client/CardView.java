@@ -1220,7 +1220,9 @@ public final class CardView {
             event.stopPropagation();
             switch (act) {
                 case Card.Act.Run run -> {
-                    if (source.equals("operators")) {
+                    if (source.equals("work_policy") && run.arguments().get("entry") instanceof Value.Text entry) {
+                        send(new CardOrders.Press.Set(index, source, entry));
+                    } else if (source.equals("operators")) {
                         send(new CardOrders.Press.Set(index, source,
                             new Value.Text(run.routine() + "/" + ((Value.Bool) run.arguments().get("selected")).on())));
                     } else {

@@ -13,6 +13,8 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import io.github.izakyl.folkways.core.assignment.api.AssignmentState;
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicy;
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicies;
 import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
 import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
 import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
@@ -548,6 +550,8 @@ public final class ResidentsPage implements Draw {
             var permits = operators.permissions(body.get().id());
             ResidentAssignments assignments =
                 ResidentFacilityAssignments.read(colony.get()).forResident(body.get().id());
+            FacilityWorkPolicies facilityPolicies = FacilityWorkPolicies.read(colony.get());
+            boolean human = body.get().kind().workDefaults();
             Set<UUID> listed = new LinkedHashSet<>();
             for (var facility : Operations.shown(colony.get())) {
                 listed.add(facility.id());
@@ -562,7 +566,8 @@ public final class ResidentsPage implements Draw {
                 entry.putBoolean("selected", selected.contains(facility.id()));
                 entry.putString("state", assignments.stateOf(facility.id()).key());
                 entry.putBoolean("override", assignments.overridden(facility.id()));
-                WorkAssignmentResolver.conflict(assignments, facility.id(), true, permits.allows(facility.id()))
+                WorkAssignmentResolver.conflict(assignments, facility.id(), true, permits.allows(facility.id()),
+                    human ? facilityPolicies.forFacility(facility.id()) : FacilityWorkPolicy.EMPTY, body.get().id())
                     .ifPresent(reason -> entry.putString("conflict", reason));
                 facilities.add(entry);
             }

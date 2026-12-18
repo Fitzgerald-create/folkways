@@ -7,8 +7,10 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.nbt.CompoundTag;
@@ -145,5 +147,151 @@ public final class WorkAssignmentTest {
         entries.putString(OTHER.toString(), "something_else");
         entries.putString(UUID.randomUUID().toString(), "normal");
         assertEquals(assignments, ResidentFacilityAssignments.from(dirty).forResident(resident));
+    }
+
+    @Test
+    public void facilityPolicyRefusalIsBlacklistThenDedicatedThenWhitelist() {
+        FacilityWorkPolicy empty = FacilityWorkPolicy.EMPTY;
+        assertEquals(Optional.empty(), WorkAssignmentResolver.policyRefusal(empty, LOW));
+        assertTrue(empty.isEmpty());
+        assertEquals(FacilityWorkPolicy.EMPTY, FacilityWorkPolicy.of(Set.of(), null, Set.of()));
+
+        FacilityWorkPolicy whitelist = FacilityWorkPolicy.of(Set.of(LOW), Set.of(), Set.of());
+        assertEquals(Optional.empty(), WorkAssignmentResolver.policyRefusal(whitelist, LOW));
+        assertEquals(Optional.of("not_whitelisted"), WorkAssignmentResolver.policyRefusal(whitelist, HIGH));
+
+        FacilityWorkPolicy blacklist = FacilityWorkPolicy.of(Set.of(LOW), Set.of(LOW), Set.of(LOW));
+        assertEquals(Optional.of("blacklisted"), WorkAssignmentResolver.policyRefusal(blacklist, LOW));
+
+        FacilityWorkPolicy dedicated = FacilityWorkPolicy.of(Set.of(), Set.of(), Set.of(HIGH));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.policyRefusal(dedicated, HIGH));
+        assertEquals(Optional.of("dedicated_other"), WorkAssignmentResolver.policyRefusal(dedicated, LOW));
+
+        FacilityWorkPolicy layered = FacilityWorkPolicy.of(Set.of(LOW), Set.of(), Set.of(HIGH));
+        assertEquals(Optional.of("dedicated_other"), WorkAssignmentResolver.policyRefusal(layered, LOW));
+        assertEquals(Optional.of("dedicated_other"), WorkAssignmentResolver.policyRefusal(layered, OTHER));
+        assertEquals(Optional.of("not_whitelisted"), WorkAssignmentResolver.policyRefusal(layered, HIGH));
+
+        FacilityWorkPolicies policies = new FacilityWorkPolicies(Map.of(LOW, blacklist, HIGH, whitelist));
+        assertEquals(Optional.of("blacklisted"),
+            WorkAssignmentResolver.facilityRefusal(policies, LOW, Optional.of(LOW)));
+        assertEquals(Optional.of("not_whitelisted"),
+            WorkAssignmentResolver.facilityRefusal(policies, OTHER, Optional.of(HIGH)));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.facilityRefusal(policies, LOW, Optional.of(HIGH)));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.facilityRefusal(policies, OTHER, Optional.empty()));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.facilityRefusal(policies, OTHER, Optional.of(OTHER)));
+        assertTrue(WorkAssignmentResolver.refuses(ResidentAssignments.EMPTY, policies, LOW, Optional.of(LOW)));
+        assertTrue(WorkAssignmentResolver.refuses(ResidentAssignments.EMPTY, policies, OTHER, Optional.of(HIGH)));
+        assertFalse(WorkAssignmentResolver.refuses(ResidentAssignments.EMPTY, policies, LOW, Optional.of(HIGH)));
+        assertFalse(WorkAssignmentResolver.refuses(ResidentAssignments.EMPTY, policies, OTHER, Optional.empty()));
+    }
+
+    @Test
+    public void conflictLayersFacilityPolicyAfterResidentStatesAndBeforeOperators() {
+        FacilityWorkPolicy whitelist = FacilityWorkPolicy.of(Set.of(LOW), Set.of(), Set.of());
+        assertEquals(Optional.of("missing"),
+            WorkAssignmentResolver.conflict(ResidentAssignments.EMPTY, LOW, false, false, whitelist, HIGH));
+        assertEquals(Optional.of("not_whitelisted"),
+            WorkAssignmentResolver.conflict(ResidentAssignments.EMPTY, LOW, true, false, whitelist, HIGH));
+        assertEquals(Optional.empty(),
+            WorkAssignmentResolver.conflict(ResidentAssignments.EMPTY, LOW, true, true, whitelist, LOW));
+        assertEquals(Optional.of("whitelist"),
+            WorkAssignmentResolver.conflict(ResidentAssignments.EMPTY, LOW, true, false, whitelist, LOW));
+        ResidentAssignments ignored = ResidentAssignments.of(Map.of(LOW, AssignmentState.IGNORE));
+        assertEquals(Optional.of("ignored"),
+            WorkAssignmentResolver.conflict(ignored, LOW, true, true, whitelist, HIGH));
+        ResidentAssignments exclusive = ResidentAssignments.of(Map.of(HIGH, AssignmentState.EXCLUSIVE));
+        assertEquals(Optional.of("exclusive_elsewhere"),
+            WorkAssignmentResolver.conflict(exclusive, LOW, true, true, whitelist, LOW));
+        ResidentAssignments bound = ResidentAssignments.of(Map.of(LOW, AssignmentState.EXCLUSIVE));
+        assertEquals(Optional.of("not_whitelisted"),
+            WorkAssignmentResolver.conflict(bound, LOW, true, false, whitelist, HIGH));
+        assertEquals(Optional.of("exclusive_refused"),
+            WorkAssignmentResolver.conflict(bound, LOW, true, false, whitelist, LOW));
+    }
+
+    @Test
+    public void noCandidateSeparatesRealReasons() {
+        FacilityWorkPolicy blacklist = FacilityWorkPolicy.of(Set.of(), Set.of(LOW, HIGH), Set.of());
+        assertEquals(Optional.of("no_residents"), WorkAssignmentResolver.noCandidate(LOW, blacklist, List.of(),
+            id -> ResidentAssignments.EMPTY, id -> true));
+        assertEquals(Optional.of("blacklisted"), WorkAssignmentResolver.noCandidate(LOW, blacklist,
+            List.of(LOW, HIGH), id -> ResidentAssignments.EMPTY, id -> true));
+
+        FacilityWorkPolicy whitelist = FacilityWorkPolicy.of(Set.of(OTHER), Set.of(LOW), Set.of());
+        assertEquals(Optional.of("no_candidates"), WorkAssignmentResolver.noCandidate(LOW, whitelist,
+            List.of(LOW, HIGH), id -> ResidentAssignments.EMPTY, id -> true));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.noCandidate(LOW, whitelist,
+            List.of(LOW, OTHER), id -> ResidentAssignments.EMPTY, id -> true));
+
+        FacilityWorkPolicy dedicated = FacilityWorkPolicy.of(Set.of(), Set.of(), Set.of(HIGH));
+        assertEquals(Optional.of("dedicated_missing"), WorkAssignmentResolver.noCandidate(LOW, dedicated,
+            List.of(LOW), id -> ResidentAssignments.EMPTY, id -> true));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.noCandidate(LOW, dedicated,
+            List.of(LOW, HIGH), id -> ResidentAssignments.EMPTY, id -> true));
+        assertEquals(Optional.of("whitelist"), WorkAssignmentResolver.noCandidate(LOW, dedicated,
+            List.of(LOW, HIGH), id -> ResidentAssignments.EMPTY, id -> false));
+        assertEquals(Optional.of("ignored"), WorkAssignmentResolver.noCandidate(LOW, dedicated,
+            List.of(LOW, HIGH), id -> ResidentAssignments.of(Map.of(LOW, AssignmentState.IGNORE)), id -> true));
+        assertEquals(Optional.empty(), WorkAssignmentResolver.noCandidate(LOW, FacilityWorkPolicy.EMPTY,
+            List.of(LOW), id -> ResidentAssignments.EMPTY, id -> true));
+    }
+
+    @Test
+    public void dedicatedSettingParsesAndRejectsInvalidValues() {
+        assertEquals(1, WorkAssignmentSettings.defaults().dedicatedResidentLimit());
+        JsonObject empty = JsonParser.parseString("{}").getAsJsonObject();
+        assertEquals(1, WorkAssignmentSettings.parse("empty", empty).dedicatedResidentLimit());
+        assertEquals(0, WorkAssignmentSettings.parse("zero",
+            JsonParser.parseString("{\"dedicated_resident_limit\":0}").getAsJsonObject())
+            .dedicatedResidentLimit());
+        assertEquals(3, WorkAssignmentSettings.parse("three",
+            JsonParser.parseString("{\"dedicated_resident_limit\":3}").getAsJsonObject())
+            .dedicatedResidentLimit());
+        assertThrows(IllegalArgumentException.class, () -> WorkAssignmentSettings.parse("negative",
+            JsonParser.parseString("{\"dedicated_resident_limit\":-1}").getAsJsonObject()));
+        assertThrows(IllegalArgumentException.class, () -> WorkAssignmentSettings.parse("fraction",
+            JsonParser.parseString("{\"dedicated_resident_limit\":1.5}").getAsJsonObject()));
+    }
+
+    @Test
+    public void savedFacilityPoliciesAreSparseAndTolerantOfDirtyEntries() {
+        UUID facility = UUID.randomUUID();
+        UUID removed = UUID.randomUUID();
+        FacilityWorkPolicy policy = FacilityWorkPolicy.of(Set.of(LOW), Set.of(), Set.of(HIGH));
+        FacilityWorkPolicy removedPolicy = FacilityWorkPolicy.of(Set.of(), Set.of(OTHER), Set.of());
+        FacilityWorkPolicies store = new FacilityWorkPolicies(Map.of(facility, policy, removed, removedPolicy));
+        CompoundTag saved = store.save();
+        CompoundTag facilities = saved.getCompound("facilities");
+        assertTrue(facilities.contains(facility.toString()));
+        assertTrue(facilities.contains(removed.toString()));
+        CompoundTag entry = facilities.getCompound(facility.toString());
+        assertEquals(2, entry.getAllKeys().size());
+        assertFalse(entry.contains("blacklist"));
+
+        FacilityWorkPolicies restored = FacilityWorkPolicies.from(saved);
+        assertEquals(policy, restored.forFacility(facility));
+        assertEquals(removedPolicy, restored.forFacility(removed));
+        assertEquals(FacilityWorkPolicy.EMPTY, restored.forFacility(OTHER));
+        assertTrue(FacilityWorkPolicies.from(new CompoundTag()).isEmpty());
+
+        CompoundTag dirty = saved.copy();
+        dirty.getCompound("facilities").putString("not-a-uuid", "x");
+        dirty.getCompound("facilities").getCompound(facility.toString()).putString("ignored", "x");
+        dirty.getCompound("facilities").getCompound(facility.toString()).getCompound("whitelist")
+            .putBoolean("not-a-uuid", true);
+        FacilityWorkPolicies tolerant = FacilityWorkPolicies.from(dirty);
+        assertEquals(policy, tolerant.forFacility(facility));
+        assertEquals(removedPolicy, tolerant.forFacility(removed));
+        assertFalse(new FacilityWorkPolicies(Map.of()).save().contains("facilities"));
+    }
+
+    @Test
+    public void exclusiveBindingComesOnlyFromResidentExclusiveState() {
+        assertEquals(Optional.empty(), ExclusiveBinding.of(LOW, ResidentAssignments.EMPTY));
+        assertEquals(Optional.empty(),
+            ExclusiveBinding.of(LOW, ResidentAssignments.of(Map.of(HIGH, AssignmentState.PRIORITY))));
+        assertEquals(Optional.of(new ExclusiveBinding(LOW, HIGH)),
+            ExclusiveBinding.of(LOW, ResidentAssignments.of(Map.of(HIGH, AssignmentState.EXCLUSIVE))));
     }
 }

@@ -67,6 +67,12 @@ public final class CardPackets {
             return new CardReply(packet.request(), packet.facility(), changed ? Optional.empty()
                 : Optional.of(new Notice("missing", List.of())));
         }
+        if (packet.press() instanceof CardOrders.Press.Set set && set.name().equals(WorkPolicyCard.SOURCE)) {
+            boolean changed = set.value() instanceof io.github.izakyl.folkways.core.facility.api.control.Value.Text text
+                && WorkPolicyCard.apply(colony, packet.facility(), text.value());
+            return new CardReply(packet.request(), packet.facility(), changed ? Optional.empty()
+                : Optional.of(new Notice("missing", List.of())));
+        }
         var operating = Operations.find(colony, packet.facility()).orElse(null);
         if (operating == null) {
             return new CardReply(packet.request(), packet.facility(), Optional.of(new Notice("missing", List.of())));

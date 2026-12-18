@@ -455,13 +455,16 @@ is shown as value × 100). Readings are derived on demand from the explicit sour
 Resident facility work-state tuning lives at `data/<ns>/folkways/work_assignment/config.json` and reloads with
 data packs; invalid files are logged, reported in `WorkAssignmentSettings.diagnostics()` and skipped. Every field
 is optional: `priority_tier_steps` (integer, default 1) is how many keenness tiers a resident's Priority state
-lowers in candidate ordering. It never changes work speed, output, licences or personal needs; Ignore and
-Exclusive filter candidates directly.
+lowers in candidate ordering, and `dedicated_resident_limit` (integer, default 1, 0 disables dedication) is how
+many residents one facility may be dedicated to. Neither changes work speed, output, licences or personal needs;
+Ignore and Exclusive filter candidates directly, and facility whitelist, blacklist and dedication only narrow
+candidates further. Existing saved policies are kept when this setting changes.
 
 ```json
 {
   "schema_version": 1,
-  "priority_tier_steps": 1
+  "priority_tier_steps": 1,
+  "dedicated_resident_limit": 1
 }
 ```
 

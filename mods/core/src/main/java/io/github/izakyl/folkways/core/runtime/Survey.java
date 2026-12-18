@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.runtime;
 
 import io.github.izakyl.folkways.core.colony.api.Equipment;
 import io.github.izakyl.folkways.core.colony.api.KitRules;
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicies;
 import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
 import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
 import io.github.izakyl.folkways.core.facility.api.Operators;
@@ -76,7 +77,7 @@ final class Survey {
             && one.at().realm().equals(other.at().realm()) && one.packCells() == other.packCells()
             && one.packCapacity() == other.packCapacity() && one.pace() == other.pace()
             && one.personalOnly() == other.personalOnly() && one.operators().equals(other.operators())
-            && one.assignments().equals(other.assignments())
+            && one.assignments().equals(other.assignments()) && one.facilityPolicies().equals(other.facilityPolicies())
             && one.licences().equals(other.licences()) && sameStacks(one.tools(), other.tools())
             && sameStacks(one.cargo(), other.cargo()) && one.toolRules().equals(other.toolRules());
     }
@@ -165,6 +166,7 @@ final class Survey {
         var toolRules = KitRules.snapshot(colony.works());
         var operators = Operators.read(colony.works());
         var assignments = ResidentFacilityAssignments.read(colony.works());
+        var facilityPolicies = FacilityWorkPolicies.read(colony.works());
         suppliesRead.keySet().retainAll(present.keySet());
         for (Body body : present.values()) {
             Crew.Hand prior = hands.get(body.id());
@@ -197,6 +199,9 @@ final class Survey {
                 handsOf.add(body.id());
             }
             if (cached != null && !cached.assignments().equals(assignments.forResident(body.id()))) {
+                handsOf.add(body.id());
+            }
+            if (cached != null && cached.facilityPolicies() != facilityPolicies) {
                 handsOf.add(body.id());
             }
         }
@@ -262,7 +267,7 @@ final class Survey {
                 }
                 handsOf.remove(resident);
                 answered |= readHand(colony, present.get(resident), resident, operators,
-                    assignments.forResident(resident), seen, cargoChanged);
+                    assignments.forResident(resident), facilityPolicies, seen, cargoChanged);
             }
         } finally {
             budget.pause();
@@ -362,8 +367,8 @@ final class Survey {
     }
 
     private boolean readHand(ColonyData colony, Body body, UUID resident, Operators operators,
-            ResidentAssignments assignments, BiConsumer<Body, Boolean> seen,
-            Consumer<UUID> cargoChanged) {
+            ResidentAssignments assignments, FacilityWorkPolicies facilityPolicies,
+            BiConsumer<Body, Boolean> seen, Consumer<UUID> cargoChanged) {
         if (body != null && reserved.contains(resident)) {
             seen.accept(body, false);
             return hands.remove(resident) != null;
@@ -400,7 +405,7 @@ final class Survey {
             tools,
             Optional.empty(),
             kit.cargoIn(contents), KitRules.snapshot(colony.works()), space, personalOnly.contains(resident),
-                operators.permissions(resident), assignments));
+                operators.permissions(resident), assignments, facilityPolicies));
         Crew.Hand current = hands.get(resident);
         if (had != null && !current.cargo().isEmpty() && !sameStacks(had.cargo(), current.cargo())) {
             cargoChanged.accept(resident);

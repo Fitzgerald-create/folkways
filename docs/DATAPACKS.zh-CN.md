@@ -318,12 +318,13 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-居民设施工作状态的调参文件放在 `data/<ns>/folkways/work_assignment/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `WorkAssignmentSettings.diagnostics()` 中并跳过。字段均可省略：`priority_tier_steps`（整数，默认 1）是居民的「优先」状态在候选排序中降低多少档工种优先级，不改变工作速度、产出、工种权限或个人需求；「不处理」与「只处理」直接过滤候选。
+居民设施工作状态的调参文件放在 `data/<ns>/folkways/work_assignment/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `WorkAssignmentSettings.diagnostics()` 中并跳过。字段均可省略：`priority_tier_steps`（整数，默认 1）是居民的「优先」状态在候选排序中降低多少档工种优先级；`dedicated_resident_limit`（整数，默认 1，0 表示禁用专属）是单个设施最多可设为专属的居民数。两者都不改变工作速度、产出、工种权限或个人需求；「不处理」与「只处理」直接过滤候选，设施白名单、黑名单与专属只进一步缩小候选范围。修改该设置不会清理已保存的设施政策。
 
 ```json
 {
   "schema_version": 1,
-  "priority_tier_steps": 1
+  "priority_tier_steps": 1,
+  "dedicated_resident_limit": 1
 }
 ```
 

@@ -17,17 +17,19 @@ import net.minecraft.server.packs.resources.ResourceManager;
 /**
  * Loads the reloadable work assignment tuning file {@code data/<namespace>/folkways/work_assignment/config.json}.
  * The shipped default is the most conservative non-zero step: Priority counts as one keenness tier in candidate
- * ordering only.
+ * ordering only, and a facility may dedicate itself to one resident.
  */
-public record WorkAssignmentSettings(int priorityTierSteps) {
+public record WorkAssignmentSettings(int priorityTierSteps, int dedicatedResidentLimit) {
 
     public static final String FOLDER = "folkways/work_assignment";
     public static final String CONFIG_ID = "config";
     public static final int SCHEMA_VERSION = 1;
 
     public static final int DEFAULT_PRIORITY_TIER_STEPS = 1;
+    public static final int DEFAULT_DEDICATED_RESIDENT_LIMIT = 1;
 
-    private static final Set<String> ROOT_KEYS = Set.of("schema_version", "priority_tier_steps");
+    private static final Set<String> ROOT_KEYS =
+        Set.of("schema_version", "priority_tier_steps", "dedicated_resident_limit");
 
     /** A file the last reload skipped. */
     public record Diagnostic(String source, String code, String message) {
@@ -45,10 +47,18 @@ public record WorkAssignmentSettings(int priorityTierSteps) {
         if (priorityTierSteps < 0) {
             throw new IllegalArgumentException("priority_tier_steps must be zero or more: " + priorityTierSteps);
         }
+        if (dedicatedResidentLimit < 0) {
+            throw new IllegalArgumentException(
+                "dedicated_resident_limit must be zero or more: " + dedicatedResidentLimit);
+        }
+    }
+
+    public WorkAssignmentSettings(int priorityTierSteps) {
+        this(priorityTierSteps, DEFAULT_DEDICATED_RESIDENT_LIMIT);
     }
 
     public static WorkAssignmentSettings defaults() {
-        return new WorkAssignmentSettings(DEFAULT_PRIORITY_TIER_STEPS);
+        return new WorkAssignmentSettings(DEFAULT_PRIORITY_TIER_STEPS, DEFAULT_DEDICATED_RESIDENT_LIMIT);
     }
 
     public static WorkAssignmentSettings current() {
@@ -97,8 +107,9 @@ public record WorkAssignmentSettings(int priorityTierSteps) {
                 != SCHEMA_VERSION) {
             throw new IllegalArgumentException(source + " supports schema_version " + SCHEMA_VERSION + " only");
         }
-        return new WorkAssignmentSettings(integer(json, "priority_tier_steps", DEFAULT_PRIORITY_TIER_STEPS,
-            source));
+        return new WorkAssignmentSettings(
+            integer(json, "priority_tier_steps", DEFAULT_PRIORITY_TIER_STEPS, source),
+            integer(json, "dedicated_resident_limit", DEFAULT_DEDICATED_RESIDENT_LIMIT, source));
     }
 
     private static int integer(JsonObject json, String key, int fallback, String source) {

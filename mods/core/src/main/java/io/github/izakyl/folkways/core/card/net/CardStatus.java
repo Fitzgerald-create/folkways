@@ -1,5 +1,7 @@
 package io.github.izakyl.folkways.core.card.net;
 
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicy;
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicies;
 import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.CardCodec;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
@@ -84,6 +86,11 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
     /** What a player looking at this facility's card sees now. */
     public static CardStatus of(MinecraftServer server, Colony colony, Operating operating) {
         Card card = operating.card();
+        boolean policyPanel = operating.operatorAssignment();
+        FacilityWorkPolicy facilityPolicy = policyPanel
+            ? FacilityWorkPolicies.read(colony).forFacility(operating.id()) : FacilityWorkPolicy.EMPTY;
+        Optional<String> noCandidate = policyPanel && !facilityPolicy.isEmpty()
+            ? WorkPolicyCard.noCandidate(colony, operating.id()) : Optional.empty();
         // Supplemental display elements follow the declared elements so order packets keep the same indices.
         var children = Operations.hiddenChildren(colony, operating.id());
         if (!children.isEmpty()) {
@@ -97,8 +104,17 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
             elementsWithOperators.add(new Card.Element.Rows("operators", Optional.empty()));
             card = card.withElements(elementsWithOperators);
         }
+        if (policyPanel) {
+            var elementsWithPolicy = new ArrayList<>(card.elements());
+            elementsWithPolicy.add(new Card.Element.Heading(
+                new Card.Label("folkways.assignment.facility.heading", true)));
+            elementsWithPolicy.add(new Card.Element.Rows(WorkPolicyCard.SOURCE,
+                Optional.of(new Card.Label("folkways.assignment.facility.empty", true))));
+            card = card.withElements(elementsWithPolicy);
+        }
         ServerLevel level = operating.loaded(server).orElse(null);
-        if (level != null && operating.facility().invalidReason(level).isPresent()
+        if ((level != null && operating.facility().invalidReason(level).isPresent()
+                || noCandidate.isPresent())
                 && card.elements().stream().noneMatch(Card.Element.Lines.class::isInstance)) {
             var elements = new ArrayList<>(card.elements());
             elements.add(new Card.Element.Lines());
@@ -129,6 +145,8 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
                             ItemStack.EMPTY, Line.text(child.title()), List.of())
                             .with(new Card.Act.Open(child.id(), new Card.Label("folkways.facility.child.open", true))))
                             .toList());
+                    } else if (list.source().equals(WorkPolicyCard.SOURCE)) {
+                        rows.put(list.source(), WorkPolicyCard.rows(colony, server, operating.id()));
                     } else if (list.source().equals("operators")) {
                         var selected = operating.operators(colony);
                         rows.put(list.source(), colony.residents().stream().map(resident -> {
@@ -155,8 +173,14 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
             readings.add(new Reading(name, Optional.ofNullable(taken.get(name)),
                 level == null ? Optional.empty() : operating.range(level, name)));
         }
-        List<Line> lines = level == null || card.elements().stream().noneMatch(Card.Element.Lines.class::isInstance)
-            ? List.of() : operating.facility().lines(level, taken);
+        List<Line> lines = new ArrayList<>();
+        if (level != null && card.elements().stream().anyMatch(Card.Element.Lines.class::isInstance)) {
+            lines.addAll(operating.facility().lines(level, taken));
+        }
+        if (noCandidate.isPresent()) {
+            lines.add(Line.text(Component.translatable("folkways.assignment.facility.no_candidate",
+                Component.translatable("folkways.assignment.conflict." + noCandidate.get()))));
+        }
         WorldPos at = operating.facility().site();
         Optional<GlobalPos> site = level == null || at.equals(WorldPos.of(Level.OVERWORLD, BlockPos.ZERO))
             ? Optional.empty() : Optional.of(GlobalPos.of(level.dimension(), at.block(level)));
