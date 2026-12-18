@@ -31,6 +31,7 @@ public final class FolkwaysVanillaConfig {
     private static final ModConfigSpec.IntValue MAX_PASTURE_CELLS;
     private static final ModConfigSpec.IntValue MAX_FARM_CELLS;
     private static final ModConfigSpec.IntValue MAX_FORESTRY_CELLS;
+    private static final ModConfigSpec.IntValue FORESTRY_SCAN_BUDGET;
     private static final ModConfigSpec.IntValue MAX_GROUNDWORK_CELLS;
     private static final ModConfigSpec.IntValue MAX_PATROL_POINTS;
     private static final ModConfigSpec.IntValue PATROL_WARD_RADIUS;
@@ -113,6 +114,10 @@ public final class FolkwaysVanillaConfig {
             .comment("Largest forestry stand a player may mark out, in cells. Every stand is walked cell by",
                 "cell when work is looked for, so a wide wood costs more to keep watch on than a small one.")
             .defineInRange("maxForestryCells", 4_096, 1, 262_144);
+        FORESTRY_SCAN_BUDGET = BUILDER
+            .comment("Stand cells examined per colony per forestry sweep, shared across its stands. Stand",
+                "scanning is incremental: a large forest spreads its reading over several sweeps.")
+            .defineInRange("forestryScanBudget", 64, 0, 16_384);
         MAX_GROUNDWORK_CELLS = BUILDER
             .comment("Largest box a player may mark out to clear, fill, weed, fell or haul from, in cells. It",
                 "is walked cell by cell when work is looked for, so a deep box costs more to keep watch on",
@@ -356,6 +361,10 @@ public final class FolkwaysVanillaConfig {
 
     public static int maxForestryCells() {
         return read(MAX_FORESTRY_CELLS);
+    }
+
+    public static int forestryScanBudget() {
+        return read(FORESTRY_SCAN_BUDGET);
     }
 
     public static int maxGroundworkCells() {

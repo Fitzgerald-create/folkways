@@ -24,8 +24,13 @@ import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.world.api.Loaded;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.farming.Felling;
+import io.github.izakyl.folkways.vanilla.forestry.stand.ForestryWork;
+import io.github.izakyl.folkways.vanilla.forestry.stand.StandInventory;
+import io.github.izakyl.folkways.vanilla.forestry.stand.StandPlan;
+import io.github.izakyl.folkways.vanilla.forestry.stand.StandScanner;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -79,6 +85,8 @@ public final class ForestryPresence implements HoldingKind {
     private final Sweep sweep;
     private final PastDay made = new PastDay();
     private final ForestryPlans plans;
+    private final StandScanner scanner = new StandScanner();
+    private final Map<UUID, Integer> syncedIntensity = new HashMap<>();
     private final ForestryStyles styles = new ForestryStyles();
     private final ForestryChores nursery;
     private final ForestryChores replanting;
@@ -97,6 +105,9 @@ public final class ForestryPresence implements HoldingKind {
             kept.child(TAG_MADE).ifPresent(made::load);
         }
         this.plans = kept.blob(TAG_PLANS).map(ForestryPlans::load).orElseGet(ForestryPlans::new);
+        for (UUID zone : plans.zonesWithPlans()) {
+            syncedIntensity.put(zone, plans.plan(zone).harvestIntensity());
+        }
         this.logging = new ForestryChores("logging", LoggingNode::new, sweep::nudge, made, chore -> {
             plans.markFelled(chore.job().zone(), chore.job().cell());
             keepState();
@@ -112,6 +123,96 @@ public final class ForestryPresence implements HoldingKind {
         this.nursery = new ForestryChores("nursery", NurseryNode::new, sweep::nudge, made);
         this.replanting = new ForestryChores("replanting", ReplantNode::new, sweep::nudge, made);
         this.skidding = new ForestryChores("skidding", SkidNode::new, sweep::nudge, made);
+    }
+
+    /** The facility-level management plan; every forest_stand parcel inherits it. */
+    public StandPlan plan(UUID zone) {
+        StandPlan stored = plans.plan(zone);
+        return stored == null ? StandPlan.defaults() : stored;
+    }
+
+    /** Replaces the facility-level management plan and keeps the zone's intensity setting in step. */
+    public void setPlan(UUID zone, StandPlan plan) {
+        Objects.requireNonNull(zone, "zone");
+        Objects.requireNonNull(plan, "plan");
+        plans.setPlan(zone, plan);
+        syncedIntensity.put(zone, plan.harvestIntensity());
+        ColonyFront front = ColonyFront.of(colony);
+        front.drawn(zone).ifPresent(settings -> front.setDrawn(zone, settings.with(ForestryContent.INTENSITY,
+            new ColonySettings.Value.Count(plan.harvestIntensity()))));
+        scanner.invalidate(zone);
+        styles.markDirty(zone);
+        keepState();
+        sweep.nudge();
+    }
+
+    public Set<BlockPos> excludedCells(UUID zone) {
+        return plans.excluded(zone);
+    }
+
+    public void setExcluded(UUID zone, BlockPos cell, boolean excluded) {
+        Objects.requireNonNull(zone, "zone");
+        Objects.requireNonNull(cell, "cell");
+        plans.setExcluded(zone, cell, excluded);
+        markerChanged(zone);
+    }
+
+    public void exclude(UUID zone, Set<BlockPos> cells, boolean excluded) {
+        Objects.requireNonNull(zone, "zone");
+        Objects.requireNonNull(cells, "cells");
+        for (BlockPos cell : cells) {
+            plans.setExcluded(zone, cell, excluded);
+        }
+        markerChanged(zone);
+    }
+
+    public Set<BlockPos> retainedTrees(UUID zone) {
+        return plans.retained(zone);
+    }
+
+    public void setRetained(UUID zone, BlockPos treeCell, boolean retained) {
+        Objects.requireNonNull(zone, "zone");
+        Objects.requireNonNull(treeCell, "treeCell");
+        plans.setRetained(zone, treeCell, retained);
+        markerChanged(zone);
+    }
+
+    private void markerChanged(UUID zone) {
+        scanner.invalidate(zone);
+        styles.markDirty(zone);
+        keepState();
+        sweep.nudge();
+    }
+
+    /** Current stand inventories of every forest_stand parcel of a facility, keyed by parcel id. */
+    public List<StandInventory> standInventories(UUID zone) {
+        return scanner.inventories(zone);
+    }
+
+    public Optional<StandInventory> standInventory(UUID zone, String parcelId) {
+        return scanner.inventory(zone, parcelId);
+    }
+
+    public StandScanner scanner() {
+        return scanner;
+    }
+
+    private StandPlan syncPlan(ZoneView zone, ResourceLocation species, int intensity, boolean renew) {
+        StandPlan plan = plans.plan(zone.id());
+        if (plan == null) {
+            plan = StandPlan.fromSettings(species, intensity, renew);
+            plans.setPlan(zone.id(), plan);
+            syncedIntensity.put(zone.id(), intensity);
+            return plan;
+        }
+        Integer last = syncedIntensity.put(zone.id(), intensity);
+        if (last != null && last != intensity) {
+            plan = plan.withIntensity(intensity);
+            plans.setPlan(zone.id(), plan);
+            scanner.invalidate(zone.id());
+            styles.markDirty(zone.id());
+        }
+        return plan;
     }
 
     @Override
@@ -284,6 +385,7 @@ public final class ForestryPresence implements HoldingKind {
         made.untally();
         List.of(nursery, replanting, logging, skidding, renewal).forEach(ForestryChores::close);
         summaries.clear();
+        scanner.forgetAll();
         keepState();
     }
 
@@ -330,6 +432,7 @@ public final class ForestryPresence implements HoldingKind {
         Set<BlockPos> renewalAllowed = new LinkedHashSet<>();
         Map<UUID, Summary> nextSummaries = new LinkedHashMap<>();
         Map<BlockPos, Boolean> footed = new HashMap<>();
+        int scanBudget = FolkwaysVanillaConfig.forestryScanBudget();
         for (ColonyView view : colony.views(server)) {
             ServerLevel level = view.level();
             for (ZoneView zone : front.zonesIn(level)) {
@@ -345,6 +448,12 @@ public final class ForestryPresence implements HoldingKind {
                     ? zone.parcelSettings().count(ForestryContent.INTENSITY) : 50, 0, 100);
                 boolean renew = !zone.parcelSettings().isPresent(ForestryContent.RENEW)
                     || zone.parcelSettings().flag(ForestryContent.RENEW);
+                StandPlan plan = syncPlan(zone, species, intensity, renew);
+                if (scanBudget > 0) {
+                    scanner.advance(level, zone.id(), parts.byRole(ParcelRoles.FOREST_STAND), plan,
+                        plans.excluded(zone.id()), plans.retained(zone.id()), scanBudget);
+                    scanBudget -= Math.max(0, scanner.processedLastCall());
+                }
                 Set<BlockPos> felled = plans.felled(zone.id());
                 List<BlockPos> ordered = zone.cells().stream().sorted(SCAN_ORDER).toList();
                 int treeCount = 0;
@@ -459,7 +568,9 @@ public final class ForestryPresence implements HoldingKind {
             }
         }
         styles.retain(present);
+        scanner.retain(present);
         plans.retainFelled(presentCells);
+        plans.retainMarkers(presentCells);
         summaries.clear();
         summaries.putAll(nextSummaries);
         nursery.settle(nurseryJobs, nurseryAllowed);

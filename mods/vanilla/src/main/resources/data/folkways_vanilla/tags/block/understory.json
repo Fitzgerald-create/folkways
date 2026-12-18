@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "#folkways_vanilla:flowers",
+    "#folkways_vanilla:forage",
+    "minecraft:fern",
+    "minecraft:large_fern",
+    "minecraft:short_grass",
+    "minecraft:tall_grass",
+    "minecraft:sweet_berry_bush",
+    "minecraft:brown_mushroom",
+    "minecraft:red_mushroom",
+    "minecraft:azalea",
+    "minecraft:flowering_azalea",
+    "minecraft:dead_bush"
+  ]
+}

@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.vanilla.forestry;
 
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
+import io.github.izakyl.folkways.vanilla.forestry.stand.StandPlan;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -21,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 final class ForestryPlans {
 
-    static final int FORMAT = 1;
+    static final int FORMAT = 2;
     private static final String TAG_FORMAT = "format";
     private static final String TAG_MIGRATION = "migration";
     private static final String TAG_DONE = "done";
@@ -35,6 +36,10 @@ final class ForestryPlans {
     private static final String TAG_PARCELS = "parcels";
     private static final String TAG_FELLED = "felled";
     private static final String TAG_CELL = "cell";
+    private static final String TAG_STAND_PLANS = "stand_plans";
+    private static final String TAG_PLAN = "plan";
+    private static final String TAG_EXCLUSIONS = "exclusions";
+    private static final String TAG_RETAINED = "retained";
 
     record Migrated(UUID zone, ResourceLocation dimension, ResourceLocation species, int cells, int parcels) {
     }
@@ -47,6 +52,9 @@ final class ForestryPlans {
     private long migratedAt = Long.MIN_VALUE;
     private final Map<UUID, Migrated> migrated = new LinkedHashMap<>();
     private final Set<FelledKey> felled = new LinkedHashSet<>();
+    private final Map<UUID, StandPlan> standPlans = new LinkedHashMap<>();
+    private final Map<UUID, Set<BlockPos>> exclusions = new LinkedHashMap<>();
+    private final Map<UUID, Set<BlockPos>> retained = new LinkedHashMap<>();
     private boolean changed;
 
     ForestryPlans() {
@@ -82,8 +90,31 @@ final class ForestryPlans {
                 () -> new IllegalArgumentException("a felled site has no cell"));
             loaded.felled.add(new FelledKey(zone, cell.immutable()));
         }
+        for (Reader entry : reader.children(TAG_STAND_PLANS)) {
+            UUID zone = entry.uuid(TAG_ZONE).orElseThrow(
+                () -> new IllegalArgumentException("a stand plan has no zone"));
+            CompoundTag plan = entry.blob(TAG_PLAN).orElseThrow(
+                () -> new IllegalArgumentException("a stand plan has no plan data"));
+            loaded.standPlans.put(zone, StandPlan.load(plan));
+        }
+        loadMarkers(reader, TAG_EXCLUSIONS, loaded.exclusions);
+        loadMarkers(reader, TAG_RETAINED, loaded.retained);
         loaded.changed = false;
         return loaded;
+    }
+
+    private static void loadMarkers(Reader reader, String key, Map<UUID, Set<BlockPos>> into) {
+        for (Reader entry : reader.children(key)) {
+            UUID zone = entry.uuid(TAG_ZONE).orElseThrow(
+                () -> new IllegalArgumentException("a marker set has no zone"));
+            Set<BlockPos> cells = new LinkedHashSet<>();
+            for (Reader cell : entry.children(TAG_CELLS)) {
+                cell.blockPos(TAG_CELL).ifPresent(at -> cells.add(at.immutable()));
+            }
+            if (!cells.isEmpty()) {
+                into.put(zone, cells);
+            }
+        }
     }
 
     CompoundTag save() {
@@ -112,7 +143,37 @@ final class ForestryPlans {
             sites.add(item.tag());
         }
         writer.children(TAG_FELLED, sites, tag -> tag);
+        List<CompoundTag> planTags = new ArrayList<>();
+        for (Map.Entry<UUID, StandPlan> entry : standPlans.entrySet()) {
+            Writer item = Writer.of();
+            item.uuid(TAG_ZONE, entry.getKey());
+            item.blob(TAG_PLAN, entry.getValue().save());
+            planTags.add(item.tag());
+        }
+        writer.children(TAG_STAND_PLANS, planTags, tag -> tag);
+        saveMarkers(writer, TAG_EXCLUSIONS, exclusions);
+        saveMarkers(writer, TAG_RETAINED, retained);
         return writer.tag();
+    }
+
+    private static void saveMarkers(Writer writer, String key, Map<UUID, Set<BlockPos>> markers) {
+        List<CompoundTag> entries = new ArrayList<>();
+        for (Map.Entry<UUID, Set<BlockPos>> entry : markers.entrySet()) {
+            if (entry.getValue().isEmpty()) {
+                continue;
+            }
+            Writer item = Writer.of();
+            item.uuid(TAG_ZONE, entry.getKey());
+            List<CompoundTag> cells = new ArrayList<>();
+            for (BlockPos cell : entry.getValue()) {
+                Writer cellTag = Writer.of();
+                cellTag.blockPos(TAG_CELL, cell);
+                cells.add(cellTag.tag());
+            }
+            item.children(TAG_CELLS, cells, tag -> tag);
+            entries.add(item.tag());
+        }
+        writer.children(key, entries, tag -> tag);
     }
 
     boolean changed() {
@@ -192,6 +253,97 @@ final class ForestryPlans {
 
     void clearFelled(UUID zone, BlockPos cell) {
         if (felled.remove(new FelledKey(zone, cell.immutable()))) {
+            changed = true;
+        }
+    }
+
+    StandPlan plan(UUID zone) {
+        return standPlans.get(zone);
+    }
+
+    Set<UUID> zonesWithPlans() {
+        return Set.copyOf(standPlans.keySet());
+    }
+
+    void setPlan(UUID zone, StandPlan plan) {
+        StandPlan previous = standPlans.put(zone, plan);
+        if (!plan.equals(previous)) {
+            changed = true;
+        }
+    }
+
+    Set<BlockPos> excluded(UUID zone) {
+        Set<BlockPos> cells = exclusions.get(zone);
+        return cells == null ? Set.of() : Set.copyOf(cells);
+    }
+
+    Set<BlockPos> retained(UUID zone) {
+        Set<BlockPos> cells = retained.get(zone);
+        return cells == null ? Set.of() : Set.copyOf(cells);
+    }
+
+    boolean isExcluded(UUID zone, BlockPos cell) {
+        Set<BlockPos> cells = exclusions.get(zone);
+        return cells != null && cells.contains(cell);
+    }
+
+    boolean isRetained(UUID zone, BlockPos cell) {
+        Set<BlockPos> cells = retained.get(zone);
+        return cells != null && cells.contains(cell);
+    }
+
+    void setExcluded(UUID zone, BlockPos cell, boolean excluded) {
+        setMarker(exclusions, zone, cell, excluded);
+    }
+
+    void setRetained(UUID zone, BlockPos cell, boolean retained) {
+        setMarker(this.retained, zone, cell, retained);
+    }
+
+    private void setMarker(Map<UUID, Set<BlockPos>> markers, UUID zone, BlockPos cell, boolean present) {
+        if (present) {
+            if (markers.computeIfAbsent(zone, ignored -> new LinkedHashSet<>()).add(cell.immutable())) {
+                changed = true;
+            }
+        } else {
+            Set<BlockPos> cells = markers.get(zone);
+            if (cells != null && cells.remove(cell.immutable())) {
+                changed = true;
+                if (cells.isEmpty()) {
+                    markers.remove(zone);
+                }
+            }
+        }
+    }
+
+    /** Clips exclusion and retention markers of known zones to the zone cells they still cover. */
+    void retainMarkers(Map<UUID, Set<BlockPos>> present) {
+        boolean removed = false;
+        for (Map.Entry<UUID, Set<BlockPos>> entry : new ArrayList<>(exclusions.entrySet())) {
+            Set<BlockPos> kept = present.get(entry.getKey());
+            if (kept == null) {
+                continue;
+            }
+            if (entry.getValue().removeIf(cell -> !kept.contains(cell))) {
+                removed = true;
+                if (entry.getValue().isEmpty()) {
+                    exclusions.remove(entry.getKey());
+                }
+            }
+        }
+        for (Map.Entry<UUID, Set<BlockPos>> entry : new ArrayList<>(retained.entrySet())) {
+            Set<BlockPos> kept = present.get(entry.getKey());
+            if (kept == null) {
+                continue;
+            }
+            if (entry.getValue().removeIf(cell -> !kept.contains(cell))) {
+                removed = true;
+                if (entry.getValue().isEmpty()) {
+                    retained.remove(entry.getKey());
+                }
+            }
+        }
+        if (removed) {
             changed = true;
         }
     }
