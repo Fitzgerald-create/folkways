@@ -67,6 +67,7 @@ public final class DistrictContents {
         vanilla("wall", Stage.STANDARD, "stone_bricks");
         vanilla("farm", Stage.FIELD, "wheat");
         vanilla("forestry", Stage.FIELD, "oak_sapling");
+        vanilla("zoo", Stage.FIELD, "cow_spawn_egg");
         vanilla("groundwork", Stage.GROUNDWORK, "dirt");
     }
 
