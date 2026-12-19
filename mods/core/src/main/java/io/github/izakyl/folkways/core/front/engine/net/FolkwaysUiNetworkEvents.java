@@ -22,6 +22,7 @@ import io.github.izakyl.folkways.core.front.api.ZoneRing;
 import io.github.izakyl.folkways.core.front.client.ColonyDebugState;
 import io.github.izakyl.folkways.core.front.client.ColonyHighlightState;
 import io.github.izakyl.folkways.core.front.client.ColonyLookState;
+import io.github.izakyl.folkways.core.front.client.PathNodeEditor;
 import io.github.izakyl.folkways.core.front.client.ZoneSelection;
 import io.github.izakyl.folkways.core.world.client.ClientRooms;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
@@ -41,6 +42,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.Endorsements;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.front.engine.colony.LaborDebug;
 import io.github.izakyl.folkways.core.front.engine.colony.MemberToggle;
+import io.github.izakyl.folkways.core.front.engine.colony.PathEdits;
 import io.github.izakyl.folkways.core.front.engine.colony.ZoneDrafts;
 import io.github.izakyl.folkways.core.front.engine.item.ColonyBookItem;
 import io.github.izakyl.folkways.core.front.ui.screen.ColonyShell;
@@ -115,6 +117,10 @@ public final class FolkwaysUiNetworkEvents {
             (packet, context) -> onClient(context, () -> ZoneSelection.confirmImpact(packet)));
         registrar.playToServer(CreatePathPacket.TYPE, CreatePathPacket.STREAM_CODEC,
             asPlayer(FolkwaysUiNetworkEvents::createPath));
+        registrar.playToServer(UpdatePathGeometryPacket.TYPE, UpdatePathGeometryPacket.STREAM_CODEC,
+            asPlayer(FolkwaysUiNetworkEvents::updatePathGeometry));
+        registrar.playToClient(EditPathPacket.TYPE, EditPathPacket.STREAM_CODEC,
+            (packet, context) -> onClient(context, () -> PathNodeEditor.begin(packet)));
         registrar.playToServer(SweepBlocksPacket.TYPE, SweepBlocksPacket.STREAM_CODEC,
             asPlayer(FolkwaysUiNetworkEvents::sweepBlocks));
         registrar.playToServer(RequestLookAtPacket.TYPE, RequestLookAtPacket.STREAM_CODEC,
@@ -309,7 +315,7 @@ public final class FolkwaysUiNetworkEvents {
 
     private static void createPath(CreatePathPacket packet, ServerPlayer player) {
         ColonyAuthority.forColony(player, packet.colonyId()).ifPresent(authority -> ZoneDrafts
-            .path(player.serverLevel(), authority.colony(), packet.delegation(), packet.points(),
+            .path(player.serverLevel(), authority.colony(), packet.delegation(), packet.points(), packet.radii(),
                 ColonySettings.load(Reader.of(packet.settings())))
             .ifPresent(path -> {
                 if (packet.points().contains(packet.site())) {
@@ -317,6 +323,20 @@ public final class FolkwaysUiNetworkEvents {
                 }
                 opened(player, authority.colony(), path.id());
             }));
+    }
+
+    private static void updatePathGeometry(UpdatePathGeometryPacket packet, ServerPlayer player) {
+        ColonyAuthority.forColony(player, packet.colonyId()).ifPresent(authority -> {
+            PathEdits.Result result = PathEdits.apply(player.serverLevel(), authority.colony(), packet.pathId(),
+                packet.points(), packet.radii());
+            if (!result.applied()) {
+                return;
+            }
+            player.sendSystemMessage(result.roadsMarked() > 0
+                ? Component.translatable("folkways.path.geometry.rebuild", result.roadsMarked())
+                : Component.translatable("folkways.path.geometry.saved"));
+            PacketDistributor.sendToPlayer(player, ColonyOverviews.fresh(player, authority.colony()));
+        });
     }
 
     private static void sweepBlocks(SweepBlocksPacket packet, ServerPlayer player) {

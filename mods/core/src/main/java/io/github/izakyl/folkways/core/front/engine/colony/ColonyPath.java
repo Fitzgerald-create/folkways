@@ -6,7 +6,9 @@ import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.colony.api.Claimed;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.world.api.WorldSpaces;
+import io.github.izakyl.folkways.core.front.api.PathGeometryView;
 import io.github.izakyl.folkways.core.front.api.PathView;
+import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -28,17 +30,20 @@ public final class ColonyPath implements PathView {
     private static final String TAG_DELEGATION = "delegation";
     private static final String TAG_DIMENSION = "dim";
     private static final String TAG_POINTS = "points";
+    private static final String TAG_RADII = "radii";
     private static final String TAG_SETTINGS = "settings";
 
     private final UUID id;
     private final ResourceLocation delegation;
     private final ResourceKey<Level> dimension;
     private final List<BlockPos> points;
+    private final List<Double> radii;
+    private final PathGeometryView geometry;
     private final List<WorldPos> addresses;
     private final ColonySettings settings;
 
     private ColonyPath(UUID id, ResourceLocation delegation, ResourceKey<Level> dimension,
-            List<BlockPos> points, List<WorldPos> addresses, ColonySettings settings) {
+            List<BlockPos> points, List<Double> radii, List<WorldPos> addresses, ColonySettings settings) {
         this.id = Objects.requireNonNull(id, "id");
         this.delegation = Objects.requireNonNull(delegation, "delegation");
         this.dimension = Objects.requireNonNull(dimension, "dimension");
@@ -50,6 +55,8 @@ public final class ColonyPath implements PathView {
             copied.add(point.immutable());
         }
         this.points = Collections.unmodifiableList(copied);
+        this.radii = RouteGeometry.normalizeRadii(this.points.size(), radii);
+        this.geometry = PathGeometryView.of(this.points, this.radii);
         this.addresses = List.copyOf(addresses);
         this.settings = Objects.requireNonNull(settings, "settings");
     }
@@ -72,7 +79,7 @@ public final class ColonyPath implements PathView {
             points.add(stored.get());
         }
         return Optional.of(new ColonyPath(holding.id(), holding.owner(), level.dimension(), points,
-            line.points(), settings));
+            line.radii(), line.points(), settings));
     }
 
     public UUID id() {
@@ -89,6 +96,15 @@ public final class ColonyPath implements PathView {
 
     public List<BlockPos> points() {
         return points;
+    }
+
+    public List<Double> radii() {
+        return radii;
+    }
+
+    @Override
+    public PathGeometryView geometry() {
+        return geometry;
     }
 
     public ColonySettings settings() {
@@ -112,8 +128,11 @@ public final class ColonyPath implements PathView {
             packed[at++] = point.getY();
             packed[at++] = point.getZ();
         }
+        writer.intArray(TAG_POINTS, packed);
+        if (RouteGeometry.any(radii)) {
+            writer.intArray(TAG_RADII, RouteGeometry.toUnits(radii));
+        }
         return writer
-            .intArray(TAG_POINTS, packed)
             .blob(TAG_SETTINGS, settings.save())
             .tag();
     }
@@ -138,7 +157,8 @@ public final class ColonyPath implements PathView {
         ColonySettings settings = reader.child(TAG_SETTINGS)
             .map(ColonySettings::load)
             .orElseThrow();
+        List<Double> radii = RouteGeometry.fromUnits(reader.intArray(TAG_RADII).orElse(null), points.size());
         return Optional.of(new ColonyPath(id.get(), delegation.get(),
-            ResourceKey.create(Registries.DIMENSION, dimension.get()), points, List.of(), settings));
+            ResourceKey.create(Registries.DIMENSION, dimension.get()), points, radii, List.of(), settings));
     }
 }

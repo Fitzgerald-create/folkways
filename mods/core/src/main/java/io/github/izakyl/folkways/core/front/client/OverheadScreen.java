@@ -904,6 +904,9 @@ final class OverheadScreen extends Screen {
     }
 
     private Optional<Component> status() {
+        if (PathNodeEditor.active()) {
+            return PathNodeEditor.status();
+        }
         if (laid.tooled()) {
             return handler().flatMap(OverheadTools.Handler::status);
         }
@@ -967,10 +970,20 @@ final class OverheadScreen extends Screen {
                 return true;
             }
         }
+        if (PathNodeEditor.active() && button != InputConstants.MOUSE_BUTTON_MIDDLE) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+                return FolkwaysClientGameEvents.click(minecraft);
+            }
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+                PathNodeEditor.cancel();
+                return true;
+            }
+        }
         if (laid.building() && handler().isEmpty()) {
             // Nothing picked to draw: a click opens the card of what it lands on, docked, the camera kept still.
             // Ctrl picks up what is already there whatever is being drawn, but a point of the line drawn.
             boolean picking = BookTools.idle() || hasControlDown() && !HeldPlacement.holding()
+                && !PathNodeEditor.active()
                 && !(BookTools.gesture() == Shape.Gesture.LINE && PathSelection.aimsPoint(minecraft.player));
             if (button == InputConstants.MOUSE_BUTTON_LEFT && picking) {
                 return DockCards.pick(minecraft);
@@ -1113,10 +1126,21 @@ final class OverheadScreen extends Screen {
         }
         switch (keyCode) {
             case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
+                if (PathNodeEditor.active()) {
+                    PathNodeEditor.confirm();
+                    return true;
+                }
                 if (!CardDock.DOCK.enter() && laid.building() && OverheadTools.selected().isEmpty()) {
                     BookTools.hand();
                 }
                 return true;
+            }
+            case InputConstants.KEY_R -> {
+                if (PathNodeEditor.active()) {
+                    PathNodeEditor.resetRadii();
+                    return true;
+                }
+                return super.keyPressed(keyCode, scanCode, modifiers);
             }
             case InputConstants.KEY_ESCAPE -> {
                 if (!escape()) {
@@ -1126,6 +1150,10 @@ final class OverheadScreen extends Screen {
             }
             // Backspace takes back a step; letting the whole drawing go is Escape's.
             case InputConstants.KEY_BACKSPACE, InputConstants.KEY_DELETE -> {
+                if (PathNodeEditor.active()) {
+                    PathNodeEditor.deleteSelected();
+                    return true;
+                }
                 if (OverheadTools.selected().isPresent()) {
                     return super.keyPressed(keyCode, scanCode, modifiers);
                 }
@@ -1147,6 +1175,10 @@ final class OverheadScreen extends Screen {
      * then the shape held or being drawn, then what was picked to draw; false once there is nothing left but the view.
      */
     private boolean escape() {
+        if (PathNodeEditor.active()) {
+            PathNodeEditor.cancel();
+            return true;
+        }
         if (CardDock.DOCK.escape()) {
             return true;
         }

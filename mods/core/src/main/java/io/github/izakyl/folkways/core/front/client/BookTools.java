@@ -54,8 +54,9 @@ public final class BookTools {
         path -> Component.translatable("folkways.zoneconfig.drawn", path.points().size()),
         path -> path.points().size(),
         (colony, line, delegation, settings) -> new CreatePathPacket(colony, line.points(), delegation,
-            settings, line.site()),
-        id -> PathOffers.of(id).map(offer -> (line, taking) -> offer.body().build(line.points(), taking)),
+            settings, line.site(), line.radii()),
+        id -> PathOffers.of(id).map(offer -> (line, taking) -> offer.body().build(line.points(), line.radii(),
+            taking)),
         id -> Optional.empty());
 
     /** Something the book can be set to. Its key is stable across sessions and languages. */

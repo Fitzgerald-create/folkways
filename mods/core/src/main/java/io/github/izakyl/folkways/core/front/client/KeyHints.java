@@ -162,6 +162,8 @@ public final class KeyHints {
             Overhead.on() && OverheadTools.selectedHandler().map(OverheadTools.Handler::compactHints).orElse(false);
         if (book.colonyId() == null) {
             cues.add(Cue.of("folkways.keys.open", Cue.Key.USE));
+        } else if (PathNodeEditor.active()) {
+            editing(cues);
         } else if (HeldPlacement.holding()) {
             placing(cues);
         } else {
@@ -227,6 +229,17 @@ public final class KeyHints {
         }
     }
 
+    private static void editing(List<Cue> cues) {
+        cues.add(Cue.of("folkways.keys.edit.pick", Cue.Key.CLICK));
+        cues.add(Cue.of("folkways.keys.edit.insert", Cue.Key.MODIFIER, Cue.Key.CLICK));
+        cues.add(Cue.of("folkways.keys.edit.radius", Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.edit.move", Cue.Key.MODIFIER, Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.edit.reset", Cue.Key.RESET));
+        cues.add(Cue.of("folkways.keys.edit.delete", Cue.Key.BACKSPACE));
+        cues.add(Cue.of("folkways.keys.edit.confirm", Cue.Key.ENTER));
+        cues.add(Cue.of("folkways.keys.edit.cancel", Cue.Key.ESCAPE));
+    }
+
     private static void placing(List<Cue> cues) {
         HeldPlacement.name().ifPresent(name -> cues.add(Cue.of(
             Component.translatable("folkways.keys.place", name), Cue.Key.CLICK)));
@@ -280,7 +293,11 @@ public final class KeyHints {
         cues.add(Cue.of("folkways.keys.point.next", Cue.Key.CLICK));
         if (PathSelection.aimedPoint(minecraft.player).isPresent()) {
             cues.add(Cue.of("folkways.keys.point.hold", Cue.Key.MODIFIER, Cue.Key.CLICK));
+        } else if (PathSelection.aimsSegment(minecraft.player)) {
+            cues.add(Cue.of("folkways.keys.point.insert", Cue.Key.MODIFIER, Cue.Key.CLICK));
         }
+        cues.add(Cue.of("folkways.keys.point.radius", Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.point.reset", Cue.Key.RESET));
         cues.add(Cue.of("folkways.keys.point.along", Cue.Key.MODIFIER, Cue.Key.WHEEL));
         cues.add(Cue.of("folkways.keys.point.across", Cue.Key.ALTERNATE, Cue.Key.WHEEL));
         cues.add(Cue.of("folkways.keys.point.raise", Cue.Key.MODIFIER, Cue.Key.ALTERNATE, Cue.Key.WHEEL));

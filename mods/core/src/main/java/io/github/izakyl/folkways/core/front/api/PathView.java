@@ -18,6 +18,11 @@ public interface PathView {
 
     List<BlockPos> points();
 
+    /** The route's rounded geometry; a path saved before radii existed reads as sharp corners. */
+    default PathGeometryView geometry() {
+        return PathGeometryView.of(points());
+    }
+
     WorldPos at(BlockPos point);
 
     Settings settings();

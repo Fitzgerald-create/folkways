@@ -60,6 +60,7 @@ final class Pressed {
             case TAB -> key(GLFW.GLFW_KEY_TAB);
             case BACKSPACE -> key(GLFW.GLFW_KEY_BACKSPACE) || key(GLFW.GLFW_KEY_DELETE);
             case ENTER -> key(GLFW.GLFW_KEY_ENTER) || key(GLFW.GLFW_KEY_KP_ENTER);
+            case RESET -> key(GLFW.GLFW_KEY_R);
             case DIGITS -> digit();
             case PONDER -> bound(PonderHint.mapping());
         };

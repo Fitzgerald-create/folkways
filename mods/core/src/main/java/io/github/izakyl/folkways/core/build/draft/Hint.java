@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.build.draft;
 
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
+import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -21,6 +22,7 @@ public sealed interface Hint {
     String TAG_MIN = "min";
     String TAG_MAX = "max";
     String TAG_POINTS = "points";
+    String TAG_RADII = "radii";
 
     BlockPos anchor();
 
@@ -40,7 +42,11 @@ public sealed interface Hint {
                     cells[at * 3 + 1] = point.getY();
                     cells[at * 3 + 2] = point.getZ();
                 }
-                yield Writer.of().string(TAG_KIND, PATH).intArray(TAG_POINTS, cells).tag();
+                Writer written = Writer.of().string(TAG_KIND, PATH).intArray(TAG_POINTS, cells);
+                if (RouteGeometry.any(path.radii())) {
+                    written.intArray(TAG_RADII, RouteGeometry.toUnits(path.radii()));
+                }
+                yield written.tag();
             }
         };
     }
@@ -62,7 +68,8 @@ public sealed interface Hint {
             for (int at = 0; at < cells.length; at += 3) {
                 points.add(new BlockPos(cells[at], cells[at + 1], cells[at + 2]));
             }
-            return Optional.of(new Path(points));
+            List<Double> radii = RouteGeometry.fromUnits(reader.intArray(TAG_RADII).orElse(null), points.size());
+            return Optional.of(new Path(points, radii));
         }
         return Optional.empty();
     }
@@ -95,13 +102,22 @@ public sealed interface Hint {
         }
     }
 
-    record Path(List<BlockPos> points) implements Hint {
+    record Path(List<BlockPos> points, List<Double> radii) implements Hint {
 
         public Path {
             points = points.stream().map(BlockPos::immutable).toList();
             if (points.size() < 2) {
                 throw new IllegalArgumentException("a path has at least two points");
             }
+            radii = RouteGeometry.normalizeRadii(points.size(), radii);
+        }
+
+        public Path(List<BlockPos> points) {
+            this(points, List.of());
+        }
+
+        public double radius(int index) {
+            return RouteGeometry.radiusAt(radii, index);
         }
 
         @Override

@@ -23,6 +23,7 @@ import io.github.izakyl.folkways.core.front.api.Delegation;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneRing;
 import io.github.izakyl.folkways.core.front.engine.Enrollments;
+import io.github.izakyl.folkways.core.front.engine.net.EditPathPacket;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +36,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -49,6 +51,9 @@ import net.minecraft.server.level.ServerPlayer;
 public final class HeldFacilities {
     /** The routine every held thing offers: letting it go. */
     public static final String RELEASE = "release";
+
+    /** The routine a held line offers: opening its nodes for editing. */
+    public static final String EDIT_NODES = "edit_nodes";
 
     private HeldFacilities() {
     }
@@ -246,6 +251,10 @@ public final class HeldFacilities {
             elements.add(new Card.Element.Lines());
             elements.addAll(SchemaCards.elements(delegation.schema()));
             kinds().forEach(kind -> elements.addAll(kind.elements()));
+            if (holding.what() instanceof Claimed.Line) {
+                elements.add(new Card.Element.Button(EDIT_NODES, Optional.of(ResourceLocation.withDefaultNamespace("string")),
+                    Map.of(), Optional.of(new Card.Label("folkways.path.edit", true)), false));
+            }
             elements.add(new Card.Element.Button(RELEASE, Optional.empty(), Map.of(),
                 Optional.of(new Card.Label("folkways.selection.release", true)), true));
             return new Card(elements, List.of(), List.of(), Card.Places.ON_TOP);
@@ -317,6 +326,19 @@ public final class HeldFacilities {
 
         @Override
         public List<DefinedFacilities.Problem> run(ServerPlayer by, String routine, Map<String, Value> arguments) {
+            if (routine.equals(EDIT_NODES)) {
+                if (!(holding.what() instanceof Claimed.Line)) {
+                    return List.of(new DefinedFacilities.Problem("routine", "manual", routine));
+                }
+                ServerLevel level = by.serverLevel();
+                Optional<ColonyPath> path = ColonyFront.of(colony).path(holding.id());
+                if (path.isPresent() && path.get().dimension().equals(level.dimension())) {
+                    PacketDistributor.sendToPlayer(by, new EditPathPacket(colony.id(), holding.id(),
+                        path.get().points(), path.get().radii()));
+                    return List.of();
+                }
+                return List.of(new DefinedFacilities.Problem("routine", "refused", routine));
+            }
             if (routine.equals(RELEASE) && holding.what().singleCell().isPresent()) {
                 colony.release(holding.id(), ClaimRelease.LET_GO);
                 return List.of();

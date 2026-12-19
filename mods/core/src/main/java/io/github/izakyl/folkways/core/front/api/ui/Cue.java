@@ -27,7 +27,9 @@ public record Cue(List<Key> keys, Component does, float held, String binding) {
         DIGITS,
         PONDER,
         /** The middle button pressed, or held through a {@link #DRAG}; {@link #WHEEL} is the wheel rolled. */
-        MIDDLE
+        MIDDLE,
+        /** The R key, resetting a path node's corner radius. */
+        RESET
     }
 
     public Cue(List<Key> keys, Component does, float held) {

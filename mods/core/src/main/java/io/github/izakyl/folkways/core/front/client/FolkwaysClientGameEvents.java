@@ -61,12 +61,26 @@ public final class FolkwaysClientGameEvents {
         if (event.getKey() == InputConstants.KEY_LALT || event.getKey() == InputConstants.KEY_RALT) {
             alternateDown = event.getAction() != InputConstants.RELEASE;
         }
-        // In the player's own eyes Backspace takes back the last point or corner of what the book is drawing.
+        // In the player's own eyes Backspace takes back the last point or corner of what the book is drawing,
+        // or the selected node of a saved path being edited; R resets its corner.
         Minecraft minecraft = Minecraft.getInstance();
         if (event.getAction() != InputConstants.RELEASE && event.getKey() == InputConstants.KEY_BACKSPACE
-                && minecraft.screen == null && minecraft.player != null
-                && HeldBook.bound(minecraft.player).isPresent() && BookTools.drafting()) {
-            BookTools.undo();
+                && minecraft.screen == null && minecraft.player != null) {
+            if (PathNodeEditor.active()) {
+                PathNodeEditor.deleteSelected();
+            } else if (HeldBook.bound(minecraft.player).isPresent() && BookTools.drafting()) {
+                BookTools.undo();
+            }
+        }
+        if (event.getAction() == InputConstants.PRESS && event.getKey() == InputConstants.KEY_R
+                && minecraft.screen == null && minecraft.player != null) {
+            if (PathNodeEditor.active()) {
+                PathNodeEditor.resetRadii();
+            } else if (HeldBook.bound(minecraft.player).isPresent()
+                    && BookTools.gesture() == io.github.izakyl.folkways.core.front.api.Shape.Gesture.LINE
+                    && PathSelection.drafting()) {
+                PathSelection.handleRadiusReset();
+            }
         }
     }
 
@@ -75,11 +89,17 @@ public final class FolkwaysClientGameEvents {
     public static void onOpening(ScreenEvent.Opening event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (event.getNewScreen() instanceof PauseScreen && minecraft.screen == null && !Overhead.on()
-                && minecraft.player != null && HeldBook.bound(minecraft.player).isPresent()
-                && BookTools.drafting()) {
-            event.setCanceled(true);
-            BookTools.drop();
-            Draft.say(Component.translatable("folkways.zone.dropped"));
+                && minecraft.player != null) {
+            if (PathNodeEditor.active()) {
+                event.setCanceled(true);
+                PathNodeEditor.cancel();
+                return;
+            }
+            if (HeldBook.bound(minecraft.player).isPresent() && BookTools.drafting()) {
+                event.setCanceled(true);
+                BookTools.drop();
+                Draft.say(Component.translatable("folkways.zone.dropped"));
+            }
         }
     }
 
@@ -107,6 +127,7 @@ public final class FolkwaysClientGameEvents {
         ShapePreview.clear();
         ShapePreview.showConfirmation(List.of());
         HeldPlacement.clear();
+        PathNodeEditor.reset();
         CurrentColony.forgetOnClient();
     }
 
@@ -146,6 +167,9 @@ public final class FolkwaysClientGameEvents {
         if (book.isEmpty()) {
             return false;
         }
+        if (PathNodeEditor.active()) {
+            return PathNodeEditor.click(minecraft);
+        }
         if (Overhead.on() && OverheadTools.selected().isPresent()) {
             return true;
         }
@@ -166,6 +190,10 @@ public final class FolkwaysClientGameEvents {
         if (book.isEmpty()) {
             return false;
         }
+        if (PathNodeEditor.active()) {
+            PathNodeEditor.confirm();
+            return true;
+        }
         if (Overhead.on() && OverheadTools.selected().isPresent()) {
             OverheadTools.selected().orElseThrow().open().run();
             return true;
@@ -179,6 +207,10 @@ public final class FolkwaysClientGameEvents {
      * aimed opens on its card, and anything else opens the colony's panel. A shape half drawn keeps the use key.
      */
     private static void useBook(Minecraft minecraft, HeldBook book) {
+        if (PathNodeEditor.active()) {
+            PathNodeEditor.confirm();
+            return;
+        }
         if (BookTools.hand() || BookTools.justHanded()) {
             return;
         }
@@ -238,6 +270,9 @@ public final class FolkwaysClientGameEvents {
 
     /** The wheel turned with the book in hand: with sneak it turns the gesture, with the other keys it adjusts. */
     static boolean scroll(Minecraft minecraft, double delta) {
+        if (PathNodeEditor.active() && PathNodeEditor.scroll(delta)) {
+            return true;
+        }
         Optional<HeldBook> book = HeldBook.any(minecraft.player);
         if (book.isEmpty()) {
             return false;
@@ -254,6 +289,10 @@ public final class FolkwaysClientGameEvents {
             return true;
         }
         if (!(modifierDown || alternateDown)) {
+            if (BookTools.gesture() == io.github.izakyl.folkways.core.front.api.Shape.Gesture.LINE
+                    && PathSelection.drafting()) {
+                return PathSelection.handleRadiusScroll(delta);
+            }
             return false;
         }
         if (HeldPlacement.holding()) {
@@ -286,6 +325,7 @@ public final class FolkwaysClientGameEvents {
         ColonyLookState.renderField(event);
         ZoneSelection.render(event);
         PathSelection.render(event);
+        PathNodeEditor.render(event);
         ShapePreview.render(event);
         HeldPlacement.render(event);
         ColonyHighlightState.render(event);

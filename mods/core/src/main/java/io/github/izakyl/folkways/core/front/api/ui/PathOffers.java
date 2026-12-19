@@ -48,6 +48,11 @@ public final class PathOffers {
     public interface Body {
 
         /** What the offer asks before it is taken, drawn in the page; {@code taking} is told what was decided. */
-        UIElement build(List<BlockPos> points, Taking taking);
+        UIElement build(List<BlockPos> points, List<Double> radii, Taking taking);
+
+        /** The same offer over a path with sharp corners. */
+        default UIElement build(List<BlockPos> points, Taking taking) {
+            return build(points, List.of(), taking);
+        }
     }
 }

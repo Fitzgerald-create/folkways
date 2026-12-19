@@ -97,8 +97,8 @@ def low_normal(run):
 def centreline(site, width):
     marks = []
     heights = []
-    for p in site.path.points:
-        spot = (p.x + 0.5, p.z + 0.5)
+    for p in site.path.centreline:
+        spot = (p.x, p.z)
         if not marks or marks[-1] != spot:
             marks.append(spot)
             heights.append(p.y)

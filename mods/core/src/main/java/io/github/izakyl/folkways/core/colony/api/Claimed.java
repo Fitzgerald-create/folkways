@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.colony.api;
 
+import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -101,13 +102,18 @@ public sealed interface Claimed {
         }
     }
 
-    record Line(List<WorldPos> points) implements Claimed {
+    record Line(List<WorldPos> points, List<Double> radii) implements Claimed {
 
         public Line {
             if (points.size() < 2) {
                 throw new IllegalArgumentException("a line of fewer than two points is not a line");
             }
             points = List.copyOf(points);
+            radii = RouteGeometry.normalizeRadii(points.size(), radii);
+        }
+
+        public Line(List<WorldPos> points) {
+            this(points, List.of());
         }
 
         @Override
@@ -119,7 +125,7 @@ public sealed interface Claimed {
         public Claimed moved(Map<WorldPos, WorldPos> moved) {
             List<WorldPos> next = new ArrayList<>(points.size());
             points.forEach(point -> next.add(moved.getOrDefault(point, point)));
-            return new Line(next);
+            return new Line(next, radii);
         }
     }
 }

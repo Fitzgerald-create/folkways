@@ -269,10 +269,15 @@ public final class ColonyFront implements FrontView {
 
     public Optional<ColonyPath> addPath(ServerLevel level, ResourceLocation delegation, List<BlockPos> points,
             ColonySettings chosen) {
+        return addPath(level, delegation, points, List.of(), chosen);
+    }
+
+    public Optional<ColonyPath> addPath(ServerLevel level, ResourceLocation delegation, List<BlockPos> points,
+            List<Double> radii, ColonySettings chosen) {
         List<WorldPos> line = new ArrayList<>(points.size());
         points.forEach(point -> line.add(WorldPos.of(level, point)));
         ColonySettings settled = ColonySchemas.conformDelegation(delegation, chosen);
-        return colony.hold(delegation, new Claimed.Line(line)).flatMap(holding -> {
+        return colony.hold(delegation, new Claimed.Line(line, radii)).flatMap(holding -> {
             drawn.put(holding.id(), settled);
             write();
             return ColonyPath.of(holding, level.getServer(), settled);

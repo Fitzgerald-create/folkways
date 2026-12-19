@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.draft;
 
+import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -79,7 +80,7 @@ public final class DraftSite implements StarlarkValue {
     @StarlarkMethod(name = "path", doc = "The marked line of points, or None when a zone was marked.",
         structField = true, allowReturnNones = true)
     public PathLine path() {
-        return commission.hint() instanceof Hint.Path path ? new PathLine(path.relative()) : null;
+        return commission.hint() instanceof Hint.Path path ? new PathLine(path.relative(), path.radii()) : null;
     }
 
     @StarlarkMethod(name = "facing", doc = "Which way the drawing's front faces: north, east, south or west.",
@@ -362,12 +363,70 @@ public final class DraftSite implements StarlarkValue {
         }
     }
 
+    @StarlarkBuiltin(name = "path_point", doc = "One point of a path's sampled centreline.")
+    public static final class PathPoint implements StarlarkValue {
+
+        private final double x;
+        private final int y;
+        private final double z;
+
+        PathPoint(double x, int y, double z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+
+        @StarlarkMethod(name = "x", doc = "Blocks east of the world origin, at the middle of a cell.",
+            structField = true)
+        public StarlarkFloat starlarkX() {
+            return StarlarkFloat.of(x);
+        }
+
+        @StarlarkMethod(name = "y", doc = "Blocks above the world origin.", structField = true)
+        public StarlarkInt starlarkY() {
+            return StarlarkInt.of(y);
+        }
+
+        @StarlarkMethod(name = "z", doc = "Blocks south of the world origin, at the middle of a cell.",
+            structField = true)
+        public StarlarkFloat starlarkZ() {
+            return StarlarkFloat.of(z);
+        }
+
+        @Override
+        public boolean isImmutable() {
+            return true;
+        }
+    }
+
     @StarlarkBuiltin(name = "path", doc = "A marked line of points.")
-    public record PathLine(List<BlockPos> cells) implements StarlarkValue {
+    public record PathLine(List<BlockPos> cells, List<Double> radii) implements StarlarkValue {
+
+        public PathLine {
+            cells = List.copyOf(cells);
+            radii = RouteGeometry.normalizeRadii(cells.size(), radii);
+        }
+
+        public PathLine(List<BlockPos> cells) {
+            this(cells, List.of());
+        }
 
         @StarlarkMethod(name = "points", doc = "The points, in the order they were marked.", structField = true)
         public StarlarkList<Point> points() {
             return StarlarkList.immutableCopyOf(cells.stream().map(Point::of).toList());
+        }
+
+        @StarlarkMethod(
+            name = "centreline",
+            doc = "The line's centreline: its points, with each rounded corner replaced by the arc its radius asks"
+                + " for. A line with sharp corners is its own points, so the same drawing results.",
+            structField = true)
+        public StarlarkList<PathPoint> centreline() {
+            List<PathPoint> sampled = new ArrayList<>();
+            for (Vec3 point : RouteGeometry.sample(cells, radii)) {
+                sampled.add(new PathPoint(point.x, (int) Math.round(point.y), point.z));
+            }
+            return StarlarkList.immutableCopyOf(sampled);
         }
 
         @StarlarkMethod(name = "length", doc = "How far the line runs across the ground, in cells.",

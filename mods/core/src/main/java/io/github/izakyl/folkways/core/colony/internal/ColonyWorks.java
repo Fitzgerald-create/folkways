@@ -628,6 +628,17 @@ public final class ColonyWorks extends Stretch implements Colony, InventorySourc
     }
 
     @Override
+    public void putLine(UUID id, ResourceLocation owner, Claimed.Line line) {
+        boolean fresh = claim(id).isEmpty();
+        Claim next = colony.claims().putLine(id, owner, line);
+        if (fresh) {
+            held(next);
+        } else {
+            validityChanged(next);
+        }
+    }
+
+    @Override
     public void site(UUID claim, WorldPos site) {
         colony.claims().site(claim, site);
     }

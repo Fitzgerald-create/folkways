@@ -72,13 +72,18 @@ public final class ZoneDrafts {
 
     public static Optional<ColonyPath> path(ServerLevel level, Colony colony,
             ResourceLocation delegation, List<BlockPos> points, ColonySettings chosen) {
+        return path(level, colony, delegation, points, List.of(), chosen);
+    }
+
+    public static Optional<ColonyPath> path(ServerLevel level, Colony colony,
+            ResourceLocation delegation, List<BlockPos> points, List<Double> radii, ColonySettings chosen) {
         Optional<Delegation> declared = Enrollments.delegation(delegation);
         if (declared.isEmpty() || !(declared.get().shape() instanceof Shape.Path line)
                 || declared.get().disabledReason().isPresent()
                 || points.size() < 2 || points.size() > line.maxPoints()) {
             return Optional.empty();
         }
-        return ColonyFront.of(colony).addPath(level, delegation, points, settled(declared.get(), chosen));
+        return ColonyFront.of(colony).addPath(level, delegation, points, radii, settled(declared.get(), chosen));
     }
 
     // What the player chose, over the delegation's defaults, held to its schema.

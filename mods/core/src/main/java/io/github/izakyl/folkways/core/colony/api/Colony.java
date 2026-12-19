@@ -135,6 +135,9 @@ public interface Colony {
     // Creates or reshapes an area with a caller-owned stable identity.
     void putArea(UUID id, ResourceLocation owner, Claimed.Area area);
 
+    // Creates or reshapes a line with a caller-owned stable identity.
+    void putLine(UUID id, ResourceLocation owner, Claimed.Line line);
+
     default void site(UUID claim, WorldPos site) {
     }
 

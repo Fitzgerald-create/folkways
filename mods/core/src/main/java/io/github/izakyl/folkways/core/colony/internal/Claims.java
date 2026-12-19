@@ -9,6 +9,7 @@ import io.github.izakyl.folkways.core.colony.api.Claimed;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.WorkDefaults;
 import io.github.izakyl.folkways.core.colony.api.Visibility;
+import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import io.github.izakyl.folkways.core.resident.api.Bodies;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.resident.api.Resident;
@@ -54,6 +55,7 @@ public final class Claims implements ColonyChangeSource {
     private static final String TAG_LINE = "line";
     private static final String TAG_REALM = "realm";
     private static final String TAG_CELLS = "cells";
+    private static final String TAG_RADII = "radii";
 
     private MinecraftServer server;
     private final Map<UUID, BlockWatch.Handle> watches = new HashMap<>();
@@ -141,6 +143,17 @@ public final class Claims implements ColonyChangeSource {
             throw new IllegalArgumentException("Not an area of " + owner);
         }
         Claim next = old == null ? new Claim(id, owner, area) : old.moved(area);
+        put(next);
+        dirtyListener.run();
+        return next;
+    }
+
+    Claim putLine(UUID id, ResourceLocation owner, Claimed.Line line) {
+        Claim old = held.get(id);
+        if (old != null && (!old.owner().equals(owner) || !(old.what() instanceof Claimed.Line))) {
+            throw new IllegalArgumentException("Not a line of " + owner);
+        }
+        Claim next = old == null ? new Claim(id, owner, line) : old.moved(line);
         put(next);
         dirtyListener.run();
         return next;
@@ -540,7 +553,12 @@ public final class Claims implements ColonyChangeSource {
             case Claimed.Point point -> writer.blob(TAG_POINT, point.cell().save());
             case Claimed.Area area -> writer.children(TAG_AREA, byRealm(area.covered()).entrySet(),
                 group -> Writer.of().blob(TAG_REALM, group.getKey().save()).intArray(TAG_CELLS, packed(group.getValue())).tag());
-            case Claimed.Line line -> writer.children(TAG_LINE, line.points(), WorldPos::save);
+            case Claimed.Line line -> {
+                writer.children(TAG_LINE, line.points(), WorldPos::save);
+                if (RouteGeometry.any(line.radii())) {
+                    writer.intArray(TAG_RADII, RouteGeometry.toUnits(line.radii()));
+                }
+            }
         }
         return writer.tag();
     }
@@ -579,8 +597,12 @@ public final class Claims implements ColonyChangeSource {
                 }
                 yield new Claimed.Area(covered);
             }
-            case TAG_LINE -> new Claimed.Line(reader.requiredChildren(TAG_LINE).stream()
-                .map(point -> WorldPos.load(point).orElseThrow()).toList());
+            case TAG_LINE -> {
+                List<WorldPos> points = reader.requiredChildren(TAG_LINE).stream()
+                    .map(point -> WorldPos.load(point).orElseThrow()).toList();
+                yield new Claimed.Line(points,
+                    RouteGeometry.fromUnits(reader.intArray(TAG_RADII).orElse(null), points.size()));
+            }
             default -> throw new IllegalArgumentException("Unknown persisted claim shape");
         };
     }

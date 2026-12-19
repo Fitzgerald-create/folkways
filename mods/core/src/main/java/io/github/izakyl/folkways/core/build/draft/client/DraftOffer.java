@@ -46,7 +46,7 @@ public final class DraftOffer {
                 .in(Category.CONSTRUCTION));
             PathOffers.register(new PathOffers.Offer(ALONG, DraftPanel.TOKEN,
                 ResourceLocation.withDefaultNamespace("paper"),
-                (points, taking) -> DraftPanel.body(new Hint.Path(points), DraftOffer::send, taking))
+                (points, radii, taking) -> DraftPanel.body(new Hint.Path(points, radii), DraftOffer::send, taking))
                 .in(Category.CONSTRUCTION));
         });
     }

@@ -90,6 +90,8 @@ public final class BuildPresence implements GhostSource {
 
     private static final String TAG_NUMBERED = "numbered";
 
+    private static final String TAG_REBUILD = "rebuildMarked";
+
     private final Colony colony;
 
     private final BuildSite.Asks asks;
@@ -111,6 +113,7 @@ public final class BuildPresence implements GhostSource {
     private final Map<UUID, Component> payloadFailures = new LinkedHashMap<>();
     private final Map<UUID, Long> payloadRetryAt = new LinkedHashMap<>();
     private final Map<UUID, Drafted> drafted = new LinkedHashMap<>();
+    private final Set<UUID> rebuildMarked = new LinkedHashSet<>();
     private final Map<UUID, Map<ItemSpec, Long>> owed = new ConcurrentHashMap<>();
     private final Map<UUID, Set<BlockPos>> met = new LinkedHashMap<>();
     private final Map<UUID, Set<Joint>> joined = new LinkedHashMap<>();
@@ -174,6 +177,9 @@ public final class BuildPresence implements GhostSource {
         for (Reader entry : saved.requiredChildren(TAG_DRAFTED)) {
             Drafted.load(entry).ifPresent(one -> drafted.put(one.order(), one));
         }
+        for (Reader entry : saved.children(TAG_REBUILD)) {
+            entry.uuid(TAG_ORDER).ifPresent(rebuildMarked::add);
+        }
         for (Reader entry : saved.requiredChildren(TAG_MET)) {
             UUID order = entry.uuid(TAG_ORDER).orElseThrow();
             met.put(order, cells(entry.intArray(TAG_CELLS).orElseThrow()));
@@ -187,6 +193,45 @@ public final class BuildPresence implements GhostSource {
             cacheOf(entry.uuid(TAG_ORDER).orElseThrow()).load(entry);
         }
         temporary.values().forEach(scaffolds -> scaffolds.observe(server));
+    }
+
+    /**
+     * Marks every standing order drafted along the old line of an edited path for rebuilding. Nothing is relaid:
+     * the order's card tells the player it awaits a rebuild, and the road stays as it was until then.
+     */
+    public static int markPathChanged(Colony colony, ServerLevel level, List<BlockPos> oldPoints) {
+        return colony.service(BuildContent.ID, BuildPresence.class)
+            .map(presence -> presence.markPath(oldPoints))
+            .orElse(0);
+    }
+
+    public static boolean markedForRebuild(Colony colony, UUID order) {
+        return colony.service(BuildContent.ID, BuildPresence.class)
+            .map(presence -> presence.rebuildMarked.contains(order))
+            .orElse(false);
+    }
+
+    private int markPath(List<BlockPos> oldPoints) {
+        Set<UUID> standing = new LinkedHashSet<>();
+        for (BlueprintBuildOrder order : book.allBuildOrders()) {
+            if (!cancelled.contains(order.id())) {
+                standing.add(order.id());
+            }
+        }
+        int marked = 0;
+        for (Map.Entry<UUID, Drafted> entry : drafted.entrySet()) {
+            if (!standing.contains(entry.getKey())) {
+                continue;
+            }
+            if (entry.getValue().hint() instanceof Hint.Path path && path.points().equals(oldPoints)) {
+                rebuildMarked.add(entry.getKey());
+                marked++;
+            }
+        }
+        if (marked > 0) {
+            keep();
+        }
+        return marked;
     }
 
     boolean buildingAt(ServerLevel level, WorldPos at) {
@@ -273,6 +318,7 @@ public final class BuildPresence implements GhostSource {
                 .flag(TAG_CANCELLED, cancelled.contains(entry.getKey()))
                 .tag())
             .children(TAG_DRAFTED, drafted.values(), Drafted::save)
+            .children(TAG_REBUILD, rebuildMarked, id -> Writer.of().uuid(TAG_ORDER, id).tag())
             .children(TAG_MET, metNow().entrySet(), entry -> Writer.of()
                 .uuid(TAG_ORDER, entry.getKey())
                 .intArray(TAG_CELLS, packed(entry.getValue()))
@@ -1155,6 +1201,9 @@ public final class BuildPresence implements GhostSource {
                 return List.of(Line.text(Component.translatable("folkways.page.build.cleanup")));
             }
             List<Line> lines = new ArrayList<>();
+            if (rebuildMarked.contains(id())) {
+                lines.add(Line.text(Component.translatable("folkways.build.rebuild_marked")));
+            }
             BuildSite site = sites.get(id());
             Optional<BuildOrderView> progress = site == null ? Optional.empty() : site.progress();
             lines.add(Line.text(progress.<Component>map(seen -> Component.translatable("folkways.page.build.progress",

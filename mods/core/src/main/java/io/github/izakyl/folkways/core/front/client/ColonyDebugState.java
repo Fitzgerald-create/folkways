@@ -202,6 +202,7 @@ public final class ColonyDebugState {
         if (freshWaypoints()) {
             ColonyDebugWaypoints.render(minecraft.level, stack, lines, waypoints, partial);
         }
+        PathSelection.renderGeometryDebug(stack, lines);
         for (var mark : fresh() ? snapshot.stores() : List.<DebugFocusPacket.StoreMark>of()) {
             float[] rgb = switch (mark.state()) {
                 case OBSERVED -> new float[] {0.2F, 0.9F, 0.3F};
