@@ -9,7 +9,8 @@ public enum DamageControlRefusal implements RefusalKind {
     NOT_LOADED,
     UNSUPPORTED,
     NO_WATER,
-    BUSY;
+    BUSY,
+    DISABLED;
 
     @Override
     public boolean lasting() {

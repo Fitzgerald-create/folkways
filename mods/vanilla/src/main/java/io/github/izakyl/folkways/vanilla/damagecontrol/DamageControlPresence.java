@@ -108,10 +108,14 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     private int surveyTurn;
     private final Map<WorldPos, DamageControlRefusal> refusals = new LinkedHashMap<>();
     private boolean closed;
+    private boolean suspended;
     private Runnable stopListening = () -> { };
     private boolean baselineDirty;
 
     static Result built(Colony colony, ServerLevel level, BlockPos anchor, Vec3i size) {
+        if (FolkwaysVanillaConfig.damageControlDisabled()) {
+            return Result.UNAVAILABLE;
+        }
         if ((long) size.getX() * size.getY() * size.getZ() > FolkwaysVanillaConfig.maxDamageControlCells()) {
             return Result.TOO_LARGE;
         }
@@ -203,9 +207,18 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     void tick(MinecraftServer server) {
+        if (FolkwaysVanillaConfig.damageControlDisabled()) {
+            suspend();
+            return;
+        }
+        boolean resumed = resume();
         List<ColonyView> views = new ArrayList<>();
         server.getAllLevels().forEach(level -> views.add(colony.view(level)));
         survey(views, FolkwaysVanillaConfig.damageControlScanBudget());
+        if (resumed) {
+            refresh(server);
+            sweep.nudge();
+        }
         // Area deletion and setting changes need not write a block; revisit only the suspended claims.
         colony.claimProtectionChanged();
         missing.keySet().retainAll(zones.keySet());
@@ -235,7 +248,7 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     boolean restores(WorldPos cell, ResourceLocation block) {
-        if (closed || baselines.isEmpty()) {
+        if (closed || suspended || FolkwaysVanillaConfig.damageControlDisabled() || baselines.isEmpty()) {
             return false;
         }
         for (var claim : colony.claims(DamageControlContent.ID)) {
@@ -257,6 +270,9 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     void survey(List<ColonyView> views, int allowance) {
+        if (suspended || FolkwaysVanillaConfig.damageControlDisabled()) {
+            return;
+        }
         zones.clear();
         FrontView front = Fronts.of(colony);
         Map<ResourceKey<Level>, List<? extends ZoneView>> byDimension = new LinkedHashMap<>();
@@ -333,7 +349,8 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     private void changed(ServerLevel level, BlockPos pos, ChangeCauses.Cause cause) {
-        if (closed || baselines.isEmpty() || colony.service(DamageControlContent.ID, DamageControlPresence.class)
+        if (closed || suspended || FolkwaysVanillaConfig.damageControlDisabled() || baselines.isEmpty()
+            || colony.service(DamageControlContent.ID, DamageControlPresence.class)
             .filter(presence -> presence == this).isEmpty()) {
             return;
         }
@@ -406,6 +423,9 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     void refresh(MinecraftServer server) {
+        if (suspended || FolkwaysVanillaConfig.damageControlDisabled()) {
+            return;
+        }
         if (baselines.keySet().removeIf(id -> colony.claim(id).isEmpty())) {
             revisions.keySet().retainAll(baselines.keySet());
             changeZones.clear();
@@ -474,10 +494,14 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     private boolean active(UUID zone, String setting) {
-        return !closed && zones.containsKey(zone) && zones.get(zone).settings().flag(setting);
+        return !closed && !suspended && !FolkwaysVanillaConfig.damageControlDisabled()
+            && zones.containsKey(zone) && zones.get(zone).settings().flag(setting);
     }
 
     List<Grown> goals(ColonyView view) {
+        if (suspended || FolkwaysVanillaConfig.damageControlDisabled()) {
+            return List.of();
+        }
         List<Grown> goals = new ArrayList<>();
         responding.values().stream().filter(node -> node.target().in(view.level()))
             .forEach(node -> goals.add(Grown.of(node)));
@@ -490,7 +514,8 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     Optional<ExtinguishNode> plan(Worker who, ColonyView view) {
-        if (closed || !who.body().isAlive() || who.body().isRemoved()
+        if (closed || suspended || FolkwaysVanillaConfig.damageControlDisabled()
+            || !who.body().isAlive() || who.body().isRemoved()
             || Bodies.of(who.body()).flatMap(body -> body.licences().of(DamageControlContent.trade())).isEmpty()) {
             return Optional.empty();
         }
@@ -601,6 +626,9 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     private void reconcile(ServerLevel level) {
+        if (suspended || FolkwaysVanillaConfig.damageControlDisabled()) {
+            return;
+        }
         FireSurvey survey = surveys.get(level.dimension());
         // Only known incidents are revisited after a paid area pulse; discovery still uses the bounded survey.
         if (survey != null) {
@@ -623,12 +651,48 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     private boolean protectedFire(WorldPos at, ServerLevel level) {
-        return !closed && at.in(level) && zones.values().stream().anyMatch(zone -> zone.settings().flag("extinguish")
+        return !closed && !suspended && !FolkwaysVanillaConfig.damageControlDisabled()
+            && at.in(level) && zones.values().stream().anyMatch(zone -> zone.settings().flag("extinguish")
             && zone.cells().contains(at.block(level)) && zone.at(at.block(level)).equals(at));
     }
 
     private Set<WorldPos> fires() {
         return fires;
+    }
+
+    // The game-wide switch turns every damage-control behaviour off at once, keeping the zones and baselines.
+    private void suspend() {
+        if (suspended) {
+            return;
+        }
+        suspended = true;
+        List.copyOf(responding.values()).forEach(ExtinguishNode::cancel);
+        responding.clear();
+        incidents.clear();
+        repairs.clear();
+        repairCursors.clear();
+        missing.clear();
+        waiting.clear();
+        retryAfter.clear();
+        unreachable.clear();
+        refusals.clear();
+        knownFires.clear();
+        fires = Set.of();
+        surveys.values().forEach(FireSurvey::close);
+        surveys.clear();
+        watchers.values().forEach(watch -> watch.handle().run());
+        watchers.clear();
+        changeZones.clear();
+        colony.claimProtectionChanged();
+    }
+
+    private boolean resume() {
+        if (!suspended) {
+            return false;
+        }
+        suspended = false;
+        colony.claimProtectionChanged();
+        return true;
     }
 
     void closed(Closing why) {
@@ -650,6 +714,7 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
         incidents.clear();
         responding.clear();
         repairs.clear();
+        suspended = false;
     }
 
     private record Responder(Body person) implements Worker {
@@ -701,6 +766,9 @@ final class DamageControlPresence implements HoldingKind, ColonyPanel, Claim.Wat
     }
 
     Attempt record(UUID id, ColonyView view) {
+        if (FolkwaysVanillaConfig.damageControlDisabled()) {
+            return Attempt.refused(DamageControlRefusal.DISABLED);
+        }
         Optional<? extends ZoneView> found = Fronts.of(colony).zonesIn(view.level()).stream()
             .filter(zone -> zone.id().equals(id) && zone.delegation().equals(DamageControlContent.ID))
             .findFirst();

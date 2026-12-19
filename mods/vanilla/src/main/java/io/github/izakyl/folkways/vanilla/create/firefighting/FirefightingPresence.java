@@ -32,6 +32,7 @@ import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.world.api.Stances;
 import io.github.izakyl.folkways.core.world.api.Stand;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.damagecontrol.DamageControlContent;
 import io.github.izakyl.folkways.vanilla.damagecontrol.DamageControlRefusal;
 import java.util.ArrayList;
@@ -60,6 +61,7 @@ final class FirefightingPresence {
     private final Map<UUID, UUID> loans = new LinkedHashMap<>();
     private final Map<UUID, Node> chores = new LinkedHashMap<>();
     private boolean closed;
+    private boolean suspended;
 
     FirefightingPresence(Colony colony, ExtinguisherAdapter method) {
         this.colony = colony;
@@ -71,6 +73,14 @@ final class FirefightingPresence {
 
     void tick(MinecraftServer server) {
         this.server = server;
+        if (FolkwaysVanillaConfig.damageControlDisabled()) {
+            suspend();
+            return;
+        }
+        if (resume()) {
+            refresh(server);
+            sweep.nudge();
+        }
         sweep.tick(server, this::refresh, this::goals);
         for (UUID resident : loans.keySet()) {
             for (ServerLevel level : server.getAllLevels()) {
@@ -95,7 +105,35 @@ final class FirefightingPresence {
         }
     }
 
+    // The game-wide switch releases borrowed tools and drops refill chores along with firefighting.
+    private void suspend() {
+        if (suspended) {
+            return;
+        }
+        suspended = true;
+        if (server != null) {
+            for (ServerLevel level : server.getAllLevels()) {
+                colony.inventory().observe(FirefightingIntegration.OWNER, level, List.of());
+            }
+        }
+        method.retain(colony.id(), Set.of());
+        loans.values().forEach(TaskTools::release);
+        loans.clear();
+        chores.clear();
+    }
+
+    private boolean resume() {
+        if (!suspended) {
+            return false;
+        }
+        suspended = false;
+        return true;
+    }
+
     private void refresh(MinecraftServer server) {
+        if (suspended || FolkwaysVanillaConfig.damageControlDisabled()) {
+            return;
+        }
         Set<UUID> present = new LinkedHashSet<>();
         Set<WorldPos> sources = new LinkedHashSet<>();
         for (ColonyView view : colony.views(server)) {
@@ -229,7 +267,8 @@ final class FirefightingPresence {
     }
 
     private boolean present(UUID resident, ServerLevel level) {
-        return level.getEntity(resident) instanceof LivingEntity living
+        return !suspended && !FolkwaysVanillaConfig.damageControlDisabled()
+            && level.getEntity(resident) instanceof LivingEntity living
             && living.isAlive() && Bodies.of(living)
             .flatMap(body -> body.licences().of(DamageControlContent.trade())).isPresent()
             && Fronts.of(colony).zonesIn(level).stream()
@@ -278,6 +317,9 @@ final class FirefightingPresence {
     }
 
     List<Grown> goals(ColonyView view) {
+        if (suspended || FolkwaysVanillaConfig.damageControlDisabled()) {
+            return List.of();
+        }
         List<Grown> grown = new ArrayList<>();
         for (var entry : new ArrayList<>(chores.entrySet())) {
             Node node = entry.getValue();
@@ -326,5 +368,6 @@ final class FirefightingPresence {
         loans.values().forEach(TaskTools::release);
         loans.clear();
         chores.clear();
+        suspended = false;
     }
 }

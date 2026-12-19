@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.build.api.BuildingCompletion;
 import io.github.izakyl.folkways.core.colony.api.ClaimProtection;
 import io.github.izakyl.folkways.core.extension.api.Declaring;
 import io.github.izakyl.folkways.core.front.api.Registering;
+import io.github.izakyl.folkways.core.front.api.ui.RegisteringUi;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLEnvironment;
 
@@ -20,6 +21,7 @@ public final class DamageControlPlugin {
         bus.addListener(Declaring.class, DamageControlContent::declare);
         bus.addListener(Registering.class, DamageControlContent::enroll);
         bus.addListener(Registering.class, DamageControlPresence::enrollPanel);
+        bus.addListener(RegisteringUi.class, DamageControlContent::enrollUi);
         if (FMLEnvironment.dist.isClient()) {
             bus.addListener(DamageControlScene::declare);
             bus.addListener(DamageControlMarks::install);

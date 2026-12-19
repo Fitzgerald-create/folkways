@@ -70,11 +70,13 @@ public final class FolkwaysVanillaMod {
         // The quick hands read their ladders from this config, so its loading grants them again.
         modBus.addListener(ModConfigEvent.Loading.class, event -> {
             if (event.getConfig().getSpec() == FolkwaysVanillaConfig.SPEC) {
+                FolkwaysVanillaConfig.reloadDamageControl();
                 PerkPool.regrant();
             }
         });
         modBus.addListener(ModConfigEvent.Reloading.class, event -> {
             if (event.getConfig().getSpec() == FolkwaysVanillaConfig.SPEC) {
+                FolkwaysVanillaConfig.reloadDamageControl();
                 PerkPool.regrant();
             }
         });

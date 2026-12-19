@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.front.api.ColonyPanel;
 import io.github.izakyl.folkways.core.front.api.ui.Bay;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.Editor;
+import io.github.izakyl.folkways.core.front.api.ui.GameToggle;
 import io.github.izakyl.folkways.core.front.api.ui.Inlay;
 import io.github.izakyl.folkways.core.front.api.ui.Outline;
 import io.github.izakyl.folkways.core.front.api.ui.RegisteringUi;
@@ -28,6 +29,7 @@ public final class UiRegistrations {
     private static final Map<ResourceLocation, Supplier<? extends Draw>> PAGES = new LinkedHashMap<>();
     private static final List<Outline> OUTLINES = new ArrayList<>();
     private static final Map<ColonyPanel.Page, List<Editor>> EDITORS = new EnumMap<>(ColonyPanel.Page.class);
+    private static final Map<ResourceLocation, GameToggle> SETTINGS = new LinkedHashMap<>();
 
     private UiRegistrations() {
     }
@@ -51,6 +53,11 @@ public final class UiRegistrations {
                     throw new IllegalStateException(editor.id() + " is already an editor on " + page);
                 }
                 listed.add(editor);
+            }
+            public void setting(GameToggle setting) {
+                if (SETTINGS.putIfAbsent(setting.id(), setting) != null) {
+                    throw new IllegalStateException(setting.id() + " is already a game setting");
+                }
             }
         });
         try {
@@ -84,5 +91,10 @@ public final class UiRegistrations {
 
     public static Optional<Draw> draw(ResourceLocation page) {
         return Optional.ofNullable(PAGES.get(page)).map(Supplier::get);
+    }
+
+    /** The game-wide switches the game settings page shows, in registration order. */
+    public static List<GameToggle> settings() {
+        return List.copyOf(SETTINGS.values());
     }
 }

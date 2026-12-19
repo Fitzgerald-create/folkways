@@ -24,6 +24,7 @@ public final class FolkwaysVanillaConfig {
     private static final ModConfigSpec.IntValue MAX_WAITING_SETTLERS;
     private static final ModConfigSpec.DoubleValue FAMILY_ARRIVAL_CHANCE;
     private static final ModConfigSpec.DoubleValue COUSIN_CHANCE;
+    private static final ModConfigSpec.BooleanValue DISABLE_DAMAGE_CONTROL;
     private static final ModConfigSpec.IntValue MAX_DAMAGE_CONTROL_CELLS;
     private static final ModConfigSpec.IntValue DAMAGE_CONTROL_SCAN_BUDGET;
     private static final ModConfigSpec.IntValue DAMAGE_CONTROL_CONCURRENCY;
@@ -64,6 +65,9 @@ public final class FolkwaysVanillaConfig {
 
     public static final ModConfigSpec SPEC;
 
+    // Kept in memory so the damage-control tick reads one field instead of the configuration.
+    private static volatile boolean damageControlDisabled = true;
+
     static {
 
         BUILDER.push("immigration");
@@ -90,6 +94,11 @@ public final class FolkwaysVanillaConfig {
         BUILDER.pop();
 
         BUILDER.push("damageControl");
+        DISABLE_DAMAGE_CONTROL = BUILDER
+            .comment("Whether damage control is disabled for the whole game. On by default: residents do not",
+                "respond to fires, restore damaged blocks or refill firefighting tools, and completed",
+                "buildings get no automatic damage control. The game settings page switches it immediately.")
+            .define("disabled", true);
         MAX_DAMAGE_CONTROL_CELLS = BUILDER.comment("Largest damage control zone, in cells.")
             .defineInRange("maxZoneCells", 32_768, 1, 262_144);
         DAMAGE_CONTROL_SCAN_BUDGET = BUILDER.comment("Cells inspected per colony per tick, shared by its zones.")
@@ -276,6 +285,29 @@ public final class FolkwaysVanillaConfig {
 
     public static int maxWaitingSettlers() {
         return read(MAX_WAITING_SETTLERS);
+    }
+
+    /** Whether the game-wide damage control switch is off, read from the cached switch. */
+    public static boolean damageControlDisabled() {
+        return damageControlDisabled;
+    }
+
+    /** Switches damage control off or on for the whole game and saves it in the server config. */
+    public static void setDamageControlDisabled(boolean disabled) {
+        if (damageControlDisabled == disabled
+            && (!SPEC.isLoaded() || read(DISABLE_DAMAGE_CONTROL) == disabled)) {
+            return;
+        }
+        damageControlDisabled = disabled;
+        if (SPEC.isLoaded()) {
+            DISABLE_DAMAGE_CONTROL.set(disabled);
+            SPEC.save();
+        }
+    }
+
+    /** Keeps the cached damage control switch in step with the loaded server config. */
+    public static void reloadDamageControl() {
+        damageControlDisabled = read(DISABLE_DAMAGE_CONTROL);
     }
 
     public static int maxDamageControlCells() {

@@ -8,12 +8,15 @@ import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.Shape;
+import io.github.izakyl.folkways.core.front.api.ui.GameToggle;
+import io.github.izakyl.folkways.core.front.api.ui.RegisteringUi;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
 import io.github.izakyl.folkways.core.vocation.api.VocationGroup;
 import io.github.izakyl.folkways.core.vocation.api.VocationSpec;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 
 public final class DamageControlContent {
@@ -21,6 +24,7 @@ public final class DamageControlContent {
     public static final ResourceLocation EXTINGUISHING = id("extinguishing");
     public static final ResourceLocation REPAIRING = id("repairing");
     public static final ResourceLocation REFILLING = id("refilling");
+    public static final String DISABLE_SETTING = "folkways.settings.disable_damage_control";
 
     private DamageControlContent() {
     }
@@ -55,6 +59,13 @@ public final class DamageControlContent {
             new Shape.Volume(FolkwaysVanillaConfig.maxDamageControlCells()), new Schema(settings),
             ResourceLocation.withDefaultNamespace("water_bucket")).in(Category.DEFENSE)),
             Schema.none()));
+    }
+
+    public static void enrollUi(RegisteringUi event) {
+        event.setting(new GameToggle(id("disable_damage_control"), DISABLE_SETTING,
+            Optional.of(DISABLE_SETTING + ".tooltip"),
+            FolkwaysVanillaConfig::damageControlDisabled,
+            FolkwaysVanillaConfig::setDamageControlDisabled));
     }
 
     private static Schema.Setting flag(String key, boolean value) {

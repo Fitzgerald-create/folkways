@@ -14,6 +14,8 @@ public final class RegisteringUi extends Event implements IModBusEvent {
         void outline(Outline outline);
 
         void editor(ColonyPanel.Page page, Editor editor);
+
+        void setting(GameToggle setting);
     }
 
     private final Registry registry;
@@ -52,6 +54,12 @@ public final class RegisteringUi extends Event implements IModBusEvent {
     public void outline(Outline outline) {
         writing();
         registry.outline(outline);
+    }
+
+    /** A game-wide switch the game settings page shows, in registration order. */
+    public void setting(GameToggle setting) {
+        writing();
+        registry.setting(setting);
     }
 
     public void mode(OverheadTools.Mode mode) {

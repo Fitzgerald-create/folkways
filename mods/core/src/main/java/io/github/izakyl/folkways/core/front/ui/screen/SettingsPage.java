@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import io.github.izakyl.folkways.core.FolkwaysClientConfig;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.item.api.Goods;
@@ -19,6 +20,7 @@ import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.support.Tools;
 import io.github.izakyl.folkways.core.front.api.CoreSettings;
 import io.github.izakyl.folkways.core.front.api.Schema;
+import io.github.izakyl.folkways.core.front.api.ui.GameToggle;
 import io.github.izakyl.folkways.core.front.api.ui.Picker;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.ItemPicker;
@@ -31,6 +33,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.LaborDebug;
 import io.github.izakyl.folkways.core.front.engine.operation.SettingChanges;
+import io.github.izakyl.folkways.core.front.ui.UiRegistrations;
 import io.github.izakyl.folkways.core.shell.api.OptionalIntegrations;
 import java.util.List;
 import java.util.Optional;
@@ -73,6 +76,24 @@ public final class SettingsPage implements Draw {
 
     @Override
     public UIElement build(Player player) {
+        UIElement content = Rows.page();
+        content.addChildren(integrationNotices(player));
+
+        // Game-wide switches belong to the world and are saved in its server configuration.
+        List<GameToggle> gameSettings = UiRegistrations.settings();
+        if (!gameSettings.isEmpty()) {
+            UIElement gameTable = Rows.table();
+            for (GameToggle setting : gameSettings) {
+                Toggle toggle = ScreenControls.tick();
+                toggle.bind(DataBindingBuilder.bool(() -> setting.read().getAsBoolean(),
+                    on -> setting.write().accept(on)).build());
+                Component tip = setting.tooltipKey().map(key -> (Component) Component.translatable(key)).orElse(null);
+                gameTable.addChildren(toggleRow(setting.labelKey(),
+                    Component.translatable(setting.labelKey()), toggle, tip));
+            }
+            content.addChildren(Rows.heading(Component.translatable("folkways.book.settings.game")), gameTable);
+        }
+
         UIElement table = Rows.table();
         Button resetLayout = new Button()
             .setText(Component.translatable("folkways.settings.reset_layout"))
@@ -89,22 +110,16 @@ public final class SettingsPage implements Draw {
             invertWheel.setOn(FolkwaysClientConfig.invertWheel(), false);
             invertWheel.setOnToggleChanged(FolkwaysClientConfig::invertWheel);
         }
-        Tokens.name(invertWheel, "folkways.settings.invert_wheel");
-        table.addChildren(Rows.row().addChildren(
-            Rows.icon(ItemStack.EMPTY),
-            Rows.name(Component.translatable("folkways.settings.invert_wheel")),
-            invertWheel));
+        table.addChildren(toggleRow("folkways.settings.invert_wheel",
+            Component.translatable("folkways.settings.invert_wheel"), invertWheel, null));
 
         Toggle forgetDrawingSettings = ScreenControls.tick();
         if (LDLib2.isRemote()) {
             forgetDrawingSettings.setOn(!FolkwaysClientConfig.rememberDrawingSettings(), false);
             forgetDrawingSettings.setOnToggleChanged(on -> FolkwaysClientConfig.rememberDrawingSettings(!on));
         }
-        Tokens.name(forgetDrawingSettings, "folkways.settings.forget_drawing_settings");
-        table.addChildren(Rows.row().addChildren(
-            Rows.icon(ItemStack.EMPTY),
-            Rows.name(Component.translatable("folkways.settings.forget_drawing_settings")),
-            forgetDrawingSettings));
+        table.addChildren(toggleRow("folkways.settings.forget_drawing_settings",
+            Component.translatable("folkways.settings.forget_drawing_settings"), forgetDrawingSettings, null));
 
         // Like the wheel, the player's own, in their client config.
         Toggle overlaysWithoutBook = ScreenControls.tick();
@@ -112,12 +127,9 @@ public final class SettingsPage implements Draw {
             overlaysWithoutBook.setOn(FolkwaysClientConfig.overlaysWithoutBook(), false);
             overlaysWithoutBook.setOnToggleChanged(FolkwaysClientConfig::overlaysWithoutBook);
         }
-        Tokens.name(overlaysWithoutBook, "folkways.settings.overlays_without_book");
-        Component overlaysTip = Component.translatable("folkways.settings.overlays_without_book.tooltip");
-        overlaysWithoutBook.style(style -> style.tooltips(overlaysTip));
-        UIElement overlaysName = Rows.name(Component.translatable("folkways.settings.overlays_without_book"));
-        overlaysName.style(style -> style.tooltips(overlaysTip));
-        table.addChildren(Rows.row().addChildren(Rows.icon(ItemStack.EMPTY), overlaysName, overlaysWithoutBook));
+        table.addChildren(toggleRow("folkways.settings.overlays_without_book",
+            Component.translatable("folkways.settings.overlays_without_book"), overlaysWithoutBook,
+            Component.translatable("folkways.settings.overlays_without_book.tooltip")));
 
         // The camera's steering is the player's own too.
         Toggle edgeScrollCamera = ScreenControls.tick();
@@ -125,30 +137,42 @@ public final class SettingsPage implements Draw {
             edgeScrollCamera.setOn(FolkwaysClientConfig.edgeScrollCamera(), false);
             edgeScrollCamera.setOnToggleChanged(FolkwaysClientConfig::edgeScrollCamera);
         }
-        Tokens.name(edgeScrollCamera, "folkways.settings.edge_scroll_camera");
-        Component edgeTip = Component.translatable("folkways.settings.edge_scroll_camera.tooltip");
-        edgeScrollCamera.style(style -> style.tooltips(edgeTip));
-        UIElement edgeName = Rows.name(Component.translatable("folkways.settings.edge_scroll_camera"));
-        edgeName.style(style -> style.tooltips(edgeTip));
-        table.addChildren(Rows.row().addChildren(Rows.icon(ItemStack.EMPTY), edgeName, edgeScrollCamera));
+        table.addChildren(toggleRow("folkways.settings.edge_scroll_camera",
+            Component.translatable("folkways.settings.edge_scroll_camera"), edgeScrollCamera,
+            Component.translatable("folkways.settings.edge_scroll_camera.tooltip")));
 
         UIElement advanced = Rows.table();
         Toggle debugLogs = ScreenControls.tick();
         debugLogs.bind(DataBindingBuilder.bool(() -> LaborDebug.enabled(player), on -> LaborDebug.set(player, on)).build());
-        Tokens.name(debugLogs, "folkways.settings.debug_logs");
-        debugLogs.style(style -> style.tooltips(Component.translatable("folkways.settings.debug_logs.tip")));
-        advanced.addChildren(Rows.row().addChildren(
-            Rows.icon(ItemStack.EMPTY), Rows.name(Component.translatable("folkways.settings.debug_logs")), debugLogs));
+        advanced.addChildren(toggleRow("folkways.settings.debug_logs",
+            Component.translatable("folkways.settings.debug_logs"), debugLogs,
+            Component.translatable("folkways.settings.debug_logs.tip")));
 
         // This player's own settings and the integrations' notices; the colony's are on their own page.
-        ScrollerView scroller = Rows.fills(Rows.box());
-        scroller.addScrollViewChild(Rows.page().addChildren(integrationNotices(player),
+        content.addChildren(
             Rows.heading(Component.translatable("folkways.book.settings.client")), table,
-            Rows.heading(Component.translatable("folkways.book.settings.advanced")), advanced));
+            Rows.heading(Component.translatable("folkways.book.settings.advanced")), advanced);
+        ScrollerView scroller = Rows.fills(Rows.box());
+        scroller.addScrollViewChild(content);
 
         UIElement page = Rows.page().addChildren(scroller);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
         return page;
+    }
+
+    // A setting row whose icon and name answer a click as its box does: the row is the switch, not only its corner.
+    private static UIElement toggleRow(String token, Component label, Toggle toggle, Component tooltip) {
+        UIElement icon = Rows.icon(ItemStack.EMPTY);
+        UIElement name = Rows.name(label);
+        Runnable flip = () -> toggle.setOn(!toggle.isOn(), true);
+        icon.addEventListener(UIEvents.MOUSE_DOWN, event -> flip.run());
+        name.addEventListener(UIEvents.MOUSE_DOWN, event -> flip.run());
+        if (tooltip != null) {
+            toggle.style(style -> style.tooltips(tooltip));
+            name.style(style -> style.tooltips(tooltip));
+        }
+        Tokens.name(toggle, token);
+        return Rows.row().addChildren(icon, name, toggle);
     }
 
     private static UIElement integrationNotices(Player player) {
@@ -171,7 +195,9 @@ public final class SettingsPage implements Draw {
             return reading;
         }).onSyncReceived(tag -> {
             notices.clearAllChildren();
-            if (tag instanceof CompoundTag reading && reading.get("messages") instanceof ListTag messages) {
+            if (tag instanceof CompoundTag reading && reading.get("messages") instanceof ListTag messages
+                && !messages.isEmpty()) {
+                notices.addChildren(Rows.heading(Component.translatable("folkways.settings.integration.read_only")));
                 for (Tag message : messages) {
                     Label label = Rows.name(Pages.readText(player.registryAccess(), message));
                     label.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true));
