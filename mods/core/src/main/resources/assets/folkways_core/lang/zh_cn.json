@@ -1821,5 +1821,14 @@
   "folkways.debug.street_crowd.sources": "  来源 风景=%s footfall=%s 时段/天气=%s 宽度=%s 策略=%s",
   "folkways.debug.street_crowd.none": "没有街道",
   "folkways.debug.street_crowd.truncated": "街道人流计划在 max_segments 处被截断",
-  "folkways.debug.street_crowd.no_colony": "这里没有殖民地"
+  "folkways.debug.street_crowd.no_colony": "这里没有殖民地",
+  "folkways.debug.settings.facility_memory": "设施记忆：模式 %s 生效 %s 事件上限 %s 空闲阈值 %s 温和提示 %s",
+  "folkways.debug.facility_memory.heading": "殖民地 %s 的设施记忆：模式 %s 生效 %s 闲聊可用 %s",
+  "folkways.debug.facility_memory.settings": "事件上限 %s 空闲阈值 %s 温和提示 %s 跟踪设施数 %s",
+  "folkways.debug.facility_memory.category": "类别 %s 启用 %s TTL天数 %s 权重 %s 合并窗口 %s 来源可用 %s 原因 %s 来源 %s",
+  "folkways.debug.facility_memory.facility": "设施 %s 类型 %s 面板 %s 闲聊 %s 温和 %s 摘要 [%s] 事件数 %s",
+  "folkways.debug.facility_memory.event": "  事件 %s 语气 %s 来源 %s 时间 %s 严重度 %s 次数 %s 参与者 %s 细节 %s",
+  "folkways.debug.facility_memory.none": "这个殖民地没有已跟踪的设施记忆",
+  "folkways.debug.facility_memory.no_colony": "这里没有殖民地",
+  "folkways.debug.facility_memory.truncated": "更多已跟踪设施已省略"
 }

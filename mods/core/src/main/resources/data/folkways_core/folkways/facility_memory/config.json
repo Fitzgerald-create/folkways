@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "mode": "panel_and_talk",
+  "max_events": 12,
+  "idle_after_ticks": 24000,
+  "gentle_link_hints": false,
+  "tracked_facility_kinds": [
+    "folkways_vanilla:farm",
+    "folkways_vanilla:pasture",
+    "folkways_vanilla:mine",
+    "folkways_vanilla:fish",
+    "folkways_vanilla:forestry"
+  ],
+  "categories": {
+    "busy": {
+      "enabled": true,
+      "ttl_days": 2,
+      "weight": 1.0,
+      "merge_window_ticks": 200
+    },
+    "idle": {
+      "enabled": true,
+      "ttl_days": 2,
+      "weight": 1.0,
+      "merge_window_ticks": 200
+    },
+    "incident": {
+      "enabled": true,
+      "ttl_days": 5,
+      "weight": 4.0,
+      "merge_window_ticks": 200
+    },
+    "output": {
+      "enabled": true,
+      "ttl_days": 3,
+      "weight": 3.0,
+      "merge_window_ticks": 200
+    },
+    "staff": {
+      "enabled": true,
+      "ttl_days": 5,
+      "weight": 2.0,
+      "merge_window_ticks": 200
+    },
+    "custom": {
+      "enabled": true,
+      "ttl_days": 2,
+      "weight": 1.0,
+      "merge_window_ticks": 200
+    }
+  }
+}

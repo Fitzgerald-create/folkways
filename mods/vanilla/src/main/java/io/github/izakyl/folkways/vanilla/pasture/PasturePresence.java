@@ -38,6 +38,7 @@ import io.github.izakyl.folkways.core.plan.api.Workshop;
 import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -228,6 +229,7 @@ final class PasturePresence implements HoldingKind {
         lines.addAll(handlingLines(zone));
         lines.addAll(made.lines(zone, view));
         lines.addAll(styles.lines(view.level(), zone, this::feedQualityRule, neighborhood));
+        FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
         return List.copyOf(lines);
     }
 

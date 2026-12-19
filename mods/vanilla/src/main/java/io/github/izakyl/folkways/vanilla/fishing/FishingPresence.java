@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import io.github.izakyl.folkways.vanilla.processing.FacilityProcessing;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
@@ -67,6 +68,7 @@ final class FishingPresence implements HoldingKind {
                 List<Line> lines = new ArrayList<>(styles.lines(view.level(), zone));
                 lines.addAll(made.lines(zone, view));
                 lines.addAll(processing.lines(zone.id()));
+                FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
     }

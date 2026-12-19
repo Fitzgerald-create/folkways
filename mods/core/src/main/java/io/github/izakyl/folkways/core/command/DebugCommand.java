@@ -8,11 +8,18 @@ import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.charter.CurrentColony;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
 import io.github.izakyl.folkways.core.facility.api.Operating;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryEvent;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryKind;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryMode;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemorySettings;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryStatus;
 import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
 import io.github.izakyl.folkways.core.machine.api.MachineRules;
 import io.github.izakyl.folkways.core.output.api.OutputProfile;
@@ -77,6 +84,7 @@ public final class DebugCommand {
                         StringArgumentType.getString(context, "animal")))))
             .then(Commands.literal("scenery").executes(context -> scenery(context.getSource())))
             .then(Commands.literal("streetcrowd").executes(context -> streetCrowd(context.getSource())))
+            .then(Commands.literal("facilitymemory").executes(context -> facilityMemory(context.getSource())))
             .then(Commands.literal("here").executes(context -> here(context.getSource())));
     }
 
@@ -95,6 +103,8 @@ public final class DebugCommand {
         add(lines, "scenery", ScenerySettings.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         add(lines, "street_crowd", StreetCrowdSettings.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "facility_memory", FacilityMemorySettings.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         source.sendSuccess(() -> Component.translatable(TOKEN + ".diagnostics.heading", lines.size()), false);
         if (lines.isEmpty()) {
@@ -119,6 +129,10 @@ public final class DebugCommand {
         source.sendSuccess(() -> Component.translatable(TOKEN + ".settings.levels",
             FolkwaysConfig.facilityTierLevels().toString(),
             FolkwaysConfig.facilityLevelOutputBonuses().toString()), false);
+        FacilityMemorySettings memory = FacilityMemorySettings.current();
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".settings.facility_memory", memory.mode().id(),
+            FacilityMemory.effectiveMode(memory).id(), memory.maxEvents(), memory.idleAfterTicks(),
+            memory.gentleLinkHints()), false);
         return 1;
     }
 
@@ -312,6 +326,82 @@ public final class DebugCommand {
         }
         if (computed.truncated()) {
             source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.truncated")
+                .withStyle(ChatFormatting.YELLOW), false);
+        }
+        return 1;
+    }
+
+    private static int facilityMemory(CommandSourceStack source) {
+        ServerPlayer player;
+        try {
+            player = source.getPlayerOrException();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+            source.sendFailure(Component.translatable(TOKEN + ".here.player_only"));
+            return 0;
+        }
+        ServerLevel level = player.serverLevel();
+        MinecraftServer server = player.getServer();
+        Optional<Colony> colony = CurrentColony.of(player);
+        if (colony.isEmpty() && server != null) {
+            colony = Facilities.colonyAt(level, WorldPos.of(level, player.blockPosition()))
+                .flatMap(id -> Colonies.of(server, id));
+        }
+        if (colony.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.no_colony"), false);
+            return 0;
+        }
+        Colony current = colony.get();
+        FacilityMemorySettings settings = FacilityMemorySettings.current();
+        FacilityMemoryMode configured = settings.mode();
+        FacilityMemoryMode effective = FacilityMemory.effectiveMode(settings);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.heading",
+            current.id().toString(), configured.id(), effective.id(), FacilityMemory.talkAvailable()), false);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.settings",
+            settings.maxEvents(), settings.idleAfterTicks(), settings.gentleLinkHints(),
+            settings.trackedFacilityKinds().size()), false);
+        Map<FacilityMemoryKind, FacilityMemoryStatus.CategoryStatus> categories =
+            FacilityMemory.categoryStatuses(settings);
+        Map<FacilityMemoryKind, FacilityMemoryStatus.SourceStatus> origins = FacilityMemory.sourceStatuses();
+        for (FacilityMemoryKind kind : FacilityMemoryKind.values()) {
+            FacilityMemoryStatus.CategoryStatus category = categories.get(kind);
+            FacilityMemoryStatus.SourceStatus origin = origins.get(kind);
+            String ids = origin.sources().stream().map(ResourceLocation::toString)
+                .collect(Collectors.joining(", "));
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.category", kind.id(),
+                category.enabled(), category.ttlDays(), category.weight(), category.mergeWindowTicks(),
+                origin.available(), origin.reason(), ids.isEmpty() ? "-" : ids), false);
+        }
+        long now = server == null ? level.getGameTime() : server.overworld().getGameTime();
+        List<Claim> facilities = current.claims().stream()
+            .filter(claim -> FacilityMemory.kindOf(current, claim.id()).filter(settings::tracks).isPresent())
+            .toList();
+        if (facilities.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.none")
+                .withStyle(ChatFormatting.GRAY), false);
+            return 0;
+        }
+        int shown = 0;
+        for (Claim claim : facilities) {
+            if (shown >= 64) {
+                break;
+            }
+            shown++;
+            ResourceLocation kind = FacilityMemory.kindOf(current, claim.id()).orElseThrow();
+            FacilityMemoryStatus status = FacilityMemory.status(current, claim.id(), kind, now);
+            String kinds = status.summaryKinds().stream().map(FacilityMemoryKind::id)
+                .collect(Collectors.joining(", "));
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.facility",
+                claim.id().toString(), kind.toString(), status.panelVisible(), status.talkActive(),
+                status.gentleHint(), kinds.isEmpty() ? "-" : kinds, status.events().size()), false);
+            for (FacilityMemoryEvent event : status.events()) {
+                String detail = event.detail().map(ResourceLocation::toString).orElse("-");
+                source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.event",
+                    event.kind().id(), event.tone().id(), event.source().toString(), event.at(),
+                    event.severity(), event.count(), event.participants().size(), detail), false);
+            }
+        }
+        if (facilities.size() > shown) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".facility_memory.truncated")
                 .withStyle(ChatFormatting.YELLOW), false);
         }
         return 1;

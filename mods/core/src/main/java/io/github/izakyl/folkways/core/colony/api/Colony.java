@@ -181,6 +181,11 @@ public interface Colony {
 
     boolean isCarriedOff(UUID entity);
 
+    // Real work currently stands at this facility, such as nodes submitted at it; read on demand.
+    default boolean facilityWorking(UUID facility) {
+        return false;
+    }
+
     // A held resident's licences changed.
     default void licencesChanged() {
     }

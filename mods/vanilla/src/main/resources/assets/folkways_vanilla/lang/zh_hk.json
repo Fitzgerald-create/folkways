@@ -1718,5 +1718,12 @@
   "folkways.leisure.fairground.trait.festival_market": "節慶集市",
   "folkways.leisure.fairground.trait.amusement_rides": "遊樂設施",
   "folkways.leisure.fairground.trait.night_fair": "夜間集市",
-  "folkways.leisure.fairground.trait.gathering_space": "聚會空間"
+  "folkways.leisure.fairground.trait.gathering_space": "聚會空間",
+  "folkways.facility_memory.card.busy": "最近這裡一直有活計。",
+  "folkways.facility_memory.card.idle": "最近這裡比較清閒。",
+  "folkways.facility_memory.card.incident": "最近這裡出了點狀況。",
+  "folkways.facility_memory.card.output": "最近這裡出了新產出。",
+  "folkways.facility_memory.card.staff": "最近這裡有人手活動。",
+  "folkways.facility_memory.card.custom": "最近這裡有些動靜。",
+  "folkways.facility_memory.card.pair": "%s%s"
 }

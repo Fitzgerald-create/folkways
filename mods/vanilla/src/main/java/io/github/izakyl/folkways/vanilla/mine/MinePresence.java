@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.colony.api.Closing;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
@@ -18,6 +19,7 @@ import io.github.izakyl.folkways.core.output.api.OutputBatch;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import io.github.izakyl.folkways.vanilla.processing.FacilityProcessing;
 import java.util.ArrayList;
@@ -69,6 +71,7 @@ public final class MinePresence implements HoldingKind {
     private final FacilityProcessing processing;
     private final MineStyles styles = new MineStyles();
     private final Map<UUID, Summary> summaries = new LinkedHashMap<>();
+    private final Set<UUID> presentAtMine = new LinkedHashSet<>();
 
     MinePresence(Colony colony, MinecraftServer server) {
         this.colony = colony;
@@ -97,6 +100,25 @@ public final class MinePresence implements HoldingKind {
                 present.add(zone.id());
                 Summary summary = advance(level, zone, bodies);
                 next.put(zone.id(), summary);
+            }
+        }
+        long now = server.overworld().getGameTime();
+        for (UUID zone : List.copyOf(presentAtMine)) {
+            if (!next.containsKey(zone)) {
+                presentAtMine.remove(zone);
+                FacilityMemory.activityStopped(colony, zone, MineContent.ID, now);
+            }
+        }
+        for (Map.Entry<UUID, Summary> entry : next.entrySet()) {
+            Summary one = entry.getValue();
+            boolean active = one.status() != Status.NO_PROFILE && one.requiredAttendance() > 0
+                && one.attendance() >= one.requiredAttendance();
+            UUID zone = entry.getKey();
+            if (active) {
+                presentAtMine.add(zone);
+                FacilityMemory.activityStarted(colony, zone, MineContent.ID, now);
+            } else if (presentAtMine.remove(zone)) {
+                FacilityMemory.activityStopped(colony, zone, MineContent.ID, now);
             }
         }
         styles.retain(present);
@@ -252,6 +274,7 @@ public final class MinePresence implements HoldingKind {
                 lines.add(Line.text(statusLine(summary)));
             }
             lines.addAll(processing.lines(zone.id()));
+            FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
             return List.copyOf(lines);
         }).orElseGet(List::of);
     }

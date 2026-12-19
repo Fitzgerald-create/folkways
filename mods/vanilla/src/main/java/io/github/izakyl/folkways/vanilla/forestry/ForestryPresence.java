@@ -31,6 +31,7 @@ import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.world.api.Loaded;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.forestry.stand.ForestryWork;
 import io.github.izakyl.folkways.vanilla.forestry.stand.StandInventory;
@@ -529,6 +530,7 @@ public final class ForestryPresence implements HoldingKind {
                     lines.add(Line.text(Component.translatable("folkways.forestry.card.migrated_zone")));
                 }
                 lines.addAll(styles.lines(view.level(), zone));
+                FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
     }

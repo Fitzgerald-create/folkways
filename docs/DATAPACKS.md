@@ -602,6 +602,30 @@ weights without changing either system. The built-in text source reuses the exis
 talk host; work-form and facility-status topics stay silent until a later text library registers pools for them.
 The bundled file keeps every switch off and every value at the conservative default.
 
+Facility recent memory tuning (M27) lives at `data/<ns>/folkways/facility_memory/config.json` and reloads with
+data packs; invalid files are logged, reported in `FacilityMemorySettings.diagnostics()` (code
+`invalid_facility_memory_config`) and skipped. Every mode, bound, TTL, weight and merge window is data-driven, and
+omitted fields keep the shipped, most conservative tier: `schema_version` (1), `mode` (`off`, `panel`,
+`panel_and_talk` or `gentle_link`; default `panel_and_talk`), `max_events` (8-16, default 12),
+`idle_after_ticks` (default 24000), `gentle_link_hints` (default false), `tracked_facility_kinds` (the five
+production facility kinds `folkways_vanilla:farm`, `pasture`, `mine`, `fish` and `forestry`) and per-category
+`enabled`, `ttl_days` (2-5), `weight` (>= 0) and `merge_window_ticks` (>= 0) for `busy`, `idle`,
+`incident`, `output`, `staff` and `custom`. Without the optional talk host, `panel_and_talk` and
+`gentle_link` degrade to `panel` while the panel stays visible, and the configured and effective modes are always
+reported together. Each colony keeps a bounded per-facility event ring in its kept bag under
+`folkways_core:facility_memory`, keyed by facility UUID: same facility, kind and source events merge inside the
+short window, categories expire by TTL, the ring trims at `max_events`, entries written in an older or unversioned
+format read as empty, and removing a facility clears its entry so a new UUID inherits nothing. Events carry only
+typed fields (kind, tone, source, time, severity, count, participants and an optional typed detail id), never free
+text, and are reported through `FacilityMemorySink` / `FacilityMemorySource` or on-demand work activity, never by
+a load-time or per-tick full rescan. Busy and idle derive from real work activity with low weight; incident has no
+source and generates nothing; output stays unwired from M21 and reports that it requires an output baseline; staff
+reports that it has no reliable source; `FacilityMemoryStatus` explains every kind's source and reason. Only the
+five tracked production facilities add a recent-status line of one or two typed sentences to their card, and a
+facility with no event, an untracked kind and scenery/leisure venues stay blank without inventing a state. The
+optional kept-bag entry is the only added persisted data: the save format rises to version 28 with an empty
+migration step and saves without the entry read as an empty memory.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the
@@ -663,11 +687,11 @@ consumption, stock, ordering, menu price, currency, staff or customer, and its r
 `/folkways debug` (permission level 2) answers read-only questions from the same registries gameplay and cards use,
 without changing the world:
 
-- `diagnostics` lists the skipped or unreadable building, output, processing, feed, machine, scenery and street
-  crowd profiles from the last reload, and says so when there are none.
+- `diagnostics` lists the skipped or unreadable building, output, processing, feed, machine, scenery, street crowd
+  and facility memory configs from the last reload, and says so when there are none.
 - `settings` prints the four facility effect ceilings (output count, high-tier chance, premium chance, scenery), whether
-  each comes from the default or a `folkways_core-server.toml` override, and the grade-to-level map with its output
-  bonuses.
+  each comes from the default or a `folkways_core-server.toml` override, the grade-to-level map with its output
+  bonuses, and the facility memory mode with its effective mode.
 - `profiles` lists the loaded ids and counts for building, output, processing, feed and machine profiles.
 - `building <id>`, `output <id>` and `feed <animal>` print one loaded profile: parameters, styles, nodes, entries or
   the diet and pen delivery config.
@@ -676,6 +700,9 @@ without changing the world:
 - `streetcrowd` prints the current colony's derived street crowd plan in the player's dimension: the active settings,
   each street's owner, source, policy, width, length and segment count, any unresolved reason, and up to 64 segment
   density/target lines, plus whether `max_segments` truncated the plan.
+- `facilitymemory` prints the current colony's facility memory: configured and effective modes, talk availability,
+  the bound and idle threshold, every category's switch, TTL, weight, merge window, source availability and reason,
+  and each tracked facility's summaries and stored events.
 - `here` lists the colony facilities covering the player's block, with their parameters and card lines.
 
 ## Tags

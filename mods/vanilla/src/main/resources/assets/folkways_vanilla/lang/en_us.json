@@ -1718,5 +1718,12 @@
   "folkways.leisure.fairground.trait.festival_market": "Festival market",
   "folkways.leisure.fairground.trait.amusement_rides": "Amusement rides",
   "folkways.leisure.fairground.trait.night_fair": "Night fair",
-  "folkways.leisure.fairground.trait.gathering_space": "Gathering space"
+  "folkways.leisure.fairground.trait.gathering_space": "Gathering space",
+  "folkways.facility_memory.card.busy": "Work has been under way here lately.",
+  "folkways.facility_memory.card.idle": "Things have been quiet here lately.",
+  "folkways.facility_memory.card.incident": "Something troubling happened here recently.",
+  "folkways.facility_memory.card.output": "Goods were turned out here recently.",
+  "folkways.facility_memory.card.staff": "Workers have been seen here recently.",
+  "folkways.facility_memory.card.custom": "Something notable happened here recently.",
+  "folkways.facility_memory.card.pair": "%s %s"
 }

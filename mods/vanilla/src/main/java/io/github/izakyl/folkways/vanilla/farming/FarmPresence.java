@@ -28,6 +28,7 @@ import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.world.api.Loaded;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.compost.SeedReserves;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
 import io.github.izakyl.folkways.vanilla.world.GeometryCache;
 import java.util.ArrayList;
@@ -114,6 +115,7 @@ public final class FarmPresence implements HoldingKind {
                         "folkways.farm.bone_meal_today", used, cap)));
                 }
                 lines.addAll(styles.lines(view.level(), zone, plans, this::linkedMetrics));
+                FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
     }

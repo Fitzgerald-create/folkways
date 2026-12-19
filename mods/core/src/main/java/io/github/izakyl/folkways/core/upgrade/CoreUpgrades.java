@@ -20,5 +20,6 @@ public final class CoreUpgrades {
         Upgrades.part("core/path_radii", new V25_PathRadii());
         Upgrades.part("core/street_routes", new V26_StreetRoutes());
         Upgrades.part("core/resident_preferences", new V27_ResidentPreferences());
+        Upgrades.part("core/facility_memory", new V28_FacilityMemory());
     }
 }

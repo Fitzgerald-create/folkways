@@ -16,6 +16,7 @@ import io.github.izakyl.folkways.core.colony.api.WorkListener;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
 import io.github.izakyl.folkways.core.colony.api.Visibility;
 import io.github.izakyl.folkways.core.facility.api.Operators;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
 import io.github.izakyl.folkways.core.inventory.api.ColonyInventory;
 import io.github.izakyl.folkways.core.inventory.api.InventoryFeedback;
 import io.github.izakyl.folkways.core.inventory.api.Stash;
@@ -128,6 +129,7 @@ public final class ColonyWorks extends Stretch implements Colony, InventorySourc
     private final Map<UUID, Asked> asked = new LinkedHashMap<>();
     private final List<Submission> waiting = new ArrayList<>();
     private final Map<ResourceKey<Level>, WorkListener> listening = new HashMap<>();
+    private final Map<UUID, Integer> workingFacilities = new LinkedHashMap<>();
 
     public void listen(ResourceKey<Level> dimension, WorkListener to) {
         listening.put(dimension, to);
@@ -226,7 +228,44 @@ public final class ColonyWorks extends Stretch implements Colony, InventorySourc
         for (UUID node : fresh.left) {
             asked.put(node, new Asked(fresh, node));
         }
+        fresh.work.facility().ifPresent(facility -> {
+            for (int index = 0; index < fresh.left.size(); index++) {
+                workStarted(facility);
+            }
+        });
         listener(fresh.dimension).ifPresent(to -> to.submitted(fresh.owner, fresh.remaining()));
+    }
+
+    private long gameTime() {
+        return server == null ? 0L : server.overworld().getGameTime();
+    }
+
+    private void workStarted(UUID facility) {
+        int count = workingFacilities.getOrDefault(facility, 0) + 1;
+        workingFacilities.put(facility, count);
+        if (count == 1 && server != null) {
+            FacilityMemory.activityStarted(this, facility, gameTime());
+        }
+    }
+
+    private void workStopped(UUID facility) {
+        Integer count = workingFacilities.get(facility);
+        if (count == null) {
+            return;
+        }
+        if (count <= 1) {
+            workingFacilities.remove(facility);
+            if (server != null) {
+                FacilityMemory.activityStopped(this, facility, gameTime());
+            }
+        } else {
+            workingFacilities.put(facility, count - 1);
+        }
+    }
+
+    @Override
+    public boolean facilityWorking(UUID facility) {
+        return workingFacilities.getOrDefault(facility, 0) > 0;
     }
 
     @Override
@@ -268,7 +307,9 @@ public final class ColonyWorks extends Stretch implements Colony, InventorySourc
     }
 
     private void end(Asked gone, Ending how) {
-        asked.remove(gone.node, gone);
+        if (asked.remove(gone.node, gone)) {
+            gone.from.work.facility().ifPresent(this::workStopped);
+        }
         gone.from.left.remove(gone.node);
         for (Submission next : List.copyOf(waiting)) {
             if (next.left.stream().noneMatch(asked::containsKey)) {
@@ -319,7 +360,9 @@ public final class ColonyWorks extends Stretch implements Colony, InventorySourc
     }
 
     private void forget(Asked gone) {
-        asked.remove(gone.node, gone);
+        if (asked.remove(gone.node, gone)) {
+            gone.from.work.facility().ifPresent(this::workStopped);
+        }
         if (!gone.withdrawing) {
             listener(gone.from.dimension).ifPresent(to -> to.withdrawn(gone.from.owner, gone.node));
         }
@@ -750,6 +793,8 @@ public final class ColonyWorks extends Stretch implements Colony, InventorySourc
     }
 
     void released(Claim claim, ClaimRelease why) {
+        workingFacilities.remove(claim.id());
+        FacilityMemory.forget(this, claim.id());
         Operators.removeFacility(this, claim.id());
         holdingChanged(claim.owner());
         Facilities.unregisterHeld(this, claim.id());

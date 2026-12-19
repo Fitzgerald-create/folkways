@@ -1821,5 +1821,14 @@
   "folkways.debug.street_crowd.sources": "  sources scenery=%s footfall=%s environment=%s width=%s policy=%s",
   "folkways.debug.street_crowd.none": "no streets",
   "folkways.debug.street_crowd.truncated": "street crowd plan was truncated at max_segments",
-  "folkways.debug.street_crowd.no_colony": "no colony here"
+  "folkways.debug.street_crowd.no_colony": "no colony here",
+  "folkways.debug.settings.facility_memory": "facility memory: mode %s effective %s max_events %s idle_after_ticks %s gentle_link_hints %s",
+  "folkways.debug.facility_memory.heading": "Facility memory in colony %s: mode %s effective %s talk_available %s",
+  "folkways.debug.facility_memory.settings": "max_events %s idle_after_ticks %s gentle_link_hints %s tracked_facilities %s",
+  "folkways.debug.facility_memory.category": "kind %s enabled %s ttl_days %s weight %s merge_window_ticks %s source_available %s reason %s sources %s",
+  "folkways.debug.facility_memory.facility": "facility %s kind %s panel %s talk %s gentle %s summaries [%s] events %s",
+  "folkways.debug.facility_memory.event": "  event %s tone %s source %s at %s severity %s count %s participants %s detail %s",
+  "folkways.debug.facility_memory.none": "No tracked facility memory in this colony",
+  "folkways.debug.facility_memory.no_colony": "No colony here",
+  "folkways.debug.facility_memory.truncated": "More tracked facilities omitted"
 }
