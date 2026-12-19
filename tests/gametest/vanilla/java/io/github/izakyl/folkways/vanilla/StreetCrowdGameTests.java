@@ -43,13 +43,19 @@ import io.github.izakyl.folkways.core.testing.AsyncWait;
 import io.github.izakyl.folkways.core.testing.Cleanup;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.netty.buffer.Unpooled;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -58,6 +64,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -119,6 +128,92 @@ public final class StreetCrowdGameTests {
             })
             .thenWaitUntil(AsyncWait.until(helper, () -> Buildings.all(colony).size() == 1, "road built"))
             .thenExecute(() -> verifyRoad(helper, level, base, colony, points))
+            .thenSucceed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void streetCrowdCacheRefreshesEnvironmentOnDaylightAndWeather(GameTestHelper helper)
+            throws Exception {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(8, 2, 8)).atY(120);
+        ground(level, base, -6, 20, -6, 18);
+        List<BlockPos> points = List.of(base, base.east(12), base.east(12).south(12));
+        Colony colony = Colonies.mint(level.getServer());
+        long savedDayTime = level.getDayTime();
+        StreetCrowdSettings.reload(manager(Map.of("folkways_test:folkways/street_crowd/config.json", """
+            {"base_density": 1.0, "max_density": 1.0, "segment_length": 16, "footfall_enabled": false,
+             "environment_enabled": true, "day_ratio": 1.0, "night_ratio": 0.5,
+             "rain_ratio": 0.25, "snow_ratio": 0.25}
+            """)));
+        Cleanup.on(helper, () -> {
+            StreetCrowdSettings.reload(level.getServer().getResourceManager());
+            level.setDayTime(savedDayTime);
+            level.setWeatherParameters(6000, 0, false, false);
+            StreetCrowdPlans.forget();
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        });
+        ColonyFront.of(colony).addPath(level, PATH, points, ColonySettings.empty()).orElseThrow();
+        Pattern pattern = Patterns.find(ROAD).orElseThrow();
+        CompletableFuture<Commissions.Said> filed = Commissions.commission(level, colony, ROAD,
+            new Hint.Path(points).save(), Chosen.defaults(pattern.knobs()).save(), Direction.NORTH,
+            "street crowd environment test", Optional.empty(), "tester");
+        var cached = new StreetCrowdPlans.Computed[1];
+        helper.startSequence()
+            .thenWaitUntil(AsyncWait.until(helper, filed::isDone, "road order filed"))
+            .thenExecute(() -> {
+                helper.assertTrue(filed.join().filed(), "road order filed: " + filed.join().message());
+                var orders = Commissioning.source().orElseThrow().orders(colony);
+                layBlueprint(level, colony, orders.getFirst().id());
+            })
+            .thenWaitUntil(AsyncWait.until(helper, () -> Buildings.all(colony).size() == 1, "road built"))
+            .thenExecute(() -> {
+                level.setWeatherParameters(6000, 0, false, false);
+                level.setDayTime(6000L);
+            })
+            .thenIdle(5)
+            .thenExecute(() -> {
+                UUID owner = Buildings.all(colony).getFirst().id();
+                helper.assertTrue(level.isDay() && !level.isRaining(), "the test starts in clear daylight");
+                cached[0] = StreetCrowdPlans.current(colony, level);
+                for (StreetCrowdPlan.SegmentPlan segment : planOf(helper, cached[0], owner).segments()) {
+                    helper.assertTrue(Math.abs(segment.environment() - 1.0D) < 1.0E-6D,
+                        "clear daylight uses the day ratio one");
+                    helper.assertTrue(Math.abs(segment.density() - 1.0D) < 1.0E-6D,
+                        "clear daylight keeps the day density");
+                }
+                helper.assertTrue(StreetCrowdPlans.current(colony, level) == cached[0],
+                    "unchanged day and weather reuse the cached plan");
+                level.setDayTime(18000L);
+            })
+            .thenIdle(5)
+            .thenExecute(() -> {
+                UUID owner = Buildings.all(colony).getFirst().id();
+                helper.assertTrue(!level.isDay(), "the test has reached night");
+                StreetCrowdPlans.Computed night = StreetCrowdPlans.current(colony, level);
+                helper.assertTrue(night != cached[0], "night refreshes the cached plan");
+                cached[0] = night;
+                for (StreetCrowdPlan.SegmentPlan segment : planOf(helper, night, owner).segments()) {
+                    helper.assertTrue(Math.abs(segment.environment() - 0.5D) < 1.0E-6D,
+                        "night applies the night ratio");
+                    helper.assertTrue(Math.abs(segment.density() - 0.5D) < 1.0E-6D,
+                        "night density drops to the night ratio");
+                }
+                level.setWeatherParameters(0, 6000, true, false);
+            })
+            .thenIdle(30)
+            .thenExecute(() -> {
+                UUID owner = Buildings.all(colony).getFirst().id();
+                helper.assertTrue(level.isRaining(), "the test has reached rain");
+                StreetCrowdPlans.Computed rain = StreetCrowdPlans.current(colony, level);
+                helper.assertTrue(rain != cached[0], "rain refreshes the cached plan");
+                for (StreetCrowdPlan.SegmentPlan segment : planOf(helper, rain, owner).segments()) {
+                    helper.assertTrue(Math.abs(segment.environment() - 0.125D) < 1.0E-6D,
+                        "night rain multiplies the night and rain ratios");
+                    helper.assertTrue(Math.abs(segment.density() - 0.125D) < 1.0E-6D,
+                        "rain density follows the refreshed environment factor");
+                }
+            })
             .thenSucceed();
     }
 
@@ -379,5 +474,57 @@ public final class StreetCrowdGameTests {
             }
         }
         return states;
+    }
+
+    private static ResourceManager manager(Map<String, String> files) {
+        Map<ResourceLocation, Resource> resources = new LinkedHashMap<>();
+        files.forEach((key, text) -> resources.put(ResourceLocation.parse(key), resource(text)));
+        return new ResourceManager() {
+            @Override
+            public Set<String> getNamespaces() {
+                return resources.keySet().stream().map(ResourceLocation::getNamespace).collect(Collectors.toSet());
+            }
+
+            @Override
+            public List<Resource> getResourceStack(ResourceLocation location) {
+                Resource found = resources.get(location);
+                return found == null ? List.of() : List.of(found);
+            }
+
+            @Override
+            public Map<ResourceLocation, Resource> listResources(String path, Predicate<ResourceLocation> filter) {
+                String prefix = path + "/";
+                Map<ResourceLocation, Resource> listed = new LinkedHashMap<>();
+                resources.forEach((id, resource) -> {
+                    if (id.getPath().startsWith(prefix) && filter.test(id)) {
+                        listed.put(id, resource);
+                    }
+                });
+                return listed;
+            }
+
+            @Override
+            public Map<ResourceLocation, List<Resource>> listResourceStacks(String path,
+                    Predicate<ResourceLocation> filter) {
+                Map<ResourceLocation, List<Resource>> listed = new LinkedHashMap<>();
+                listResources(path, filter).forEach((id, resource) -> listed.put(id, List.of(resource)));
+                return listed;
+            }
+
+            @Override
+            public Stream<PackResources> listPacks() {
+                return Stream.empty();
+            }
+
+            @Override
+            public Optional<Resource> getResource(ResourceLocation location) {
+                return Optional.ofNullable(resources.get(location));
+            }
+        };
+    }
+
+    private static Resource resource(String text) {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        return new Resource(null, () -> new ByteArrayInputStream(bytes));
     }
 }

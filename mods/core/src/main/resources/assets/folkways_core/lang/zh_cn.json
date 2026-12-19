@@ -1818,6 +1818,7 @@
   "folkways.debug.street_crowd.street": "街道 %s 归属=%s 来源=%s 策略=%s 宽度=%s 长度=%s 路段=%s",
   "folkways.debug.street_crowd.unresolved": "不可解析 %s：%s",
   "folkways.debug.street_crowd.segment": "路段 %s 长度=%s 密度=%s 目标=%s",
+  "folkways.debug.street_crowd.sources": "  来源 风景=%s footfall=%s 时段/天气=%s 宽度=%s 策略=%s",
   "folkways.debug.street_crowd.none": "没有街道",
   "folkways.debug.street_crowd.truncated": "街道人流计划在 max_segments 处被截断",
   "folkways.debug.street_crowd.no_colony": "这里没有殖民地"

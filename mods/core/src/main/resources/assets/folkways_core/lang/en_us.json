@@ -1818,6 +1818,7 @@
   "folkways.debug.street_crowd.street": "street %s owner=%s source=%s policy=%s width=%s length=%s segments=%s",
   "folkways.debug.street_crowd.unresolved": "unresolved %s: %s",
   "folkways.debug.street_crowd.segment": "segment %s length=%s density=%s target=%s",
+  "folkways.debug.street_crowd.sources": "  sources scenery=%s footfall=%s environment=%s width=%s policy=%s",
   "folkways.debug.street_crowd.none": "no streets",
   "folkways.debug.street_crowd.truncated": "street crowd plan was truncated at max_segments",
   "folkways.debug.street_crowd.no_colony": "no colony here"

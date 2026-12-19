@@ -305,6 +305,9 @@ public final class DebugCommand {
                 shown++;
                 source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.segment", segment.index(),
                     segment.length(), segment.density(), segment.target()), false);
+                source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.sources",
+                    factor(segment.scenery()), factor(segment.footfall()), factor(segment.environment()),
+                    factor(segment.widthFactor()), factor(segment.policyFactor())), false);
             }
         }
         if (computed.truncated()) {
@@ -312,6 +315,10 @@ public final class DebugCommand {
                 .withStyle(ChatFormatting.YELLOW), false);
         }
         return 1;
+    }
+
+    private static String factor(double value) {
+        return String.format(Locale.ROOT, "%.2f", value);
     }
 
     private static int here(CommandSourceStack source) {

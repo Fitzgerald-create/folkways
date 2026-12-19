@@ -29,7 +29,8 @@ public final class StreetCrowdPlans {
         }
     }
 
-    private record Signature(long buildings, long districts, long policies, long settings, long scenery) {
+    private record Signature(long buildings, long districts, long policies, long settings, long scenery,
+            int environment) {
     }
 
     private record Entry(Signature signature, Computed computed) {
@@ -44,8 +45,12 @@ public final class StreetCrowdPlans {
 
     public static synchronized Computed current(Colony colony, ServerLevel level) {
         StreetCrowdSettings settings = StreetCrowdSettings.current();
+        // Day, night and rain change the environment factor the plan bakes into its segments; with the switch off
+        // the factor is a constant one, so the default configuration keeps its cache across time and weather.
+        int environment = settings.environmentEnabled()
+            ? (level.isDay() ? 1 : 0) | (level.isRaining() ? 2 : 0) : 0;
         Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
-            colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), SceneryField.revision());
+            colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), SceneryField.revision(), environment);
         Map<ResourceKey<Level>, Entry> byDimension = CACHE.computeIfAbsent(colony, ignored -> new HashMap<>());
         Entry cached = byDimension.get(level.dimension());
         if (cached != null && cached.signature().equals(signature)) {
