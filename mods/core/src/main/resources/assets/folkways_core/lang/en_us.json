@@ -1508,6 +1508,7 @@
   "folkways.draft.unknown": "The server has no pattern called %s for this mark",
   "folkways.page.build": "Building",
   "folkways.page.build.cleanup": "Removing temporary scaffolding",
+  "folkways.page.build.districts": "Paint districts",
   "folkways.page.build.empty": "No build orders standing",
   "folkways.page.build.open": "Standing",
   "folkways.page.build.orders": "Build orders",

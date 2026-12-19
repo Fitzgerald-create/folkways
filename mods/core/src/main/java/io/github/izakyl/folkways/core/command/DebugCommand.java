@@ -306,7 +306,7 @@ public final class DebugCommand {
         int shown = 0;
         for (StreetCrowdPlan plan : computed.plans()) {
             source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.street", plan.label(),
-                plan.owner().toString(), plan.source().name().toLowerCase(Locale.ROOT), plan.policy().token(),
+                plan.owner().toString(), plan.district().isPresent() ? "district" : "road", plan.policy().token(),
                 plan.width(), plan.length(), plan.segments().size()), false);
             if (!plan.resolvable()) {
                 source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.unresolved",

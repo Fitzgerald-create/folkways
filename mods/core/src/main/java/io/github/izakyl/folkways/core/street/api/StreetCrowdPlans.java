@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.street.api;
 
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
@@ -56,7 +57,7 @@ public final class StreetCrowdPlans {
         if (cached != null && cached.signature().equals(signature)) {
             return cached.computed();
         }
-        Computed computed = compute(level, colony, settings, StreetGraph.of(colony, settings),
+        Computed computed = compute(level, colony, settings, Roads.of(colony, settings.segmentLength()),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings());
         byDimension.put(level.dimension(), new Entry(signature, computed));
         return computed;
@@ -65,25 +66,25 @@ public final class StreetCrowdPlans {
     /** Uncached derivation for the given settings and sources; meant for tests and diagnostics. */
     public static Computed plan(ServerLevel level, Colony colony, StreetCrowdSettings settings,
             StreetScenerySource scenery, FootfallSource footfall) {
-        return compute(level, colony, settings, StreetGraph.of(colony, settings), scenery, footfall);
+        return compute(level, colony, settings, Roads.of(colony, settings.segmentLength()), scenery, footfall);
     }
 
     public static synchronized void forget() {
         CACHE.clear();
-        StreetGraph.forget();
+        Roads.forget();
         StreetCrowdPolicies.forget();
     }
 
     private static Computed compute(ServerLevel level, Colony colony, StreetCrowdSettings settings,
-            List<StreetGraph.Street> graph, StreetScenerySource scenery, FootfallSource footfall) {
+            List<Roads.Road> graph, StreetScenerySource scenery, FootfallSource footfall) {
         int budget = settings.maxSegments();
         boolean truncated = false;
         List<StreetCrowdPlan> plans = new ArrayList<>();
-        for (StreetGraph.Street street : graph) {
+        for (Roads.Road street : graph) {
             if (!street.dimension().equals(level.dimension())) {
                 continue;
             }
-            StreetCrowdPolicy policy = StreetCrowdPolicies.of(colony, street.owner());
+            StreetCrowdPolicy policy = StreetCrowdPolicies.of(colony, street.id());
             double widthFactor = settings.densityFactor(street.width(), street.tier());
             double policyFactor = switch (policy) {
                 case NORMAL -> 1.0D;
@@ -93,7 +94,7 @@ public final class StreetCrowdPlans {
             double effectiveBase = settings.baseDensity() * widthFactor;
             List<StreetCrowdPlan.SegmentPlan> segmentPlans = new ArrayList<>();
             double totalLength = 0.0D;
-            for (StreetGraph.Segment segment : street.segments()) {
+            for (Roads.Segment segment : street.segments()) {
                 if (segmentPlans.size() >= budget) {
                     truncated = true;
                     break;
@@ -122,14 +123,14 @@ public final class StreetCrowdPlans {
                     widthFactor, policyFactor));
                 totalLength += segment.length();
             }
-            plans.add(new StreetCrowdPlan(street.owner(), street.source(), street.label(), street.dimension(),
+            plans.add(new StreetCrowdPlan(street.id(), street.district(), street.label(), street.dimension(),
                 street.site(), street.tier(), street.width(), street.resolvable(), street.unresolvedReason(),
                 policy, totalLength, segmentPlans));
         }
         return new Computed(plans, truncated);
     }
 
-    private static double environment(ServerLevel level, StreetGraph.Segment segment, StreetCrowdSettings settings) {
+    private static double environment(ServerLevel level, Roads.Segment segment, StreetCrowdSettings settings) {
         if (!settings.environmentEnabled()) {
             return 1.0D;
         }

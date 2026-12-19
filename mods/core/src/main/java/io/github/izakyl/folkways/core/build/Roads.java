@@ -1,9 +1,7 @@
-package io.github.izakyl.folkways.core.street.api;
+package io.github.izakyl.folkways.core.build;
 
-import io.github.izakyl.folkways.core.build.Building;
-import io.github.izakyl.folkways.core.build.Buildings;
-import io.github.izakyl.folkways.core.build.Marks;
 import io.github.izakyl.folkways.core.build.district.District;
+import io.github.izakyl.folkways.core.build.district.DistrictPlan;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.build.district.SurfaceRoads;
@@ -11,6 +9,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import io.github.izakyl.folkways.core.world.api.Realm;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -19,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -31,75 +32,117 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The street graph the crowd layer derives from what already exists: built road facilities keep the marked route
- * they were laid along, and street districts keep their surface street network. Nothing here is a second road
- * generator or pipeline; it only reads W37 route geometry, the roads' own marks and the district atlas streets, and
- * caches the derivation against the kept-bag revisions it read.
+ * The one road register of a colony. Every road a colony has is read here from the same records everything else
+ * reads: built road facilities (whether hand drawn or grown from a district) keep the route they were laid along
+ * and the surface marks they wrote, and a district's surface street network keeps its atlas streets. A right-of-way
+ * or gentle ground district's roads are registered one by one under their building id, exactly as hand-drawn roads
+ * are; a district with a mounted surface street network folds its roads and network geometry into one entry under a
+ * stable id derived from the district id. Nothing here generates or builds anything; it derives and caches the view
+ * against the kept-bag revisions and the segment length it read.
  */
-public final class StreetGraph {
+public final class Roads {
 
-    /** Where a street came from: a single built road, or a district's painted roads and street network. */
-    public enum Source {
-        ROAD, DISTRICT
-    }
-
-    /** One walkable stretch of a street centreline, cut to the configured segment length. */
+    /** One walkable stretch of a road centreline, cut to the configured segment length. */
     public record Segment(int index, Vec3 start, Vec3 end, double length) {
     }
 
-    /** One derived street: its owner (the facility id whose card changes its policy), geometry and coverage. */
-    public record Street(UUID owner, ResourceKey<Level> dimension, Source source, String label, String tier,
-            double width, boolean resolvable, String unresolvedReason, BlockPos site, List<Segment> segments,
-            Set<BlockPos> cover) {
+    /**
+     * One road: its id (a building id for a single built road, a stable district-derived id for a surface street
+     * network), the district it belongs to if any, its display name and district kind, the crowd tuning fields and
+     * its geometry, coverage and surface cells.
+     */
+    public record Road(UUID id, Optional<UUID> district, boolean network, ResourceKey<Level> dimension,
+            String label, Optional<ResourceLocation> districtKind, String tier, double width, boolean resolvable,
+            String unresolvedReason, BlockPos site, List<Segment> segments, Set<BlockPos> cover,
+            Set<BlockPos> surface) {
 
-        public Street {
+        public Road {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(district, "district");
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(label, "label");
+            Objects.requireNonNull(districtKind, "districtKind");
+            Objects.requireNonNull(tier, "tier");
+            Objects.requireNonNull(unresolvedReason, "unresolvedReason");
+            Objects.requireNonNull(site, "site");
             segments = List.copyOf(segments);
             cover = Set.copyOf(cover);
+            surface = Set.copyOf(surface);
         }
     }
 
-    private record Signature(long buildings, long districts, long settings) {
+    private record Signature(long buildings, long districts, int segmentLength) {
     }
 
-    private record Cached(Signature signature, List<Street> streets) {
+    private record Cached(Signature signature, List<Road> roads) {
     }
 
-    private record OwnerKey(UUID owner, ResourceKey<Level> dimension) {
+    private record Key(UUID id, ResourceKey<Level> dimension) {
     }
 
+    private static final int DEFAULT_SEGMENT_LENGTH = 16;
     private static final ResourceLocation BUILDINGS_STORE =
         ResourceLocation.fromNamespaceAndPath("folkways_core", "buildings");
     private static final Map<Colony, Cached> CACHE = new WeakHashMap<>();
 
-    private StreetGraph() {
+    private Roads() {
     }
 
-    public static synchronized List<Street> of(Colony colony) {
-        return of(colony, StreetCrowdSettings.current());
+    /** All roads of the colony at the default segment length. */
+    public static synchronized List<Road> of(Colony colony) {
+        return of(colony, DEFAULT_SEGMENT_LENGTH);
     }
 
-    /** Builds the graph for explicit settings; only the active settings reuse the cache. */
-    public static synchronized List<Street> of(Colony colony, StreetCrowdSettings settings) {
-        if (!settings.equals(StreetCrowdSettings.current())) {
-            return build(colony, settings);
-        }
-        Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
-            StreetCrowdSettings.revision());
+    /** All roads of the colony, cut to the given segment length; cached against what it read. */
+    public static synchronized List<Road> of(Colony colony, int segmentLength) {
+        int cut = Math.max(1, segmentLength);
+        Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony), cut);
         Cached cached = CACHE.get(colony);
         if (cached != null && cached.signature().equals(signature)) {
-            return cached.streets();
+            return cached.roads();
         }
-        List<Street> streets = build(colony, settings);
-        CACHE.put(colony, new Cached(signature, streets));
-        return streets;
+        List<Road> roads = build(colony, cut);
+        CACHE.put(colony, new Cached(signature, roads));
+        return roads;
     }
 
     public static synchronized void forget() {
         CACHE.clear();
     }
 
-    private static List<Street> build(Colony colony, StreetCrowdSettings settings) {
-        Map<OwnerKey, Builder> builders = new LinkedHashMap<>();
+    public static Optional<Road> find(Colony colony, UUID id) {
+        if (colony == null || id == null) {
+            return Optional.empty();
+        }
+        return of(colony).stream().filter(road -> road.id().equals(id)).findFirst();
+    }
+
+    public static List<Road> in(Colony colony, ResourceKey<Level> dimension) {
+        return of(colony).stream().filter(road -> road.dimension().equals(dimension)).toList();
+    }
+
+    /** The columns every built road of the colony covers with its surface in the given dimension. */
+    public static Set<DistrictPlan.Cell> cells(Colony colony, ResourceKey<Level> dimension) {
+        Set<DistrictPlan.Cell> cells = new HashSet<>();
+        for (Road road : in(colony, dimension)) {
+            for (BlockPos at : road.surface()) {
+                cells.add(new DistrictPlan.Cell(at.getX(), at.getZ()));
+            }
+        }
+        return cells;
+    }
+
+    /** The stable id under which a district's mounted surface street network is registered. */
+    public static UUID networkId(UUID district) {
+        return UUID.nameUUIDFromBytes(("folkways_core:street_network:" + district).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static List<Road> build(Colony colony, int segmentLength) {
+        Map<UUID, District> byId = new HashMap<>();
+        for (District district : Districts.all(colony)) {
+            byId.put(district.id(), district);
+        }
+        Map<Key, Builder> builders = new LinkedHashMap<>();
         for (Building building : Buildings.all(colony)) {
             if (!isRoad(building)) {
                 continue;
@@ -108,35 +151,48 @@ public final class StreetGraph {
             if (dimension == null) {
                 continue;
             }
-            UUID district = districtOwner(building);
-            UUID owner = district == null ? building.id() : district;
-            Source source = district == null ? Source.ROAD : Source.DISTRICT;
-            OwnerKey key = new OwnerKey(owner, dimension);
-            Builder builder = builders.computeIfAbsent(key, ignored -> new Builder(owner, dimension, source,
-                building.name(), building.anchor().cell()));
+            UUID districtId = districtOwner(building);
+            District district = districtId == null ? null : byId.get(districtId);
+            boolean network = district != null && district.atlas() != null
+                && !district.atlas().roads().streets().isEmpty();
+            UUID id = network ? networkId(district.id()) : building.id();
+            Optional<UUID> owner = network ? Optional.of(district.id()) : Optional.ofNullable(districtId);
+            Optional<ResourceLocation> kind = district == null ? Optional.empty() : Optional.of(district.kind());
+            Key key = new Key(id, dimension);
+            Builder builder = builders.get(key);
+            if (builder == null) {
+                builder = new Builder(id, owner, network, dimension, network ? "" : building.name(), kind,
+                    building.anchor().cell());
+                builders.put(key, builder);
+            }
             if (builder.site == null) {
                 builder.site = building.anchor().cell();
             }
             if (builder.label.isEmpty()) {
                 builder.label = building.name();
             }
+            if (builder.districtKind.isEmpty() && kind.isPresent()) {
+                builder.districtKind = kind;
+            }
             builder.width = Math.max(builder.width, widthOf(building));
             String tier = tierOf(building);
             if (builder.tier.isEmpty()) {
                 builder.tier = tier;
             }
+            Set<BlockPos> surface = new HashSet<>(building.marks().cells().getOrDefault("part:surface", List.of()));
             builder.cover.addAll(markCover(building.marks()));
+            builder.surface.addAll(surface);
             if (building.route().isPresent()) {
                 List<Vec3> sample = RouteGeometry.sample(building.route().get().points(),
                     building.route().get().radii());
-                List<Segment> segments = cut(sample, settings.segmentLength());
+                List<Segment> segments = cut(sample, segmentLength);
                 if (segments.isEmpty()) {
                     builder.unresolved("no_geometry");
                 } else {
                     builder.segments.addAll(segments);
                     builder.cover.addAll(sampleCover(sample));
                 }
-            } else {
+            } else if (!network) {
                 builder.unresolved("no_route");
             }
         }
@@ -149,31 +205,31 @@ public final class StreetGraph {
                 continue;
             }
             ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, district.dimension());
-            OwnerKey key = new OwnerKey(district.id(), dimension);
-            Builder builder = builders.computeIfAbsent(key, ignored -> new Builder(district.id(), dimension,
-                Source.DISTRICT, district.kind().toString(), null));
-            builder.label = district.kind().toString();
-            builder.source = Source.DISTRICT;
+            UUID id = networkId(district.id());
+            Key key = new Key(id, dimension);
+            Builder builder = builders.computeIfAbsent(key, ignored -> new Builder(id, Optional.of(district.id()),
+                true, dimension, "", Optional.of(district.kind()), null));
             if (builder.site == null) {
                 builder.site = network.keySet().stream().min(BlockPos::compareTo).orElse(null);
             }
             builder.cover.addAll(streetCover(network));
+            builder.surface.addAll(network.keySet());
             for (List<BlockPos> chain : chains(network)) {
                 List<Vec3> sample = new ArrayList<>(chain.size());
                 for (BlockPos node : chain) {
                     sample.add(new Vec3(node.getX() + 0.5D, node.getY() + 0.1D, node.getZ() + 0.5D));
                 }
-                builder.segments.addAll(cut(sample, settings.segmentLength()));
+                builder.segments.addAll(cut(sample, segmentLength));
                 builder.cover.addAll(sampleCover(sample));
             }
         }
-        List<Street> streets = new ArrayList<>(builders.size());
+        List<Road> roads = new ArrayList<>(builders.size());
         for (Builder builder : builders.values()) {
-            streets.add(builder.toStreet());
+            roads.add(builder.toRoad());
         }
-        streets.sort(Comparator.comparing((Street street) -> street.dimension().location().toString())
-            .thenComparing(street -> street.owner().toString()));
-        return List.copyOf(streets);
+        roads.sort(Comparator.comparing((Road road) -> road.dimension().location().toString())
+            .thenComparing(road -> road.id().toString()));
+        return List.copyOf(roads);
     }
 
     private static boolean isRoad(Building building) {
@@ -268,7 +324,7 @@ public final class StreetGraph {
      * Splits the parent-to-child streets into single-child chains. A branch ends a chain; the child starting each
      * branch is picked up in the second pass, so every edge is walked once.
      */
-    static List<List<BlockPos>> chains(Map<BlockPos, SurfaceRoads.Street> streets) {
+    private static List<List<BlockPos>> chains(Map<BlockPos, SurfaceRoads.Street> streets) {
         Map<BlockPos, List<BlockPos>> children = new HashMap<>();
         Set<BlockPos> roots = new TreeSet<>(BlockPos::compareTo);
         for (Map.Entry<BlockPos, SurfaceRoads.Street> entry : streets.entrySet()) {
@@ -336,22 +392,28 @@ public final class StreetGraph {
     }
 
     private static final class Builder {
-        final UUID owner;
+        final UUID id;
+        final Optional<UUID> district;
+        final boolean network;
         final ResourceKey<Level> dimension;
-        Source source;
         String label;
+        Optional<ResourceLocation> districtKind;
         String tier = "";
         double width = 1.0D;
         BlockPos site;
         final List<Segment> segments = new ArrayList<>();
         final Set<BlockPos> cover = new HashSet<>();
+        final Set<BlockPos> surface = new HashSet<>();
         String unresolvedReason = "";
 
-        Builder(UUID owner, ResourceKey<Level> dimension, Source source, String label, BlockPos site) {
-            this.owner = owner;
+        Builder(UUID id, Optional<UUID> district, boolean network, ResourceKey<Level> dimension, String label,
+                Optional<ResourceLocation> districtKind, BlockPos site) {
+            this.id = id;
+            this.district = district;
+            this.network = network;
             this.dimension = dimension;
-            this.source = source;
             this.label = label == null ? "" : label;
+            this.districtKind = districtKind == null ? Optional.empty() : districtKind;
             this.site = site;
         }
 
@@ -361,7 +423,7 @@ public final class StreetGraph {
             }
         }
 
-        Street toStreet() {
+        Road toRoad() {
             boolean resolvable = !segments.isEmpty();
             List<Segment> indexed = new ArrayList<>(segments.size());
             for (int at = 0; at < segments.size(); at++) {
@@ -370,8 +432,8 @@ public final class StreetGraph {
             }
             String reason = resolvable ? "" : (unresolvedReason.isEmpty() ? "no_geometry" : unresolvedReason);
             BlockPos at = site == null ? BlockPos.ZERO : site;
-            return new Street(owner, dimension, source, label, tier, width, resolvable, reason, at,
-                indexed, cover);
+            return new Road(id, district, network, dimension, label, districtKind, tier, width, resolvable, reason,
+                at, indexed, cover, surface);
         }
     }
 }

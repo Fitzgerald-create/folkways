@@ -15,6 +15,7 @@ public final class DistrictContent {
     }
 
     public static void install(IEventBus modBus) {
+        DistrictFacilities.install();
         modBus.addListener(DistrictPackets::register);
         modBus.addListener(RegisteringUi.class, event -> event.tool(new OverheadTools.Tool(TOOL,
             OverheadTools.BUILD, "folkways.district.tool", ResourceLocation.withDefaultNamespace("filled_map")).in(Category.DISTRICTS)));

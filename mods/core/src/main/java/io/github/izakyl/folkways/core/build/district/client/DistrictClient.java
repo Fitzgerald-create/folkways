@@ -1,11 +1,14 @@
 package io.github.izakyl.folkways.core.build.district.client;
 
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
+import io.github.izakyl.folkways.core.build.district.DistrictContent;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.front.api.ui.Dock;
 import io.github.izakyl.folkways.core.front.api.ui.OverheadTools;
 import io.github.izakyl.folkways.core.front.client.Overhead;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,6 +23,19 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 public final class DistrictClient {
 
     private DistrictClient() {
+    }
+
+    /** Opens the view from above with the district brush selected, as the book's build page entry asks. */
+    public static boolean open() {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (player == null) {
+            return false;
+        }
+        if (!OverheadTools.select(DistrictContent.TOOL)) {
+            return false;
+        }
+        return Overhead.show(minecraft, Vec3.atCenterOf(player.blockPosition()));
     }
 
     @SubscribeEvent

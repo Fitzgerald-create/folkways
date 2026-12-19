@@ -145,7 +145,8 @@ public final class DistrictStats {
             int[] count = counts.computeIfAbsent(operating.kind(), ignored -> new int[2]);
             count[0]++;
             count[1] += broken ? 1 : 0;
-            held.putIfAbsent(operating.kind(), operating instanceof HeldFacilities.Held);
+            held.putIfAbsent(operating.kind(), operating instanceof HeldFacilities.Held
+                || operating instanceof DistrictFacilities.DistrictFacility district && district.fieldKind());
         }
         List<Group> groups = counts.entrySet().stream()
             .map(entry -> new Group(entry.getKey(), held.get(entry.getKey()), entry.getValue()[0],
@@ -182,6 +183,11 @@ public final class DistrictStats {
         for (Operating operating : Operations.all(colony)) {
             if (operating instanceof ColonyScopes.Scope || operating instanceof PanelFacilities.Section
                     || operating.effectiveVisibility() != Visibility.SHOWN) {
+                continue;
+            }
+            // A district is the area itself, not a facility standing inside one; a field district's held zone
+            // still counts as the field it is.
+            if (operating instanceof DistrictFacilities.DistrictFacility district && !district.fieldKind()) {
                 continue;
             }
             List<WorldPos> marks = marks(level, operating.facility());

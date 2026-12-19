@@ -1,14 +1,18 @@
 package io.github.izakyl.folkways.core.front.ui.screen;
 
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import io.github.izakyl.folkways.core.build.BuildContent;
+import io.github.izakyl.folkways.core.build.district.client.DistrictClient;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
+import java.util.Optional;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -40,9 +44,15 @@ final class ConstructionPage implements Draw {
         more = Rows.note(Component.empty());
         empty.setDisplay(false);
         more.setDisplay(false);
+        var paint = Drilldown.leafRow("folkways.page.build.districts",
+            Component.translatable("folkways.page.build.districts"),
+            Optional.of(ResourceLocation.withDefaultNamespace("filled_map")));
+        if (LDLib2.isRemote()) {
+            paint.setOnClick(event -> DistrictClient.open());
+        }
         ScrollerView scroller = Rows.fills(Rows.box());
         scroller.addScrollViewChild(Rows.page().addChildren(empty, table, more));
-        UIElement page = Rows.page().addChildren(scroller);
+        UIElement page = Rows.page().addChildren(paint, scroller);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
         page.addSyncValue(DataBindingBuilder.tagS2C(() -> reader.tag(player))
             .onSyncReceived(tag -> {

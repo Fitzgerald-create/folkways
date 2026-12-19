@@ -1508,6 +1508,7 @@
   "folkways.draft.unknown": "服务器上没有可用于此标记的建筑样式 %s",
   "folkways.page.build": "建造",
   "folkways.page.build.cleanup": "正在清理临时脚手架",
+  "folkways.page.build.districts": "涂抹区划",
   "folkways.page.build.empty": "没有建造单",
   "folkways.page.build.open": "在建",
   "folkways.page.build.orders": "建造订单",

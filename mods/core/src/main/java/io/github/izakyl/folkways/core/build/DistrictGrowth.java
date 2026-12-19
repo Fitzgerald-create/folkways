@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.build;
 
 import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.build.district.District;
+import io.github.izakyl.folkways.core.build.district.DistrictContents;
 import io.github.izakyl.folkways.core.build.district.DistrictKind;
 import io.github.izakyl.folkways.core.build.district.DistrictGroundwork;
 import io.github.izakyl.folkways.core.build.district.DistrictLayout;
@@ -115,17 +116,22 @@ public final class DistrictGrowth {
             .findFirst().orElse(null);
         if (current != null && current.cells().equals(district.cells()) && current.plan().equals(district.plan())) {
             var kind = DistrictKinds.find(current.kind()).orElse(null);
-            if (kind != null && !DistrictGroundwork.groundwork(kind) && (kind.field() == null || FieldFence.fenced(kind))) {
-                try {
-                    if (kind.field() == null) {
-                        grow(level, colony, presence, current, kind);
-                    } else {
-                        fence(level, colony, presence, current, kind);
+            if (kind != null) {
+                DistrictContents.Stage stage = DistrictContents.of(kind).stage();
+                boolean realises = stage == DistrictContents.Stage.STANDARD
+                    || stage == DistrictContents.Stage.FIELD && FieldFence.fenced(kind);
+                if (realises) {
+                    try {
+                        if (stage == DistrictContents.Stage.STANDARD) {
+                            grow(level, colony, presence, current, kind);
+                        } else {
+                            fence(level, colony, presence, current, kind);
+                        }
+                        return;
+                    } catch (RuntimeException failure) {
+                        LOGGER.warn("District {} could not generate", district.id(), failure);
+                        report.accept("drawing_failed");
                     }
-                    return;
-                } catch (RuntimeException failure) {
-                    LOGGER.warn("District {} could not generate", district.id(), failure);
-                    report.accept("drawing_failed");
                 }
             }
         }

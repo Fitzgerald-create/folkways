@@ -7,8 +7,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import io.github.izakyl.folkways.core.build.district.Districts;
-import io.github.izakyl.folkways.core.build.district.SurfaceCell;
+import io.github.izakyl.folkways.core.build.district.DistrictFacilities;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.client.CardLines;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -100,6 +99,9 @@ final class BookFacilities {
         }
 
         static Group of(Operating operating) {
+            if (operating instanceof DistrictFacilities.DistrictFacility) {
+                return DISTRICTS;
+            }
             if (operating instanceof HeldFacilities.Held held) {
                 return switch (held.delegation().shape().gesture()) {
                     case BOX -> ZONES;
@@ -179,19 +181,6 @@ final class BookFacilities {
             }
             entries.add(entry(server, operating));
         }
-        for (var district : Districts.all(colony)) {
-            ResourceLocation kind = district.kind();
-            if (!kinds.test(kind)) {
-                continue;
-            }
-            Component title = Component.translatableWithFallback(
-                "folkways.district.kind." + kind.getNamespace() + "." + kind.getPath(), kind.getPath());
-            Line line = Line.text(Component.translatable("folkways.district.tool.status.lots",
-                district.plan().lots().size()));
-            entries.add(new Entry(district.id(), title, Group.DISTRICTS.icon(), kind, title, Group.DISTRICTS,
-                Optional.of(line), false, district.cells().stream().sorted().findFirst().map(SurfaceCell::block),
-                categories(kind, Group.DISTRICTS, false)));
-        }
         entries.sort(Comparator.comparing((Entry entry) -> !entry.trouble())
             .thenComparing(entry -> entry.kind().toString()));
         return entries;
@@ -207,6 +196,9 @@ final class BookFacilities {
         var leisure = LeisureFamilies.of(kind);
         if (leisure.isPresent()) {
             return Component.translatable(leisure.get().name());
+        }
+        if (operating instanceof DistrictFacilities.DistrictFacility district) {
+            return district.kindName();
         }
         return operating instanceof HeldFacilities.Held held
             ? held.kindName()
@@ -358,14 +350,12 @@ final class BookFacilities {
         entry.line().map(CardLines::words).filter(words -> !words.getString().isEmpty())
             .ifPresent(words -> tip.add(words.copy().withStyle(entry.trouble() ? ChatFormatting.RED
                 : ChatFormatting.GRAY)));
-        if (entry.group() != Group.DISTRICTS) {
-            tip.add(Component.translatable(serverOpen == null ? "folkways.book.facilities.open"
-                : "folkways.book.facilities.details").withStyle(ChatFormatting.GRAY));
-            if (serverOpen == null) {
-                press.setOnClick(event -> BookCards.open(colony, entry.id()));
-            } else {
-                press.setOnServerClick(event -> serverOpen.accept(entry));
-            }
+        tip.add(Component.translatable(serverOpen == null ? "folkways.book.facilities.open"
+            : "folkways.book.facilities.details").withStyle(ChatFormatting.GRAY));
+        if (serverOpen == null) {
+            press.setOnClick(event -> BookCards.open(colony, entry.id()));
+        } else {
+            press.setOnServerClick(event -> serverOpen.accept(entry));
         }
         press.style(style -> style.tooltips(tip.toArray(Component[]::new)));
         Tokens.name(press, "folkways.book.facility." + entry.id());
@@ -380,13 +370,7 @@ final class BookFacilities {
             ping.style(style -> style.tooltips(Component.translatable("folkways.card.on_map"),
                 Component.translatable("folkways.book.facilities.at", at.getX(), at.getY(), at.getZ())
                     .withStyle(ChatFormatting.GRAY)));
-            ping.setOnClick(event -> {
-                if (entry.group() == Group.DISTRICTS) {
-                    BookCards.onMapOnly(at);
-                } else {
-                    BookCards.onMap(colony, entry.id(), at);
-                }
-            });
+            ping.setOnClick(event -> BookCards.onMap(colony, entry.id(), at));
             Tokens.name(ping, "folkways.book.facility.show." + entry.id());
             row.addChildren(ping);
         });

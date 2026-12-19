@@ -7,6 +7,7 @@ import io.github.izakyl.folkways.core.build.AutomaticMaintenance;
 import io.github.izakyl.folkways.core.build.BuildPresence;
 import io.github.izakyl.folkways.core.build.DistrictDemolition;
 import io.github.izakyl.folkways.core.build.DistrictGrowth;
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.DistrictKind.Layer;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Rect;
@@ -683,7 +684,9 @@ public final class Districts {
     }
 
     public static Set<Cell> roads(Colony colony, ServerLevel level) {
-        return roads(all(colony), level.dimension().location());
+        Set<Cell> result = roads(all(colony), level.dimension().location());
+        result.addAll(Roads.cells(colony, level.dimension()));
+        return result;
     }
 
     private static Set<Cell> roads(List<District> records, ResourceLocation dimension) {

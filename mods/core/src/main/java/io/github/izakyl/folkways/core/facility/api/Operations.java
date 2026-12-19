@@ -29,11 +29,14 @@ public final class Operations {
         LISTS.add(source);
     }
 
-    /** Every facility the colony has that a player can open, source by source. */
+    /**
+     * Every facility the colony has that a player can open, source by source. When more than one source lists the
+     * same facility id the first source wins, the same order {@link #find} asks sources in.
+     */
     public static List<Operating> all(Colony colony) {
-        List<Operating> all = new java.util.ArrayList<>();
-        LISTS.forEach(source -> all.addAll(source.apply(colony)));
-        return all;
+        java.util.Map<UUID, Operating> all = new java.util.LinkedHashMap<>();
+        LISTS.forEach(source -> source.apply(colony).forEach(operating -> all.putIfAbsent(operating.id(), operating)));
+        return List.copyOf(all.values());
     }
 
     public static List<Operating> shown(Colony colony) {

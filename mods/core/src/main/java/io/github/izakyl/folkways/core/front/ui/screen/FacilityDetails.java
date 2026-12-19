@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicy;
 import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
 import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
 import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
+import io.github.izakyl.folkways.core.build.district.DistrictFacilities;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.client.CardLines;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -201,7 +202,10 @@ final class FacilityDetails {
         boolean venue = VenueFamilies.of(operating.kind()).isPresent();
         boolean leisureVenue = LeisureFamilies.of(operating.kind()).isPresent();
         FacilityDetail extra = FacilityDetail.EMPTY;
-        if (loaded != null && operating instanceof HeldFacilities.Held held) {
+        HeldFacilities.Held held = operating instanceof HeldFacilities.Held direct ? direct
+            : operating instanceof DistrictFacilities.DistrictFacility district
+                ? district.field().orElse(null) : null;
+        if (loaded != null && held != null) {
             try {
                 ColonyView view = colony.view(loaded);
                 HoldingKind.Held heldView = held.view();

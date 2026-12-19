@@ -2,6 +2,8 @@ package io.github.izakyl.folkways.core.street.api;
 
 import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.BuildPresence;
+import io.github.izakyl.folkways.core.build.Roads;
+import io.github.izakyl.folkways.core.build.district.DistrictContents;
 import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -21,10 +23,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * The card every derived street gets: the same road or district facility the colony book lists, whose single
- * {@code street_crowd} choice stores NORMAL, REDUCED or NONE in the colony's sparse policy bag. Installing this
- * source before the build content's own source keeps the road's card reachable by the road's id while preserving the
- * rebuild marker as its first status line.
+ * The card every road gets: the same road the unified road register knows, whichever way it was built (hand drawn or
+ * grown from a district), whose single {@code street_crowd} choice stores NORMAL, REDUCED or NONE in the colony's
+ * sparse policy bag. Installing this source before the build content's own source keeps the road's card reachable by
+ * the road's id while preserving the rebuild marker as its first status line.
  */
 public final class StreetCrowdFacilities {
 
@@ -46,12 +48,7 @@ public final class StreetCrowdFacilities {
         if (colony == null || id == null) {
             return Optional.empty();
         }
-        for (StreetGraph.Street street : StreetGraph.of(colony)) {
-            if (street.owner().equals(id)) {
-                return Optional.of(new StreetFacility(colony, street));
-            }
-        }
-        return Optional.empty();
+        return Roads.find(colony, id).map(road -> new StreetFacility(colony, road));
     }
 
     private static List<Operating> listed(Colony colony) {
@@ -59,11 +56,8 @@ public final class StreetCrowdFacilities {
             return List.of();
         }
         List<Operating> listed = new ArrayList<>();
-        for (StreetGraph.Street street : StreetGraph.of(colony)) {
-            if (street.source() == StreetGraph.Source.ROAD && BuildPresence.markedForRebuild(colony, street.owner())) {
-                continue;
-            }
-            listed.add(new StreetFacility(colony, street));
+        for (Roads.Road road : Roads.of(colony)) {
+            listed.add(new StreetFacility(colony, road));
         }
         return listed;
     }
@@ -73,11 +67,11 @@ public final class StreetCrowdFacilities {
         private static final String POLICY_PARAMETER = "street_crowd";
 
         private final Colony colony;
-        private final StreetGraph.Street street;
+        private final Roads.Road road;
 
-        StreetFacility(Colony colony, StreetGraph.Street street) {
+        StreetFacility(Colony colony, Roads.Road road) {
             this.colony = colony;
-            this.street = street;
+            this.road = road;
         }
 
         @Override
@@ -87,32 +81,29 @@ public final class StreetCrowdFacilities {
 
         @Override
         public UUID id() {
-            return street.owner();
+            return road.id();
         }
 
         @Override
         public WorldPos site() {
-            return WorldPos.of(street.dimension(), street.site());
+            return WorldPos.of(road.dimension(), road.site());
         }
 
         @Override
         public boolean covers(ServerLevel level, WorldPos pos) {
-            if (!street.dimension().equals(level.dimension()) || !pos.in(level)) {
+            if (!road.dimension().equals(level.dimension()) || !pos.in(level)) {
                 return false;
             }
-            return street.cover().contains(pos.block(level));
+            return road.cover().contains(pos.block(level));
         }
 
         @Override
         public Component title() {
-            if (street.source() == StreetGraph.Source.DISTRICT) {
-                ResourceLocation kind = ResourceLocation.tryParse(street.label());
-                if (kind != null) {
-                    return Component.translatableWithFallback("folkways.district.kind." + kind.getNamespace()
-                        + "." + kind.getPath().replace('/', '.'), street.label());
-                }
+            if (road.network() && road.districtKind().isPresent()) {
+                ResourceLocation kind = road.districtKind().get();
+                return Component.translatableWithFallback(DistrictContents.titleKey(kind), kind.getPath());
             }
-            return Component.literal(street.label());
+            return Component.literal(road.label());
         }
 
         @Override
@@ -122,7 +113,7 @@ public final class StreetCrowdFacilities {
 
         @Override
         public Card card() {
-            StreetCrowdPolicy current = StreetCrowdPolicies.of(colony, street.owner());
+            StreetCrowdPolicy current = StreetCrowdPolicies.of(colony, road.id());
             return new Card(List.of(
                 new Card.Element.Lines(),
                 new Card.Element.Heading(new Card.Label("folkways.street.policy.title", true)),
@@ -135,10 +126,10 @@ public final class StreetCrowdFacilities {
         @Override
         public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
             List<Line> lines = new ArrayList<>();
-            if (BuildPresence.markedForRebuild(colony, street.owner())) {
+            if (BuildPresence.markedForRebuild(colony, road.id())) {
                 lines.add(Line.text(Component.translatable("folkways.build.rebuild_marked")));
             }
-            if (!street.resolvable()) {
+            if (!road.resolvable()) {
                 lines.add(Line.text(Component.translatable("folkways.street.unresolved")));
             }
             return List.copyOf(lines);
@@ -146,7 +137,7 @@ public final class StreetCrowdFacilities {
 
         @Override
         public Map<String, Value> parameters() {
-            return Map.of(POLICY_PARAMETER, new Value.Text(StreetCrowdPolicies.of(colony, street.owner()).token()));
+            return Map.of(POLICY_PARAMETER, new Value.Text(StreetCrowdPolicies.of(colony, road.id()).token()));
         }
 
         @Override
@@ -162,7 +153,7 @@ public final class StreetCrowdFacilities {
             if (parsed.isEmpty()) {
                 return List.of(new DefinedFacilities.Problem("parameters." + parameter, "invalid", text.value()));
             }
-            StreetCrowdPolicies.set(colony, street.owner(), parsed.get());
+            StreetCrowdPolicies.set(colony, road.id(), parsed.get());
             return List.of();
         }
     }
