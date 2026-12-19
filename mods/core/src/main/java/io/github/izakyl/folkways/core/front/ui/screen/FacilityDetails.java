@@ -232,8 +232,12 @@ final class FacilityDetails {
         extra.leisure().ifPresent(value -> tag.putDouble("leisure", value));
         tag.putByteArray("exhibits", encode(extra.exhibits(), access));
         List<Line> traits = new ArrayList<>();
+        List<Line.Chip> traitChips = new ArrayList<>();
         for (TraitStatus statusOfTrait : extra.traits()) {
-            traits.add(Line.text(traitLabel(statusOfTrait)));
+            traitChips.add(traitChip(statusOfTrait));
+        }
+        if (!traitChips.isEmpty()) {
+            traits.add(Line.chips(traitChips));
         }
         tag.putByteArray("traits", encode(traits, access));
 
@@ -379,13 +383,14 @@ final class FacilityDetails {
         }
     }
 
-    private static Component traitLabel(TraitStatus status) {
+    private static Line.Chip traitChip(TraitStatus status) {
         String state = !status.unlocked() ? "folkways.venue.card.trait_locked"
             : status.active() ? "folkways.venue.card.trait_active" : "folkways.venue.card.trait_unlocked";
-        MutableComponent label = Component.translatable("folkways.venue.card.trait",
+        Component title = Component.translatable("folkways.venue.card.trait",
             Component.translatable(status.name()), Component.translatable(state));
-        return label.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-            traitTooltip(status))));
+        Line.Tone tone = !status.unlocked() ? Line.Tone.BAD
+            : status.active() ? Line.Tone.GOOD : Line.Tone.BUSY;
+        return new Line.Chip(title, traitTooltip(status), tone);
     }
 
     private static Component traitTooltip(TraitStatus status) {
@@ -457,20 +462,30 @@ final class FacilityDetails {
         if (!title.getString().isEmpty()) {
             content.addChildren(Rows.text(title.copy().withStyle(ChatFormatting.BOLD)));
         }
-        content.addChildren(line("kind", Pages.readText(access, data.get("kindName"))));
+        List<Line.Chip> facts = new ArrayList<>();
+        facts.add(new Line.Chip(Pages.readText(access, data.get("kindName")),
+            Component.translatable("folkways.facility_detail.kind"), Line.Tone.NEUTRAL));
         if (data.contains("at")) {
             BlockPos at = BlockPos.of(data.getLong("at"));
             Component where = Component.translatable("folkways.book.facilities.at", at.getX(), at.getY(), at.getZ());
             if (data.contains("dimension") && !data.getString("dimension").isEmpty()) {
                 where = Component.literal(data.getString("dimension") + " · ").append(where);
             }
-            content.addChildren(line("location", where));
+            facts.add(new Line.Chip(where, Component.translatable("folkways.facility_detail.location"),
+                Line.Tone.NEUTRAL));
         }
-        Component statusValue = Component.translatable("folkways.facility_detail.status." + status);
+        Line.Tone statusTone = switch (status) {
+            case "running", "ready" -> Line.Tone.GOOD;
+            case "blocked" -> Line.Tone.BAD;
+            default -> Line.Tone.NEUTRAL;
+        };
+        Component statusDetail = Component.translatable("folkways.facility_detail.status");
         if (data.contains("statusReason")) {
-            statusValue = statusValue.copy().append(" · ").append(Pages.readText(access, data.get("statusReason")));
+            statusDetail = statusDetail.copy().append(" · ").append(Pages.readText(access, data.get("statusReason")));
         }
-        content.addChildren(line("status", statusValue));
+        facts.add(new Line.Chip(Component.translatable("folkways.facility_detail.status." + status), statusDetail,
+            statusTone));
+        content.addChildren(Rows.chips(facts));
 
         section("problems");
         List<Line> problems = decode(data, "problems", access);
@@ -495,7 +510,8 @@ final class FacilityDetails {
             if (operations.isEmpty()) {
                 content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.operation.empty")));
             } else {
-                addLines(operations, Rows.INK);
+                // Chips stay vivid; the detailed lines beneath them read as quiet notes of the same facts.
+                addLines(operations, Rows.QUIET);
             }
         }
 
@@ -505,16 +521,18 @@ final class FacilityDetails {
 
         section("scenery");
         if (data.contains("scenery")) {
-            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.scenery.value",
-                amount(data.getDouble("scenery")))));
+            content.addChildren(Rows.chips(List.of(new Line.Chip(
+                Component.translatable("folkways.facility_detail.scenery.value", amount(data.getDouble("scenery"))),
+                Component.translatable("folkways.facility_detail.scenery"), Line.Tone.NEUTRAL))));
         } else {
             content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.scenery.empty")));
         }
 
         section("leisure");
         if (data.contains("leisure")) {
-            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.leisure.value",
-                amount(data.getDouble("leisure")))));
+            content.addChildren(Rows.chips(List.of(new Line.Chip(
+                Component.translatable("folkways.facility_detail.leisure.value", amount(data.getDouble("leisure"))),
+                Component.translatable("folkways.facility_detail.leisure"), Line.Tone.NEUTRAL))));
         } else {
             content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.leisure.empty")));
         }

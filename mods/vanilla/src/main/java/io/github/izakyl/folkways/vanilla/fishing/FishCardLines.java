@@ -6,6 +6,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
+import io.github.izakyl.folkways.vanilla.output.FacilityCardTags;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -126,6 +127,8 @@ final class FishCardLines {
                 lines.add(Line.text(entryLine(profile, entry, metrics, grade))));
         }
         FacilityCardSummary.append(lines, profile, evaluation);
+        lines.add(0, FacilityCardTags.chips(FacilityCardTags.Family.FISH, KNOWN_METRICS, profile, evaluation,
+            metrics, grade));
         return List.copyOf(lines);
     }
 

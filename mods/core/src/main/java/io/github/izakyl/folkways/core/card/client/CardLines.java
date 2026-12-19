@@ -89,6 +89,11 @@ public final class CardLines {
                     drawn.add(words(Component.literal(String.join(" · ", notes)), Rows.QUIET));
                 }
             }
+            case Line.Chips chips -> {
+                if (!chips.chips().isEmpty()) {
+                    drawn.add(Rows.chips(chips.chips()));
+                }
+            }
         }
         return drawn;
     }
@@ -100,6 +105,16 @@ public final class CardLines {
             case Line.Literal literal -> Component.literal(literal.text());
             case Line.Text text -> text.component();
             case Line.Blocked blocked -> blocked.component();
+            case Line.Chips chips -> {
+                Component joined = Component.empty();
+                for (int at = 0; at < chips.chips().size(); at++) {
+                    if (at > 0) {
+                        joined = joined.copy().append(" · ");
+                    }
+                    joined = joined.copy().append(chips.chips().get(at).title());
+                }
+                yield joined;
+            }
             default -> Component.empty();
         };
     }

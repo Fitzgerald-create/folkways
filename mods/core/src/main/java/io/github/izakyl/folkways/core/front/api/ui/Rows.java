@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -45,6 +46,12 @@ public final class Rows {
 
     private static final int METER_HEIGHT = 6;
     private static final int METER_BED = Inks.BED;
+
+    /** A chip's height and the room around its words. */
+    public static final int CHIP_HEIGHT = 14;
+    public static final int CHIP_PAD_X = 4;
+    public static final int CHIP_PAD_Y = 2;
+    public static final int CHIP_GAP = 3;
 
     private Rows() {
     }
@@ -180,6 +187,36 @@ public final class Rows {
         Label label = text(text);
         label.textStyle(style -> style.textColor(QUIET));
         return label;
+    }
+
+    /** A row of chips, wrapped to the page's width; each chip carries its full detail as a tooltip. */
+    public static UIElement chips(List<Line.Chip> chips) {
+        UIElement row = new UIElement()
+            .layout(layout -> layout.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP)
+                .widthPercent(100).heightAuto().flexShrink(0).gapAll(CHIP_GAP))
+            .addClass("folkways_chips");
+        for (Line.Chip chip : chips) {
+            row.addChildren(chip(chip));
+        }
+        return row;
+    }
+
+    /** One chip: its title centred on a tinted bed in its tone's colour. */
+    public static UIElement chip(Line.Chip chip) {
+        Label label = new Label();
+        label.setText(chip.title());
+        label.textStyle(style -> style.textWrap(TextWrap.NONE).adaptiveWidth(true)
+            .textColor(Inks.chipInk(chip.tone())));
+        UIElement box = new UIElement()
+            .layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
+                .widthAuto().heightAuto().paddingHorizontal(CHIP_PAD_X).paddingVertical(CHIP_PAD_Y).flexShrink(0))
+            .style(style -> style.background(new ColorRectTexture(Inks.chipBed(chip.tone()))))
+            .addChildren(label);
+        Component detail = chip.detail();
+        if (!detail.getString().isEmpty()) {
+            box.style(style -> style.tooltips(detail));
+        }
+        return box;
     }
 
     // A section inside a page.

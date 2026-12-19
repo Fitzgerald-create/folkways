@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.resident.api.Doing;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.api.notice.Meter;
 import io.github.izakyl.folkways.core.card.api.notice.Sentence;
+import io.github.izakyl.folkways.core.front.api.ui.Inks;
 import io.github.izakyl.folkways.core.front.api.ui.Signs.Sign;
 import io.github.izakyl.folkways.core.front.api.ui.Signs;
 import java.util.ArrayList;
@@ -20,11 +21,20 @@ public final class ColonyLookCard {
     static final int TITLE_COLOR = 0xFFFFFFFF;
     static final int TEXT_COLOR = 0xFFAAAAAA;
     static final int WARN_COLOR = 0xFFFF5555;
+    /** Chips the world card keeps before the rest are counted on one that says how many were left out. */
+    static final int MOST_CHIPS = 6;
 
     private ColonyLookCard() {
     }
 
+    /**
+     * The card's rows. A card that carries a row of chips reads as a summary: its own name and its chips, with every
+     * detailed line kept for the page and the detail window instead of crowding the world.
+     */
     static List<Row> rows(List<Line> lines) {
+        if (lines.stream().anyMatch(Line.Chips.class::isInstance)) {
+            return summary(lines);
+        }
         List<Row> rows = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             int color = i == 0 ? TITLE_COLOR : TEXT_COLOR;
@@ -47,9 +57,41 @@ public final class ColonyLookCard {
                 case Line.Bar bar -> rows.add(new Row.Bar(bar.fill()));
                 case Line.Goods goods -> goods(goods).ifPresent(rows::add);
                 case Line.Contents contents -> contents(contents, rows);
+                case Line.Chips chips -> rows.add(new Row.Chips(chips.chips().stream()
+                    .map(ColonyLookCard::row).toList()));
             }
         }
         return rows;
+    }
+
+    private static List<Row> summary(List<Line> lines) {
+        List<Row> rows = new ArrayList<>();
+        if (!lines.isEmpty() && !(lines.getFirst() instanceof Line.Chips)) {
+            rows.addAll(rows(List.of(lines.getFirst())));
+        }
+        List<Row.Chip> chips = new ArrayList<>();
+        for (Line line : lines) {
+            if (line instanceof Line.Chips listed) {
+                for (Line.Chip chip : listed.chips()) {
+                    chips.add(row(chip));
+                }
+            }
+        }
+        if (!chips.isEmpty()) {
+            if (chips.size() > MOST_CHIPS) {
+                int left = chips.size() - (MOST_CHIPS - 1);
+                List<Row.Chip> shown = new ArrayList<>(chips.subList(0, MOST_CHIPS - 1));
+                shown.add(new Row.Chip(Component.translatable("folkways.card.chip.more", left).getString(),
+                    Inks.CHIP_NEUTRAL, Inks.CHIP_NEUTRAL_INK));
+                chips = shown;
+            }
+            rows.add(new Row.Chips(List.copyOf(chips)));
+        }
+        return rows;
+    }
+
+    private static Row.Chip row(Line.Chip chip) {
+        return new Row.Chip(chip.title().getString(), Inks.chipBed(chip.tone()), Inks.chipInk(chip.tone()));
     }
 
     private static List<Sign> named(Line.Text text, int color) {
@@ -150,6 +192,17 @@ public final class ColonyLookCard {
         record Signs(List<Sign> signs) implements Row {
             public Signs {
                 signs = List.copyOf(signs);
+            }
+        }
+
+        /** One chip resolved for drawing: its title, its bed and its ink. */
+        record Chip(String title, int bed, int ink) {
+        }
+
+        /** Chips laid side by side and wrapped to the card's width. */
+        record Chips(List<Chip> chips) implements Row {
+            public Chips {
+                chips = List.copyOf(chips);
             }
         }
     }

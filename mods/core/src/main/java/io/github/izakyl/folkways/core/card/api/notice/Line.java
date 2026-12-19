@@ -84,6 +84,39 @@ public sealed interface Line {
     record Stack(ResourceLocation item, long count) {
     }
 
+    /** How a chip stands: plainly, as what is well, as what is under way, or as what is wrong. */
+    enum Tone {
+        NEUTRAL,
+        GOOD,
+        BUSY,
+        BAD
+    }
+
+    /**
+     * One tinted word of a card's summary: its short title on a coloured bed, and what it stands for in full when
+     * the reader asks. A chip is presentation only; the detailed lines of the card keep every figure.
+     */
+    record Chip(Component title, Component detail, Tone tone) {
+        public Chip {
+            title = title == null ? Component.empty() : title;
+            detail = detail == null ? Component.empty() : detail;
+            tone = tone == null ? Tone.NEUTRAL : tone;
+        }
+
+        public Chip(Component title, Tone tone) {
+            this(title, Component.empty(), tone);
+        }
+    }
+
+    /** A row of chips, laid side by side and wrapped to the card's width. */
+    record Chips(List<Chip> chips) implements Line {
+        public static final int MOST_CHIPS = 16;
+
+        public Chips {
+            chips = List.copyOf(chips.size() > MOST_CHIPS ? chips.subList(0, MOST_CHIPS) : chips);
+        }
+    }
+
     /**
      * What a store holds, most plentiful first: at most {@link #MOST_SHOWN} goods, how many more kinds go unshown,
      * and how many of its slots are taken out of how many, when the store keeps slots ({@code total} 0 when not).
@@ -156,6 +189,18 @@ public sealed interface Line {
         return new Contents(stacks, more, used, total);
     }
 
+    static Line chips(List<Chip> chips) {
+        return new Chips(chips);
+    }
+
+    static Line chip(Component title, Tone tone) {
+        return new Chips(List.of(new Chip(title, tone)));
+    }
+
+    static Line chip(Component title, Component detail, Tone tone) {
+        return new Chips(List.of(new Chip(title, detail, tone)));
+    }
+
     static void encodeAll(RegistryFriendlyByteBuf buffer, List<Line> lines, int max) {
         List<Line> capped = lines.size() > max ? lines.subList(0, max) : lines;
         buffer.writeVarInt(capped.size());
@@ -211,6 +256,15 @@ public sealed interface Line {
                     buffer.writeVarInt(contents.used());
                     buffer.writeVarInt(contents.total());
                 }
+                case Chips chips -> {
+                    buffer.writeVarInt(10);
+                    buffer.writeVarInt(chips.chips().size());
+                    for (Chip chip : chips.chips()) {
+                        ComponentSerialization.STREAM_CODEC.encode(buffer, chip.title());
+                        ComponentSerialization.STREAM_CODEC.encode(buffer, chip.detail());
+                        buffer.writeVarInt(chip.tone().ordinal());
+                    }
+                }
             }
         }
     }
@@ -233,6 +287,23 @@ public sealed interface Line {
                 case 8 -> new Text(ComponentSerialization.STREAM_CODEC.decode(buffer), Sentence.decode(buffer));
                 case 9 -> contents(decodeStacks(buffer, Contents.MOST_SHOWN), buffer.readVarInt(), buffer.readVarInt(),
                     buffer.readVarInt());
+                case 10 -> {
+                    int total = buffer.readVarInt();
+                    if (total < 0 || total > Chips.MOST_CHIPS) {
+                        throw new DecoderException("too many chips in a line: " + total);
+                    }
+                    List<Chip> chips = new ArrayList<>(total);
+                    for (int at = 0; at < total; at++) {
+                        Component title = ComponentSerialization.STREAM_CODEC.decode(buffer);
+                        Component detail = ComponentSerialization.STREAM_CODEC.decode(buffer);
+                        int tone = buffer.readVarInt();
+                        if (tone < 0 || tone >= Tone.values().length) {
+                            throw new DecoderException("unknown chip tone: " + tone);
+                        }
+                        chips.add(new Chip(title, detail, Tone.values()[tone]));
+                    }
+                    yield chips(chips);
+                }
                 default -> throw new DecoderException("Unknown line type: " + type);
             };
             if (i < max) {

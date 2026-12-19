@@ -235,7 +235,8 @@ final class BookFacilities {
         }
         List<Line> told = lines;
         Optional<Line> blocked = told.stream().filter(Line.Blocked.class::isInstance).findFirst();
-        Optional<Line> line = blocked.or(() -> told.stream().findFirst());
+        Optional<Line> chips = told.stream().filter(Line.Chips.class::isInstance).findFirst();
+        Optional<Line> line = blocked.<Line>or(() -> chips).or(() -> told.stream().findFirst());
         Group group = Group.of(operating);
         boolean trouble = invalid || blocked.isPresent();
         return new Entry(operating.id(), operating.title(), operating.icon().orElse(FACILITY), kind, kindName,
@@ -392,8 +393,25 @@ final class BookFacilities {
         return row;
     }
 
-    // The line in a row's height: words on one line, rolling when long; pictures as they are.
+    // The line in a row's height: words on one line, rolling when long; pictures as they are; a row of chips as the
+    // one that says most — what is wrong first, then what waits, else the first.
     private static UIElement status(Line line) {
+        if (line instanceof Line.Chips chips) {
+            if (chips.chips().isEmpty()) {
+                return new UIElement();
+            }
+            Line.Chip pick = chips.chips().getFirst();
+            for (Line.Chip chip : chips.chips()) {
+                if (chip.tone() == Line.Tone.BAD) {
+                    pick = chip;
+                    break;
+                }
+                if (chip.tone() == Line.Tone.BUSY && pick.tone() != Line.Tone.BAD) {
+                    pick = chip;
+                }
+            }
+            return Rows.chip(pick);
+        }
         Component words = CardLines.words(line);
         if (!words.getString().isEmpty()) {
             Label label = Rows.name(words);

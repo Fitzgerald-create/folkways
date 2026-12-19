@@ -5,6 +5,17 @@ package io.github.izakyl.folkways.core.front.api.ui;
  * 4.5:1 or better, on a plate at its least opacity over the brightest ground: snow under a noon sky.
  */
 public final class Inks {
+    /** The bed under a chip of each tone: a deep tinted plate, legible over any ground. */
+    public static final int CHIP_NEUTRAL = 0xCC2A2F30;
+    public static final int CHIP_GOOD = 0xCC1F3A2E;
+    public static final int CHIP_BUSY = 0xCC3B3320;
+    public static final int CHIP_BAD = 0xCC3D2520;
+    /** The words on a chip of each tone. */
+    public static final int CHIP_NEUTRAL_INK = 0xFFF0EEE6;
+    public static final int CHIP_GOOD_INK = 0xFFB4E89B;
+    public static final int CHIP_BUSY_INK = 0xFFF2C45A;
+    public static final int CHIP_BAD_INK = 0xFFFFA694;
+
     /** Ordinary words. */
     public static final int TEXT = 0xFFF0EEE6;
     /** A title, what the rest is of. */
@@ -40,5 +51,25 @@ public final class Inks {
     public static final int POPUP = 0xE6080C0D;
 
     private Inks() {
+    }
+
+    /** The bed of a chip told in {@code tone}. */
+    public static int chipBed(io.github.izakyl.folkways.core.card.api.notice.Line.Tone tone) {
+        return switch (tone) {
+            case GOOD -> CHIP_GOOD;
+            case BUSY -> CHIP_BUSY;
+            case BAD -> CHIP_BAD;
+            case NEUTRAL -> CHIP_NEUTRAL;
+        };
+    }
+
+    /** The ink of a chip's words in {@code tone}. */
+    public static int chipInk(io.github.izakyl.folkways.core.card.api.notice.Line.Tone tone) {
+        return switch (tone) {
+            case GOOD -> CHIP_GOOD_INK;
+            case BUSY -> CHIP_BUSY_INK;
+            case BAD -> CHIP_BAD_INK;
+            case NEUTRAL -> CHIP_NEUTRAL_INK;
+        };
     }
 }

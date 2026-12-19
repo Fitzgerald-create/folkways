@@ -33,6 +33,11 @@ final class LookCardLayout {
     static final int GRID_COLUMNS = 4;
     static final int PROGRESS_TRACK = 0xFF3B3B3B;
     static final int PROGRESS_FILL = 0xFFDDDDDD;
+    private static final int CHIP_HEIGHT = 12;
+    private static final int CHIP_PAD_X = 4;
+    private static final int CHIP_GAP = 3;
+    private static final int CHIP_ROW_GAP = 2;
+    private static final int CHIP_INK_Y = 2;
 
     private LookCardLayout() {
     }
@@ -81,12 +86,13 @@ final class LookCardLayout {
                 case Row.Grid grid -> gridWidth(font, grid);
                 case Row.Signs signs -> Signs.lay(font, signs.signs()).width();
                 case Row.Bar bar -> 0;
+                case Row.Chips chips -> chipsWidth(font, chips);
                 case Row.Gauge gauge -> throw new IllegalStateException("gauges go on the right");
             });
-            leftHeight += pitch(row);
+            leftHeight += pitch(font, row);
         }
         if (!words.isEmpty()) {
-            leftHeight -= pitch(words.getLast()) - ink(words.getLast());
+            leftHeight -= pitch(font, words.getLast()) - ink(font, words.getLast());
         }
         int rightHeight = gauges.isEmpty() ? 0 : gauges.size() * GAUGE_PITCH - (GAUGE_PITCH - GaugeIcons.ICON);
         int height = Math.max(leftHeight, rightHeight);
@@ -111,11 +117,20 @@ final class LookCardLayout {
                 }
                 case Row.Grid grid -> {
                     grid(pieces, font, grid, y);
-                    y += pitch(grid);
+                    y += pitch(font, grid);
                 }
                 case Row.Signs signs -> {
                     signs(pieces, font, signs, y);
                     y += GOODS_ROW;
+                }
+                case Row.Chips chips -> {
+                    for (Placed chip : laidChips(font, chips)) {
+                        int top = y + chip.y();
+                        pieces.add(new Piece.Fill(chip.x(), top, chip.x() + chip.width(), top + CHIP_HEIGHT,
+                            chip.bed()));
+                        pieces.add(new Piece.Text(chip.x() + CHIP_PAD_X, top + CHIP_INK_Y, chip.title(), chip.ink()));
+                    }
+                    y += chipsHeight(font, chips);
                 }
                 case Row.Gauge gauge -> throw new IllegalStateException("gauges go on the right");
             }
@@ -171,24 +186,64 @@ final class LookCardLayout {
         return lines;
     }
 
-    private static int pitch(Row row) {
+    private record Placed(int x, int y, int width, String title, int bed, int ink) {
+    }
+
+    // Chips in rows no wider than a card's line; one too wide for a line is cut short with an ellipsis.
+    private static List<Placed> laidChips(Font font, Row.Chips chips) {
+        List<Placed> placed = new ArrayList<>();
+        int x = 0;
+        int y = 0;
+        for (Row.Chip chip : chips.chips()) {
+            String title = chip.title();
+            int room = LINE_WIDTH - CHIP_PAD_X * 2;
+            if (font.width(title) > room) {
+                title = font.plainSubstrByWidth(title, Math.max(0, room - font.width("…"))) + "…";
+            }
+            int width = Math.min(LINE_WIDTH, font.width(title) + CHIP_PAD_X * 2);
+            if (x > 0 && x + width > LINE_WIDTH) {
+                x = 0;
+                y += CHIP_HEIGHT + CHIP_ROW_GAP;
+            }
+            placed.add(new Placed(x, y, width, title, chip.bed(), chip.ink()));
+            x += width + CHIP_GAP;
+        }
+        return placed;
+    }
+
+    private static int chipsWidth(Font font, Row.Chips chips) {
+        int width = 0;
+        for (Placed chip : laidChips(font, chips)) {
+            width = Math.max(width, chip.x() + chip.width());
+        }
+        return width;
+    }
+
+    private static int chipsHeight(Font font, Row.Chips chips) {
+        List<Placed> placed = laidChips(font, chips);
+        return placed.isEmpty() ? 0 : placed.getLast().y() + CHIP_HEIGHT;
+    }
+
+    private static int pitch(Font font, Row row) {
         return switch (row) {
             case Row.Text text -> LINE_HEIGHT;
             case Row.Bar bar -> PROGRESS_ROW;
             case Row.Goods goods -> GOODS_ROW;
             case Row.Grid grid -> gridRows(grid) * GOODS_ROW;
             case Row.Signs signs -> GOODS_ROW;
+            case Row.Chips chips -> chipsHeight(font, chips);
             case Row.Gauge gauge -> GAUGE_PITCH;
         };
     }
 
-    private static int ink(Row row) {
+    private static int ink(Font font, Row row) {
         return switch (row) {
             case Row.Text text -> TEXT_INK;
             case Row.Bar bar -> PROGRESS_HEIGHT;
             case Row.Goods goods -> ITEM_SIZE;
             case Row.Grid grid -> (gridRows(grid) - 1) * GOODS_ROW + ITEM_SIZE;
             case Row.Signs signs -> Signs.HEIGHT;
+            case Row.Chips chips -> chipsHeight(font, chips);
             case Row.Gauge gauge -> GaugeIcons.ICON;
         };
     }

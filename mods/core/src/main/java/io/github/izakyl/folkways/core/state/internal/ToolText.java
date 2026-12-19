@@ -84,6 +84,19 @@ public final class ToolText {
                     row.addProperty("total", contents.total());
                 }
                 case Line.Told told -> row.add("detail", sentence(told.sentence()));
+                case Line.Chips chips -> {
+                    JsonArray parts = new JsonArray();
+                    for (Line.Chip chip : chips.chips()) {
+                        JsonObject part = new JsonObject();
+                        part.add("title", text(chip.title()));
+                        if (!chip.detail().getString().isEmpty()) {
+                            part.add("detail", text(chip.detail()));
+                        }
+                        part.addProperty("tone", chip.tone().name().toLowerCase(java.util.Locale.ROOT));
+                        parts.add(part);
+                    }
+                    row.add("chips", parts);
+                }
             }
             rows.add(row);
         }
