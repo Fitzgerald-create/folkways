@@ -35,7 +35,7 @@ public final class FarmingUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v10SeedsCropPlansForExistingFarmsAndIsIdempotent(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 26, "the street crowd update raises the data version to twenty-six");
+        helper.assertValueEqual(DataVersion.CURRENT, 27, "the resident preference update raises the data version to twenty-seven");
 
         CompoundTag keeps1 = new CompoundTag();
         CompoundTag farm1 = new CompoundTag();

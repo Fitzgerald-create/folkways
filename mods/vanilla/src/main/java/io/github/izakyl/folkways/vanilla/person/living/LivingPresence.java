@@ -125,6 +125,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
     private final Map<UUID, Component> lastWork = new LinkedHashMap<>();
     private final Map<UUID, Long> lastRemark = new LinkedHashMap<>();
     private final Map<UUID, Mood> moods = new LinkedHashMap<>();
+    private final ResidentPreferences preferences = new ResidentPreferences();
     private final HousingRooms rooms = new HousingRooms();
     private record Nameplate(List<String> lines, Set<WorldPos> beds) { }
     private final Map<WorldPos, Nameplate> nameplates = new LinkedHashMap<>();
@@ -403,6 +404,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
         unwritten |= wear.keySet().retainAll(belonging);
         awakeTime.keySet().retainAll(belonging);
         unwritten |= moods.keySet().retainAll(belonging);
+        unwritten |= preferences.retain(belonging);
         effectCache.keySet().retainAll(belonging);
         opinionCache.keySet().removeIf(pair -> !belonging.contains(pair.first()) || !belonging.contains(pair.second()));
         lastWork.keySet().retainAll(belonging);
@@ -617,14 +619,21 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                     int environment = (int) Math.round(bed.map(at -> rooms.homeComfort(level, at.block(level)))
                         .orElseGet(() -> Fields.value(level, Fields.COMFORT, living.blockPosition())));
                     Effects traits = view.effectsOf(resident);
-                    int shift = mood.step(level.getGameTime(), his.foodLevel(), alertnessOf(resident.id()).orElse(Rest.SPENT),
+                    long now = level.getGameTime();
+                    ResidentPreferenceSettings preferenceSettings = ResidentPreferenceSettings.current();
+                    int preference = 0;
+                    if (preferenceSettings.enabled() && living instanceof ResidentEntity residentPerson) {
+                        ResourceLocation kind = ResidentPreferences.facilityType(colony, residentPerson);
+                        preferences.observeWork(resident.id(), kind, now, level, preferenceSettings);
+                        preference = preferences.mood(resident.id(), kind, now, preferenceSettings);
+                    }
+                    int shift = mood.step(now, his.foodLevel(), alertnessOf(resident.id()).orElse(Rest.SPENT),
                         home, safety, rain, traits.value(Stats.DISCOMFORT), Wards.comfort(level, living.blockPosition()), environment,
                         traitWeight(level, resident.id(), "safety"), traitWeight(level, resident.id(), "comfort"),
                         traitWeight(level, resident.id(), "fine_meal"),
                         living instanceof ResidentEntity person ? (int) Math.round(person.traitOffset("mood")) : 0,
-                        SceneryMoodSource.amount(level), LeisureMoodSource.amount(level));
+                        SceneryMoodSource.amount(level), LeisureMoodSource.amount(level), preference);
                     effectCache.remove(resident.id());
-                    long now = level.getGameTime();
                     if (now - lastRemark.getOrDefault(resident.id(), -24000L) >= 1200) {
                         var notable = mood.experiences.stream().filter(part -> Math.abs(part.amount()) >= 6
                             && now - mood.sinceId(part.id()) <= VITALS_INTERVAL).findFirst();
@@ -1057,6 +1066,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
             bellies.clear();
             wear.clear();
             moods.clear();
+            preferences.clear();
             nameplates.clear();
             editedSigns.clear();
             leisure.clear();
@@ -1111,6 +1121,23 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
         relationshipLines(view.level(), resident).forEach(line -> relationships.add(Pages.text(view.level().registryAccess(), line)));
         tag.put("relationships", relationships);
         tag.putString("social_summary", SocialSettings.current().summary());
+        ResidentPreferenceSettings preferenceSettings = ResidentPreferenceSettings.current();
+        if (preferenceSettings.panelEnabled()) {
+            tag.putString("preference_summary", preferenceSettings.summary());
+            ListTag preferred = new ListTag();
+            if (preferenceSettings.enabled()) {
+                for (ResidentPreferences.Entry entry : preferences.entries(resident, view.level().getGameTime(),
+                        preferenceSettings)) {
+                    CompoundTag item = new CompoundTag();
+                    item.putString("id", entry.type().toString());
+                    item.putString("kind", entry.like() ? "like" : "dislike");
+                    item.putBoolean("temporary", entry.temporary());
+                    item.putLong("remaining", entry.remaining());
+                    preferred.add(item);
+                }
+            }
+            tag.put("preferences", preferred);
+        }
         tag.putInt("mood", (int) mood.value);
         tag.putDouble("speed", Math.round(Mood.speed(mood.value) * 100) / 100.0);
         if (SceneryMoodSettings.current().enabled()) {
@@ -1290,7 +1317,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
     }
 
     CompoundTag save() {
-        return Writer.of(beds.save())
+        CompoundTag saved = Writer.of(beds.save())
             .blob("pets", pets.save())
             .children("nameplates", nameplates.entrySet(), entry -> Writer.of()
                 .blob("sign", entry.getKey().save())
@@ -1303,6 +1330,11 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                 entry -> stamped(entry.getKey(), entry.getValue().save()))
             .children("moods", moods.entrySet(), entry -> stamped(entry.getKey(), entry.getValue().save()))
             .tag();
+        ListTag savedPreferences = preferences.save();
+        if (!savedPreferences.isEmpty()) {
+            saved.put("preferences", savedPreferences);
+        }
+        return saved;
     }
 
     private static CompoundTag stamped(UUID resident, CompoundTag saved) {
@@ -1342,5 +1374,6 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                 wear.put(resident, tired);
             });
         }
+        preferences.load(reader);
     }
 }

@@ -182,6 +182,14 @@ final class Mood {
     int step(long now, int food, int alertness, int home, double safety, boolean uncomfortable,
               double discomfort, int reassurance, int environment, double safetyWeight,
               double comfortWeight, double fineWeight, int personaMood, int scenery, int leisureVenue) {
+        return step(now, food, alertness, home, safety, uncomfortable, discomfort, reassurance, environment,
+            safetyWeight, comfortWeight, fineWeight, personaMood, scenery, leisureVenue, 0);
+    }
+
+    int step(long now, int food, int alertness, int home, double safety, boolean uncomfortable,
+              double discomfort, int reassurance, int environment, double safetyWeight,
+              double comfortWeight, double fineWeight, int personaMood, int scenery, int leisureVenue,
+              int preference) {
         if (companySince == Long.MIN_VALUE && since(Kind.CHATTED) < 0) {
             companySince = now - DAY;
         }
@@ -222,6 +230,9 @@ final class Mood {
         }
         if (leisureVenue != 0) {
             situation(current, "leisure_venue", leisureVenue);
+        }
+        if (preference != 0) {
+            situation(current, "preference", preference);
         }
         if (personaMood != 0) {
             situation(current, "traits", personaMood);

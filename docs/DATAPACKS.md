@@ -555,6 +555,23 @@ the existing `Mood.Memory` entries with no new relation table, no new persisted 
 scan; at most one positive and one negative work modifier apply without stacking, and only for the work both residents
 are doing right now.
 
+Facility preference tuning (M25) lives at `data/<ns>/folkways/social/preferences.json` and reloads with data
+packs; invalid files are logged, reported in `ResidentPreferenceSettings.diagnostics()` (code
+`invalid_preference_settings_config`) and skipped. Every field is optional and omitted fields keep the most
+conservative tier (nothing drawn, no mood change, no panel section). `enabled` is the master switch;
+`initial_likes` and `initial_dislikes` (0 or 1) set how many permanent preferences are drawn deterministically
+from the resident UUID out of the registered production facility kinds (`FacilityCatalog` production entries);
+`dislike_enabled` independently switches off every dislike effect and draw; `like_mood` (non-negative) and
+`dislike_mood` (non-positive) are the mood source strengths while working a matching facility kind;
+`temporary_enabled`, `temporary_days`, `temporary_chance`, `temporary_duration_days`,
+`temporary_like_weight` and `temporary_dislike_weight` control the low-probability temporary preference checked
+only at a day boundary after working the same facility kind for the configured number of days; `panel_enabled`
+adds the preference summary and entries to the resident reading. Preferences only feed a `preference` mood
+source (never a direct work-speed or output modifier; mood itself keeps its existing indirect effect) and are
+derived on demand or updated at day boundaries, never recomputed in full on load or every tick. Temporary
+preferences are stored as an optional per-resident field; saves without it load as having none. The bundled file
+keeps every switch off and every value zero.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the

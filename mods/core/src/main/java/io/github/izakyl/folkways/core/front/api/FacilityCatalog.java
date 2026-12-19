@@ -1,6 +1,9 @@
 package io.github.izakyl.folkways.core.front.api;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -62,6 +65,19 @@ public final class FacilityCatalog {
         Objects.requireNonNull(kind, "kind");
         EnumSet<Category> held = REGISTERED.get(kind);
         return held == null ? EnumSet.noneOf(Category.class) : EnumSet.copyOf(held);
+    }
+
+    /** Every kind registered under a category, sorted by id so callers get a stable order. */
+    public static List<ResourceLocation> kinds(Category category) {
+        Objects.requireNonNull(category, "category");
+        List<ResourceLocation> kinds = new ArrayList<>();
+        REGISTERED.forEach((kind, held) -> {
+            if (held.contains(category)) {
+                kinds.add(kind);
+            }
+        });
+        kinds.sort(Comparator.comparing(ResourceLocation::toString));
+        return List.copyOf(kinds);
     }
 
     /** Forgets every registration; meant for tests. */

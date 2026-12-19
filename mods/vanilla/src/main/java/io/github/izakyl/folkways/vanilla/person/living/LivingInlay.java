@@ -17,6 +17,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 public final class LivingInlay implements Inlay {
 
@@ -65,7 +66,7 @@ public final class LivingInlay implements Inlay {
         UIElement reasons = Rows.strip();
         reasons.layout(layout -> layout.flexWrap(FlexWrap.WRAP));
         CompoundTag parts = read.getCompound("reasons");
-        for (String reason : List.of("food", "dining", "drink", "housing", "rest", "leisure", "social", "safety", "environment", "scenery", "leisure_venue", "traits")) {
+        for (String reason : List.of("food", "dining", "drink", "housing", "rest", "leisure", "social", "safety", "environment", "scenery", "leisure_venue", "preference", "traits")) {
             int amount = parts.getInt(reason);
             if (amount == 0) { continue; }
             Label label = Rows.value(Component.translatable("folkways.mood.reason." + reason, signed(amount)));
@@ -89,9 +90,43 @@ public final class LivingInlay implements Inlay {
                     read.contains("advice") ? Pages.readText(registries, read.get("advice"))
                         : Component.translatable("folkways.housing.reason.no_bed")));
             }
+            if (reason.equals("preference")) {
+                label.style(style -> style.tooltips(Component.translatable("folkways.preference.note")));
+            }
             reasons.addChildren(label);
         }
         page.addChildren(reasons);
+        if (read.contains("preference_summary")) {
+            page.addChildren(Rows.heading(Component.translatable("folkways.preference.title")));
+            page.addChildren(Rows.note(Component.translatable("folkways.preference.summary",
+                Component.translatable("folkways.preference.summary." + read.getString("preference_summary")))));
+            page.addChildren(Rows.note(Component.translatable("folkways.preference.note")));
+            ListTag preferred = read.getList("preferences", Tag.TAG_COMPOUND);
+            if (preferred.isEmpty()) {
+                page.addChildren(Rows.note(Component.translatable("folkways.preference.empty")));
+            }
+            for (Tag entry : preferred) {
+                CompoundTag pref = entry instanceof CompoundTag compound ? compound : new CompoundTag();
+                String raw = pref.getString("id");
+                ResourceLocation type = ResourceLocation.tryParse(raw);
+                Component name = type == null ? Component.literal(raw)
+                    : Component.translatableWithFallback("folkways.delegation." + type.getNamespace() + "."
+                        + type.getPath().replace('/', '.'), raw);
+                boolean like = pref.getString("kind").equals("like");
+                Component feeling = Component.translatable("folkways.preference." + (like ? "like" : "dislike"), name);
+                if (pref.getBoolean("temporary")) {
+                    long remaining = pref.getLong("remaining");
+                    long days = remaining / Mood.DAY;
+                    Component left = days > 0
+                        ? Component.translatable("folkways.preference.remaining_days", Long.toString(days))
+                        : Component.translatable("folkways.preference.remaining_hours",
+                            Long.toString(Math.max(1, remaining / (Mood.DAY / 24))));
+                    page.addChildren(Rows.note(Component.translatable("folkways.preference.temporary", feeling, left)));
+                } else {
+                    page.addChildren(Rows.note(feeling));
+                }
+            }
+        }
         ListTag traits = read.getList("traits", Tag.TAG_COMPOUND);
         if (!traits.isEmpty()) {
             page.addChildren(Rows.heading(Component.translatable("folkways.trait.title")));

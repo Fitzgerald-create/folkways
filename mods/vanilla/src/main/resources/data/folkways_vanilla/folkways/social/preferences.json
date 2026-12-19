@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "initial_likes": 0,
+  "initial_dislikes": 0,
+  "dislike_enabled": false,
+  "like_mood": 0,
+  "dislike_mood": 0,
+  "temporary_enabled": false,
+  "temporary_days": 0,
+  "temporary_chance": 0.0,
+  "temporary_duration_days": 0,
+  "temporary_like_weight": 0.0,
+  "temporary_dislike_weight": 0.0,
+  "panel_enabled": false
+}
