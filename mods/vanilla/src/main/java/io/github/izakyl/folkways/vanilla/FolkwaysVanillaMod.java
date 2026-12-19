@@ -38,6 +38,7 @@ public final class FolkwaysVanillaMod {
 
     public FolkwaysVanillaMod(IEventBus modBus, ModContainer container) {
         VanillaUpgrades.register();
+        VanillaFacilityCatalog.install();
         VanillaMachines.install();
         PathProbes.install(ResidentPathNavigation::new);
         FacilityEngagements.install();

@@ -5,17 +5,20 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import io.github.izakyl.folkways.core.build.BuildContent;
+import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
+import io.github.izakyl.folkways.core.front.api.ui.Windows;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -26,14 +29,18 @@ import net.minecraft.world.entity.player.Player;
  * colony comes to have one that is drawn or kept (zones, routes, what its services keep, what players defined), with a
  * folder for each kind with more than one inside it; blocks taken in stand at the top as folders of their own kind
  * (beds, storage) between the routes and what is kept, since a kind already says what a block is. Troubled ones come
- * first everywhere, and a filter keeps only those. Build orders have their own page under Build. A press on a row
- * opens the facility's card beside the book, its map shows the place from above.
+ * first everywhere. The default filter is all facilities; a filter keeps one registered category or the troubled ones.
+ * Build orders have their own page under Build. A press on a row opens the unified facility detail shell beside the
+ * book, whose action opens the facility's existing card; its map shows the place from above.
  */
 final class FacilitiesPage implements Draw {
 
     private final BookFacilities.Reader reader = BookFacilities.Reader.without(BuildContent.ID);
+    private final FacilityDetails details = new FacilityDetails();
     private BookFacilities.Listing listing = BookFacilities.Listing.NONE;
-    private boolean troubleOnly;
+    private FacilityCatalog.Category filter;
+    private final List<Button> filterButtons = new ArrayList<>();
+    private final List<FacilityCatalog.Category> filterKinds = new ArrayList<>();
 
     private UIElement table;
     private Label empty;
@@ -42,24 +49,23 @@ final class FacilitiesPage implements Draw {
 
     @Override
     public UIElement build(Player player) {
-        Toggle trouble = ScreenControls.tick();
-        trouble.setOnToggleChanged(on -> {
-            troubleOnly = on;
-            show();
-        });
-        Tokens.name(trouble, "folkways.book.facilities.problems");
-        Label troubleName = Rows.value(Component.translatable("folkways.book.facilities.problems"));
-        troubleName.layout(layout -> layout.flexShrink(0));
-        UIElement filters = Rows.strip().addChildren(Rows.spacer(), troubleName, trouble);
+        UIElement filters = Rows.strip();
+        filters.layout(layout -> layout.flexWrap(FlexWrap.WRAP).gapAll(Rows.GAP));
+        Tokens.name(filters, "folkways.book.facilities.filters");
+        addFilter(filters, null, "all");
+        for (FacilityCatalog.Category category : FacilityCatalog.Category.values()) {
+            addFilter(filters, category, category.key());
+        }
+        syncFilters();
 
         table = Rows.table();
         Tokens.name(table, "folkways.book.facilities.list");
         empty = Rows.note(Component.translatable("folkways.book.facilities.empty"));
         Tokens.name(empty, "folkways.book.facilities.empty");
         unmatched = Rows.note(Component.translatable("folkways.book.facilities.unmatched"));
+        unmatched.setDisplay(false);
         more = Rows.note(Component.empty());
         empty.setDisplay(false);
-        unmatched.setDisplay(false);
         more.setDisplay(false);
         ScrollerView scroller = Rows.fills(Rows.box());
         scroller.addScrollViewChild(Rows.page().addChildren(empty, unmatched, table, more));
@@ -70,7 +76,15 @@ final class FacilitiesPage implements Draw {
                 listing = BookFacilities.parse(player.registryAccess(), tag);
                 show();
             }).build().getSyncValue());
+        page.addSyncValue(DataBindingBuilder.tagS2C(() -> details.tag(player))
+            .onSyncReceived(tag -> details.show(tag, player.registryAccess()))
+            .build().getSyncValue());
         return page;
+    }
+
+    @Override
+    public void windows(Player player, Windows desk) {
+        details.windows(player, desk);
     }
 
     @Override
@@ -78,12 +92,37 @@ final class FacilitiesPage implements Draw {
         return false;
     }
 
+    private void addFilter(UIElement strip, FacilityCatalog.Category category, String key) {
+        Button button = new Button().setText(Component.translatable("folkways.book.facilities.filter." + key));
+        button.layout(layout -> layout.widthAuto().flexShrink(0).height(18).paddingHorizontal(4));
+        button.setOnClick(event -> {
+            filter = category;
+            syncFilters();
+            show();
+        });
+        Tokens.name(button, "folkways.book.facilities.filter." + key);
+        filterButtons.add(button);
+        filterKinds.add(category);
+        strip.addChildren(button);
+    }
+
+    private void syncFilters() {
+        for (int index = 0; index < filterButtons.size(); index++) {
+            Button button = filterButtons.get(index);
+            if (Objects.equals(filterKinds.get(index), filter)) {
+                button.addClass("folkways_chosen");
+            } else {
+                button.removeClass("folkways_chosen");
+            }
+        }
+    }
+
     private void show() {
         // The listing comes troubled first, and each kind keeps that order.
         Map<BookFacilities.Group, Map<ResourceLocation, List<BookFacilities.Entry>>> grouped =
             new EnumMap<>(BookFacilities.Group.class);
         for (BookFacilities.Entry entry : listing.entries()) {
-            if (!troubleOnly || entry.trouble()) {
+            if (filter == null || (entry.categories() & filter.bit()) != 0) {
                 grouped.computeIfAbsent(entry.group(), ignored -> new LinkedHashMap<>())
                     .computeIfAbsent(entry.kind(), ignored -> new ArrayList<>()).add(entry);
             }
@@ -152,7 +191,7 @@ final class FacilitiesPage implements Draw {
     }
 
     private UIElement row(BookFacilities.Entry entry, int depth) {
-        UIElement row = BookFacilities.row(listing.colony(), entry);
+        UIElement row = BookFacilities.row(listing.colony(), entry, target -> details.open(target.id()));
         row.layout(layout -> layout.paddingLeft(depth * LessonsPage.INDENT));
         return row;
     }

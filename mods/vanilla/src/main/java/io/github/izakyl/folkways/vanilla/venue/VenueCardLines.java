@@ -24,6 +24,18 @@ final class VenueCardLines {
     static List<Line> lines(VenueFamily family, VenueEvaluation evaluation, double localDisplay) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.text(Component.translatable(family.name())));
+        lines.addAll(exhibits(evaluation));
+        for (TraitStatus status : evaluation.traits().statuses()) {
+            lines.add(Line.text(traitLabel(status)));
+        }
+        lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
+            String.format(Locale.ROOT, "%.1f", localDisplay))));
+        return List.copyOf(lines);
+    }
+
+    /** The recognized state and each evidence count against its data-pack threshold, for the exhibit summary. */
+    static List<Line> exhibits(VenueEvaluation evaluation) {
+        List<Line> lines = new ArrayList<>();
         if (evaluation.recognized()) {
             lines.add(Line.text(Component.translatable("folkways.venue.card.recognized")));
         } else {
@@ -37,11 +49,6 @@ final class VenueCardLines {
             lines.add(Line.text(Component.translatable(key, Component.translatable(evidence.rule().name()),
                 evidence.count(), evidence.rule().atLeast())));
         }
-        for (TraitStatus status : evaluation.traits().statuses()) {
-            lines.add(Line.text(traitLabel(status)));
-        }
-        lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
-            String.format(Locale.ROOT, "%.1f", localDisplay))));
         return List.copyOf(lines);
     }
 

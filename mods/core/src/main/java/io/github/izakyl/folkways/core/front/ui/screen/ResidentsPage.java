@@ -113,6 +113,7 @@ public final class ResidentsPage implements Draw {
     private boolean detailShown;
     private UIElement tracks;
     private UIElement facilities;
+    private UIElement social;
     private UIElement tracksHeading;
     private UIElement sharedHeading;
     private Perks sharedPerks;
@@ -228,13 +229,22 @@ public final class ResidentsPage implements Draw {
         marks = SignLine.of();
         tracks = Rows.page();
         facilities = Rows.page();
+        social = Rows.page();
         Tokens.name(tracks, "folkways.resident.vocations");
+        // Preferences and relations are waiting on their modules; the tab shows where they belong without made-up rows.
+        social.addChildren(
+            Rows.heading(Component.translatable("folkways.resident.social.preferences")),
+            Rows.note(Component.translatable("folkways.resident.social.preferences.empty")),
+            Rows.heading(Component.translatable("folkways.resident.social.relations")),
+            Rows.note(Component.translatable("folkways.resident.social.relations.empty")));
+        Tokens.name(social, "folkways.resident.social");
         UIElement tabs = Rows.strip();
         tabs.layout(layout -> layout.gapAll(2));
         UIElement content = Rows.fills(Rows.page());
         detailTab(tabs, content, "profile", bay(player));
         detailTab(tabs, content, "skills", tracks);
         detailTab(tabs, content, "facilities", facilities);
+        detailTab(tabs, content, "social", social);
         selectDetailTab(0);
 
         UIElement body = Rows.page().addChildren(

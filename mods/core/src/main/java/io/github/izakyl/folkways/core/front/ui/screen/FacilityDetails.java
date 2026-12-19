@@ -1,0 +1,664 @@
+package io.github.izakyl.folkways.core.front.ui.screen;
+
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import dev.vfyjxf.taffy.style.FlexWrap;
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicies;
+import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicy;
+import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
+import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
+import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.card.client.CardLines;
+import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.colony.api.ColonyView;
+import io.github.izakyl.folkways.core.facility.api.Operating;
+import io.github.izakyl.folkways.core.facility.api.Operations;
+import io.github.izakyl.folkways.core.facility.api.Operators;
+import io.github.izakyl.folkways.core.facility.api.control.Value;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
+import io.github.izakyl.folkways.core.front.api.HoldingKind;
+import io.github.izakyl.folkways.core.front.api.ui.Pages;
+import io.github.izakyl.folkways.core.front.api.ui.Pane;
+import io.github.izakyl.folkways.core.front.api.ui.Rows;
+import io.github.izakyl.folkways.core.front.api.ui.Tokens;
+import io.github.izakyl.folkways.core.front.api.ui.Windows;
+import io.github.izakyl.folkways.core.front.engine.Enrollments;
+import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
+import io.github.izakyl.folkways.core.front.engine.colony.Residents;
+import io.github.izakyl.folkways.core.resident.api.Resident;
+import io.github.izakyl.folkways.core.resident.api.ResidentKind;
+import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
+import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
+import io.github.izakyl.folkways.core.trait.api.TraitStatus;
+import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
+import io.github.izakyl.folkways.core.world.api.Realm;
+import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
+
+/**
+ * The unified facility detail shell: one window in the book that answers what a facility is, where it stands, how it
+ * stands, what it runs and needs, who may work it and how each resident is placed, its scenery and leisure values,
+ * its exhibit summary, every possible trait level of its family, and where to open its existing card or map. It only
+ * reads data other parts already own; the server builds one bounded snapshot at most once a second while the window
+ * is open and the client redraws only when that snapshot changes.
+ */
+final class FacilityDetails {
+
+    private static final int PERIOD = 20;
+    private static final int MOST_LINES = 128;
+    private static final int MOST_WORKERS = 32;
+
+    private static final String OPEN = "open";
+
+    // Server side: which facility the window shows, and the snapshot last read for it.
+    private UUID selected;
+    private UUID readFor;
+    private long readAt = -PERIOD;
+    private boolean force = true;
+    private Tag read = new CompoundTag();
+
+    // Client side: the window and the last snapshot drawn in it.
+    private Pane window;
+    private boolean windowShown;
+    private UIElement content;
+    private Tag lastShown;
+
+    /** Asks the detail window to show this facility (server side of a row press). */
+    void open(UUID facility) {
+        selected = facility;
+        force = true;
+    }
+
+    /** Forgets the shown facility, closing the window on the next sync (window close or dismiss). */
+    void clear() {
+        selected = null;
+        force = true;
+    }
+
+    void windows(Player player, Windows desk) {
+        content = Rows.page();
+        Tokens.name(content, "folkways.facility_detail.content");
+        ScrollerView scroll = Rows.fills(Rows.box());
+        scroll.addScrollViewChild(content);
+        window = desk.add("facility_detail", Component.translatable("folkways.facility_detail.title"), scroll);
+        if (window instanceof Window frame) {
+            frame.preferSize(300, 340);
+        }
+        window.onDismiss(this::clear);
+    }
+
+    /** The snapshot of the selected facility, built again only when the selection changed or its second passed. */
+    Tag tag(Player player) {
+        Optional<Colony> colony = Pages.colonyOf(player);
+        Optional<ServerLevel> level = Pages.levelOf(player);
+        if (colony.isEmpty() || level.isEmpty()) {
+            return new CompoundTag();
+        }
+        MinecraftServer server = level.get().getServer();
+        long now = server.getTickCount();
+        if (!force && Objects.equals(selected, readFor) && now >= readAt && now - readAt < PERIOD) {
+            return read;
+        }
+        force = false;
+        readAt = now;
+        readFor = selected;
+        read = build(player, colony.get(), level.get(), server);
+        return read;
+    }
+
+    private Tag build(Player player, Colony colony, ServerLevel level, MinecraftServer server) {
+        CompoundTag tag = new CompoundTag();
+        if (selected == null) {
+            tag.putBoolean(OPEN, false);
+            return tag;
+        }
+        Optional<Operating> found = Operations.find(colony, selected);
+        if (found.isEmpty()) {
+            tag.putBoolean(OPEN, false);
+            return tag;
+        }
+        Operating operating = found.get();
+        RegistryAccess access = player.registryAccess();
+        tag.putBoolean(OPEN, true);
+        tag.putUUID("colony", colony.id());
+        tag.putUUID("id", selected);
+        tag.put("title", Pages.text(access, operating.title()));
+        tag.put("kindName", Pages.text(access, BookFacilities.kindName(operating)));
+        tag.putString("kind", operating.kind().toString());
+
+        WorldPos site = null;
+        try {
+            site = operating.facility().site();
+            tag.putLong("at", site.cell().asLong());
+            tag.putString("dimension", site.realm() instanceof Realm.Dimension dimension
+                ? dimension.id().location().toString() : site.realm().toString());
+        } catch (RuntimeException unplaced) {
+            // A facility with no place of its own is told by its name and kind alone.
+        }
+
+        ServerLevel loaded;
+        try {
+            loaded = operating.loaded(server).orElse(null);
+        } catch (RuntimeException unreadable) {
+            loaded = null;
+        }
+        List<Line> lines = List.of();
+        Optional<Component> invalidReason = Optional.empty();
+        if (loaded != null) {
+            ServerLevel world = loaded;
+            try {
+                invalidReason = operating.facility().invalidReason(world);
+                Map<String, Value> taken = new LinkedHashMap<>();
+                operating.facility().readings(world).forEach((name, reading) ->
+                    reading.read(world).ifPresent(value -> taken.put(name, value)));
+                lines = operating.facility().lines(world, taken);
+            } catch (RuntimeException unreadable) {
+                lines = List.of();
+                invalidReason = Optional.empty();
+            }
+        }
+        List<Line> problems = new ArrayList<>();
+        invalidReason.ifPresent(reason -> problems.add(Line.text(reason)));
+        for (Line line : lines) {
+            if (line instanceof Line.Blocked) {
+                problems.add(line);
+            }
+        }
+        boolean blocked = invalidReason.isPresent() || !problems.isEmpty();
+        String status = loaded == null ? "unloaded" : blocked ? "blocked"
+            : !operating.running().isEmpty() ? "running" : "ready";
+        tag.putString("status", status);
+        invalidReason.ifPresent(reason -> tag.put("statusReason", Pages.text(access, reason)));
+        tag.putByteArray("problems", encode(problems, access));
+
+        boolean venue = VenueFamilies.of(operating.kind()).isPresent();
+        FacilityDetail extra = FacilityDetail.EMPTY;
+        if (loaded != null && operating instanceof HeldFacilities.Held held) {
+            try {
+                ColonyView view = colony.view(loaded);
+                HoldingKind.Held heldView = held.view();
+                for (HoldingKind kind : Enrollments.kinds(colony, held.delegation().id())) {
+                    extra = merge(extra, kind.detail(heldView, view));
+                }
+            } catch (RuntimeException unreadable) {
+                extra = FacilityDetail.EMPTY;
+            }
+        }
+
+        if ("unloaded".equals(status)) {
+            tag.putString("operationsMode", "unloaded");
+        } else if (venue) {
+            tag.putString("operationsMode", "venue");
+        } else {
+            tag.putString("operationsMode", "lines");
+            tag.putByteArray("operations", encode(lines, access));
+        }
+
+        Optional<Double> scenery = extra.scenery();
+        if (scenery.isEmpty()) {
+            scenery = localScenery(site, loaded, level);
+        }
+        scenery.ifPresent(value -> tag.putDouble("scenery", value));
+        extra.leisure().ifPresent(value -> tag.putDouble("leisure", value));
+        tag.putByteArray("exhibits", encode(extra.exhibits(), access));
+        List<Line> traits = new ArrayList<>();
+        for (TraitStatus statusOfTrait : extra.traits()) {
+            traits.add(Line.text(traitLabel(statusOfTrait)));
+        }
+        tag.putByteArray("traits", encode(traits, access));
+
+        if (operating.operatorAssignment()) {
+            tag.put("workers", workers(colony, server, access, operating));
+        }
+        return tag;
+    }
+
+    private static FacilityDetail merge(FacilityDetail first, FacilityDetail part) {
+        Optional<Double> scenery = first.scenery().isPresent() ? first.scenery() : part.scenery();
+        Optional<Double> leisure = first.leisure().isPresent() ? first.leisure() : part.leisure();
+        List<Line> exhibits = new ArrayList<>(first.exhibits());
+        exhibits.addAll(part.exhibits());
+        List<TraitStatus> traits = new ArrayList<>(first.traits());
+        traits.addAll(part.traits());
+        return new FacilityDetail(scenery, leisure, exhibits, traits);
+    }
+
+    private static Optional<Double> localScenery(WorldPos site, ServerLevel loaded, ServerLevel playerLevel) {
+        if (site == null) {
+            return Optional.empty();
+        }
+        try {
+            if (loaded != null && site.in(loaded.dimension())) {
+                BlockPos pos = site.block(loaded);
+                return Optional.of(SceneryField.localDisplay(loaded.dimension(), pos));
+            }
+            if (playerLevel != null && site.in(playerLevel.dimension())) {
+                return Optional.of(SceneryField.localDisplay(playerLevel.dimension(), site.cell()));
+            }
+        } catch (RuntimeException unavailable) {
+            // The facility's place could not be resolved in a loaded world.
+        }
+        return Optional.empty();
+    }
+
+    private static CompoundTag workers(Colony colony, MinecraftServer server, RegistryAccess access,
+            Operating operating) {
+        CompoundTag tag = new CompoundTag();
+        UUID facility = operating.id();
+        Operators operators = Operators.read(colony);
+        FacilityWorkPolicy policy = FacilityWorkPolicies.read(colony).forFacility(facility);
+        ResidentFacilityAssignments assignments = ResidentFacilityAssignments.read(colony);
+        putNames(tag, "operators", "operatorsMore",
+            sorted(operating.operators(colony)), colony, server, access);
+        putNames(tag, "whitelist", "whitelistMore", sorted(policy.whitelist()), colony, server, access);
+        putNames(tag, "blacklist", "blacklistMore", sorted(policy.blacklist()), colony, server, access);
+        putNames(tag, "dedicated", "dedicatedMore", sorted(policy.dedicated()), colony, server, access);
+
+        List<UUID> human = colony.residents().stream()
+            .filter(resident -> ResidentKinds.of(resident.kind()).map(ResidentKind::workDefaults).orElse(false))
+            .map(Resident::id)
+            .sorted(Comparator.comparing(UUID::toString))
+            .toList();
+        ListTag residents = new ListTag();
+        int listed = 0;
+        int more = 0;
+        for (UUID resident : human) {
+            if (listed >= MOST_WORKERS) {
+                more++;
+                continue;
+            }
+            listed++;
+            ResidentAssignments states = assignments.forResident(resident);
+            Optional<String> conflict = WorkAssignmentResolver.conflict(states, facility, true,
+                operators.permissions(resident).allows(facility), policy, resident);
+            CompoundTag row = new CompoundTag();
+            row.put("name", Pages.text(access, name(colony, server, resident)));
+            row.putString("state", states.stateOf(facility).key());
+            row.putBoolean("whitelisted", policy.whitelisted(resident));
+            row.putBoolean("blacklisted", policy.blacklisted(resident));
+            row.putBoolean("dedicated", policy.dedicatedTo(resident));
+            conflict.ifPresent(reason -> row.putString("conflict", reason));
+            residents.add(row);
+        }
+        tag.put("residents", residents);
+        if (more > 0) {
+            tag.putInt("residentsMore", more);
+        }
+        if (!policy.isEmpty()) {
+            WorkAssignmentResolver.noCandidate(facility, policy, human, assignments::forResident,
+                id -> operators.permissions(id).allows(facility))
+                .ifPresent(reason -> tag.putString("noCandidate", reason));
+        }
+        return tag;
+    }
+
+    private static List<UUID> sorted(java.util.Collection<UUID> ids) {
+        return ids.stream().filter(Objects::nonNull).distinct().sorted(Comparator.comparing(UUID::toString)).toList();
+    }
+
+    private static void putNames(CompoundTag tag, String key, String moreKey, List<UUID> ids, Colony colony,
+            MinecraftServer server, RegistryAccess access) {
+        ListTag names = new ListTag();
+        int listed = 0;
+        int more = 0;
+        for (UUID id : ids) {
+            if (listed >= MOST_WORKERS) {
+                more++;
+                continue;
+            }
+            listed++;
+            CompoundTag entry = new CompoundTag();
+            entry.put("t", Pages.text(access, name(colony, server, id)));
+            names.add(entry);
+        }
+        tag.put(key, names);
+        if (more > 0) {
+            tag.putInt(moreKey, more);
+        }
+    }
+
+    private static Component name(Colony colony, MinecraftServer server, UUID resident) {
+        return Residents.of(colony, server, resident).map(body -> body.mob().getDisplayName())
+            .orElse(Component.literal(resident.toString()));
+    }
+
+    private static byte[] encode(List<Line> lines, RegistryAccess access) {
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), access);
+        try {
+            Line.encodeAll(buffer, lines, MOST_LINES);
+            byte[] bytes = new byte[buffer.readableBytes()];
+            buffer.readBytes(bytes);
+            return bytes;
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static List<Line> decode(CompoundTag data, String key, RegistryAccess access) {
+        if (!data.contains(key, Tag.TAG_BYTE_ARRAY)) {
+            return List.of();
+        }
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(
+            Unpooled.wrappedBuffer(data.getByteArray(key)), access);
+        try {
+            return Line.decodeAll(buffer, MOST_LINES);
+        } catch (RuntimeException malformed) {
+            return List.of();
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static Component traitLabel(TraitStatus status) {
+        String state = !status.unlocked() ? "folkways.venue.card.trait_locked"
+            : status.active() ? "folkways.venue.card.trait_active" : "folkways.venue.card.trait_unlocked";
+        MutableComponent label = Component.translatable("folkways.venue.card.trait",
+            Component.translatable(status.name()), Component.translatable(state));
+        return label.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+            traitTooltip(status))));
+    }
+
+    private static Component traitTooltip(TraitStatus status) {
+        List<Component> requirements = status.requirements().stream().map(FacilityDetails::requirement).toList();
+        List<Component> missing = status.missing().stream().map(FacilityDetails::requirement).toList();
+        Component condition = Component.translatable("folkways.venue.card.trait_condition", join(requirements, ", "));
+        Component gaps = Component.translatable("folkways.venue.card.trait_missing",
+            missing.isEmpty() ? Component.translatable("folkways.venue.card.trait_none") : join(missing, ", "));
+        return Component.empty().append(condition).append(Component.literal("\n")).append(gaps);
+    }
+
+    private static Component requirement(TraitRequirement requirement) {
+        return Component.translatable("folkways.venue.card.trait_requirement",
+            Component.translatable(requirement.name()), format(requirement.current()), format(requirement.target()));
+    }
+
+    private static String format(double value) {
+        if (Math.abs(value - Math.rint(value)) <= 1.0E-9D) {
+            return Long.toString(Math.round(value));
+        }
+        return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static String amount(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
+    }
+
+    // ---------------------------------------------------------------- client
+
+    void show(Tag tag, RegistryAccess access) {
+        if (content == null) {
+            return;
+        }
+        CompoundTag data = tag instanceof CompoundTag compound ? compound : new CompoundTag();
+        boolean open = data.getBoolean(OPEN);
+        if (window != null && open != windowShown) {
+            windowShown = open;
+            if (open) {
+                window.open();
+            } else {
+                window.close();
+            }
+        }
+        if (!open) {
+            if (lastShown != null) {
+                lastShown = null;
+                content.clearAllChildren();
+            }
+            return;
+        }
+        if (data.equals(lastShown)) {
+            return;
+        }
+        lastShown = data.copy();
+        render(data, access);
+    }
+
+    private void render(CompoundTag data, RegistryAccess access) {
+        content.clearAllChildren();
+        UUID colony = data.getUUID("colony");
+        UUID id = data.getUUID("id");
+        String status = data.getString("status");
+        Component title = Pages.readText(access, data.get("title"));
+        if (window != null) {
+            window.title(title.getString().isEmpty() ? Component.translatable("folkways.facility_detail.title") : title);
+        }
+
+        section("identity");
+        if (!title.getString().isEmpty()) {
+            content.addChildren(Rows.text(title.copy().withStyle(ChatFormatting.BOLD)));
+        }
+        content.addChildren(line("kind", Pages.readText(access, data.get("kindName"))));
+        if (data.contains("at")) {
+            BlockPos at = BlockPos.of(data.getLong("at"));
+            Component where = Component.translatable("folkways.book.facilities.at", at.getX(), at.getY(), at.getZ());
+            if (data.contains("dimension") && !data.getString("dimension").isEmpty()) {
+                where = Component.literal(data.getString("dimension") + " · ").append(where);
+            }
+            content.addChildren(line("location", where));
+        }
+        Component statusValue = Component.translatable("folkways.facility_detail.status." + status);
+        if (data.contains("statusReason")) {
+            statusValue = statusValue.copy().append(" · ").append(Pages.readText(access, data.get("statusReason")));
+        }
+        content.addChildren(line("status", statusValue));
+
+        section("problems");
+        List<Line> problems = decode(data, "problems", access);
+        if (problems.isEmpty()) {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.problems.none")));
+        } else {
+            addLines(problems, CardLines.WARN);
+        }
+
+        section("operations");
+        String mode = data.getString("operationsMode");
+        if ("unloaded".equals(status)) {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.unloaded")));
+        } else if ("venue".equals(mode)) {
+            content.addChildren(Rows.note(
+                Component.translatable("folkways.facility_detail.operation.non_production")));
+        } else {
+            List<Line> operations = decode(data, "operations", access);
+            if (operations.isEmpty()) {
+                content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.operation.empty")));
+            } else {
+                addLines(operations, Rows.INK);
+            }
+        }
+
+        if (data.contains("workers", Tag.TAG_COMPOUND)) {
+            renderWorkers(data.getCompound("workers"), access);
+        }
+
+        section("scenery");
+        if (data.contains("scenery")) {
+            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.scenery.value",
+                amount(data.getDouble("scenery")))));
+        } else {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.scenery.empty")));
+        }
+
+        section("leisure");
+        if (data.contains("leisure")) {
+            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.leisure.value",
+                amount(data.getDouble("leisure")))));
+        } else {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.leisure.empty")));
+        }
+
+        section("exhibits");
+        List<Line> exhibits = decode(data, "exhibits", access);
+        if (exhibits.isEmpty()) {
+            content.addChildren(Rows.note(Component.translatable("unloaded".equals(status)
+                ? "folkways.facility_detail.unloaded" : "folkways.facility_detail.exhibits.empty")));
+        } else {
+            addLines(exhibits, Rows.INK);
+        }
+
+        List<Line> traits = decode(data, "traits", access);
+        if (!traits.isEmpty()) {
+            section("traits");
+            addLines(traits, Rows.INK);
+        }
+
+        section("actions");
+        UIElement actions = Rows.strip();
+        actions.layout(layout -> layout.flexWrap(FlexWrap.WRAP).gapAll(Rows.GAP));
+        Button openCard = new Button().setText(Component.translatable("folkways.facility_detail.action.open_card"));
+        openCard.layout(layout -> layout.widthAuto().flexShrink(0));
+        openCard.setOnClick(event -> BookCards.open(colony, id));
+        Tokens.name(openCard, "folkways.facility_detail.action.open_card");
+        actions.addChildren(openCard);
+        if (data.contains("at")) {
+            BlockPos at = BlockPos.of(data.getLong("at"));
+            Button showMap = new Button().setText(Component.translatable("folkways.facility_detail.action.map"));
+            showMap.layout(layout -> layout.widthAuto().flexShrink(0));
+            showMap.setOnClick(event -> BookCards.onMap(colony, id, at));
+            Tokens.name(showMap, "folkways.facility_detail.action.map");
+            actions.addChildren(showMap);
+        }
+        content.addChildren(actions);
+    }
+
+    private void renderWorkers(CompoundTag workers, RegistryAccess access) {
+        section("workers");
+        List<Component> operators = readTexts(access, workers.getList("operators", Tag.TAG_COMPOUND));
+        content.addChildren(line("workers.operators", operators.isEmpty()
+            ? Component.translatable("folkways.facility_detail.workers.operators.none")
+            : join(operators, ", ")));
+        more("operatorsMore", workers);
+        List<Component> whitelist = readTexts(access, workers.getList("whitelist", Tag.TAG_COMPOUND));
+        List<Component> blacklist = readTexts(access, workers.getList("blacklist", Tag.TAG_COMPOUND));
+        List<Component> dedicated = readTexts(access, workers.getList("dedicated", Tag.TAG_COMPOUND));
+        if (whitelist.isEmpty() && blacklist.isEmpty() && dedicated.isEmpty()) {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.workers.policy.none")));
+        } else {
+            if (!whitelist.isEmpty()) {
+                content.addChildren(line("workers.whitelist", join(whitelist, ", ")));
+                more("whitelistMore", workers);
+            }
+            if (!blacklist.isEmpty()) {
+                content.addChildren(line("workers.blacklist", join(blacklist, ", ")));
+                more("blacklistMore", workers);
+            }
+            if (!dedicated.isEmpty()) {
+                content.addChildren(line("workers.dedicated", join(dedicated, ", ")));
+                more("dedicatedMore", workers);
+            }
+        }
+        ListTag residents = workers.getList("residents", Tag.TAG_COMPOUND);
+        if (residents.isEmpty()) {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.workers.no_residents")));
+        } else {
+            for (int index = 0; index < residents.size(); index++) {
+                CompoundTag row = residents.getCompound(index);
+                Component who = Pages.readText(access, row.get("name"));
+                List<Component> facts = new ArrayList<>();
+                facts.add(Component.translatable("folkways.assignment.facility.state",
+                    Component.translatable("folkways.assignment.state." + row.getString("state"))));
+                if (row.getBoolean("whitelisted")) {
+                    facts.add(Component.translatable("folkways.assignment.facility.whitelisted"));
+                }
+                if (row.getBoolean("blacklisted")) {
+                    facts.add(Component.translatable("folkways.assignment.facility.blacklisted"));
+                }
+                if (row.getBoolean("dedicated")) {
+                    facts.add(Component.translatable("folkways.assignment.facility.dedicated"));
+                }
+                if (row.contains("conflict")) {
+                    facts.add(Component.translatable("folkways.assignment.conflict." + row.getString("conflict")));
+                } else {
+                    facts.add(Component.translatable("folkways.assignment.facility.accepted"));
+                }
+                content.addChildren(Rows.text(Component.empty().append(who)
+                    .append(Component.literal(" · ").withStyle(ChatFormatting.GRAY))
+                    .append(join(facts, " · ").copy().withColor(Rows.QUIET & 0xFFFFFF))));
+            }
+            more("residentsMore", workers);
+        }
+        if (workers.contains("noCandidate")) {
+            content.addChildren(Rows.note(Component.translatable("folkways.assignment.facility.no_candidate",
+                Component.translatable("folkways.assignment.conflict." + workers.getString("noCandidate")))));
+        }
+    }
+
+    private void more(String key, CompoundTag workers) {
+        int more = workers.getInt(key);
+        if (more > 0) {
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.workers.more", more)));
+        }
+    }
+
+    private static List<Component> readTexts(RegistryAccess access, ListTag list) {
+        List<Component> out = new ArrayList<>();
+        for (Tag each : list) {
+            if (each instanceof CompoundTag entry && entry.contains("t")) {
+                out.add(Pages.readText(access, entry.get("t")));
+            }
+        }
+        return out;
+    }
+
+    private void section(String key) {
+        UIElement heading = Rows.heading(Component.translatable("folkways.facility_detail." + key));
+        Tokens.name(heading, "folkways.facility_detail." + key);
+        content.addChildren(heading);
+    }
+
+    private static Label line(String key, Component value) {
+        Label label = Rows.text(Component.empty()
+            .append(Component.translatable("folkways.facility_detail." + key).copy()
+                .withColor(Rows.QUIET & 0xFFFFFF))
+            .append(" ").append(value));
+        Tokens.name(label, "folkways.facility_detail." + key);
+        return label;
+    }
+
+    private void addLines(List<Line> lines, int ink) {
+        UIElement box = Rows.page();
+        box.layout(layout -> layout.gapAll(2));
+        for (Line line : lines) {
+            CardLines.of(line, ink).forEach(box::addChildren);
+        }
+        if (!box.getChildren().isEmpty()) {
+            content.addChildren(box);
+        }
+    }
+
+    private static Component join(List<Component> parts, String delimiter) {
+        MutableComponent joined = Component.empty();
+        for (int index = 0; index < parts.size(); index++) {
+            if (index > 0) {
+                joined.append(delimiter);
+            }
+            joined.append(parts.get(index).copy().withColor(Rows.INK & 0xFFFFFF));
+        }
+        return joined;
+    }
+}

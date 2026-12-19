@@ -5,6 +5,7 @@ import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.colony.api.ClaimRelease;
 import io.github.izakyl.folkways.core.colony.api.Closing;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
@@ -59,9 +61,41 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
         if (family == null || zone.cells().isEmpty()) {
             return List.of();
         }
+        Optional<VenueRead> read = read(level, zone, family);
+        if (read.isEmpty()) {
+            return VenueCardLines.unloaded(family);
+        }
+        VenueRead got = read.get();
+        return VenueCardLines.lines(family, got.evaluation(), got.display());
+    }
+
+    @Override
+    public FacilityDetail detail(Held held, ColonyView view) {
+        return held.zone().map(zone -> detailOf(view.level(), zone)).orElse(FacilityDetail.EMPTY);
+    }
+
+    private FacilityDetail detailOf(ServerLevel level, ZoneView zone) {
+        VenueFamily family = VenueFamilies.of(zone.delegation()).orElse(null);
+        if (family == null || zone.cells().isEmpty()) {
+            return FacilityDetail.EMPTY;
+        }
+        Optional<VenueRead> read = read(level, zone, family);
+        if (read.isEmpty()) {
+            return new FacilityDetail(Optional.empty(), Optional.empty(),
+                List.of(Line.text(Component.translatable("folkways.venue.card.unloaded"))), List.of());
+        }
+        VenueRead got = read.get();
+        return new FacilityDetail(Optional.of(got.display()), Optional.empty(),
+            VenueCardLines.exhibits(got.evaluation()), got.evaluation().traits().statuses());
+    }
+
+    private record VenueRead(VenueEvaluation evaluation, double display) {
+    }
+
+    private Optional<VenueRead> read(ServerLevel level, ZoneView zone, VenueFamily family) {
         Optional<VenueEvaluation> evaluated = surveys.evaluate(level, zone, family);
         if (evaluated.isEmpty()) {
-            return VenueCardLines.unloaded(family);
+            return Optional.empty();
         }
         VenueEvaluation evaluation = evaluated.get();
         BlockPos anchor = FacilityScenerySources.anchor(zone.cells());
@@ -72,7 +106,7 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
             published.add(sourceId);
         }
         double display = SceneryField.local(level.dimension(), anchor).display();
-        return VenueCardLines.lines(family, evaluation, display);
+        return Optional.of(new VenueRead(evaluation, display));
     }
 
     void closed(Closing why) {

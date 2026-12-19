@@ -68,6 +68,15 @@ public interface HoldingKind {
         return List.of();
     }
 
+    /**
+     * Extra read-only data the unified facility detail shell shows for this kind: its scenery or leisure value,
+     * exhibit or furnishing summary, and every trait level of its family. Called on demand only; a kind reuses its
+     * existing caches and returns {@link FacilityDetail#EMPTY} when it has nothing to add.
+     */
+    default FacilityDetail detail(Held held, ColonyView view) {
+        return FacilityDetail.EMPTY;
+    }
+
     /** Rings drawn around the held thing while it is shown, such as how far a post's guard sees. */
     default List<ZoneRing> rings(Held held, ColonyView view) {
         return List.of();
