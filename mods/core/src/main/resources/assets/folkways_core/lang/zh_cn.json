@@ -20,7 +20,6 @@
   "folkways.room.card.output": "主产出 ×%s",
   "folkways.activity.dig": "挖掘",
   "folkways.activity.place": "放置",
-
   "folkways.overhead.view": "视图",
   "folkways.overhead.lens.overlays": "标注",
   "folkways.overhead.lens.general": "常规",
@@ -1850,5 +1849,20 @@
   "folkways.debug.facility_memory.event": "  事件 %s 语气 %s 来源 %s 时间 %s 严重度 %s 次数 %s 参与者 %s 细节 %s",
   "folkways.debug.facility_memory.none": "这个殖民地没有已跟踪的设施记忆",
   "folkways.debug.facility_memory.no_colony": "这里没有殖民地",
-  "folkways.debug.facility_memory.truncated": "更多已跟踪设施已省略"
+  "folkways.debug.facility_memory.truncated": "更多已跟踪设施已省略",
+  "folkways.road.manual": "标记道路",
+  "folkways.road.influence.chip": "受 %s 处影响 · 服务 %s 处",
+  "folkways.road.influence.chip.detail": "来源：%s · 影响：%s",
+  "folkways.road.influence.none": "无",
+  "folkways.road.influence.separator": "、",
+  "folkways.road.influence.more": " 等 %s 处",
+  "folkways.district.tool.option.mark_roads": "标记道路",
+  "folkways.district.tool.option.mark_roads.tip": "在地面上拖动来标记道路；按住 Shift 或切到擦除可去掉标记",
+  "folkways.district.tool.hint.mark_roads": "标记道路",
+  "folkways.district.tool.status.marking_road": "标记 %s 格道路",
+  "folkways.district.tool.status.unmarking_road": "擦除标记 %s 格道路",
+  "folkways.district.tool.status.road": "道路标记 · 笔刷 %s",
+  "folkways.district.reason.not_marked": "那里没有标记道路",
+  "folkways.district.reason.not_loaded": "那片地面尚未加载",
+  "folkways.district.reason.road_too_large": "道路过大"
 }

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.izakyl.folkways.core.build.RoadMarks;
 import io.github.izakyl.folkways.core.build.draft.Face;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -68,6 +69,7 @@ final class DistrictDesk {
             case "paint" -> paint(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
             case "act" -> act(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
             case "subdistrict" -> answer(player, ask, subdistrict(player, colony.get(), body));
+            case "roads" -> answer(player, ask, roads(player, colony.get(), body));
             default -> answer(player, ask, refusal("invalid_arguments"));
         }
     }
@@ -206,7 +208,7 @@ final class DistrictDesk {
         return run(player, colony, PAINT, args).thenApplyAsync(reply -> {
             reply.addProperty("preview", preview);
             if (!preview && applied(reply)) {
-                reply.add("nearby", nearby(player, colony).get("districts"));
+                addNearby(reply, player, colony);
             }
             return reply;
         }, player.getServer());
@@ -214,9 +216,15 @@ final class DistrictDesk {
 
     private static CompletableFuture<JsonObject> act(ServerPlayer player, Colony colony, JsonObject body) {
         return run(player, colony, ACTION, body).thenApplyAsync(reply -> {
-            reply.add("nearby", nearby(player, colony).get("districts"));
+            addNearby(reply, player, colony);
             return reply;
         }, player.getServer());
+    }
+
+    private static void addNearby(JsonObject reply, ServerPlayer player, Colony colony) {
+        JsonObject near = nearby(player, colony);
+        reply.add("nearby", near.get("districts"));
+        reply.add("roadMarks", near.get("roadMarks"));
     }
 
     private static CompletableFuture<JsonObject> run(ServerPlayer player, Colony colony, String operation,
@@ -306,7 +314,39 @@ final class DistrictDesk {
         if (!applied) {
             reply.addProperty("reason", "not_in_district");
         }
-        reply.add("nearby", nearby(player, colony).get("districts"));
+        addNearby(reply, player, colony);
+        return reply;
+    }
+
+    // ------------------------------------------------------------------------------------------------ road marks
+
+    private static JsonObject roads(ServerPlayer player, Colony colony, JsonObject body) {
+        if (!body.has("cells") || !body.get("cells").isJsonPrimitive()
+                || body.get("cells").getAsString().isEmpty()) {
+            return refusal("invalid_arguments");
+        }
+        Set<Cell> cells = new java.util.HashSet<>();
+        for (String pair : body.get("cells").getAsString().split(";")) {
+            String[] parts = pair.split(",");
+            if (parts.length != 2 || cells.size() >= MOST_MARK_CELLS) {
+                return refusal("invalid_arguments");
+            }
+            try {
+                cells.add(new Cell(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])));
+            } catch (NumberFormatException unreadable) {
+                return refusal("invalid_arguments");
+            }
+        }
+        boolean erase = body.has("erase") && body.get("erase").getAsJsonPrimitive().isBoolean()
+            && body.get("erase").getAsBoolean();
+        RoadMarks.Outcome outcome = RoadMarks.paint(player.serverLevel(), colony, cells, erase);
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", outcome.applied());
+        if (!outcome.applied()) {
+            reply.addProperty("reason", outcome.reason().isEmpty() ? "refused" : outcome.reason());
+        }
+        outcome.road().ifPresent(id -> reply.addProperty("road", id.toString()));
+        addNearby(reply, player, colony);
         return reply;
     }
 
@@ -441,8 +481,14 @@ final class DistrictDesk {
             view.add("maintenance", status.maintenance());
             districts.add(view);
         }
+        JsonArray roadMarks = new JsonArray();
+        RoadMarks.cells(colony, player.level().dimension().location()).forEach(cell -> {
+            roadMarks.add(cell.x());
+            roadMarks.add(cell.z());
+        });
         JsonObject reply = new JsonObject();
         reply.add("districts", districts);
+        reply.add("roadMarks", roadMarks);
         return reply;
     }
 

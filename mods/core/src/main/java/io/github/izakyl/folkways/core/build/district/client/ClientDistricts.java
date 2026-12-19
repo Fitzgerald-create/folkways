@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -43,6 +44,7 @@ public final class ClientDistricts {
     private static boolean realizes;
     private static boolean acts;
     private static List<DistrictData.Plan> near = List.of();
+    private static Set<Long> roadMarks = Set.of();
     private static long told;
 
     private ClientDistricts() {
@@ -75,6 +77,11 @@ public final class ClientDistricts {
 
     static List<DistrictData.Plan> near() {
         return near;
+    }
+
+    /** The ground columns marked as road by the player, packed as x and z pairs. */
+    static Set<Long> roadMarks() {
+        return roadMarks;
     }
 
     /** Changes whenever the districts near by are told again. */
@@ -130,10 +137,16 @@ public final class ClientDistricts {
                 realizes = reply.has("realize") && reply.get("realize").getAsBoolean();
                 acts = reply.has("actions") && reply.get("actions").getAsBoolean();
             }
-            case "nearby" -> told(reply.get("districts"));
+            case "nearby" -> {
+                told(reply.get("districts"));
+                toldRoadMarks(reply.get("roadMarks"));
+            }
             default -> {
                 if (reply.has("nearby")) {
                     told(reply.get("nearby"));
+                }
+                if (reply.has("roadMarks")) {
+                    toldRoadMarks(reply.get("roadMarks"));
                 }
             }
         }
@@ -151,6 +164,19 @@ public final class ClientDistricts {
         districts.getAsJsonArray().forEach(element ->
             DistrictData.plan(element, Optional.empty()).filter(plan -> plan.id().isPresent()).ifPresent(read::add));
         near = List.copyOf(read);
+        told++;
+    }
+
+    private static void toldRoadMarks(JsonElement marks) {
+        if (marks == null || !marks.isJsonArray()) {
+            return;
+        }
+        java.util.Set<Long> read = new java.util.HashSet<>();
+        var array = marks.getAsJsonArray();
+        for (int at = 0; at + 1 < array.size(); at += 2) {
+            read.add(Cells.of(array.get(at).getAsInt(), array.get(at + 1).getAsInt()));
+        }
+        roadMarks = java.util.Set.copyOf(read);
         told++;
     }
 
@@ -194,6 +220,7 @@ public final class ClientDistricts {
         WAITING.clear();
         kinds = List.of();
         near = List.of();
+        roadMarks = Set.of();
         kindsAsked = false;
         previews = false;
         realizes = false;

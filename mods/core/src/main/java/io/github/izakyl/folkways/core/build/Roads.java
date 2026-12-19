@@ -51,10 +51,10 @@ public final class Roads {
      * network), the district it belongs to if any, its display name and district kind, the crowd tuning fields and
      * its geometry, coverage and surface cells.
      */
-    public record Road(UUID id, Optional<UUID> district, boolean network, ResourceKey<Level> dimension,
-            String label, Optional<ResourceLocation> districtKind, String tier, double width, boolean resolvable,
-            String unresolvedReason, BlockPos site, List<Segment> segments, Set<BlockPos> cover,
-            Set<BlockPos> surface) {
+    public record Road(UUID id, Optional<UUID> district, boolean network, boolean marked,
+            ResourceKey<Level> dimension, String label, Optional<ResourceLocation> districtKind, String tier,
+            double width, boolean resolvable, String unresolvedReason, BlockPos site, List<Segment> segments,
+            Set<BlockPos> cover, Set<BlockPos> surface) {
 
         public Road {
             Objects.requireNonNull(id, "id");
@@ -71,7 +71,7 @@ public final class Roads {
         }
     }
 
-    private record Signature(long buildings, long districts, int segmentLength) {
+    private record Signature(long buildings, long districts, long roadMarks, int segmentLength) {
     }
 
     private record Cached(Signature signature, List<Road> roads) {
@@ -96,7 +96,8 @@ public final class Roads {
     /** All roads of the colony, cut to the given segment length; cached against what it read. */
     public static synchronized List<Road> of(Colony colony, int segmentLength) {
         int cut = Math.max(1, segmentLength);
-        Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony), cut);
+        Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
+            colony.keptRevision(RoadMarks.ID), cut);
         Cached cached = CACHE.get(colony);
         if (cached != null && cached.signature().equals(signature)) {
             return cached.roads();
@@ -161,7 +162,7 @@ public final class Roads {
             Key key = new Key(id, dimension);
             Builder builder = builders.get(key);
             if (builder == null) {
-                builder = new Builder(id, owner, network, dimension, network ? "" : building.name(), kind,
+                builder = new Builder(id, owner, network, false, dimension, network ? "" : building.name(), kind,
                     building.anchor().cell());
                 builders.put(key, builder);
             }
@@ -208,7 +209,7 @@ public final class Roads {
             UUID id = networkId(district.id());
             Key key = new Key(id, dimension);
             Builder builder = builders.computeIfAbsent(key, ignored -> new Builder(id, Optional.of(district.id()),
-                true, dimension, "", Optional.of(district.kind()), null));
+                true, false, dimension, "", Optional.of(district.kind()), null));
             if (builder.site == null) {
                 builder.site = network.keySet().stream().min(BlockPos::compareTo).orElse(null);
             }
@@ -222,6 +223,29 @@ public final class Roads {
                 builder.segments.addAll(cut(sample, segmentLength));
                 builder.cover.addAll(sampleCover(sample));
             }
+        }
+        for (RoadMarks.MarkedRoad marked : RoadMarks.all(colony)) {
+            ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, marked.dimension());
+            UUID id = marked.id();
+            Key key = new Key(id, dimension);
+            Builder builder = new Builder(id, Optional.empty(), false, true, dimension, "", Optional.empty(), null);
+            List<RoadMarks.Point> points = marked.cells().stream()
+                .sorted(Comparator.comparingInt(RoadMarks.Point::x).thenComparingInt(RoadMarks.Point::z))
+                .toList();
+            for (RoadMarks.Point point : points) {
+                BlockPos block = new BlockPos(point.x(), point.y(), point.z());
+                if (builder.site == null) {
+                    builder.site = block;
+                }
+                builder.surface.add(block);
+                builder.cover.add(block);
+                builder.cover.add(block.above());
+                builder.cover.add(block.below());
+            }
+            builder.tier = "marked";
+            builder.label = "";
+            manualSegments(builder, points, segmentLength);
+            builders.put(key, builder);
         }
         List<Road> roads = new ArrayList<>(builders.size());
         for (Builder builder : builders.values()) {
@@ -324,6 +348,73 @@ public final class Roads {
      * Splits the parent-to-child streets into single-child chains. A branch ends a chain; the child starting each
      * branch is picked up in the second pass, so every edge is walked once.
      */
+    /**
+     * Cuts a manual road mark into centreline segments: the marked columns are walked as four-neighbour chains,
+     * roots and leftovers starting their own chain, and a single isolated column gets a short segment so the road
+     * stays resolvable for the crowd plan.
+     */
+    private static void manualSegments(Builder builder, List<RoadMarks.Point> points, int segmentLength) {
+        Map<DistrictPlan.Cell, Integer> heights = new LinkedHashMap<>();
+        for (RoadMarks.Point point : points) {
+            heights.put(new DistrictPlan.Cell(point.x(), point.z()), point.y());
+        }
+        Set<DistrictPlan.Cell> cells = new TreeSet<>(heights.keySet());
+        Map<DistrictPlan.Cell, List<DistrictPlan.Cell>> neighbours = new HashMap<>();
+        for (DistrictPlan.Cell cell : cells) {
+            List<DistrictPlan.Cell> near = new ArrayList<>();
+            for (int[] step : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                DistrictPlan.Cell next = new DistrictPlan.Cell(cell.x() + step[0], cell.z() + step[1]);
+                if (heights.containsKey(next)) {
+                    near.add(next);
+                }
+            }
+            near.sort(Comparator.naturalOrder());
+            neighbours.put(cell, near);
+        }
+        Set<DistrictPlan.Cell> visited = new HashSet<>();
+        List<List<DistrictPlan.Cell>> chains = new ArrayList<>();
+        for (DistrictPlan.Cell root : cells) {
+            if (neighbours.get(root).size() <= 1 && !visited.contains(root)) {
+                walkManual(root, neighbours, visited, chains);
+            }
+        }
+        for (DistrictPlan.Cell root : cells) {
+            if (!visited.contains(root)) {
+                walkManual(root, neighbours, visited, chains);
+            }
+        }
+        for (List<DistrictPlan.Cell> chain : chains) {
+            List<Vec3> sample = new ArrayList<>(chain.size());
+            if (chain.size() == 1) {
+                DistrictPlan.Cell only = chain.getFirst();
+                double y = heights.get(only) + 0.1D;
+                sample.add(new Vec3(only.x() + 0.25D, y, only.z() + 0.5D));
+                sample.add(new Vec3(only.x() + 0.75D, y, only.z() + 0.5D));
+            } else {
+                for (DistrictPlan.Cell cell : chain) {
+                    sample.add(new Vec3(cell.x() + 0.5D, heights.get(cell) + 0.1D, cell.z() + 0.5D));
+                }
+            }
+            builder.segments.addAll(cut(sample, segmentLength));
+            builder.cover.addAll(sampleCover(sample));
+        }
+    }
+
+    private static void walkManual(DistrictPlan.Cell start, Map<DistrictPlan.Cell, List<DistrictPlan.Cell>> neighbours,
+            Set<DistrictPlan.Cell> visited, List<List<DistrictPlan.Cell>> chains) {
+        List<DistrictPlan.Cell> chain = new ArrayList<>();
+        DistrictPlan.Cell at = start;
+        while (at != null && visited.add(at)) {
+            chain.add(at);
+            List<DistrictPlan.Cell> next = neighbours.getOrDefault(at, List.of()).stream()
+                .filter(cell -> !visited.contains(cell)).toList();
+            at = next.size() == 1 ? next.getFirst() : null;
+        }
+        if (!chain.isEmpty()) {
+            chains.add(List.copyOf(chain));
+        }
+    }
+
     private static List<List<BlockPos>> chains(Map<BlockPos, SurfaceRoads.Street> streets) {
         Map<BlockPos, List<BlockPos>> children = new HashMap<>();
         Set<BlockPos> roots = new TreeSet<>(BlockPos::compareTo);
@@ -395,6 +486,7 @@ public final class Roads {
         final UUID id;
         final Optional<UUID> district;
         final boolean network;
+        final boolean marked;
         final ResourceKey<Level> dimension;
         String label;
         Optional<ResourceLocation> districtKind;
@@ -406,11 +498,12 @@ public final class Roads {
         final Set<BlockPos> surface = new HashSet<>();
         String unresolvedReason = "";
 
-        Builder(UUID id, Optional<UUID> district, boolean network, ResourceKey<Level> dimension, String label,
-                Optional<ResourceLocation> districtKind, BlockPos site) {
+        Builder(UUID id, Optional<UUID> district, boolean network, boolean marked,
+                ResourceKey<Level> dimension, String label, Optional<ResourceLocation> districtKind, BlockPos site) {
             this.id = id;
             this.district = district;
             this.network = network;
+            this.marked = marked;
             this.dimension = dimension;
             this.label = label == null ? "" : label;
             this.districtKind = districtKind == null ? Optional.empty() : districtKind;
@@ -432,8 +525,8 @@ public final class Roads {
             }
             String reason = resolvable ? "" : (unresolvedReason.isEmpty() ? "no_geometry" : unresolvedReason);
             BlockPos at = site == null ? BlockPos.ZERO : site;
-            return new Road(id, district, network, dimension, label, districtKind, tier, width, resolvable, reason,
-                at, indexed, cover, surface);
+            return new Road(id, district, network, marked, dimension, label, districtKind, tier, width, resolvable,
+                reason, at, indexed, cover, surface);
         }
     }
 }

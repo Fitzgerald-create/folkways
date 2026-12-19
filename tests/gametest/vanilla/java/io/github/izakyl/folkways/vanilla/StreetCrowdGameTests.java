@@ -400,10 +400,15 @@ public final class StreetCrowdGameTests {
         Operating operating = Operations.find(colony, recorded.id()).orElseThrow();
         helper.assertValueEqual(operating.kind(), BuildContent.ID, "the old road still has a colony book card");
         List<Line> lines = operating.facility().lines(level, Map.of());
-        helper.assertTrue(lines.size() == 1 && lines.getFirst() instanceof Line.Text text
+        helper.assertTrue(!lines.isEmpty() && lines.getFirst() instanceof Line.Text text
             && text.component().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents marked
             && marked.getKey().equals("folkways.street.unresolved"),
             "the old road card says it is unresolved: " + lines);
+        helper.assertTrue(lines.stream().anyMatch(line -> line instanceof Line.Chips chips
+            && chips.chips().stream().anyMatch(chip -> chip.title().getContents()
+                instanceof net.minecraft.network.chat.contents.TranslatableContents title
+                && title.getKey().equals("folkways.road.influence.chip"))),
+            "the old road card carries the influence chip: " + lines);
         helper.assertTrue(operating.setParameter("street_crowd", new Value.Text("reduced")).isEmpty(),
             "the old road still accepts a policy choice");
         helper.assertValueEqual(StreetCrowdPolicies.of(colony, recorded.id()), StreetCrowdPolicy.REDUCED,

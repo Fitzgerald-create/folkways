@@ -53,6 +53,8 @@ final class DistrictOverlay {
     private static final float[] WARNING = {1.0F, 0.29F, 0.22F};
     private static final int WARNING_TEXT = 0xFFFF8876;
     private static final float[] ROAD = {0.62F, 0.60F, 0.55F};
+    /** The outline of the ground the player marked as road; lifted so it reads on grass, sand or snow. */
+    private static final float[] MARKED_ROAD = {0.92F, 0.80F, 0.52F};
     private static final float[] CONNECTION = {0.98F, 0.74F, 0.30F};
     private static final int BED = 0x80000000;
     private static final int LABEL = 0xFFF0EEE6;
@@ -203,6 +205,9 @@ final class DistrictOverlay {
                 }
                 crossings(ground.with(plan), pose, fills, plan, 0.45F);
             }
+            for (long cell : ClientDistricts.roadMarks()) {
+                topMark(ground, pose, fills, cell, ROAD, 0.16F, 0.08D, true);
+            }
         }
         if (tool) {
             float[] tint = drawing.drawingErase() ? RED : WHITE;
@@ -254,6 +259,9 @@ final class DistrictOverlay {
                     float alpha = picked ? 0.8F : troubled(lot.state()) ? 0.7F : 0.3F;
                     lot(ground.with(plan), pose, lines, lot, rgb(stateColor(lot.state())), alpha, picked);
                 }
+            }
+            for (long cell : ClientDistricts.roadMarks()) {
+                topMark(ground, pose, lines, cell, MARKED_ROAD, 0.9F, 0.08D, false);
             }
         }
         if (tool) {
@@ -433,17 +441,19 @@ final class DistrictOverlay {
     private static void cursor(PoseStack pose, VertexConsumer lines, DistrictTool tool, boolean warning) {
         var hovered = tool.hovered();
         var kind = tool.kind();
-        if (hovered.isEmpty() || kind.isEmpty()) {
+        boolean road = tool.roadMarking();
+        if (hovered.isEmpty() || (kind.isEmpty() && !road)) {
             return;
         }
         boolean marking = tool.marking();
+        boolean lined = !marking && !road && kind.get().drawnAsLine();
         Set<SurfaceCell> next = new HashSet<>();
-        if (!marking && kind.get().drawnAsLine() && !tool.points().isEmpty()) {
+        if (lined && !tool.points().isEmpty()) {
             next.addAll(Cells.surfaceLine(List.of(tool.points().getLast(), hovered.get()), tool.width()));
         } else {
-            Cells.surfaceBrush(next, hovered.get(), kind.get().drawnAsLine() && !marking ? tool.width() : tool.brush());
+            Cells.surfaceBrush(next, hovered.get(), lined ? tool.width() : tool.brush());
         }
-        boolean erase = marking ? tool.erasing() || Screen.hasShiftDown() : tool.erasing();
+        boolean erase = marking || road ? tool.erasing() || Screen.hasShiftDown() : tool.erasing();
         outline(pose, lines, next, false, warning ? WARNING : erase ? RED : WHITE, warning ? 1.0F : 0.9F);
     }
 

@@ -73,6 +73,7 @@ public final class StreetCrowdPlans {
         CACHE.clear();
         Roads.forget();
         StreetCrowdPolicies.forget();
+        FacilityInfluences.forgetAll();
     }
 
     private static Computed compute(ServerLevel level, Colony colony, StreetCrowdSettings settings,

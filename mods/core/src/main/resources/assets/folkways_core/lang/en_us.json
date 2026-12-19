@@ -20,7 +20,6 @@
   "folkways.room.card.output": "Main output ×%s",
   "folkways.activity.dig": "Digging",
   "folkways.activity.place": "Placing",
-
   "folkways.overhead.view": "View",
   "folkways.overhead.lens.overlays": "Overlays",
   "folkways.overhead.lens.general": "General",
@@ -1850,5 +1849,20 @@
   "folkways.debug.facility_memory.event": "  event %s tone %s source %s at %s severity %s count %s participants %s detail %s",
   "folkways.debug.facility_memory.none": "No tracked facility memory in this colony",
   "folkways.debug.facility_memory.no_colony": "No colony here",
-  "folkways.debug.facility_memory.truncated": "More tracked facilities omitted"
+  "folkways.debug.facility_memory.truncated": "More tracked facilities omitted",
+  "folkways.road.manual": "Marked road",
+  "folkways.road.influence.chip": "Influenced by %s · Serves %s",
+  "folkways.road.influence.chip.detail": "In: %s · Out: %s",
+  "folkways.road.influence.none": "None",
+  "folkways.road.influence.separator": ", ",
+  "folkways.road.influence.more": " +%s more",
+  "folkways.district.tool.option.mark_roads": "Mark roads",
+  "folkways.district.tool.option.mark_roads.tip": "Drag anywhere on the ground to mark road; Shift or Erase removes marks",
+  "folkways.district.tool.hint.mark_roads": "Mark a road",
+  "folkways.district.tool.status.marking_road": "Marking %s road cells",
+  "folkways.district.tool.status.unmarking_road": "Unmarking %s road cells",
+  "folkways.district.tool.status.road": "Road marks · brush %s",
+  "folkways.district.reason.not_marked": "No road is marked there",
+  "folkways.district.reason.not_loaded": "That ground is not loaded",
+  "folkways.district.reason.road_too_large": "Road too large"
 }

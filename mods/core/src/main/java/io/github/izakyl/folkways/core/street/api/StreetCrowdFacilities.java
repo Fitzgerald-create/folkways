@@ -99,6 +99,9 @@ public final class StreetCrowdFacilities {
 
         @Override
         public Component title() {
+            if (road.marked()) {
+                return Component.translatable("folkways.road.manual");
+            }
             if (road.network() && road.districtKind().isPresent()) {
                 ResourceLocation kind = road.districtKind().get();
                 return Component.translatableWithFallback(DistrictContents.titleKey(kind), kind.getPath());
@@ -132,7 +135,42 @@ public final class StreetCrowdFacilities {
             if (!road.resolvable()) {
                 lines.add(Line.text(Component.translatable("folkways.street.unresolved")));
             }
+            if (level != null) {
+                FacilityInfluences.Report report = FacilityInfluences.of(level, colony, road.id());
+                long incoming = report.incoming().stream()
+                    .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().count();
+                long outgoing = report.outgoing().stream()
+                    .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().count();
+                lines.add(Line.chip(Component.translatable("folkways.road.influence.chip", incoming, outgoing),
+                    Component.translatable("folkways.road.influence.chip.detail",
+                        names(report.incoming()), names(report.outgoing())),
+                    Line.Tone.NEUTRAL));
+            }
             return List.copyOf(lines);
+        }
+
+        /** The bounded names of the facilities on one side of the influence chip, for its hover detail. */
+        private Component names(List<FacilityInfluences.Influence> influences) {
+            List<UUID> unique = influences.stream()
+                .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().limit(4).toList();
+            if (unique.isEmpty()) {
+                return Component.translatable("folkways.road.influence.none");
+            }
+            net.minecraft.network.chat.MutableComponent listed = Component.empty();
+            for (int at = 0; at < unique.size(); at++) {
+                if (at > 0) {
+                    listed.append(Component.translatable("folkways.road.influence.separator"));
+                }
+                UUID other = unique.get(at);
+                listed.append(Operations.find(colony, other).map(Operating::title)
+                    .orElseGet(() -> Component.literal(other.toString().substring(0, 8))));
+            }
+            long total = influences.stream()
+                .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().count();
+            if (total > unique.size()) {
+                listed.append(Component.translatable("folkways.road.influence.more", total - unique.size()));
+            }
+            return listed;
         }
 
         @Override
