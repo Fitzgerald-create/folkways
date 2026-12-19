@@ -50,6 +50,16 @@ public final class SocialTextPools {
         return fallback == null ? List.of() : fallback;
     }
 
+    /** The preset entries of one pool in registration order, without mutating the registry. */
+    public static synchronized List<SocialTextEntry> entries(ResourceLocation topic, SocialVoice voice,
+            ResourceLocation tone, String language) {
+        Objects.requireNonNull(topic, "topic");
+        Objects.requireNonNull(voice, "voice");
+        Objects.requireNonNull(tone, "tone");
+        Objects.requireNonNull(language, "language");
+        return List.copyOf(pool(topic, voice, tone, language));
+    }
+
     /** Tones that have at least one preset line for this topic, voice and language. */
     public static synchronized Set<ResourceLocation> tones(ResourceLocation topic, SocialVoice voice,
             String language) {

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "kind_states": {
+    "busy": "busy",
+    "idle": "idle",
+    "incident": "incident",
+    "staff": "staff_change"
+  },
+  "detail_states": {
+    "folkways_vanilla:planting": "planting",
+    "folkways_vanilla:harvesting": "harvest",
+    "folkways_vanilla:replanting": "replanting",
+    "folkways_vanilla:logging": "logging",
+    "folkways_vanilla:feed_low": "feed_low",
+    "folkways_vanilla:rich_vein": "rich_vein",
+    "folkways_vanilla:good_catch": "good_catch",
+    "folkways_vanilla:slow_catch": "slow_catch",
+    "folkways_vanilla:calf_boom": "calf_boom",
+    "folkways_vanilla:just_repaired": "just_repaired"
+  }
+}

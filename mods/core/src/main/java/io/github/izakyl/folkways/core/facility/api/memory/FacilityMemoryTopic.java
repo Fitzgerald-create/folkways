@@ -11,7 +11,8 @@ import net.minecraft.resources.ResourceLocation;
  * free text, no heard state and no per-resident knowledge; nothing here is persisted or written back.
  */
 public record FacilityMemoryTopic(UUID facility, ResourceLocation facilityKind, FacilityMemoryKind kind,
-        FacilityMemoryTone tone, long at, ResourceLocation source, List<UUID> participants, long expiresAt) {
+        FacilityMemoryTone tone, long at, ResourceLocation source, List<UUID> participants, long expiresAt,
+        String activeTag) {
 
     public FacilityMemoryTopic {
         Objects.requireNonNull(facility, "facility");
@@ -23,6 +24,10 @@ public record FacilityMemoryTopic(UUID facility, ResourceLocation facilityKind, 
         }
         Objects.requireNonNull(source, "source");
         participants = List.copyOf(Objects.requireNonNull(participants, "participants"));
+        Objects.requireNonNull(activeTag, "activeTag");
+        if (!FacilityActiveTag.valid(facilityKind, activeTag)) {
+            throw new IllegalArgumentException("unknown facility active tag " + facilityKind + " / " + activeTag);
+        }
     }
 
     public boolean expired(long now) {

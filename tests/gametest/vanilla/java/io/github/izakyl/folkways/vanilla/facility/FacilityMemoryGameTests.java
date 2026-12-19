@@ -385,22 +385,19 @@ public final class FacilityMemoryGameTests {
             FacilityMemory.activityStarted(colony, farm, FarmingContent.PLOT, now);
             Optional<Line> single = FacilityMemoryCard.lines(colony, farm, FarmingContent.PLOT, level);
             helper.assertTrue(single.isPresent(), "a facility with a recent event shows its line");
-            helper.assertValueEqual(cardKey(single.get()), "folkways.facility_memory.card.busy",
-                "one summary renders one typed sentence");
+            helper.assertTrue(cardKey(single.get()).startsWith("folkways.facility_text.farm.busy.card."),
+                "busy active tag renders one neutral card preset line");
 
             helper.assertTrue(FacilityMemory.sink(colony).report(farm, new FacilityMemoryEvent(
                 FacilityMemoryKind.INCIDENT, FacilityMemoryTone.NEGATIVE, FacilityMemory.WORK_ACTIVITY_SOURCE,
                 now, 1, 1, List.of(), Optional.empty())), "incident reported");
-            Optional<Line> pair = FacilityMemoryCard.lines(colony, farm, FarmingContent.PLOT, level);
-            helper.assertTrue(pair.isPresent(), "two summaries render one line");
-            TranslatableContents contents = (TranslatableContents) cardComponent(pair.get()).getContents();
-            helper.assertValueEqual(contents.getKey(), "folkways.facility_memory.card.pair",
-                "two summaries join with the pair sentence");
-            helper.assertValueEqual(contents.getArgs().length, 2, "pair carries two typed sentences");
-            helper.assertValueEqual(((TranslatableContents) ((Component) contents.getArgs()[0]).getContents())
-                .getKey(), "folkways.facility_memory.card.incident", "heavier incident leads the pair");
-            helper.assertValueEqual(((TranslatableContents) ((Component) contents.getArgs()[1]).getContents())
-                .getKey(), "folkways.facility_memory.card.busy", "busy follows the incident");
+            Optional<Line> specific = FacilityMemoryCard.lines(colony, farm, FarmingContent.PLOT, level);
+            helper.assertTrue(specific.isPresent(), "specific active tag still renders one line");
+            TranslatableContents contents = (TranslatableContents) cardComponent(specific.get()).getContents();
+            helper.assertTrue(contents.getKey().startsWith("folkways.facility_text.farm.incident.card."),
+                "specific incidence beats busy fallback and replaces the line");
+            helper.assertValueEqual(contents.getArgs().length, 0,
+                "one active tag renders one preset sentence only");
 
             Map<FacilityMemoryKind, FacilityMemorySettings.Category> disabled = new EnumMap<>(
                 FacilityMemoryKind.class);
@@ -414,8 +411,8 @@ public final class FacilityMemoryGameTests {
                 now, 1, 1, List.of(), Optional.empty())), "a disabled category refuses new events");
             Optional<Line> masked = FacilityMemoryCard.lines(colony, farm, FarmingContent.PLOT, level);
             helper.assertTrue(masked.isPresent(), "remaining category still shows");
-            helper.assertValueEqual(cardKey(masked.get()), "folkways.facility_memory.card.busy",
-                "a disabled negative category drops out of the line");
+            helper.assertTrue(cardKey(masked.get()).startsWith("folkways.facility_text.farm.busy.card."),
+                "a disabled negative category drops the incident tag back to busy");
             FacilityMemorySettings.reset();
 
             List<ResourceLocation> tracked = List.of(FarmingContent.PLOT, PastureContent.PASTURE, MineContent.ID,

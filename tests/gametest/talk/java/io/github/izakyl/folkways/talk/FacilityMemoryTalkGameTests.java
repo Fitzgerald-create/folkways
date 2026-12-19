@@ -117,8 +117,12 @@ public final class FacilityMemoryTalkGameTests {
             helper.assertTrue(exchange.isPresent(), "participant speaks from a real facility status");
             SocialSpeech speech = exchange.orElseThrow().speech();
             helper.assertValueEqual(speech.voice(), SocialVoice.PARTICIPANT, "participant first-person voice");
-            helper.assertValueEqual(speech.line().key(), "folkways_test.facility.farm.part.1",
-                "participant pool line only, never mixed with hearsay");
+            String participantKey = speech.line().key();
+            helper.assertTrue("folkways_test.facility.farm.part.1".equals(participantKey)
+                || participantKey.startsWith("folkways.facility_text.farm.busy.participant."),
+                "participant pool line only, never mixed with hearsay: " + participantKey);
+            helper.assertTrue(!participantKey.contains(".heard.") && !participantKey.contains(".card."),
+                "participant voice never draws hearsay or card lines");
             helper.assertValueEqual(speech.topic().id(), farmTopic, "speech carries the facility topic");
 
             List<ColonyTopics.Selected> selected = TalkBridge.selected(exchange.orElseThrow(), now);
@@ -152,8 +156,12 @@ public final class FacilityMemoryTalkGameTests {
             helper.assertTrue(heard.isPresent(), "non-participant speaks from a real facility status");
             helper.assertValueEqual(heard.orElseThrow().speech().voice(), SocialVoice.NON_PARTICIPANT,
                 "non-participant hearsay voice");
-            helper.assertValueEqual(heard.orElseThrow().speech().line().key(),
-                "folkways_test.facility.farm.heard.1", "hearsay pool line only, never mixed with first-person");
+            String heardKey = heard.orElseThrow().speech().line().key();
+            helper.assertTrue("folkways_test.facility.farm.heard.1".equals(heardKey)
+                || heardKey.startsWith("folkways.facility_text.farm.busy.heard."),
+                "hearsay pool line only, never mixed with first-person: " + heardKey);
+            helper.assertTrue(!heardKey.contains(".participant.") && !heardKey.contains(".card."),
+                "hearsay voice never draws participant or card lines");
             helper.assertTrue(memoryBefore.equals(colony.kept(FacilityMemory.OWNER)),
                 "hearsay speech creates no heard state or memory");
         } finally {

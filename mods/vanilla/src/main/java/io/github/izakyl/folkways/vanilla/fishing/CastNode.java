@@ -1,5 +1,11 @@
 package io.github.izakyl.folkways.vanilla.fishing;
 
+import io.github.izakyl.folkways.core.colony.api.Colonies;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryEvent;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryKind;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTone;
+import io.github.izakyl.folkways.core.resident.api.Bodies;
 import io.github.izakyl.folkways.core.work.support.WorkerTopics;
 import io.github.izakyl.folkways.core.work.api.Amount;
 import io.github.izakyl.folkways.core.work.api.Ending;
@@ -27,6 +33,7 @@ import io.github.izakyl.folkways.core.output.api.OutputModifier;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryContent;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
 import java.util.List;
@@ -142,6 +149,15 @@ final class CastNode implements Node {
                 FacilityEffects.premiumChanceModifiers());
             batch = batch.roll(roll, level.random);
             products.addAll(batch.stacks());
+            if (facility.isPresent() && batch.units().stream().anyMatch(OutputBatch.Unit::highTier)) {
+                UUID facilityId = facility.get();
+                UUID catcher = who.resident().id();
+                Bodies.of(who.body()).flatMap(owner -> owner.colonyId())
+                    .flatMap(id -> Colonies.of(level.getServer(), id)).ifPresent(colony ->
+                        FacilityMemory.report(colony, facilityId, new FacilityMemoryEvent(FacilityMemoryKind.CUSTOM,
+                            FacilityMemoryTone.POSITIVE, FacilityMemoryContent.FISH_CATCH, level.getGameTime(), 1,
+                            1, List.of(catcher), Optional.of(FacilityMemoryContent.GOOD_CATCH))));
+            }
         }
         if (level.random.nextDouble() < who.effects().value(FishingContent.TREASURE_CHANCE)) {
             products.addAll(WaterLoot.discoveries(level, params));

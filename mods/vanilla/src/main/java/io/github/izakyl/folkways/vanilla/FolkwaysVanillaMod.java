@@ -18,6 +18,7 @@ import io.github.izakyl.folkways.vanilla.create.rail.RailPlugin;
 import io.github.izakyl.folkways.vanilla.create.rail.domain.RailPackets;
 import io.github.izakyl.folkways.vanilla.epicfight.ResidentEpicFightIntegration;
 import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryContent;
+import io.github.izakyl.folkways.vanilla.facility.FacilityTextContent;
 import io.github.izakyl.folkways.vanilla.golems.GolemWork;
 import io.github.izakyl.folkways.vanilla.machine.VanillaMachines;
 import io.github.izakyl.folkways.vanilla.pasture.PastureFeedGuard;
@@ -41,6 +42,7 @@ public final class FolkwaysVanillaMod {
         VanillaUpgrades.register();
         VanillaFacilityCatalog.install();
         FacilityMemoryContent.install();
+        FacilityTextContent.install();
         VanillaMachines.install();
         PathProbes.install(ResidentPathNavigation::new);
         FacilityEngagements.install();

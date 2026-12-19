@@ -599,7 +599,8 @@ is no load-time or per-tick full rescan, no heard/source/propagation table and n
 pools skip speaking instead of generating text, and the last line per speaker and pool is avoided in memory only.
 `preference_weight` and `familiarity_weight` optionally read W40 preference and W39 familiarity as soft readiness
 weights without changing either system. The built-in text source reuses the existing talk templates in the optional
-talk host; work-form and facility-status topics stay silent until a later text library registers pools for them.
+talk host; the W45 facility text library registers the facility-status pools described below, while work-form
+stays silent.
 The bundled file keeps every switch off and every value at the conservative default.
 
 Facility recent memory tuning (M27) lives at `data/<ns>/folkways/facility_memory/config.json` and reloads with
@@ -621,10 +622,11 @@ text, and are reported through `FacilityMemorySink` / `FacilityMemorySource` or 
 a load-time or per-tick full rescan. Busy and idle derive from real work activity with low weight; incident has no
 source and generates nothing; output stays unwired from M21 and reports that it requires an output baseline; staff
 reports that it has no reliable source; `FacilityMemoryStatus` explains every kind's source and reason. Only the
-five tracked production facilities add a recent-status line of one or two typed sentences to their card, and a
-facility with no event, an untracked kind and scenery/leisure venues stay blank without inventing a state. The
-optional kept-bag entry is the only added persisted data: the save format rises to version 28 with an empty
-migration step and saves without the entry read as an empty memory.
+five tracked production facilities add one recent-status line to their card, chosen on demand from the shipped
+neutral card preset pool by the facility's single W45 activeTag (see below); a facility with no activeTag, an
+untracked kind and scenery/leisure venues stay blank without inventing a state. The optional kept-bag entry is the
+only added persisted data: the save format rises to version 28 with an empty migration step and saves without the
+entry read as an empty memory.
 
 Facility recent-status talk tuning (M28) lives at `data/<ns>/folkways/facility_memory/talk.json` and reloads with
 data packs; invalid files are logged, reported in `FacilityMemoryTalkSettings.diagnostics()` (code
@@ -638,13 +640,43 @@ without adding a speech system, network packet or protocol field. Each conversat
 status; the same facility respects its in-memory cooldown, and a recent `ColonyTopics` event for the same facility
 dedupes the mention. No proximity to the facility is required. Where a pooled line exists, participants speak in the
 first-person voice and uninvolved residents in the hearsay voice chosen by W42; pools never mix, and with no pooled
-line (the shipped state until W45 supplies the text library) the default-template facility branch stays silent
-instead of generating or falling back. No real recent status means no mention and no fabrication from hearsay; no
-heard state, propagation chain or resident knowledge table is stored, and no persistence fields are added. The
-optional AI prompt receives only the structured fact (facility name, status kind, relative time and source category)
-under the existing talk AI settings, and nothing is sent while AI is off. W42 topic weights and the W39/W40
-read-only familiarity and preference hints may softly scale the willingness to chat without changing either system.
-Without the optional talk host nothing bubbles and the path degrades normally.
+line the default-template facility branch stays silent instead of generating or falling back. No real recent status
+means no mention and no fabrication from hearsay; no heard state, propagation chain or resident knowledge table is
+stored, and no persistence fields are added. The optional AI prompt receives only the structured fact (facility
+name, activeTag state, relative time and source category) under the existing talk AI settings, and nothing is sent
+while AI is off. W42 topic weights and the W39/W40 read-only familiarity and preference hints may softly scale the
+willingness to chat without changing either system. Without the optional talk host nothing bubbles and the path
+degrades normally.
+
+Facility activeTag mapping and preset text library (W45) live at `data/<ns>/folkways/facility_memory/tags.json` and
+reload with data packs; invalid files are logged, reported in `FacilityTagSettings.diagnostics()` (code
+`invalid_facility_tag_config`) and skipped while the previous valid tier falls back to the shipped defaults. The
+file is data only: optional `schema_version` (1), `kind_states` mapping a memory kind id (`busy`, `idle`, `incident`,
+`staff`, `custom`) to one shipped state and `detail_states` mapping a typed detail or work-doing id to one shipped
+state; omitted fields keep the shipped mapping. The shipped mapping takes the state from the event detail first and
+its kind second, and maps real work doings `folkways_vanilla:planting` to `planting`, `harvesting` to `harvest`,
+`replanting` to `replanting`, `logging` to `logging`, and the three real detail sources below to their matching
+states. Every tracked facility holds at most one activeTag at a time: a fresh specific event or real current work
+activity beats the busy/idle fallback, a working facility falls back to busy, and a facility with no tag stays blank
+and is not spoken about. Active tag resolution is read-only and on demand; it never writes, adds no persisted field
+and keeps DataVersion 28. Real report sources are a pasture's daily feed ledger (`folkways_vanilla:pasture_feed`,
+detail `feed_low` when the settled day is not fully fed), a mine cycle's real high-tier output
+(`folkways_vanilla:mine_output`, detail `rich_vein`) and a facility fishing catch with a high-tier unit
+(`folkways_vanilla:fish_catch`, detail `good_catch`, carrying the catcher as participant); farm planting/harvest
+and forestry replanting/logging come from the current residents' real work doings. `slow_catch`, `calf_boom`,
+`just_repaired`, `staff_change` and `incident` keep their shipped text and mapping but have no real source in this
+workflow and never trigger; `incident` and `staff_change` trigger only if a future registered source reports their
+memory kind or detail. The shipped text library registers the preset text library v0.4 into the existing W42/W44
+pool path: five production facilities x six states x three views (neutral card, first-person participant, hearsay
+non-participant) x three lines = 270 lines under
+`folkways.facility_text.<facility>.<state>.<card|participant|heard>.<1..3>`, plus six generic listener replies under
+`folkways.facility_text.reply.<1..6>`, in all four catalogs (en_us, zh_cn, zh_hk, zh_tw). Card lines use a neutral
+CARD view and are cached in memory per facility until the activeTag or a config revision changes, avoiding the
+immediately previous line of the same tag pool; missing pools render blank instead of generating text. Talk pools
+never mix views, and a listener's reply is a transient six-entry random choice with bounded in-memory anti-repeat
+that creates no heard state, no colony topic and no facility memory write. No blocks, block entities, containers,
+items or entities are registered, M21 stays unwired, and work assignment, resident actions, output, premium chance,
+work speed, grades, styles, relationships and mood are unchanged; venues keep no W45 text.
 
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the

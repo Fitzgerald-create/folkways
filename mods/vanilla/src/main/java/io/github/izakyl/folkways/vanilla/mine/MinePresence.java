@@ -11,6 +11,9 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
 import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryEvent;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryKind;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTone;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
@@ -20,6 +23,7 @@ import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryContent;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import io.github.izakyl.folkways.vanilla.processing.FacilityProcessing;
 import java.util.ArrayList;
@@ -163,6 +167,11 @@ public final class MinePresence implements HoldingKind {
                 status = Status.NO_PROFILE;
             } else {
                 OutputBatch batch = settled.get();
+                if (batch.units().stream().anyMatch(OutputBatch.Unit::highTier)) {
+                    FacilityMemory.report(colony, zone.id(), new FacilityMemoryEvent(FacilityMemoryKind.CUSTOM,
+                        FacilityMemoryTone.POSITIVE, FacilityMemoryContent.MINE_OUTPUT, now, 1, 1, List.of(),
+                        Optional.of(FacilityMemoryContent.RICH_VEIN)));
+                }
                 Map<ResourceLocation, Integer> delivered = new LinkedHashMap<>();
                 int movedUnits = 0;
                 Vec3 center = center(cells);

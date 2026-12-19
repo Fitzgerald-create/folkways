@@ -18,6 +18,7 @@ import io.github.izakyl.folkways.core.social.api.SocialTopicRegistry;
 import io.github.izakyl.folkways.core.social.api.SocialToneProvider;
 import io.github.izakyl.folkways.core.social.api.SocialTones;
 import io.github.izakyl.folkways.core.social.api.SocialVoice;
+import io.github.izakyl.folkways.vanilla.facility.FacilityTextContent;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,6 +59,7 @@ public final class SocialContent {
             registerFacilityTopic(kind);
         }
         SocialTones.register(SocialContent::taggedTone);
+        FacilityTextContent.install();
     }
 
     private static synchronized void registerFacilityTopic(ResourceLocation facilityKind) {
@@ -189,7 +191,9 @@ public final class SocialContent {
         if (cap <= 0) {
             return List.of();
         }
-        List<FacilityMemoryTopic> recent = FacilityMemory.recentTopics(context.colony(), context.now(), cap);
+        Map<UUID, Set<ResourceLocation>> doings = new HashMap<>();
+        List<FacilityMemoryTopic> recent = FacilityMemory.recentTopics(context.colony(), context.now(), cap,
+            facilityActivities(context, doings));
         if (recent.isEmpty()) {
             return List.of();
         }
@@ -206,7 +210,7 @@ public final class SocialContent {
             registerFacilityTopic(topic.facilityKind());
             Set<UUID> participants = new LinkedHashSet<>(topic.participants());
             participants.addAll(workers.getOrDefault(topic.facility(), Set.of()));
-            ResourceLocation tone = SocialBuiltins.facilityTone(topic.kind().id());
+            ResourceLocation tone = SocialBuiltins.facilityTone(topic.activeTag());
             Set<ResourceLocation> tags = new LinkedHashSet<>();
             tags.add(topic.facilityKind());
             tags.add(tone);
@@ -216,6 +220,18 @@ public final class SocialContent {
                 topic.expiresAt(), topic.at()));
         }
         return facts;
+    }
+
+    private static Map<UUID, Set<ResourceLocation>> facilityActivities(SocialContext context,
+            Map<UUID, Set<ResourceLocation>> doings) {
+        for (var resident : context.colony().residents()) {
+            if (!(context.level().getEntity(resident.id()) instanceof ResidentEntity person)) {
+                continue;
+            }
+            person.activeWork().filter(work -> work.facility().isPresent()).ifPresent(work -> doings
+                .computeIfAbsent(work.facility().get(), ignored -> new LinkedHashSet<>()).add(work.doing()));
+        }
+        return doings;
     }
 
     private static Map<UUID, Set<UUID>> facilityWorkers(SocialContext context, List<FacilityMemoryTopic> topics) {

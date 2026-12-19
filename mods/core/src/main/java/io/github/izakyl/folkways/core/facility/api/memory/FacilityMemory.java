@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -211,10 +212,18 @@ public final class FacilityMemory {
     /**
      * Read-only projection of recent facility status for M28 talk: derives at most one fresh, visible event per
      * tracked facility on demand. It never writes, never infers idle and returns empty when Talk is absent or the
-     * effective mode does not want talk, so a facility without a real recent event yields nothing.
+     * effective mode does not want talk, so a facility without a real recent event yields nothing. The topic carries
+     * the single W45 activeTag resolved from its events and the supplied real work activities.
      */
     public static List<FacilityMemoryTopic> recentTopics(Colony colony, long now, int limit) {
+        return recentTopics(colony, now, limit, Map.of());
+    }
+
+    /** As {@link #recentTopics(Colony, long, int)} with real current work activity ids per facility for activeTag. */
+    public static List<FacilityMemoryTopic> recentTopics(Colony colony, long now, int limit,
+            Map<UUID, ? extends Collection<ResourceLocation>> activities) {
         Objects.requireNonNull(colony, "colony");
+        Objects.requireNonNull(activities, "activities");
         if (limit <= 0) {
             return List.of();
         }
@@ -262,10 +271,21 @@ public final class FacilityMemory {
             if (best == null) {
                 continue;
             }
-            long ttl = settings.ttlTicks(best.kind());
-            FacilityMemoryTopic topic = new FacilityMemoryTopic(claim.id(), kind, best.kind(), best.tone(),
-                best.at(), best.source(), best.participants(), best.at() + ttl + 1L);
-            rated.add(new Rated(topic, bestScore));
+            Collection<ResourceLocation> doings = activities.get(claim.id());
+            if (doings == null) {
+                doings = List.of();
+            }
+            Optional<TagResolution> resolution = resolveActiveTag(kind, stored, now, doings, settings,
+                colony.facilityWorking(claim.id()));
+            if (resolution.isEmpty()) {
+                continue;
+            }
+            TagResolution chosen = resolution.get();
+            FacilityMemoryEvent meta = chosen.event() != null ? chosen.event() : best;
+            long ttl = settings.ttlTicks(meta.kind());
+            FacilityMemoryTopic topic = new FacilityMemoryTopic(claim.id(), kind, meta.kind(), meta.tone(),
+                meta.at(), meta.source(), meta.participants(), meta.at() + ttl + 1L, chosen.state());
+            rated.add(new Rated(topic, chosen.score()));
         }
         rated.sort(Comparator.<Rated>comparingDouble(entry -> -entry.score())
             .thenComparing(entry -> entry.topic().facilityKind().toString())
@@ -278,6 +298,120 @@ public final class FacilityMemory {
             topics.add(entry.topic());
         }
         return List.copyOf(topics);
+    }
+
+    private record TagCandidate(String state, FacilityMemoryEvent event, long at, double score) {
+    }
+
+    private record TagResolution(String state, FacilityMemoryEvent event, double score) {
+    }
+
+    private static Optional<TagResolution> resolveActiveTag(ResourceLocation kind, Stored stored, long now,
+            Collection<ResourceLocation> activities, FacilityMemorySettings settings, boolean working) {
+        FacilityTagSettings tags = FacilityTagSettings.current();
+        List<TagCandidate> specific = new ArrayList<>();
+        List<TagCandidate> fallback = new ArrayList<>();
+        for (FacilityMemoryEvent event : stored.events()) {
+            long ttl = settings.ttlTicks(event.kind());
+            if (now - event.at() > ttl) {
+                continue;
+            }
+            FacilityMemorySettings.Category category = settings.category(event.kind());
+            if (!category.enabled() || category.weight() <= 0.0D) {
+                continue;
+            }
+            if (FacilityMemorySources.find(event.source()).isEmpty()) {
+                continue;
+            }
+            Optional<String> mapped = tags.stateForEvent(event);
+            if (mapped.isEmpty() || !FacilityActiveTag.valid(kind, mapped.get())) {
+                continue;
+            }
+            long age = Math.max(0L, now - event.at());
+            double decay = Math.max(0.0D, 1.0D - (double) age / (double) Math.max(1L, ttl));
+            double score = category.weight() * decay;
+            if (score <= 0.0D) {
+                continue;
+            }
+            TagCandidate candidate = new TagCandidate(mapped.get(), event, event.at(), score);
+            if ("busy".equals(mapped.get()) || "idle".equals(mapped.get())) {
+                fallback.add(candidate);
+            } else {
+                specific.add(candidate);
+            }
+        }
+        FacilityMemorySettings.Category busy = settings.category(FacilityMemoryKind.BUSY);
+        if (busy.enabled() && busy.weight() > 0.0D) {
+            for (ResourceLocation doing : activities) {
+                Optional<String> mapped = tags.stateForActivity(doing);
+                if (mapped.isEmpty() || !FacilityActiveTag.valid(kind, mapped.get())) {
+                    continue;
+                }
+                String state = mapped.get();
+                TagCandidate candidate = new TagCandidate(state, null, now, busy.weight());
+                if ("busy".equals(state) || "idle".equals(state)) {
+                    fallback.add(candidate);
+                } else {
+                    specific.add(candidate);
+                }
+            }
+            if (working) {
+                Optional<String> mapped = tags.stateForKind(FacilityMemoryKind.BUSY);
+                if (mapped.isPresent() && FacilityActiveTag.valid(kind, mapped.get())) {
+                    fallback.add(new TagCandidate(mapped.get(), null, now, busy.weight()));
+                }
+            }
+        }
+        TagCandidate best = bestCandidate(specific);
+        if (best == null) {
+            best = bestCandidate(fallback);
+        }
+        if (best == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new TagResolution(best.state(), best.event(), best.score()));
+    }
+
+    private static TagCandidate bestCandidate(List<TagCandidate> candidates) {
+        TagCandidate best = null;
+        for (TagCandidate candidate : candidates) {
+            if (best == null || betterCandidate(candidate, best)) {
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    private static boolean betterCandidate(TagCandidate candidate, TagCandidate current) {
+        int byScore = Double.compare(candidate.score(), current.score());
+        if (byScore != 0) {
+            return byScore > 0;
+        }
+        int byAt = Long.compare(candidate.at(), current.at());
+        if (byAt != 0) {
+            return byAt > 0;
+        }
+        return candidate.state().compareTo(current.state()) < 0;
+    }
+
+    /**
+     * The single W45 activeTag for one facility: a specific real event or real work activity tag beats the busy/idle
+     * fallback, and no tag at all leaves the facility blank. Read-only, on demand; never writes and never invents a
+     * status. Facilities outside the five production kinds have no active tag.
+     */
+    public static Optional<FacilityActiveTag> activeTag(Colony colony, UUID facility, ResourceLocation kind,
+            long now, Collection<ResourceLocation> activities) {
+        Objects.requireNonNull(colony, "colony");
+        Objects.requireNonNull(facility, "facility");
+        Objects.requireNonNull(kind, "kind");
+        FacilityMemorySettings settings = FacilityMemorySettings.current();
+        if (!settings.tracks(kind) || effectiveMode(settings) == FacilityMemoryMode.OFF) {
+            return Optional.empty();
+        }
+        Stored stored = load(colony, facility);
+        Collection<ResourceLocation> doings = activities == null ? List.of() : activities;
+        return resolveActiveTag(kind, stored, now, doings, settings, colony.facilityWorking(facility))
+            .flatMap(resolution -> FacilityActiveTag.of(kind, resolution.state()));
     }
 
     private static boolean betterEvent(FacilityMemoryEvent candidate, double score, FacilityMemoryEvent current,

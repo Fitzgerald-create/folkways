@@ -13,6 +13,10 @@ import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
 import io.github.izakyl.folkways.core.facility.api.DefinedFacilities;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryEvent;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryKind;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTone;
 import io.github.izakyl.folkways.core.feed.api.DietProfile;
 import io.github.izakyl.folkways.core.feed.api.FeedConfig;
 import io.github.izakyl.folkways.core.feed.api.FeedDraw;
@@ -39,6 +43,7 @@ import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
+import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryContent;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -577,6 +582,11 @@ final class PasturePresence implements HoldingKind {
         FeedLedger ledger = FeedLedger.settle(day, tally.pen().keeps().type(), heads, grazing, diet.get(), config,
             drawn, forage.stock());
         ledgers.put(zoneId, ledger);
+        if (!ledger.fed()) {
+            FacilityMemory.report(colony, zoneId, new FacilityMemoryEvent(FacilityMemoryKind.CUSTOM,
+                FacilityMemoryTone.NEGATIVE, FacilityMemoryContent.PASTURE_FEED, level.getGameTime(), 1, 1,
+                List.of(), Optional.of(FacilityMemoryContent.FEED_LOW)));
+        }
         GrazingStock remaining = forage.consume(day, ledger.grazingSupply());
         if (!remaining.equals(grazings.put(zoneId, remaining))) {
             feedChanged = true;
