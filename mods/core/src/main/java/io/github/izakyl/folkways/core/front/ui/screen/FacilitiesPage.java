@@ -5,6 +5,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
@@ -25,27 +26,42 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * Every facility the colony has, whoever holds it, as a tree that folds like the lessons: a group for each way the
- * colony comes to have one that is drawn or kept (zones, routes, what its services keep, what players defined), with a
- * folder for each kind with more than one inside it; blocks taken in stand at the top as folders of their own kind
- * (beds, storage) between the routes and what is kept, since a kind already says what a block is. Troubled ones come
- * first everywhere. The default filter is all facilities; a filter keeps one registered category or the troubled ones.
- * Build orders have their own page under Build. A press on a row opens the unified facility detail shell beside the
- * book, whose action opens the facility's existing card; its map shows the place from above.
+ * Every facility the colony has, whoever holds it: a group for each way the colony comes to have one that is drawn
+ * or kept (zones, routes, what its services keep, what players defined), with a folder for each kind with more than
+ * one inside it; blocks taken in stand at the top as folders of their own kind (beds, storage) between the routes
+ * and what is kept, since a kind already says what a block is. Troubled ones come first everywhere. The default
+ * filter is all facilities; a filter keeps one registered category or the troubled ones.
+ *
+ * <p>A group or kind opens its own screen inside the page, with a Back button and a breadcrumb home, rather than
+ * unfolding in a tree; a facility's row still opens the unified detail shell beside the book, whose action opens
+ * the facility's existing card, and its map shows the place from above. Build orders have their own page under
+ * Build.
  */
 final class FacilitiesPage implements Draw {
 
     private final BookFacilities.Reader reader = BookFacilities.Reader.without(BuildContent.ID);
     private final FacilityDetails details = new FacilityDetails();
+    private final Drilldown nav = new Drilldown();
     private BookFacilities.Listing listing = BookFacilities.Listing.NONE;
     private FacilityCatalog.Category filter;
     private final List<Button> filterButtons = new ArrayList<>();
     private final List<FacilityCatalog.Category> filterKinds = new ArrayList<>();
 
+    private UIElement rootView;
     private UIElement table;
     private Label empty;
     private Label unmatched;
     private Label more;
+
+    // The open sub-screen: a group, a kind, or a kind standing at the root (blocks taken in).
+    private BookFacilities.Group openGroup;
+    private ResourceLocation openKind;
+    private Component openKindName;
+    private String subShown;
+    private UIElement subView;
+    private UIElement subTable;
+    private Label subEmpty;
+    private Label subMore;
 
     @Override
     public UIElement build(Player player) {
@@ -69,8 +85,12 @@ final class FacilitiesPage implements Draw {
         more.setDisplay(false);
         ScrollerView scroller = Rows.fills(Rows.box());
         scroller.addScrollViewChild(Rows.page().addChildren(empty, unmatched, table, more));
-        UIElement page = Rows.page().addChildren(filters, scroller);
-        page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
+        rootView = Rows.page().addChildren(filters, scroller);
+        rootView.layout(layout -> layout.flexDirection(FlexDirection.COLUMN).widthPercent(100)
+            .flexGrow(1).flexShrink(1).minHeight(0));
+        nav.showRoot(rootView);
+
+        UIElement page = nav.frame();
         page.addSyncValue(DataBindingBuilder.tagS2C(() -> reader.tag(player))
             .onSyncReceived(tag -> {
                 listing = BookFacilities.parse(player.registryAccess(), tag);
@@ -98,7 +118,7 @@ final class FacilitiesPage implements Draw {
         button.setOnClick(event -> {
             filter = category;
             syncFilters();
-            show();
+            backToRoot();
         });
         Tokens.name(button, "folkways.book.facilities.filter." + key);
         filterButtons.add(button);
@@ -117,7 +137,14 @@ final class FacilitiesPage implements Draw {
         }
     }
 
-    private void show() {
+    private void backToRoot() {
+        openGroup = null;
+        openKind = null;
+        openKindName = null;
+        show();
+    }
+
+    private Map<BookFacilities.Group, Map<ResourceLocation, List<BookFacilities.Entry>>> grouped() {
         // The listing comes troubled first, and each kind keeps that order.
         Map<BookFacilities.Group, Map<ResourceLocation, List<BookFacilities.Entry>>> grouped =
             new EnumMap<>(BookFacilities.Group.class);
@@ -127,47 +154,156 @@ final class FacilitiesPage implements Draw {
                     .computeIfAbsent(entry.kind(), ignored -> new ArrayList<>()).add(entry);
             }
         }
+        return grouped;
+    }
+
+    private void show() {
+        Map<BookFacilities.Group, Map<ResourceLocation, List<BookFacilities.Entry>>> grouped = grouped();
+
         table.clearAllChildren();
         grouped.forEach((group, kinds) -> {
             if (group == BookFacilities.Group.BLOCKS) {
-                ordered(kinds).forEach(entries -> table.addChildren(kind(entries, 0)));
+                ordered(kinds).forEach(entries -> table.addChildren(kindRow(null, entries)));
             } else {
-                table.addChildren(group(group, kinds));
+                table.addChildren(groupRow(group, kinds));
             }
         });
         empty.setDisplay(listing.entries().isEmpty());
         unmatched.setDisplay(!listing.entries().isEmpty() && grouped.isEmpty());
         more.setDisplay(listing.more() > 0);
         more.setText(Component.translatable("folkways.book.facilities.more", listing.more()));
+
+        if (openKind != null) {
+            List<BookFacilities.Entry> entries = entriesOf(grouped, openGroup, openKind);
+            if (entries == null || entries.isEmpty()) {
+                if (openGroup != null && grouped.containsKey(openGroup)) {
+                    openKind = null;
+                    openKindName = null;
+                } else {
+                    openGroup = null;
+                    openKind = null;
+                    openKindName = null;
+                    subShown = null;
+                    nav.showRoot(rootView);
+                    return;
+                }
+            }
+        } else if (openGroup != null && !grouped.containsKey(openGroup)) {
+            openGroup = null;
+            subShown = null;
+            nav.showRoot(rootView);
+            return;
+        }
+
+        if (openKind == null && openGroup == null) {
+            subShown = null;
+            nav.showRoot(rootView);
+            return;
+        }
+        String key = openKind != null
+            ? "kind:" + (openGroup == null ? "" : openGroup.name()) + ":" + openKind
+            : "group:" + openGroup.name();
+        if (!key.equals(subShown)) {
+            subShown = key;
+            buildSubView();
+        }
+        nav.show(steps(), subView);
+        fillSub(grouped);
     }
 
-    // A group's head over its kinds, those in trouble first, then by name. A kind of one, or a group of a single
-    // kind, lists its rows without a folder of their own.
-    private UIElement group(BookFacilities.Group group, Map<ResourceLocation, List<BookFacilities.Entry>> kinds) {
-        List<List<BookFacilities.Entry>> ordered = ordered(kinds);
-        UIElement children = Rows.table();
-        for (List<BookFacilities.Entry> entries : ordered) {
-            if (group == BookFacilities.Group.DISTRICTS || entries.size() == 1 || ordered.size() == 1) {
-                entries.forEach(entry -> children.addChildren(row(entry, 1)));
-            } else {
-                children.addChildren(kind(entries, 1));
+    private void buildSubView() {
+        subTable = Rows.table();
+        subEmpty = Rows.note(Component.translatable("folkways.book.facilities.unmatched"));
+        subEmpty.setDisplay(false);
+        subMore = Rows.note(Component.empty());
+        subMore.setDisplay(false);
+        ScrollerView scroller = Rows.fills(Rows.box());
+        scroller.addScrollViewChild(Rows.page().addChildren(subEmpty, subTable, subMore));
+        subView = Rows.page().addChildren(scroller);
+        subView.layout(layout -> layout.flexDirection(FlexDirection.COLUMN).widthPercent(100)
+            .flexGrow(1).flexShrink(1).minHeight(0));
+    }
+
+    private void fillSub(Map<BookFacilities.Group, Map<ResourceLocation, List<BookFacilities.Entry>>> grouped) {
+        subTable.clearAllChildren();
+        boolean any = false;
+        if (openKind != null) {
+            List<BookFacilities.Entry> entries = entriesOf(grouped, openGroup, openKind);
+            if (entries != null) {
+                for (BookFacilities.Entry entry : entries) {
+                    subTable.addChildren(BookFacilities.row(listing.colony(), entry,
+                        target -> details.open(target.id())));
+                    any = true;
+                }
+            }
+        } else if (openGroup != null) {
+            Map<ResourceLocation, List<BookFacilities.Entry>> kinds = grouped.getOrDefault(openGroup, Map.of());
+            List<List<BookFacilities.Entry>> ordered = ordered(kinds);
+            for (List<BookFacilities.Entry> entries : ordered) {
+                if (openGroup == BookFacilities.Group.DISTRICTS || entries.size() == 1 || ordered.size() == 1) {
+                    for (BookFacilities.Entry entry : entries) {
+                        subTable.addChildren(BookFacilities.row(listing.colony(), entry,
+                            target -> details.open(target.id())));
+                    }
+                } else {
+                    subTable.addChildren(kindRow(openGroup, entries));
+                }
+                any = true;
             }
         }
-        Button head = LessonsPage.branch("folkways.book.facilities.group." + group.key(), group.title(),
-            Optional.of(group.icon()), 0, true, children);
-        counted(head, kinds.values().stream().flatMap(List::stream).toList());
-        return Rows.table().addChildren(head, children);
+        subEmpty.setDisplay(!any);
+        subMore.setDisplay(listing.more() > 0);
+        subMore.setText(Component.translatable("folkways.book.facilities.more", listing.more()));
     }
 
-    // A kind's folder at a depth, over its rows one deeper.
-    private UIElement kind(List<BookFacilities.Entry> entries, int depth) {
+    private static List<BookFacilities.Entry> entriesOf(
+            Map<BookFacilities.Group, Map<ResourceLocation, List<BookFacilities.Entry>>> grouped,
+            BookFacilities.Group group, ResourceLocation kind) {
+        if (group != null) {
+            return grouped.getOrDefault(group, Map.of()).get(kind);
+        }
+        List<BookFacilities.Entry> found = new ArrayList<>();
+        for (Map<ResourceLocation, List<BookFacilities.Entry>> kinds : grouped.values()) {
+            List<BookFacilities.Entry> entries = kinds.get(kind);
+            if (entries != null) {
+                found.addAll(entries);
+            }
+        }
+        return found.isEmpty() ? null : found;
+    }
+
+    private Button groupRow(BookFacilities.Group group,
+            Map<ResourceLocation, List<BookFacilities.Entry>> kinds) {
+        List<BookFacilities.Entry> all = kinds.values().stream().flatMap(List::stream).toList();
+        Button head = Drilldown.openRow("folkways.book.facilities.group." + group.key(), group.title(),
+            Optional.of(group.icon()), countOf(all));
+        head.setOnClick(event -> {
+            openGroup = group;
+            openKind = null;
+            openKindName = null;
+            show();
+        });
+        head.style(style -> style.tooltips(
+            Component.translatable("folkways.book.facilities.count", all.size()),
+            Component.translatable("folkways.action.open")));
+        return head;
+    }
+
+    private Button kindRow(BookFacilities.Group parent, List<BookFacilities.Entry> entries) {
         BookFacilities.Entry first = entries.getFirst();
-        UIElement rows = Rows.table();
-        entries.forEach(entry -> rows.addChildren(row(entry, depth + 1)));
-        Button head = LessonsPage.branch("folkways.book.facilities.kind." + Tokens.of(first.kind()),
-            first.kindName(), Optional.of(first.icon()), depth, true, rows);
-        counted(head, entries);
-        return Rows.table().addChildren(head, rows);
+        Component name = first.kindName();
+        Button head = Drilldown.openRow("folkways.book.facilities.kind." + Tokens.of(first.kind()), name,
+            Optional.of(first.icon()), countOf(entries));
+        head.setOnClick(event -> {
+            openGroup = parent;
+            openKind = first.kind();
+            openKindName = name;
+            show();
+        });
+        head.style(style -> style.tooltips(
+            Component.translatable("folkways.book.facilities.count", entries.size()),
+            Component.translatable("folkways.action.open")));
+        return head;
     }
 
     private static List<List<BookFacilities.Entry>> ordered(Map<ResourceLocation, List<BookFacilities.Entry>> kinds) {
@@ -177,22 +313,31 @@ final class FacilitiesPage implements Draw {
             .toList();
     }
 
-    // How many a head holds, at its end: the troubled ones in red before the whole count.
-    private static void counted(Button head, List<BookFacilities.Entry> entries) {
+    // How many a group or kind holds, at its end: the troubled ones in red before the whole count.
+    private static Component countOf(List<BookFacilities.Entry> entries) {
         long troubled = entries.stream().filter(BookFacilities.Entry::trouble).count();
-        Component count = troubled == 0 ? Component.literal(String.valueOf(entries.size()))
+        return troubled == 0 ? Component.literal(String.valueOf(entries.size()))
             : Component.empty().append(Component.literal(String.valueOf(troubled))
                 .withColor(BookFacilities.TROUBLE & 0xFFFFFF)).append(" / " + entries.size());
-        Label label = Rows.worn(count);
-        label.layout(layout -> layout.flexShrink(0).marginRight(Rows.GAP));
-        label.textStyle(style -> style.textColor(Rows.QUIET));
-        head.addChildren(label);
-        head.style(style -> style.tooltips(Component.translatable("folkways.book.facilities.count", entries.size())));
     }
 
-    private UIElement row(BookFacilities.Entry entry, int depth) {
-        UIElement row = BookFacilities.row(listing.colony(), entry, target -> details.open(target.id()));
-        row.layout(layout -> layout.paddingLeft(depth * LessonsPage.INDENT));
-        return row;
+    private List<Drilldown.Step> steps() {
+        List<Drilldown.Step> steps = new ArrayList<>();
+        steps.add(new Drilldown.Step(Component.translatable("folkways.tab.facilities"), "folkways.tab.facilities",
+            () -> backToRoot()));
+        if (openGroup != null) {
+            BookFacilities.Group group = openGroup;
+            steps.add(new Drilldown.Step(group.title(), "folkways.book.facilities.group." + group.key(), () -> {
+                openKind = null;
+                openKindName = null;
+                show();
+            }));
+        }
+        if (openKind != null) {
+            Component name = openKindName == null ? Component.literal(Tokens.of(openKind)) : openKindName;
+            steps.add(new Drilldown.Step(name, "folkways.book.facilities.kind." + Tokens.of(openKind), () -> {
+            }));
+        }
+        return steps;
     }
 }

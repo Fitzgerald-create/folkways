@@ -38,6 +38,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -140,6 +141,13 @@ public final class Picker {
     private Consumer<String> hovered = key -> {
     };
     private boolean openRoots;
+    private boolean drilldown;
+    private Component drillRoot;
+    private String drillPrefix;
+    private final Button drillBack = new Button();
+    private final UIElement drillBar = Rows.strip();
+    private final UIElement drillCrumbs = Rows.strip();
+    private ScrollerView laidScroller;
 
     private final TextField search = new TextField();
     private final UIElement tree = column();
@@ -201,6 +209,20 @@ public final class Picker {
         Tokens.name(tree, token + ".tree");
         Tokens.name(results, token + ".results");
         results.setDisplay(false);
+
+        drillBack.setText(Component.translatable("folkways.action.back"));
+        drillBack.layout(layout -> layout.widthAuto().flexShrink(0).height(ROW - 4).paddingHorizontal(4));
+        drillBack.setOnClick(event -> ascend());
+        Tokens.name(drillBack, token + ".drillback");
+        drillCrumbs.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
+            .flexGrow(1).flexShrink(1).minWidth(0).gapAll(2));
+        drillCrumbs.setOverflowVisible(false);
+        drillBar.layout(layout -> layout.flexDirection(FlexDirection.ROW).widthPercent(100)
+            .height(ROW - 2).flexShrink(0).alignItems(AlignItems.CENTER).gapAll(2));
+        drillBar.setOverflowVisible(false);
+        drillBar.addChildren(drillBack, drillCrumbs);
+        drillBar.setDisplay(false);
+        Tokens.name(drillBar, token + ".drillbar");
     }
 
     // How a folder reads; by default a root reads as its words under folkways.picker.root, the rest as they are kept.
@@ -223,6 +245,16 @@ public final class Picker {
     // The folders at the top stand open from the first, however many there are.
     public Picker openRoots() {
         openRoots = true;
+        return this;
+    }
+
+    /**
+     * A picker whose folders open on a screen of their own with a Back button and a breadcrumb, rather than
+     * unfolding in place. {@code root} names the top of the breadcrumb trail; a null leaves it off.
+     */
+    public Picker drilldown(Component root) {
+        drilldown = true;
+        drillRoot = root;
         return this;
     }
 
@@ -249,6 +281,7 @@ public final class Picker {
 
     // The search over a box that scrolls the tree among whatever else it holds; the box must hold results() too.
     public UIElement searching(ScrollerView scroller) {
+        laidScroller = scroller;
         Rows.fills(scroller);
         UIElement line = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.ROW)
             .widthPercent(100).flexShrink(0).gapAll(3));
@@ -257,10 +290,14 @@ public final class Picker {
         if (searchAction != null) {
             line.addChildren(searchAction);
         }
-        return new UIElement()
+        UIElement column = new UIElement()
             .layout(layout -> layout.flexDirection(FlexDirection.COLUMN)
                 .flexGrow(1).flexShrink(1).minWidth(0).minHeight(0).gapAll(3))
-            .addChildren(line, scroller);
+            .addChildren(line);
+        if (drilldown) {
+            column.addChildren(drillBar);
+        }
+        return column.addChildren(scroller);
     }
 
     // Lays the folders out afresh when what is filed has changed; open folders stay open.
@@ -302,6 +339,14 @@ public final class Picker {
 
     // Opens every folder on the way down to a thing.
     public void reveal(String key) {
+        if (drilldown) {
+            revealedKeys.add(key);
+            IdTree.Folder<Leaf> holder = holderOf(key);
+            drillPrefix = holder == null ? null : holder.prefix();
+            lay(Set.of());
+            scrollTop();
+            return;
+        }
         List<Leaf> wanted = filled.stream().filter(leaf -> leaf.key().equals(key)).toList();
         revealedKeys.add(key);
         wanted.forEach(leaf -> revealing.add(leaf.filed()));
@@ -346,6 +391,35 @@ public final class Picker {
         results.setDisplay(searching);
         UIElement into = searching ? results : tree;
         List<Leaf> shown = searching ? found() : filled;
+        if (drilldown) {
+            if (shown.isEmpty()) {
+                drillBar.setDisplay(false);
+                into.addChildren(Rows.note(searching ? Component.translatable("folkways.picker.none") : empty));
+                return;
+            }
+            if (searching) {
+                drillBar.setDisplay(false);
+                layLeaves(results, shown, 0);
+                return;
+            }
+            IdTree.Folder<Leaf> current = folderAt(drillPrefix);
+            if (drillPrefix != null && current == null) {
+                drillPrefix = null;
+            }
+            showDrillBar(current);
+            if (current == null) {
+                layLeaves(tree, shown.stream().filter(leaf -> leaf.filed().isEmpty()).toList(), 0);
+                for (IdTree.Folder<Leaf> root : folders) {
+                    tree.addChildren(new Shelf(root).element);
+                }
+            } else {
+                for (IdTree.Folder<Leaf> child : current.folders().stream().sorted(ordering).toList()) {
+                    tree.addChildren(new Shelf(child).element);
+                }
+                layLeaves(tree, current.leaves(), 0);
+            }
+            return;
+        }
         // An empty dialog says so, rather than standing blank under its search field.
         if (shown.isEmpty()) {
             into.addChildren(Rows.note(searching ? Component.translatable("folkways.picker.none") : empty));
@@ -544,9 +618,18 @@ public final class Picker {
             shelves.add(this);
             leftward(head);
             head.layout(layout -> layout.flexGrow(1).flexShrink(1).minWidth(0).height(ROW));
-            head.setOnClick(event -> open(!open));
+            head.setOnClick(event -> {
+                if (drilldown) {
+                    enter(folder);
+                } else {
+                    open(!open);
+                }
+            });
             String named = folderTokens.apply(folder);
             Tokens.name(head, token + ".folder." + named);
+            if (drilldown) {
+                head.style(style -> style.tooltips(Component.translatable("folkways.action.open")));
+            }
             UIElement line = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.ROW)
                 .widthPercent(100).height(ROW).flexShrink(0).alignItems(AlignItems.CENTER).gapAll(2));
             if (ticked && folderSelectable.test(folder.prefix())) {
@@ -569,9 +652,13 @@ public final class Picker {
                 box = null;
             }
             line.addChildren(head);
-            under.layout(layout -> layout.paddingLeft(INDENT));
-            under.setDisplay(false);
-            element.addChildren(line, under);
+            if (drilldown) {
+                element.addChildren(line);
+            } else {
+                under.layout(layout -> layout.paddingLeft(INDENT));
+                under.setDisplay(false);
+                element.addChildren(line, under);
+            }
             wear();
         }
 
@@ -612,7 +699,8 @@ public final class Picker {
 
         private void wear() {
             long on = all.stream().filter((covered == null ? marked : covered)::contains).count();
-            MutableComponent text = Component.literal(open ? "- " : "+ ").append(naming.apply(folder));
+            MutableComponent text = Component.literal(drilldown ? "› " : open ? "- " : "+ ")
+                .append(naming.apply(folder));
             if (ticked) {
                 text.append(Component.literal("  " + on + "/" + all.size()).withColor(Rows.QUIET & 0xFFFFFF));
                 if (box != null) {
@@ -625,6 +713,164 @@ public final class Picker {
             head.setText(text);
         }
     }
+    private void enter(IdTree.Folder<Leaf> folder) {
+        drillPrefix = folder.prefix();
+        lay(Set.of());
+        scrollTop();
+    }
+
+    private void ascend() {
+        IdTree.Folder<Leaf> current = folderAt(drillPrefix);
+        if (current == null) {
+            drillPrefix = null;
+        } else {
+            List<IdTree.Folder<Leaf>> trail = trailOf(current);
+            drillPrefix = trail.size() > 1 ? trail.get(trail.size() - 2).prefix() : null;
+        }
+        lay(Set.of());
+        scrollTop();
+    }
+
+    private void scrollTop() {
+        if (laidScroller != null) {
+            laidScroller.verticalScroller.setValue(0f);
+        }
+    }
+
+    private void showDrillBar(IdTree.Folder<Leaf> current) {
+        drillCrumbs.clearAllChildren();
+        if (current == null) {
+            drillBar.setDisplay(false);
+            return;
+        }
+        drillBar.setDisplay(true);
+        List<IdTree.Folder<Leaf>> trail = trailOf(current);
+        if (drillRoot != null) {
+            drillCrumbs.addChildren(crumbButton(drillRoot, token + ".crumb.root", () -> {
+                drillPrefix = null;
+                lay(Set.of());
+                scrollTop();
+            }));
+            drillCrumbs.addChildren(crumbDivider());
+        }
+        for (int index = 0; index < trail.size(); index++) {
+            IdTree.Folder<Leaf> folder = trail.get(index);
+            Component name = naming.apply(folder);
+            String named = folderTokens.apply(folder);
+            if (index == trail.size() - 1) {
+                Label self = Rows.value(name.copy().withStyle(ChatFormatting.BOLD));
+                self.setOverflowVisible(false);
+                Tokens.name(self, token + ".crumb.current");
+                drillCrumbs.addChildren(self);
+            } else {
+                drillCrumbs.addChildren(crumbButton(name, token + ".crumb.folder." + named, () -> {
+                    drillPrefix = folder.prefix();
+                    lay(Set.of());
+                    scrollTop();
+                }));
+                drillCrumbs.addChildren(crumbDivider());
+            }
+        }
+    }
+
+    private Button crumbButton(Component name, String token, Runnable open) {
+        Button jump = Rows.wearing();
+        jump.layout(layout -> layout.widthAuto().flexShrink(1).minWidth(0).height(ROW - 4));
+        Label label = Rows.value(name);
+        label.setOverflowVisible(false);
+        jump.addChildren(label);
+        jump.setOnClick(event -> open.run());
+        Tokens.name(jump, token);
+        return jump;
+    }
+
+    private static Label crumbDivider() {
+        Label divider = Rows.value(Component.literal("›"));
+        divider.textStyle(style -> style.textColor(Rows.QUIET));
+        return divider;
+    }
+
+    private List<IdTree.Folder<Leaf>> trailOf(IdTree.Folder<Leaf> current) {
+        List<IdTree.Folder<Leaf>> trail = new ArrayList<>();
+        for (IdTree.Folder<Leaf> root : folders) {
+            if (root.holds(current.prefix())) {
+                trail.add(root);
+                pathTo(root, current.prefix(), trail);
+                break;
+            }
+        }
+        return trail;
+    }
+
+    private static void pathTo(IdTree.Folder<Leaf> folder, String prefix, List<IdTree.Folder<Leaf>> trail) {
+        if (folder.prefix().equals(prefix)) {
+            return;
+        }
+        for (IdTree.Folder<Leaf> child : folder.folders()) {
+            if (child.holds(prefix)) {
+                trail.add(child);
+                pathTo(child, prefix, trail);
+                return;
+            }
+        }
+    }
+
+    private IdTree.Folder<Leaf> folderAt(String prefix) {
+        if (prefix == null) {
+            return null;
+        }
+        for (IdTree.Folder<Leaf> root : folders) {
+            if (!root.holds(prefix)) {
+                continue;
+            }
+            IdTree.Folder<Leaf> found = findIn(root, prefix);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static IdTree.Folder<Leaf> findIn(IdTree.Folder<Leaf> folder, String prefix) {
+        if (folder.prefix().equals(prefix)) {
+            return folder;
+        }
+        for (IdTree.Folder<Leaf> child : folder.folders()) {
+            if (child.holds(prefix)) {
+                IdTree.Folder<Leaf> found = findIn(child, prefix);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private IdTree.Folder<Leaf> holderOf(String key) {
+        for (IdTree.Folder<Leaf> root : folders) {
+            IdTree.Folder<Leaf> found = holderIn(root, key);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static IdTree.Folder<Leaf> holderIn(IdTree.Folder<Leaf> folder, String key) {
+        for (Leaf leaf : folder.leaves()) {
+            if (leaf.key().equals(key)) {
+                return folder;
+            }
+        }
+        for (IdTree.Folder<Leaf> child : folder.folders()) {
+            IdTree.Folder<Leaf> found = holderIn(child, key);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     public Picker(String token, boolean many) {
         this(token, many, (word, key) -> {
         });

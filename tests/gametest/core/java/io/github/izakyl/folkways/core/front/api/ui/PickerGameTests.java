@@ -90,6 +90,30 @@ public final class PickerGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void drilldownPickerOpensOneFolderAtATimeAndNamesItsWayBack(GameTestHelper helper) {
+        Picker picker = new Picker("test", false).drilldown(Component.literal("Root"));
+        picker.fill(List.of(
+            new Picker.Leaf("key_under", "test:first/leaf", Component.literal("Under"), "under"),
+            new Picker.Leaf("key_other", "test:second/leaf", Component.literal("Other"), "other"),
+            new Picker.Leaf("key_root", "", Component.literal("Rooted"), "rooted")));
+        UIElement list = picker.list();
+        helper.assertTrue(element(list, "test.folder.test") != null, "the root screen lists the root folder");
+        helper.assertTrue(element(list, "test.folder.test.first") == null, "a folder does not open in place");
+        helper.assertTrue(element(list, "under") == null, "a thing inside a folder is not laid out at the root");
+        helper.assertTrue(element(list, "rooted") != null, "a thing at the root is shown beside the folders");
+        helper.assertTrue(element(list, "test.crumb.root") == null, "no breadcrumb stands at the root");
+        helper.assertTrue(element(list, "test.drillbar") != null, "the drill bar is kept for the folder screens");
+        picker.reveal("key_under");
+        helper.assertTrue(element(list, "under") != null, "the folder's own screen lists what it holds");
+        helper.assertTrue(element(list, "other") == null, "another folder stays off that screen");
+        helper.assertTrue(element(list, "test.crumb.root") != null, "the breadcrumb names the way home");
+        picker.reveal("key_root");
+        helper.assertTrue(element(list, "test.folder.test") != null, "a thing at the root leads back to the root");
+        helper.assertTrue(element(list, "test.crumb.root") == null, "the breadcrumb leaves with the folder");
+        helper.succeed();
+    }
+
     private static int count(UIElement root, String prefix) {
         int found = root.getId() != null && root.getId().startsWith(prefix) ? 1 : 0;
         for (UIElement child : root.getChildren()) {

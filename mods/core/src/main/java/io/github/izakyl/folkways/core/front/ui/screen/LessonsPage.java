@@ -1,19 +1,14 @@
 package io.github.izakyl.folkways.core.front.ui.screen;
 
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import dev.vfyjxf.taffy.style.AlignItems;
-import dev.vfyjxf.taffy.style.FlexDirection;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -22,15 +17,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import org.appliedenergistics.yoga.YogaJustify;
 
-// The lessons as a tree: categories hold folders, folders hold scenes. A branch folds open in place;
-// a leaf plays. The scenes are the client's to know and to play, so on the server this page is an
-// empty tree; it carries no synced value for the two to disagree on.
+// The lessons as a tree: categories hold folders, folders hold scenes. A branch opens its own screen, with a
+// breadcrumb and Back; a leaf plays. The scenes are the client's to know and to play, so on the server this page is
+// an empty tree; it carries no synced value for the two to disagree on.
 public final class LessonsPage implements Draw {
 
-    static final int INDENT = 10;
-    private static final int ARROW_WIDTH = 9;
-    private static final String CLOSED = "▸";
-    private static final String OPENED = "▾";
+    private static final String PLAY = "▶";
 
     // A node names the lesson it plays, if any: a leaf plays it on a click, a branch from the button at its end.
     public record Node(String token, String nameKey, Optional<ResourceLocation> icon,
@@ -47,8 +39,10 @@ public final class LessonsPage implements Draw {
 
     private static Supplier<List<Node>> roots = List::of;
     private static Consumer<ResourceLocation> player = lesson -> { };
-    // What the player folded or unfolded stays so for the session, across reopening the book.
-    private static final Map<String, Boolean> FOLDED = new HashMap<>();
+    // The branch the player last walked into stays so for the session, across reopening the book.
+    private static final List<String> SAVED = new ArrayList<>();
+    private final List<Node> trail = new ArrayList<>();
+    private Drilldown nav;
 
     private LessonsPage() {
     }
@@ -64,83 +58,108 @@ public final class LessonsPage implements Draw {
 
     @Override
     public UIElement build(Player viewer) {
-        UIElement body = Rows.table();
-        for (Node node : roots.get()) {
-            body.addChildren(node(node, 0));
-        }
-        ScrollerView scroller = Rows.fills(Rows.box());
-        scroller.addScrollViewChild(Rows.page().addChildren(body));
-        return scroller;
+        nav = new Drilldown();
+        restore();
+        show();
+        return nav.frame();
     }
 
-    private static UIElement node(Node node, int depth) {
+    private void restore() {
+        trail.clear();
+        List<Node> level = roots.get();
+        for (String token : SAVED) {
+            Node match = null;
+            for (Node node : level) {
+                if (node.branch() && node.token().equals(token)) {
+                    match = node;
+                    break;
+                }
+            }
+            if (match == null) {
+                break;
+            }
+            trail.add(match);
+            level = match.children();
+        }
+        remember();
+    }
+
+    private void remember() {
+        SAVED.clear();
+        trail.forEach(node -> SAVED.add(node.token()));
+    }
+
+    private UIElement node(Node node) {
         if (!node.branch()) {
-            Button leaf = line(node, depth, new UIElement());
+            Button leaf = Drilldown.leafRow(node.token(), Component.translatable(node.nameKey()), node.icon());
             node.plays().ifPresent(lesson -> leaf.setOnClick(event -> player.accept(lesson)));
             return leaf;
         }
-        UIElement children = Rows.table();
-        for (Node child : node.children()) {
-            children.addChildren(node(child, depth + 1));
-        }
-        Button head = branch(node.token(), Component.translatable(node.nameKey()), node.icon(), depth,
-            node.openByDefault(), children);
-        UIElement top = head;
-        if (node.plays().isPresent()) {
-            ResourceLocation lesson = node.plays().get();
-            Button all = Rows.act();
-            all.layout(layout -> layout.height(Rows.ROW_HEIGHT - 2)
-                .justifyContent(YogaJustify.CENTER).alignItems(AlignItems.CENTER));
-            all.addChildren(Rows.worn(Component.literal("▶")));
-            all.setOnClick(event -> player.accept(lesson));
-            all.style(style -> style.tooltips(Component.translatable("folkways.lessons.play_all")));
-            Tokens.name(all, node.playToken());
-            top = Rows.strip().addChildren(head, all);
-            top.layout(layout -> layout.gapAll(1));
-        }
-        return Rows.table().addChildren(top, children);
-    }
-
-    /**
-     * A branch's head: a press folds its children open or shut in place, and what the player chose stays so for the
-     * session, across reopening the book. The book's other trees, such as its facilities, fold the same way.
-     */
-    static Button branch(String token, Component name, Optional<ResourceLocation> icon, int depth,
-                         boolean openByDefault, UIElement children) {
-        boolean open = FOLDED.getOrDefault(token, openByDefault);
-        children.setDisplay(open);
-        Label arrow = new Label();
-        arrow.setText(Component.literal(open ? OPENED : CLOSED));
-        arrow.textStyle(style -> style.textWrap(TextWrap.NONE).textAlignHorizontal(Horizontal.CENTER));
-        Button head = line(token, name, icon, depth, arrow);
+        Button head = Drilldown.openRow(node.token(), Component.translatable(node.nameKey()), node.icon(), null);
         head.setOnClick(event -> {
-            boolean now = !children.isDisplayed();
-            FOLDED.put(token, now);
-            children.setDisplay(now);
-            arrow.setText(Component.literal(now ? OPENED : CLOSED));
+            trail.add(node);
+            remember();
+            show();
         });
-        return head;
-    }
-
-    private static Button line(Node node, int depth, UIElement arrow) {
-        return line(node.token(), Component.translatable(node.nameKey()), node.icon(), depth, arrow);
-    }
-
-    // One row: the fold arrow's column (empty on a leaf, so names line up), its icon if any, its name.
-    private static Button line(String token, Component name, Optional<ResourceLocation> icon, int depth,
-                               UIElement arrow) {
-        Button row = Rows.wearing();
-        row.layout(layout -> layout.flexDirection(FlexDirection.ROW)
-            .widthPercent(100).flexShrink(1).minWidth(0).height(Rows.ROW_HEIGHT - 2).minHeight(Rows.ROW_HEIGHT - 2)
-            .paddingLeft(2 + depth * INDENT).gapAll(Rows.GAP - 1));
-        arrow.layout(layout -> layout.width(ARROW_WIDTH).flexShrink(0));
-        row.addChildren(arrow);
-        icon.ifPresent(item -> row.addChildren(Rows.icon(SettingsPage.iconOf(item))));
-        // The name clips to its own box: clipping the row would cut its glass down to the inside of its padding.
-        Label named = Rows.name(name);
-        named.setOverflowVisible(false);
-        row.addChildren(named);
-        Tokens.name(row, token);
+        if (node.plays().isEmpty()) {
+            return head;
+        }
+        ResourceLocation lesson = node.plays().get();
+        Button all = Rows.act();
+        all.layout(layout -> layout.height(Rows.ROW_HEIGHT - 2)
+            .justifyContent(YogaJustify.CENTER).alignItems(AlignItems.CENTER));
+        all.addChildren(Rows.worn(Component.literal(PLAY)));
+        all.setOnClick(event -> player.accept(lesson));
+        all.style(style -> style.tooltips(Component.translatable("folkways.lessons.play_all")));
+        Tokens.name(all, node.playToken());
+        UIElement row = Rows.strip().addChildren(head, all);
+        row.layout(layout -> layout.gapAll(1));
         return row;
+    }
+
+    private void show() {
+        List<Node> listed = trail.isEmpty() ? roots.get() : trail.getLast().children();
+        UIElement body = Rows.table();
+        if (!trail.isEmpty() && trail.getLast().plays().isPresent()) {
+            Node branch = trail.getLast();
+            ResourceLocation lesson = branch.plays().get();
+            Button all = new Button().setText(Component.literal(PLAY + " ")
+                .append(Component.translatable("folkways.lessons.play_all")));
+            all.layout(layout -> layout.widthAuto().flexShrink(0).height(Rows.ROW_HEIGHT - 4));
+            all.setOnClick(event -> player.accept(lesson));
+            Tokens.name(all, branch.playToken());
+            body.addChildren(Rows.strip().addChildren(all));
+        }
+        for (Node child : listed) {
+            body.addChildren(node(child));
+        }
+        ScrollerView scroller = Rows.fills(Rows.box());
+        scroller.addScrollViewChild(Rows.page().addChildren(body));
+        if (trail.isEmpty()) {
+            nav.showRoot(scroller);
+        } else {
+            nav.show(steps(), scroller);
+        }
+    }
+
+    private List<Drilldown.Step> steps() {
+        List<Drilldown.Step> steps = new ArrayList<>();
+        steps.add(new Drilldown.Step(Component.translatable("folkways.tab.lessons"), "folkways.tab.lessons", () -> {
+            trail.clear();
+            remember();
+            show();
+        }));
+        for (int index = 0; index < trail.size(); index++) {
+            Node node = trail.get(index);
+            int keep = index + 1;
+            steps.add(new Drilldown.Step(Component.translatable(node.nameKey()), node.token(), () -> {
+                while (trail.size() > keep) {
+                    trail.removeLast();
+                }
+                remember();
+                show();
+            }));
+        }
+        return steps;
     }
 }

@@ -93,7 +93,8 @@ public final class BlueprintsPage implements Draw {
             selected[0] = byKey.get(key);
             side.show(selected[0]);
             showActions(actions, selected[0], updating[0]);
-        }).openRoots().emptySaying(Component.translatable(TOKEN + ".empty"));
+        }).drilldown(Component.translatable("folkways.tab.blueprints"))
+            .emptySaying(Component.translatable(TOKEN + ".empty"));
         Runnable refresh = () -> {
             List<Entry> entries = shelf.get();
             if (entries.equals(List.copyOf(byKey.values())) && selected[0] != null) {
@@ -175,7 +176,8 @@ public final class BlueprintsPage implements Draw {
         Map<String, Entry> byKey = new LinkedHashMap<>();
         entries.forEach(entry -> byKey.put(entry.key(), entry));
         Side side = new Side();
-        Picker picker = new Picker(TOKEN, false).openRoots().immediate(true).size(300, 230)
+        Picker picker = new Picker(TOKEN, false).drilldown(Component.translatable("folkways.tab.blueprints"))
+            .immediate(true).size(300, 230)
             .emptySaying(Component.translatable(TOKEN + ".empty"))
             .side(side.element).hovered(key -> side.show(byKey.get(key)));
         picker.fill(leaves(entries));
