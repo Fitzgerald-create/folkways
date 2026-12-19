@@ -52,6 +52,7 @@ public final class FolkwaysConfig {
 
     private static final ModConfigSpec.IntValue SURFACE_SMOOTHING_RADIUS;
     private static final ModConfigSpec.DoubleValue SURFACE_CURVATURE_DEGREES;
+    private static final ModConfigSpec.IntValue SUBDISTRICT_MIN_CELLS;
 
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> PREMIUM_LEVEL_BASELINES;
     private static final ModConfigSpec.DoubleValue PREMIUM_FACILITY_BONUS_CAP;
@@ -181,6 +182,11 @@ public final class FolkwaysConfig {
         BUILDER.push("districts");
         SURFACE_SMOOTHING_RADIUS = BUILDER.defineInRange("surfaceSmoothingRadius", 3, 1, 8);
         SURFACE_CURVATURE_DEGREES = BUILDER.defineInRange("surfaceCurvatureDegrees", 30.0D, 0.0D, 180.0D);
+        SUBDISTRICT_MIN_CELLS = BUILDER
+            .comment("Smallest ground area, in cells, an automatically split subdistrict keeps on its own.",
+                "Smaller pieces fold into the neighbouring subdistrict they share the longest edge with, or are",
+                "dropped when they touch none. Manual subdistrict marks are never folded or dropped.")
+            .defineInRange("subdistrictMinCells", 4, 1, 4096);
         BUILDER.pop();
 
         BUILDER.push("buildings");
@@ -323,6 +329,10 @@ public final class FolkwaysConfig {
 
     public static double surfaceCurvatureDegrees() {
         return read(SURFACE_CURVATURE_DEGREES);
+    }
+
+    public static int subdistrictMinCells() {
+        return read(SUBDISTRICT_MIN_CELLS);
     }
 
     /** The configured premium chance baselines and caps; falls back to the defaults if the list is empty. */

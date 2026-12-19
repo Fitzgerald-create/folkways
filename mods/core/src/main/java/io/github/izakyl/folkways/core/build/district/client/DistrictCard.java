@@ -110,8 +110,9 @@ final class DistrictCard implements Dock.Content {
             drawn = null;
         }
         Object signature = List.of(plan.kind(), plan.realize(), plan.progress(), plan.cells().size(),
-            plan.lots().stream().map(lot -> lot.role() + "/" + lot.state()).toList(), ClientDistricts.acts(),
-            creative(), plan.maintenance());
+            plan.lots().stream().map(lot -> lot.role() + "/" + lot.state()).toList(),
+            plan.subdistricts().stream().map(sub -> sub.group() + "/" + sub.area()).toList(),
+            ClientDistricts.acts(), creative(), plan.maintenance());
         if (!signature.equals(drawn)) {
             drawn = signature;
             holder.clearAllChildren();
@@ -134,6 +135,12 @@ final class DistrictCard implements Dock.Content {
         stack.addChildren(Rows.figure(plan.layer().title(), Component.translatable(KEY + "card.size",
             plan.cells().size(), plan.lots().size())));
         rows++;
+        if (!plan.subdistricts().isEmpty()) {
+            stack.addChildren(Rows.figure(Component.translatable(KEY + "subdistrict.card"),
+                Component.translatable(KEY + "subdistrict.card.value", plan.subdistricts().size(),
+                    areas(plan.subdistricts()))));
+            rows++;
+        }
         if (!plan.realize().isEmpty()) {
             stack.addChildren(Rows.figure(Component.translatable(KEY + "card.realize"),
                 Component.translatable(KEY + "realize." + plan.realize())));
@@ -223,6 +230,13 @@ final class DistrictCard implements Dock.Content {
         UIElement page = Rows.page().addChildren(scroller, strip);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
         return page;
+    }
+
+    /** Each subdistrict's ground area in order, the first twelve, the rest counted. */
+    private static String areas(List<DistrictData.Subdistrict> parts) {
+        String listed = parts.stream().limit(12).map(part -> Integer.toString(part.area()))
+            .collect(java.util.stream.Collectors.joining(" / "));
+        return parts.size() > 12 ? listed + " / +" + (parts.size() - 12) : listed;
     }
 
     private Button action(String verb) {

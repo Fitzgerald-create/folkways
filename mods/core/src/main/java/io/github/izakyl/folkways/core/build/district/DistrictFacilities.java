@@ -298,6 +298,7 @@ public final class DistrictFacilities {
         public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
             List<Line> lines = new ArrayList<>();
             held.ifPresent(zone -> lines.addAll(zone.lines(level, readings)));
+            subdistrictLine(level).ifPresent(lines::add);
             lines.add(Line.text(Component.translatable("folkways.district.tool.status.lots",
                 district.plan().lots().size())));
             if (BuildPresence.districtPaused(colony, district.id())) {
@@ -305,6 +306,27 @@ public final class DistrictFacilities {
             }
             lines.addAll(content.lines().lines(level, colony, district));
             return List.copyOf(lines);
+        }
+
+        /** One quiet chip with the subdistrict count and each subdistrict's ground area, on the card and detail. */
+        private Optional<Line> subdistrictLine(ServerLevel level) {
+            Subdistricts.Partition partition = Subdistricts.of(level, colony, district);
+            if (!partition.divided()) {
+                return Optional.empty();
+            }
+            List<Subdistricts.Part> parts = partition.parts();
+            String areas = areas(parts);
+            Component source = Component.translatable(partition.manual()
+                ? "folkways.district.subdistrict.source.manual" : "folkways.district.subdistrict.source.auto");
+            return Optional.of(Line.chip(Component.translatable("folkways.district.subdistrict.chip", parts.size(), areas),
+                Component.translatable("folkways.district.subdistrict.chip.detail", source, areas),
+                Line.Tone.NEUTRAL));
+        }
+
+        private static String areas(List<Subdistricts.Part> parts) {
+            String listed = parts.stream().limit(12).map(part -> Integer.toString(part.area()))
+                .collect(java.util.stream.Collectors.joining(" / "));
+            return parts.size() > 12 ? listed + " / +" + (parts.size() - 12) : listed;
         }
 
         @Override

@@ -21,6 +21,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
@@ -56,6 +57,13 @@ final class DistrictOverlay {
     private static final int BED = 0x80000000;
     private static final int LABEL = 0xFFF0EEE6;
     private static final int QUIET = 0xFFA0A0A0;
+    /** Colours the parts of a district are drawn in, one after another, so each reads apart from the others. */
+    private static final int[] SUBDISTRICTS = {
+        0x7FC8A9, 0x9C8FE0, 0xF2B66D, 0x6FB3E0, 0xE080A8, 0xD6C36A, 0x7FD6C8, 0xD08F6F};
+    /** How strongly a subdistrict's ground is tinted, faint enough that what is built on it still shows. */
+    private static final float SUBDISTRICT_TINT = 0.10F;
+    private static final float SUBDISTRICT_PICKED_TINT = 0.22F;
+    private static final float SUBDISTRICT_LINE = 0.8F;
 
     private static Level curvatureLevel;
     private static Set<SurfaceCell> curvatureBrush = Set.of();
@@ -88,6 +96,11 @@ final class DistrictOverlay {
             case "no_role" -> 0x6A6A6A;
             default -> 0xF0EEE6;
         };
+    }
+
+    /** The colour a subdistrict is drawn in, here and in the card's summary, in the order the server lists them. */
+    static int subdistrictColor(int index) {
+        return SUBDISTRICTS[Math.floorMod(index, SUBDISTRICTS.length)];
     }
 
     private static int layerColor(DistrictData.Layer layer) {
@@ -160,6 +173,16 @@ final class DistrictOverlay {
                     continue;
                 }
                 boolean picked = plan.id().equals(selected);
+                // Each part of a district is tinted in its own colour, so the parts read apart from each other.
+                if (plan.subdistricts().size() > 1) {
+                    for (int i = 0; i < plan.subdistricts().size(); i++) {
+                        float[] tint = rgb(subdistrictColor(i));
+                        float alpha = picked ? SUBDISTRICT_PICKED_TINT : SUBDISTRICT_TINT;
+                        for (SurfaceCell cell : plan.subdistricts().get(i).surfaces()) {
+                            surfaceFill(pose, fills, cell, tint, alpha);
+                        }
+                    }
+                }
                 if (picked) {
                     float[] tint = rgb(layerColor(plan.layer()));
                     for (SurfaceCell cell : plan.surfaces()) {
@@ -219,6 +242,12 @@ final class DistrictOverlay {
                 boolean picked = plan.id().equals(selected);
                 outline(pose, lines, plan.surfaces(), true, picked ? WHITE : edge(layerColor(plan.layer())),
                     picked ? 1.0F : 0.9F);
+                if (plan.subdistricts().size() > 1) {
+                    for (int i = 0; i < plan.subdistricts().size(); i++) {
+                        outline(pose, lines, plan.subdistricts().get(i).surfaces(), true,
+                            rgb(subdistrictColor(i)), picked ? 1.0F : SUBDISTRICT_LINE);
+                    }
+                }
                 outline(pose, lines, plan.excluded(), true, RED, 0.8F);
                 for (DistrictData.Lot lot : plan.lots()) {
                     // Each lot a faint line round it, brighter where something is wrong with it or it is picked.
@@ -407,13 +436,15 @@ final class DistrictOverlay {
         if (hovered.isEmpty() || kind.isEmpty()) {
             return;
         }
+        boolean marking = tool.marking();
         Set<SurfaceCell> next = new HashSet<>();
-        if (kind.get().drawnAsLine() && !tool.points().isEmpty()) {
+        if (!marking && kind.get().drawnAsLine() && !tool.points().isEmpty()) {
             next.addAll(Cells.surfaceLine(List.of(tool.points().getLast(), hovered.get()), tool.width()));
         } else {
-            Cells.surfaceBrush(next, hovered.get(), kind.get().drawnAsLine() ? tool.width() : tool.brush());
+            Cells.surfaceBrush(next, hovered.get(), kind.get().drawnAsLine() && !marking ? tool.width() : tool.brush());
         }
-        outline(pose, lines, next, false, warning ? WARNING : tool.erasing() ? RED : WHITE, warning ? 1.0F : 0.9F);
+        boolean erase = marking ? tool.erasing() || Screen.hasShiftDown() : tool.erasing();
+        outline(pose, lines, next, false, warning ? WARNING : erase ? RED : WHITE, warning ? 1.0F : 0.9F);
     }
 
     private static Vec3[] corners(SurfaceCell cell) {

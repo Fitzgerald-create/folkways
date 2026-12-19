@@ -21,5 +21,6 @@ public final class CoreUpgrades {
         Upgrades.part("core/street_routes", new V26_StreetRoutes());
         Upgrades.part("core/resident_preferences", new V27_ResidentPreferences());
         Upgrades.part("core/facility_memory", new V28_FacilityMemory());
+        Upgrades.part("core/subdistrict_marks", new V29_SubdistrictMarks());
     }
 }

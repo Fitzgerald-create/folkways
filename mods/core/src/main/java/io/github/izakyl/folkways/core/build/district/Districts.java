@@ -145,6 +145,7 @@ public final class Districts {
     }
 
     private static void removeDistrict(Colony colony, District district) {
+        Subdistricts.remove(colony, district.id());
         DistrictGrowth.stop(colony, district.id());
         BuildPresence.pauseDistrict(colony, district.id(), false);
         BuildPresence.clearDeferredGrowth(colony, district.id());

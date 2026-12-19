@@ -22,6 +22,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -65,6 +67,7 @@ final class DistrictDesk {
             case "ground" -> answer(player, ask, ground(player.serverLevel(), colony.get(), body));
             case "paint" -> paint(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
             case "act" -> act(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
+            case "subdistrict" -> answer(player, ask, subdistrict(player, colony.get(), body));
             default -> answer(player, ask, refusal("invalid_arguments"));
         }
     }
@@ -250,10 +253,69 @@ final class DistrictDesk {
         return reply.has("applied") && reply.get("applied").getAsBoolean();
     }
 
+    // --------------------------------------------------------------------------------------------- subdistricts
+
+    private static JsonObject subdistrict(ServerPlayer player, Colony colony, JsonObject body) {
+        if (!body.has("id") || !body.has("cells")) {
+            return refusal("invalid_arguments");
+        }
+        java.util.UUID id;
+        try {
+            id = java.util.UUID.fromString(body.get("id").getAsString());
+        } catch (RuntimeException unreadable) {
+            return refusal("invalid_arguments");
+        }
+        District district = Districts.all(colony).stream().filter(record -> record.id().equals(id))
+            .findFirst().orElse(null);
+        if (district == null) {
+            return refusal("unknown_district");
+        }
+        ServerLevel level = player.getServer() == null ? null : player.getServer()
+            .getLevel(ResourceKey.create(Registries.DIMENSION, district.dimension()));
+        if (level == null) {
+            return refusal("invalid_arguments");
+        }
+        if (!body.get("cells").isJsonPrimitive() || body.get("cells").getAsString().isEmpty()) {
+            return refusal("invalid_arguments");
+        }
+        Set<Cell> cells = new java.util.HashSet<>();
+        String written = body.get("cells").getAsString();
+        for (String pair : written.split(";")) {
+            String[] parts = pair.split(",");
+            if (parts.length != 2 || cells.size() >= MOST_MARK_CELLS) {
+                return refusal("invalid_arguments");
+            }
+            try {
+                cells.add(new Cell(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])));
+            } catch (NumberFormatException unreadable) {
+                return refusal("invalid_arguments");
+            }
+        }
+        boolean erase = body.has("erase") && body.get("erase").getAsBoolean();
+        Integer group = null;
+        if (body.has("group") && body.get("group").isJsonPrimitive()) {
+            try {
+                group = body.get("group").getAsInt();
+            } catch (RuntimeException unreadable) {
+                return refusal("invalid_arguments");
+            }
+        }
+        boolean applied = Subdistricts.paint(level, colony, district, cells, erase, group);
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", applied);
+        if (!applied) {
+            reply.addProperty("reason", "not_in_district");
+        }
+        reply.add("nearby", nearby(player, colony).get("districts"));
+        return reply;
+    }
+
     // ------------------------------------------------------------------------------------- the ground under the tool
 
     /** The most columns one question about the ground may ask after. */
     static final int MOST_GROUND = 4096;
+    /** The most cells one manual subdistrict mark stroke may carry. */
+    private static final int MOST_MARK_CELLS = 16_384;
 
     /**
      * What keeps the columns asked after from being built on, for the tool to mark: each flawed column as its x, z
@@ -339,6 +401,18 @@ final class DistrictDesk {
                 crossings.add(cell.z());
             });
             view.add("crossings", crossings);
+            Subdistricts.Partition partition = Subdistricts.of(player.serverLevel(), colony, district);
+            JsonArray subdistricts = new JsonArray();
+            if (partition.divided()) {
+                for (Subdistricts.Part part : partition.parts()) {
+                    JsonObject entry = new JsonObject();
+                    entry.addProperty("group", part.group());
+                    entry.addProperty("manual", partition.manual());
+                    entry.add("cells", packed(part.cells()));
+                    subdistricts.add(entry);
+                }
+            }
+            view.add("subdistricts", subdistricts);
             var status = DistrictStats.status(colony, district, player.serverLevel());
             JsonArray lots = new JsonArray();
             for (int index = 0; index < district.plan().lots().size(); index++) {

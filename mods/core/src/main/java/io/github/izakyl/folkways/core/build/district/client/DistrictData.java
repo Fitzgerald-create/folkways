@@ -8,6 +8,7 @@ import io.github.izakyl.folkways.core.build.draft.Face;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,9 +120,18 @@ final class DistrictData {
     record Maintenance(String name, String reason) {
     }
 
+    /** One part of a district: its ground cells and, for a manual part, the mark group it belongs to. */
+    record Subdistrict(int group, boolean manual, Set<Long> cells, Set<SurfaceCell> surfaces) {
+
+        int area() {
+            return cells.size();
+        }
+    }
+
     /** A district's plan as drawn: its cells when told, the lots and the roads through and out of it. */
     record Plan(Optional<UUID> id, ResourceLocation kind, Layer layer, CompoundTag knobs, Set<Long> cells,
-            Set<SurfaceCell> surfaces, Set<SurfaceCell> excluded, List<Lot> lots, Set<Long> streets, Set<Long> connections, Set<Long> crossings, String realize,
+            Set<SurfaceCell> surfaces, Set<SurfaceCell> excluded, List<Lot> lots, Set<Long> streets,
+            Set<Long> connections, Set<Long> crossings, List<Subdistrict> subdistricts, String realize,
             Optional<Progress> progress, List<Maintenance> maintenance) {
 
         boolean covers(int x, int z) {
@@ -252,10 +262,34 @@ final class DistrictData {
             JsonObject status = elementOf.getAsJsonObject();
             maintenance.add(new Maintenance(string(status, "name", ""), string(status, "reason", "")));
         }
+        Set<SurfaceCell> surfaceCells = surfaces(view.get("surfaces"));
+        Map<Long, SurfaceCell> floorAt = new HashMap<>();
+        for (SurfaceCell cell : surfaceCells) {
+            if (cell.floor()) {
+                floorAt.putIfAbsent(Cells.of(cell.x(), cell.z()), cell);
+            }
+        }
+        List<Subdistrict> subdistricts = new ArrayList<>();
+        for (JsonElement elementOf : array(view, "subdistricts")) {
+            if (!elementOf.isJsonObject()) {
+                continue;
+            }
+            JsonObject entry = elementOf.getAsJsonObject();
+            Set<Long> cells = cells(entry.get("cells"));
+            Set<SurfaceCell> covers = new HashSet<>();
+            for (long cell : cells) {
+                SurfaceCell at = floorAt.get(cell);
+                if (at != null) {
+                    covers.add(at);
+                }
+            }
+            subdistricts.add(new Subdistrict(integer(entry, "group", -1),
+                entry.has("manual") && entry.get("manual").getAsBoolean(), cells, Set.copyOf(covers)));
+        }
         return Optional.of(new Plan(id, kind, layer, knobs, cells(view.get("cells")),
-            surfaces(view.get("surfaces")), surfaces(view.get("excluded")), List.copyOf(lots),
+            surfaceCells, surfaces(view.get("excluded")), List.copyOf(lots),
             cells(view.get("streets")), cells(view.get("connections")), cells(view.get("crossings")),
-            string(view, "realize", ""), progress(view.get("progress")),
+            List.copyOf(subdistricts), string(view, "realize", ""), progress(view.get("progress")),
             List.copyOf(maintenance)));
     }
 
