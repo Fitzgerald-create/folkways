@@ -1,8 +1,6 @@
 package io.github.izakyl.folkways.core.front.client;
 
 import io.github.izakyl.folkways.core.card.api.notice.Line;
-import io.github.izakyl.folkways.core.front.api.Shape;
-import io.github.izakyl.folkways.core.front.engine.item.HeldBook;
 import io.github.izakyl.folkways.core.front.engine.net.LookAtSnapshotPacket;
 import io.github.izakyl.folkways.core.front.engine.net.LookLines;
 import io.github.izakyl.folkways.core.front.engine.net.RequestLookAtPacket;
@@ -52,20 +50,17 @@ public final class ColonyLookState {
         latest = null;
     }
 
-    private static int field(Minecraft minecraft) {
-        // The overhead lens and the first-person shortcut are independent.
-        if (Overhead.on()) {
-            return Lens.field();
-        }
-        return field >= 0 ? field : HeldBook.bound(minecraft.player).isPresent()
-            && BookTools.gesture() == Shape.Gesture.BOX ? 0 : -1;
+    private static int field() {
+        // The overhead lens and the first-person shortcut are independent; the first person shows a field only when
+        // F8 has picked one, never by default while the book is held.
+        return Overhead.on() ? Lens.field() : field;
     }
 
     static void renderField(RenderLevelStageEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS
-                || latest == null || !fresh() || minecraft.player == null || field(minecraft) < 0
-                || latest.fieldIndex() != field(minecraft)) {
+                || latest == null || !fresh() || minecraft.player == null || field() < 0
+                || latest.fieldIndex() != field()) {
             return;
         }
         List<Fields.Kind> kinds = Fields.all();
@@ -122,14 +117,14 @@ public final class ColonyLookState {
         UUID colonyId = ColonyHighlightState.shownColonyId(minecraft.player);
         // Without the book there is nothing to ask for unless residents' cards are to be drawn.
         if (colonyId == null || ColonyHighlightState.heldColonyId(minecraft.player) == null
-                && !Layer.RESIDENTS.cards() && field(minecraft) < 0) {
+                && !Layer.RESIDENTS.cards() && field() < 0) {
             residents = List.of();
             latest = null;
             return;
         }
         long now = Util.getMillis();
         // A field newly chosen is asked for at once, rather than at the next refresh.
-        int wanted = field(minecraft);
+        int wanted = field();
         if (now - lastRequestMs >= REFRESH_MS || wanted != asked) {
             lastRequestMs = now;
             asked = wanted;
@@ -138,7 +133,7 @@ public final class ColonyLookState {
             var focus = looked.map(BlockPos::containing);
             int reach = looked.map(at -> reach(minecraft, at)).orElse(0);
             PacketDistributor.sendToServer(new RequestLookAtPacket(colonyId, Aim.cell(minecraft.player),
-                field(minecraft), focus, reach));
+                field(), focus, reach));
         }
     }
 }

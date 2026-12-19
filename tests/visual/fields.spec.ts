@@ -185,7 +185,7 @@ test("heatmaps: Comfort and Safety over pleasant and grim ground, from above and
       await run.shot(client, `0${4 + press}-first-person-f8-${press + 1}`, {
         subject: want === 0 ? "First person, F8 once: the Safety field about the player, lit toward the west plot's lanterns"
           : want === 1 ? "First person, F8 twice: the Comfort field, green west and red east"
-          : "First person, F8 a third time: the shortcut is off again (the book's box gesture may still show its default)",
+          : "First person, F8 a third time: the shortcut is off again",
         worldState: { f8: press + 1, ...seen }, hard: true,
       });
     }
