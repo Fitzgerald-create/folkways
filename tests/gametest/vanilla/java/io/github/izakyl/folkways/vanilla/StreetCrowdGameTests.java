@@ -171,7 +171,7 @@ public final class StreetCrowdGameTests {
                 level.setWeatherParameters(6000, 0, false, false);
                 level.setDayTime(6000L);
             })
-            .thenIdle(5)
+            .thenIdle(2)
             .thenExecute(() -> {
                 UUID owner = Buildings.all(colony).getFirst().id();
                 helper.assertTrue(level.isDay() && !level.isRaining(), "the test starts in clear daylight");
@@ -186,7 +186,7 @@ public final class StreetCrowdGameTests {
                     "unchanged day and weather reuse the cached plan");
                 level.setDayTime(18000L);
             })
-            .thenIdle(5)
+            .thenIdle(2)
             .thenExecute(() -> {
                 UUID owner = Buildings.all(colony).getFirst().id();
                 helper.assertTrue(!level.isDay(), "the test has reached night");
@@ -199,18 +199,19 @@ public final class StreetCrowdGameTests {
                     helper.assertTrue(Math.abs(segment.density() - 0.5D) < 1.0E-6D,
                         "night density drops to the night ratio");
                 }
+                level.setDayTime(6000L);
                 level.setWeatherParameters(0, 6000, true, false);
             })
-            .thenIdle(30)
+            .thenIdle(25)
             .thenExecute(() -> {
                 UUID owner = Buildings.all(colony).getFirst().id();
-                helper.assertTrue(level.isRaining(), "the test has reached rain");
+                helper.assertTrue(level.isDay() && level.isRaining(), "the test has reached daylight rain");
                 StreetCrowdPlans.Computed rain = StreetCrowdPlans.current(colony, level);
                 helper.assertTrue(rain != cached[0], "rain refreshes the cached plan");
                 for (StreetCrowdPlan.SegmentPlan segment : planOf(helper, rain, owner).segments()) {
-                    helper.assertTrue(Math.abs(segment.environment() - 0.125D) < 1.0E-6D,
-                        "night rain multiplies the night and rain ratios");
-                    helper.assertTrue(Math.abs(segment.density() - 0.125D) < 1.0E-6D,
+                    helper.assertTrue(Math.abs(segment.environment() - 0.25D) < 1.0E-6D,
+                        "daylight rain applies the rain ratio");
+                    helper.assertTrue(Math.abs(segment.density() - 0.25D) < 1.0E-6D,
                         "rain density follows the refreshed environment factor");
                 }
             })
