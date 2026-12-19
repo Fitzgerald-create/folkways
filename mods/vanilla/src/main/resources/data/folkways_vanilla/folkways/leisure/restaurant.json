@@ -123,5 +123,117 @@
       "weight": 1,
       "required": false
     }
+  ],
+  "traits": [
+    {
+      "id": "restaurant_scale",
+      "name": "folkways.leisure.restaurant.trait.restaurant_scale",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.restaurant.trait.restaurant_scale_1",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.restaurant.evidence.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.leisure.restaurant.trait.restaurant_scale_2",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.restaurant.evidence.seats",
+            "at_least": 2
+          },
+          "effects": {
+            "leisure": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.leisure.restaurant.trait.restaurant_scale_3",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.restaurant.evidence.seats",
+            "at_least": 3
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "garden_restaurant",
+      "name": "folkways.leisure.restaurant.trait.garden_restaurant",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.restaurant.trait.garden_restaurant",
+          "condition": {
+            "metric": "greenery",
+            "name": "folkways.leisure.restaurant.evidence.greenery",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_restaurant",
+      "name": "folkways.leisure.restaurant.trait.night_restaurant",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.restaurant.trait.night_restaurant",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.leisure.restaurant.evidence.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "display_kitchen",
+      "name": "folkways.leisure.restaurant.trait.display_kitchen",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.restaurant.trait.display_kitchen",
+          "condition": {
+            "any": [
+              {
+                "metric": "kitchen",
+                "name": "folkways.leisure.restaurant.evidence.kitchen",
+                "at_least": 1
+              },
+              {
+                "metric": "food_display",
+                "name": "folkways.leisure.restaurant.evidence.food_display",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    }
   ]
 }
+

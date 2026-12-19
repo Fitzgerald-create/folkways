@@ -491,6 +491,15 @@ quality system: it is never saved and takes part in no settlement.
 }
 ```
 
+Leisure mood source tuning lives at `data/<ns>/folkways/leisure/mood.json` and reloads with data packs; invalid
+files are logged, reported in `LeisureMoodSettings.diagnostics()` and skipped. It mirrors the scenery mood source:
+every field is optional with the same conservative disabled defaults (`enabled` false, `scope` only `region`,
+`strength` 0, `index_min` 0, `index_max` 1), reads only the cached regional/colony leisure index at the existing
+mood refresh cadence and adds no scanner. The contribution is non-negative (mild positive, no default penalty),
+carries the `leisure_venue` reason so it never collides with the resident personal `leisure` reason, and returns
+zero without touching mood or the leisure field when disabled or without leisure data. `LeisureFamilies` skips
+`mood.json` (and `config.json`) when loading venue families.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the
@@ -521,13 +530,21 @@ defaults as scenery (radius 0, top 1, decay 0, diversity 0, display scale 100, c
 in `LeisureSettings.diagnostics()`. Invalid family files are logged, reported in `LeisureFamilies.diagnostics()` and
 skipped. A family declares `schema_version` (1), `family` (must match the file id), `implemented` (default false),
 `name` (translation key), optional `tags`, `scenery_source` (boolean, default false) and `scan_margin` (integer,
-default 0), plus `evidence` rules in the same strict format as scenic venues. An implemented family needs at least one
-required rule; a reserved family has no evidence rules and is never recognized. Leisure readings are derived on demand
-and cached like scenery sources, never saved, and never merged with M30 scenery values: a recognized leisure venue
-publishes one leisure source, and counts as scenery only when its family data sets `scenery_source` true, which
-registers a separate scenery source with its own stable id and no double counting. Only `folkways_vanilla:restaurant`
-and `folkways_vanilla:public_tavern` are implemented; their delegations are registered in the Operations facility
-catalog as leisure facilities and stay distinct from Kaleidoscope Tavern/Cookery and residential leisure rooms.
+default 0), plus `evidence` rules in the same strict format as scenic venues and optional `traits` in the same
+additive trait-line format as scenic venues. For leisure families the trait effect key `leisure` adds to the venue's
+leisure score; scenic effects such as `scenery` never leak into leisure, and a trait only counts when the venue is
+recognized. An implemented family needs at least one required rule; a reserved family has no evidence rules and is
+never recognized. Leisure readings are derived on demand and cached like scenery sources, never saved, and never merged
+with M30 scenery values: a recognized leisure venue publishes one leisure source, and counts as scenery only when its
+family data sets `scenery_source` true, which registers a separate scenery source with its own stable id and no double
+counting. Only `folkways_vanilla:restaurant` and `folkways_vanilla:public_tavern` are implemented; their delegations
+are registered in the Operations facility catalog as leisure facilities and stay distinct from Kaleidoscope
+Tavern/Cookery and residential leisure rooms. Shipper trait lines are data-only examples (restaurant scale I-III,
+garden restaurant, night restaurant, display kitchen; tavern scale I-III, night tavern, waterside tavern, music
+tavern, barrel display) with `stack` false and effect 1, evaluated on demand when the card or the unified W59 facility
+detail shell is read; every trait level, locked or unlocked, is shown there with condition/current/target/missing
+hover data. Leisure venues expose only the read-only `LeisureField` extension point for future M23/W38 road traffic:
+no road-flow integration, no placeholder data, no new block/block entity/container/item/entity and no new saved field.
 
 ## Debug commands
 

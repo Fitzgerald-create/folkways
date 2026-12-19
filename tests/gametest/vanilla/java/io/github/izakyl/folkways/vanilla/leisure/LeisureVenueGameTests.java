@@ -204,17 +204,23 @@ public final class LeisureVenueGameTests {
                 "the restaurant card is recognized: " + restaurantKeys);
             helper.assertTrue(restaurantKeys.contains("folkways.leisure.card.evidence_required"),
                 "the restaurant card marks required seating: " + restaurantKeys);
-            helper.assertTrue("4.0".equals(argument(restaurantLines, "folkways.leisure.card.leisure")),
-                "the restaurant card shows its local leisure: "
+            helper.assertTrue("8.0".equals(argument(restaurantLines, "folkways.leisure.card.leisure")),
+                "the restaurant card shows its local leisure including active traits: "
                     + argument(restaurantLines, "folkways.leisure.card.leisure"));
+            helper.assertTrue(restaurantKeys.contains("folkways.venue.card.trait_active")
+                    && restaurantKeys.contains("folkways.venue.card.trait_locked"),
+                "the restaurant card lists active and locked trait levels: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.leisure.restaurant.trait.restaurant_scale_1")
+                    && restaurantKeys.contains("folkways.leisure.restaurant.trait.garden_restaurant"),
+                "the restaurant card names its trait levels: " + restaurantKeys);
 
             ResourceLocation restaurantSource =
                 LeisureVenueSources.sourceId(LeisureContent.RESTAURANT, restaurant.id());
             helper.assertTrue(LeisureField.source(restaurantSource).isPresent(),
                 "the recognized restaurant publishes a leisure source");
-            assertClose(helper, 4.0D, LeisureField.source(restaurantSource).orElseThrow().score(),
-                "seats, kitchen, lights and greenery each count once");
-            assertClose(helper, 4.0D, LeisureField.localDisplay(level.dimension(),
+            assertClose(helper, 8.0D, LeisureField.source(restaurantSource).orElseThrow().score(),
+                "seats, kitchen, lights and greenery plus four active trait effects");
+            assertClose(helper, 8.0D, LeisureField.localDisplay(level.dimension(),
                 FacilityScenerySources.anchor(restaurantCells)), "the restaurant local leisure display");
             helper.assertTrue(SceneryField.sources().isEmpty(),
                 "a leisure-only venue never publishes an M30 scenery source automatically");
@@ -225,7 +231,7 @@ public final class LeisureVenueGameTests {
             helper.assertTrue(LeisureField.sources().size() == 1
                     && LeisureField.source(restaurantSource).isPresent(),
                 "reading the restaurant card again keeps its one leisure source");
-            assertClose(helper, 4.0D, LeisureField.source(restaurantSource).orElseThrow().score(),
+            assertClose(helper, 8.0D, LeisureField.source(restaurantSource).orElseThrow().score(),
                 "reading the restaurant card again does not double count");
 
             FacilityDetail detail = FacilityDetail.EMPTY;
@@ -237,8 +243,13 @@ public final class LeisureVenueGameTests {
             }
             helper.assertTrue(detail.leisure().isPresent(),
                 "the W59 facility detail shell receives the leisure value");
-            assertClose(helper, 4.0D, detail.leisure().orElseThrow(),
+            assertClose(helper, 8.0D, detail.leisure().orElseThrow(),
                 "the detail leisure value matches the leisure read layer");
+            helper.assertTrue(detail.traits().size() == 6,
+                "the W59 detail shell receives every restaurant trait level: " + detail.traits().size());
+            helper.assertTrue(detail.traits().stream().anyMatch(status -> status.active())
+                    && detail.traits().stream().anyMatch(status -> !status.unlocked()),
+                "the detail shell shows unlocked and locked trait levels together");
             assertClose(helper, 0.0D, detail.scenery().orElseThrow(),
                 "the detail scenery value is independent and zero without explicit scenery registration");
             helper.assertTrue(!detail.exhibits().isEmpty(),
@@ -268,16 +279,20 @@ public final class LeisureVenueGameTests {
                 "the public tavern card is distinguishable from a restaurant: " + tavernKeys);
             helper.assertTrue(tavernKeys.contains("folkways.leisure.card.recognized"),
                 "the public tavern card is recognized: " + tavernKeys);
-            helper.assertTrue("3.0".equals(argument(tavernLines, "folkways.leisure.card.leisure")),
-                "the public tavern card shows its local leisure: "
+            helper.assertTrue("6.0".equals(argument(tavernLines, "folkways.leisure.card.leisure")),
+                "the public tavern card shows its local leisure including active traits: "
                     + argument(tavernLines, "folkways.leisure.card.leisure"));
+            helper.assertTrue(tavernKeys.contains("folkways.leisure.public_tavern.trait.waterside_tavern")
+                    && tavernKeys.contains("folkways.leisure.public_tavern.trait.music_tavern"),
+                "the public tavern card names its waterside and music trait levels even when locked: "
+                    + tavernKeys);
 
             ResourceLocation tavernSource = LeisureVenueSources.sourceId(LeisureContent.PUBLIC_TAVERN, tavern.id());
             helper.assertTrue(LeisureField.source(tavernSource).isPresent(),
                 "the recognized public tavern publishes a leisure source");
-            assertClose(helper, 3.0D, LeisureField.source(tavernSource).orElseThrow().score(),
-                "seats, bar and lights each count once");
-            assertClose(helper, 7.0D, LeisureField.regionDisplay(level.dimension()),
+            assertClose(helper, 6.0D, LeisureField.source(tavernSource).orElseThrow().score(),
+                "seats, bar and lights plus three active trait effects");
+            assertClose(helper, 14.0D, LeisureField.regionDisplay(level.dimension()),
                 "the regional leisure index adds both leisure families once");
             helper.assertTrue(SceneryField.sources().isEmpty(),
                 "neither leisure venue automatically counts as scenery");
@@ -285,7 +300,7 @@ public final class LeisureVenueGameTests {
             helper.assertTrue(front.erase(restaurant.id()), "the restaurant zone is released");
             helper.assertTrue(LeisureField.source(restaurantSource).isEmpty(),
                 "releasing the restaurant removes its leisure source");
-            assertClose(helper, 3.0D, LeisureField.regionDisplay(level.dimension()),
+            assertClose(helper, 6.0D, LeisureField.regionDisplay(level.dimension()),
                 "the released restaurant contributes nothing to the regional leisure index");
             helper.assertTrue(front.erase(tavern.id()), "the public tavern zone is released");
             helper.assertTrue(LeisureField.source(tavernSource).isEmpty(),

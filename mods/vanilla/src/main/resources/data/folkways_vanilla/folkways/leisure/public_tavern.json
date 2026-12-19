@@ -97,6 +97,161 @@
       "at_least": 1,
       "weight": 1,
       "required": false
+    },
+    {
+      "id": "water",
+      "name": "folkways.leisure.public_tavern.evidence.water",
+      "kind": "block",
+      "match": [
+        "minecraft:water",
+        "minecraft:water_cauldron"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "music",
+      "name": "folkways.leisure.public_tavern.evidence.music",
+      "kind": "block",
+      "match": [
+        "minecraft:note_block",
+        "minecraft:jukebox",
+        "minecraft:bell"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ],
+  "traits": [
+    {
+      "id": "tavern_scale",
+      "name": "folkways.leisure.public_tavern.trait.tavern_scale",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.public_tavern.trait.tavern_scale_1",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.public_tavern.evidence.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.leisure.public_tavern.trait.tavern_scale_2",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.public_tavern.evidence.seats",
+            "at_least": 2
+          },
+          "effects": {
+            "leisure": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.leisure.public_tavern.trait.tavern_scale_3",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.public_tavern.evidence.seats",
+            "at_least": 3
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_tavern",
+      "name": "folkways.leisure.public_tavern.trait.night_tavern",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.public_tavern.trait.night_tavern",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.leisure.public_tavern.evidence.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "waterside_tavern",
+      "name": "folkways.leisure.public_tavern.trait.waterside_tavern",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.public_tavern.trait.waterside_tavern",
+          "condition": {
+            "metric": "water",
+            "name": "folkways.leisure.public_tavern.evidence.water",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "music_tavern",
+      "name": "folkways.leisure.public_tavern.trait.music_tavern",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.public_tavern.trait.music_tavern",
+          "condition": {
+            "metric": "music",
+            "name": "folkways.leisure.public_tavern.evidence.music",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "barrel_display",
+      "name": "folkways.leisure.public_tavern.trait.barrel_display",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.public_tavern.trait.barrel_display",
+          "condition": {
+            "any": [
+              {
+                "metric": "bar",
+                "name": "folkways.leisure.public_tavern.evidence.bar",
+                "at_least": 1
+              },
+              {
+                "metric": "drink_display",
+                "name": "folkways.leisure.public_tavern.evidence.drink_display",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
     }
   ]
 }

@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.trait.api.TraitCodec;
+import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import io.github.izakyl.folkways.core.venue.api.VenueEvidenceRule;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,10 +29,11 @@ import net.minecraft.server.packs.resources.ResourceManager;
 public final class LeisureFamilies {
 
     public static final String FOLDER = "folkways/leisure";
+    public static final String MOOD_ID = "mood";
     public static final int SCHEMA_VERSION = 1;
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "family", "implemented", "name", "tags",
-        "scenery_source", "scan_margin", "evidence");
+        "scenery_source", "scan_margin", "evidence", "traits");
 
     public record Diagnostic(String source, String code, String message) {
         public Diagnostic {
@@ -53,8 +56,10 @@ public final class LeisureFamilies {
         List<Diagnostic> issues = new ArrayList<>();
         String suffix = ".json";
         String configPath = FOLDER + "/" + LeisureSettings.CONFIG_ID + ".json";
+        String moodPath = FOLDER + "/" + MOOD_ID + ".json";
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
-            && path.getPath().endsWith(suffix) && !path.getPath().equals(configPath))
+            && path.getPath().endsWith(suffix) && !path.getPath().equals(configPath)
+            && !path.getPath().equals(moodPath))
             .forEach((file, resource) -> {
                 try {
                     ResourceLocation id = idOf(file);
@@ -174,7 +179,11 @@ public final class LeisureFamilies {
         } else if (!evidence.isEmpty()) {
             throw new IllegalArgumentException(source + " unimplemented leisure venue must not declare evidence rules");
         }
-        return new LeisureVenueFamily(id, name, implemented, tags, scenerySource, scanMargin, evidence);
+        List<TraitLine> traits = List.of();
+        if (json.has("traits")) {
+            traits = TraitCodec.parseLines(json.get("traits"), source + " traits");
+        }
+        return new LeisureVenueFamily(id, name, implemented, tags, scenerySource, scanMargin, evidence, traits);
     }
 
     private static String string(JsonElement element, String label) {

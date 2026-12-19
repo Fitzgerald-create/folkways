@@ -43,6 +43,7 @@ import io.github.izakyl.folkways.core.resident.api.Doings;
 import io.github.izakyl.folkways.core.resident.api.KitCapabilities;
 import io.github.izakyl.folkways.core.resident.api.KitProviders;
 import io.github.izakyl.folkways.core.resident.api.Resident;
+import io.github.izakyl.folkways.core.leisure.api.LeisureField;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.api.Disposition;
@@ -602,7 +603,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                         traitWeight(level, resident.id(), "safety"), traitWeight(level, resident.id(), "comfort"),
                         traitWeight(level, resident.id(), "fine_meal"),
                         living instanceof ResidentEntity person ? (int) Math.round(person.traitOffset("mood")) : 0,
-                        SceneryMoodSource.amount(level));
+                        SceneryMoodSource.amount(level), LeisureMoodSource.amount(level));
                     effectCache.remove(resident.id());
                     long now = level.getGameTime();
                     if (now - lastRemark.getOrDefault(resident.id(), -24000L) >= 1200) {
@@ -1094,6 +1095,9 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
         tag.putDouble("speed", Math.round(Mood.speed(mood.value) * 100) / 100.0);
         if (SceneryMoodSettings.current().enabled()) {
             tag.putDouble("scenery_display", SceneryField.regionDisplay(view.level().dimension()));
+        }
+        if (LeisureMoodSettings.current().enabled()) {
+            tag.putDouble("leisure_display", LeisureField.regionDisplay(view.level().dimension()));
         }
         tag.putInt("alertness", alertnessOf(resident).orElse(Rest.SPENT));
         CompoundTag reasons = new CompoundTag();

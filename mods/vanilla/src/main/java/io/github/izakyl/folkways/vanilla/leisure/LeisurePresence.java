@@ -93,7 +93,7 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
         }
         LeisureRead got = read.get();
         return new FacilityDetail(Optional.of(got.scenery()), Optional.of(got.leisure()),
-            LeisureCardLines.exhibits(got.evaluation()), List.of());
+            LeisureCardLines.exhibits(got.evaluation()), got.evaluation().traits().statuses());
     }
 
     private record LeisureRead(LeisureEvaluation evaluation, double leisure, double scenery) {

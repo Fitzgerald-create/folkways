@@ -14,6 +14,7 @@ import io.github.izakyl.folkways.vanilla.person.living.Housing;
 import io.github.izakyl.folkways.vanilla.person.living.LivingContent;
 import io.github.izakyl.folkways.vanilla.person.living.LivingInlay;
 import io.github.izakyl.folkways.vanilla.person.living.MoodSparks;
+import io.github.izakyl.folkways.vanilla.person.living.LeisureMoodSettings;
 import io.github.izakyl.folkways.vanilla.person.living.SceneryMoodSettings;
 import io.github.izakyl.folkways.vanilla.person.look.LookPool;
 import io.github.izakyl.folkways.vanilla.person.look.LookSet;
@@ -82,9 +83,12 @@ public final class PersonPlugin {
         modBus.addListener(io.github.izakyl.folkways.vanilla.person.living.ImmigrationTier::register);
         modBus.addListener(ResidentModelPackets::registerPayloads);
         NeoForge.EVENT_BUS.addListener(ResidentModels::onAddReloadListener);
-        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.AddReloadListenerEvent.class, event ->
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.AddReloadListenerEvent.class, event -> {
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
-                SceneryMoodSettings::reload));
+                SceneryMoodSettings::reload);
+            event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                LeisureMoodSettings::reload);
+        });
         NeoForge.EVENT_BUS.addListener(LivingContent::exerted);
         NeoForge.EVENT_BUS.addListener(LivingContent::damaged);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, LivingContent::monsterSlain);

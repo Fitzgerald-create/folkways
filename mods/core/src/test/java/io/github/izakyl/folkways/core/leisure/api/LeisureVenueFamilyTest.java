@@ -12,6 +12,9 @@ import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
 import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.trait.api.TraitEffects;
+import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
+import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import io.github.izakyl.folkways.core.venue.api.VenueScenerySources;
 import java.io.ByteArrayInputStream;
@@ -224,6 +227,171 @@ public final class LeisureVenueFamilyTest {
         LeisureEvaluation unrecognized = LeisureEvaluation.evaluate(family, Map.of("kitchen", 1));
         assertNull(LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, unrecognized));
         assertTrue(LeisureField.sources().isEmpty());
+    }
+
+
+    private static String traitedRestaurantJson(ResourceLocation id) {
+        return """
+            {
+              "schema_version": 1,
+              "family": "%s",
+              "implemented": true,
+              "name": "test.leisure.restaurant",
+              "tags": ["test:dining"],
+              "scenery_source": false,
+              "scan_margin": 0,
+              "evidence": [
+                {"id": "seats", "name": "test.evidence.seats", "kind": "block",
+                 "match": ["minecraft:oak_stairs"], "at_least": 1, "weight": 1.0, "required": true},
+                {"id": "kitchen", "name": "test.evidence.kitchen", "kind": "block",
+                 "match": ["minecraft:smoker"], "at_least": 1, "weight": 2.0, "required": false}
+              ],
+              "traits": [
+                {
+                  "id": "scale",
+                  "name": "test.trait.scale",
+                  "stack": false,
+                  "levels": [
+                    {"tier": 1, "name": "test.trait.scale_1",
+                     "condition": {"metric": "seats", "name": "test.evidence.seats", "at_least": 1},
+                     "effects": {"leisure": 1}},
+                    {"tier": 2, "name": "test.trait.scale_2",
+                     "condition": {"metric": "seats", "name": "test.evidence.seats", "at_least": 2},
+                     "effects": {"leisure": 1}},
+                    {"tier": 3, "name": "test.trait.scale_3",
+                     "condition": {"metric": "seats", "name": "test.evidence.seats", "at_least": 3},
+                     "effects": {"leisure": 1}}
+                  ]
+                },
+                {
+                  "id": "kitchen_side",
+                  "name": "test.trait.kitchen_side",
+                  "stack": true,
+                  "levels": [
+                    {"tier": 1, "name": "test.trait.kitchen_side_1",
+                     "condition": {"metric": "kitchen", "name": "test.evidence.kitchen", "at_least": 1},
+                     "effects": {"leisure": 1}},
+                    {"tier": 2, "name": "test.trait.kitchen_side_2",
+                     "condition": {"metric": "kitchen", "name": "test.evidence.kitchen", "at_least": 2},
+                     "effects": {"leisure": 2}}
+                  ]
+                },
+                {
+                  "id": "welcoming",
+                  "name": "test.trait.welcoming",
+                  "stack": false,
+                  "levels": [
+                    {"tier": 1, "name": "test.trait.welcoming_1",
+                     "condition": {"any": [
+                       {"metric": "seats", "name": "test.evidence.seats", "at_least": 1},
+                       {"metric": "kitchen", "name": "test.evidence.kitchen", "at_least": 1}
+                     ]},
+                     "effects": {"leisure": 1, "scenery": 5}}
+                  ]
+                }
+              ]
+            }
+            """.formatted(id);
+    }
+
+    @Test
+    public void traitLinesEvaluateTogetherWithTiersStackingAndMissingRequirements() {
+        LeisureVenueFamily family = parse(RESTAURANT_ID, traitedRestaurantJson(RESTAURANT_ID));
+        assertEquals(3, family.traits().size());
+        assertEquals("scale", family.trait("scale").orElseThrow().id());
+        assertFalse(family.trait("scale").orElseThrow().stack());
+        assertTrue(family.trait("kitchen_side").orElseThrow().stack());
+
+        // seats 2, kitchen 2: evidence 1 + 2 = 3; scale tier II (1), stacked kitchen tiers I+II (1+2), welcoming (1) = 5.
+        LeisureEvaluation evaluation = LeisureEvaluation.evaluate(family, Map.of("seats", 2, "kitchen", 2));
+        assertTrue(evaluation.recognized());
+        assertEquals(8.0D, evaluation.score(), 0.0D);
+        assertEquals(5.0D, evaluation.traits().effect(TraitEffects.LEISURE), 0.0D);
+        assertEquals(6, evaluation.traits().statuses().size());
+        assertEquals(3, evaluation.traits().active().stream().map(TraitStatus::lineId).distinct().count());
+        assertEquals(Set.of("scale", "kitchen_side", "welcoming"),
+            evaluation.traits().active().stream().map(TraitStatus::lineId).collect(Collectors.toSet()));
+
+        List<TraitStatus> scale = evaluation.traits().line("scale");
+        assertEquals(3, scale.size());
+        assertTrue(scale.get(0).unlocked() && !scale.get(0).active());
+        assertTrue(scale.get(1).unlocked() && scale.get(1).active());
+        assertFalse(scale.get(2).unlocked() || scale.get(2).active());
+        TraitRequirement missing = scale.get(2).missing().getFirst();
+        assertEquals("test.evidence.seats", missing.name());
+        assertEquals(2.0D, missing.current(), 0.0D);
+        assertEquals(3.0D, missing.target(), 0.0D);
+
+        List<TraitStatus> stacked = evaluation.traits().line("kitchen_side");
+        assertTrue(stacked.get(0).active() && stacked.get(1).active() && stacked.get(0).stack());
+        TraitStatus welcoming = evaluation.traits().line("welcoming").getFirst();
+        assertTrue(welcoming.active());
+        assertTrue(welcoming.missing().isEmpty());
+        assertEquals(1.0D, welcoming.effect(TraitEffects.LEISURE), 0.0D);
+
+        // seats 1 only: scale tier I active, kitchen_side locked with current 0/target 1, welcoming active through any.
+        LeisureEvaluation minimal = LeisureEvaluation.evaluate(family, Map.of("seats", 1));
+        assertTrue(minimal.recognized());
+        assertEquals(3.0D, minimal.score(), 0.0D);
+        assertTrue(minimal.traits().line("scale").getFirst().active());
+        TraitStatus lockedSide = minimal.traits().line("kitchen_side").getFirst();
+        assertFalse(lockedSide.unlocked() || lockedSide.active());
+        assertEquals(0.0D, lockedSide.missing().getFirst().current(), 0.0D);
+        assertEquals(1.0D, lockedSide.missing().getFirst().target(), 0.0D);
+        assertTrue(minimal.traits().line("welcoming").getFirst().active());
+    }
+
+    @Test
+    public void unrecognizedLeisureVenueScoresZeroAndTraitEffectsStayOutOfScenery() {
+        LeisureVenueFamily family = parse(RESTAURANT_ID, traitedRestaurantJson(RESTAURANT_ID));
+        // No required seating: traits still evaluate, but the venue is unrecognized and scores zero.
+        LeisureEvaluation unrecognized = LeisureEvaluation.evaluate(family, Map.of("kitchen", 2));
+        assertFalse(unrecognized.recognized());
+        assertEquals(0.0D, unrecognized.score(), 0.0D);
+        assertEquals(3, unrecognized.traits().active().size());
+        UUID venue = UUID.randomUUID();
+        assertNull(LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, unrecognized));
+        assertTrue(LeisureField.sources().isEmpty());
+
+        // A trait's scenery effect never leaks into the leisure score; only the leisure key counts.
+        LeisureEvaluation recognized = LeisureEvaluation.evaluate(family, Map.of("seats", 2, "kitchen", 2));
+        assertEquals(5.0D, recognized.traits().effect(TraitEffects.LEISURE), 0.0D);
+        assertEquals(8.0D, recognized.score(), 0.0D);
+        assertNotNull(LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, recognized));
+        assertTrue("leisure traits never publish scenery", SceneryField.sources().isEmpty());
+        assertEquals(0.0D, SceneryField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
+        assertEquals(8.0D, LeisureField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
+    }
+
+    @Test
+    public void reloadSkipsMoodAndConfigFilesAndRejectsDuplicateTraitLines() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("folkways_test:folkways/leisure/restaurant.json", traitedRestaurantJson(RESTAURANT_ID));
+        files.put("folkways_test:folkways/leisure/mood.json", """
+            {"schema_version": 1, "enabled": false, "scope": "region", "strength": 0.0}
+            """);
+        files.put("folkways_test:folkways/leisure/config.json", "{ not a family");
+        LeisureFamilies.reload(manager(files));
+        assertEquals(Set.of(RESTAURANT_ID), LeisureFamilies.all().keySet());
+        assertTrue(LeisureFamilies.diagnostics().isEmpty());
+        assertEquals(3, LeisureFamilies.required(RESTAURANT_ID).traits().size());
+
+        String duplicate = """
+            {
+              "schema_version": 1, "family": "%s", "implemented": true, "name": "test",
+              "evidence": [{"id": "seats", "name": "test.evidence.seats", "kind": "block",
+                            "match": ["minecraft:oak_stairs"], "at_least": 1, "weight": 1.0, "required": true}],
+              "traits": [
+                {"id": "repeat", "name": "test.trait.a", "levels": [
+                  {"tier": 1, "name": "test.trait.a1",
+                   "condition": {"metric": "seats", "name": "test.evidence.seats", "at_least": 1}}]},
+                {"id": "repeat", "name": "test.trait.b", "levels": [
+                  {"tier": 1, "name": "test.trait.b1",
+                   "condition": {"metric": "seats", "name": "test.evidence.seats", "at_least": 1}}]}
+              ]
+            }
+            """.formatted(RESTAURANT_ID);
+        assertThrows(IllegalArgumentException.class, () -> parse(RESTAURANT_ID, duplicate));
     }
 
     private static ResourceManager manager(Map<String, String> files) {
