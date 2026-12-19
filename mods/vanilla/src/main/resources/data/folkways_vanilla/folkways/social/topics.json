@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "chance": 0.0,
+  "fact_ttl_ticks": 0,
+  "max_facts_per_source": 0,
+  "repeat_cooldown_ticks": 0,
+  "replies_enabled": false,
+  "reply_chance": 0.0,
+  "language": "*",
+  "topic_weights": {},
+  "tone_weights": {},
+  "preference_weight": 0.0,
+  "familiarity_weight": 0.0
+}

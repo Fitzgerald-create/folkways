@@ -135,6 +135,9 @@ public final class TalkClient {
                 continue;
             }
             int line = (int) ((now - exchange.lineStart) / 100);
+            if (exchange.generated == null && line >= TalkLines.lineCount(exchange.packet())) {
+                continue;
+            }
             TalkLines.Line selected = TalkLines.line(exchange.packet(), line);
             TalkPacket.Speaker speaker = selected.speaker();
             Component text = Component.translatable(selected.key());
@@ -196,7 +199,7 @@ public final class TalkClient {
             return false;
         }
         long duration = exchange.generated == null
-            ? Math.min(exchange.packet().duration(), exchange.packet().monologue() ? 100 : 400)
+            ? Math.min(exchange.packet().duration(), TalkLines.lineCount(exchange.packet()) * 100L)
             : exchange.generated.size() * 100L;
         return now >= exchange.lineStart + duration;
     }

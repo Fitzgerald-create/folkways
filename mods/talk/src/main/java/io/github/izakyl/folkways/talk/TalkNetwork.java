@@ -3,7 +3,9 @@ package io.github.izakyl.folkways.talk;
 import com.mojang.logging.LogUtils;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyTopics;
+import io.github.izakyl.folkways.core.social.api.TalkBridge;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.util.ArrayList;
 import java.util.List;
 import io.github.izakyl.folkways.core.front.api.read.Residents;
 import io.github.izakyl.folkways.core.colony.charter.Charters;
@@ -62,9 +64,10 @@ public final class TalkNetwork {
         viewers.addAll(chat.level().getChunkSource().chunkMap.getPlayersWatching(secondEntity));
         UUID session = UUID.randomUUID();
         long duration = Math.max(0, chat.expires() - chat.level().getGameTime());
-        var topics = ColonyTopics.select(chat.colony(), chat.level(),
+        var topics = new ArrayList<>(ColonyTopics.select(chat.colony(), chat.level(),
             WorldPos.of(chat.level(), firstEntity.blockPosition()), WorldPos.of(chat.level(), secondEntity.blockPosition()),
-            chat.first(), chat.second());
+            chat.first(), chat.second()));
+        chat.socialExchange().map(TalkBridge::selected).ifPresent(topics::addAll);
         for (ServerPlayer player : viewers) {
             if (player.distanceToSqr(firstEntity) > 1024 && player.distanceToSqr(secondEntity) > 1024) {
                 continue;

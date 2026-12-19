@@ -1,5 +1,9 @@
 package io.github.izakyl.folkways.talk;
 
+import io.github.izakyl.folkways.core.social.api.TalkBridge;
+import java.util.Optional;
+import net.minecraft.resources.ResourceLocation;
+
 public final class TalkLines {
 
     public record Line(TalkPacket.Speaker speaker, String key) {
@@ -8,7 +12,25 @@ public final class TalkLines {
     private TalkLines() {
     }
 
+    /** Number of template lines shown before the bubble expires: preset exchange 1 or 2, monologue 1, dialogue 4. */
+    public static int lineCount(TalkPacket packet) {
+        if (selected(packet, TalkBridge.SPEECH_KIND).isPresent()) {
+            return selected(packet, TalkBridge.REPLY_KIND).isPresent() ? 2 : 1;
+        }
+        return packet.monologue() ? 1 : 4;
+    }
+
     public static Line line(TalkPacket packet, int index) {
+        Optional<String> speech = selected(packet, TalkBridge.SPEECH_KIND);
+        if (speech.isPresent()) {
+            if (index % 2 == 1) {
+                Optional<String> reply = selected(packet, TalkBridge.REPLY_KIND);
+                if (reply.isPresent()) {
+                    return new Line(packet.second(), reply.get());
+                }
+            }
+            return new Line(packet.first(), speech.get());
+        }
         TalkPacket.Speaker speaker = index == 0 || index == 3 ? packet.first() : packet.second();
         TalkPacket.Speaker subject = index < 2 ? packet.first() : packet.second();
         if (packet.interaction().equals("deep_talk") || packet.interaction().equals("slight")
@@ -30,5 +52,10 @@ public final class TalkLines {
             }
         }
         return new Line(speaker, key);
+    }
+
+    private static Optional<String> selected(TalkPacket packet, ResourceLocation kind) {
+        return packet.colonyTopics().stream().filter(selected -> kind.equals(selected.kind())).findFirst()
+            .flatMap(TalkBridge::lineKey);
     }
 }

@@ -586,6 +586,22 @@ enabled) add an optional independent `isolation` mood source only while working 
 the threshold since the last chat memory. No new persisted field or work scheduling is added. The bundled file keeps
 every switch off and every value neutral.
 
+Resident topic and speech tuning (M29) lives at `data/<ns>/folkways/social/topics.json` and reloads with data packs;
+invalid files are logged, reported in `SocialTopicSettings.diagnostics()` (code
+`invalid_social_topic_settings_config`) and skipped. Every threshold, probability, weight and switch is data-driven
+and omitted fields keep the most conservative tier: `enabled` (default false), `chance` (0), `fact_ttl_ticks` (0),
+`max_facts_per_source` (0), `repeat_cooldown_ticks` (0), `replies_enabled` (false), `reply_chance` (0),
+`language` (`*`), `topic_weights`, `tone_weights`, `preference_weight` (0) and `familiarity_weight` (0), plus
+optional `schema_version` (1). Facts are derived on demand only when an existing conversation event starts, from the
+in-memory `ColonyTopics` log, the two speakers' active work and the speaking resident's current mood reasons; there
+is no load-time or per-tick full rescan, no heard/source/propagation table and no saved field. The model reads
+`(topic, voice, tone, language)` preset pools; voices (participant, non-participant, commentary) never mix, empty
+pools skip speaking instead of generating text, and the last line per speaker and pool is avoided in memory only.
+`preference_weight` and `familiarity_weight` optionally read W40 preference and W39 familiarity as soft readiness
+weights without changing either system. The built-in text source reuses the existing talk templates in the optional
+talk host; work-form and facility-status topics stay silent until a later text library registers pools for them.
+The bundled file keeps every switch off and every value at the conservative default.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the

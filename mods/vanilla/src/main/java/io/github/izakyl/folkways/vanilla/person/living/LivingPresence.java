@@ -148,6 +148,11 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
     Optional<ExclusiveBinding> exclusiveBinding(UUID resident) {
         return ExclusiveBinding.of(colony, resident);
     }
+
+    /** Read-only W40 preference amount for M29 topic weighting; never changes preference state. */
+    int preferenceAmount(UUID resident, ResourceLocation type, long now) {
+        return preferences.mood(resident, type, now, ResidentPreferenceSettings.current());
+    }
     void changed() {
         unwritten = true;
         opinionCache.clear();

@@ -18,7 +18,9 @@ import io.github.izakyl.folkways.vanilla.person.living.MoodSparks;
 import io.github.izakyl.folkways.vanilla.person.living.LeisureMoodSettings;
 import io.github.izakyl.folkways.vanilla.person.living.ResidentPreferenceSettings;
 import io.github.izakyl.folkways.vanilla.person.living.SceneryMoodSettings;
+import io.github.izakyl.folkways.vanilla.person.living.SocialContent;
 import io.github.izakyl.folkways.vanilla.person.living.SocialSettings;
+import io.github.izakyl.folkways.vanilla.person.living.SocialTopicSettings;
 import io.github.izakyl.folkways.vanilla.person.look.LookPool;
 import io.github.izakyl.folkways.vanilla.person.look.LookSet;
 import io.github.izakyl.folkways.vanilla.person.look.LooksPage;
@@ -50,6 +52,7 @@ public final class PersonPlugin {
     }
 
     public static void install(IEventBus modBus) {
+        SocialContent.install();
         PersonBody.register(modBus);
         MoodSparks.register(modBus);
         modBus.addListener(PersonBody::createAttributes);
@@ -97,6 +100,8 @@ public final class PersonPlugin {
                 ResidentPreferenceSettings::reload);
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
                 ExclusiveHookSettings::reload);
+            event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                SocialTopicSettings::reload);
         });
         NeoForge.EVENT_BUS.addListener(LivingContent::exerted);
         NeoForge.EVENT_BUS.addListener(LivingContent::damaged);

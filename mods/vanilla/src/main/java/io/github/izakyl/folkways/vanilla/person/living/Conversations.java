@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.effect.Stats;
 import io.github.izakyl.folkways.core.front.api.read.Residents;
+import io.github.izakyl.folkways.core.social.api.SocialExchange;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,6 +23,7 @@ final class Conversations {
     private final Colony colony;
     private final LivingPresence living;
     private final Map<UUID, Turn> turns = new HashMap<>();
+    private final SocialTopics.Recent recent = new SocialTopics.Recent();
 
     Conversations(Colony colony, LivingPresence living) {
         this.colony = colony;
@@ -72,8 +74,10 @@ final class Conversations {
             mood.repetitions.merge("chatting", 1, Integer::sum);
         }
         living.changed();
+        Optional<SocialExchange> socialExchange = SocialTopics.select(living, level, colony, person, peer, now,
+            level.random, recent);
         Residents.chatStarted(new Residents.Chat(level, colony, person.id(), peer.id(), until, Optional.empty(),
-            interaction.name().toLowerCase(Locale.ROOT)));
+            interaction.name().toLowerCase(Locale.ROOT), socialExchange));
     }
 
     void look(ServerLevel level, ResidentEntity person) {
@@ -87,9 +91,11 @@ final class Conversations {
 
     void retain(Set<UUID> residents) {
         turns.keySet().retainAll(residents);
+        recent.retain(residents);
     }
 
     void clear() {
         turns.clear();
+        recent.clear();
     }
 }

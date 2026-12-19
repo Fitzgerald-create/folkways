@@ -11,6 +11,7 @@ public final class TalkMod {
     public static final String ID = "folkways_talk";
 
     public TalkMod(ModContainer container) {
+        TalkSocial.install();
         Residents.listen(TalkNetwork::started);
         container.registerConfig(ModConfig.Type.CLIENT, TalkConfig.SPEC);
     }

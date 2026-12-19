@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.izakyl.folkways.core.colony.api.ColonyTopics;
 import io.github.izakyl.folkways.core.front.api.read.Residents;
+import io.github.izakyl.folkways.core.social.api.TalkBridge;
 import io.github.izakyl.folkways.talk.TalkPacket;
 import io.github.izakyl.jpi.ai.Context;
 import io.github.izakyl.jpi.ai.UserMessage;
@@ -96,10 +97,12 @@ final class TalkPrompt {
         long seed = session.getMostSignificantBits() ^ session.getLeastSignificantBits();
         JsonObject topic = new JsonObject();
         topic.addProperty("angle", ANGLES.get(Math.floorMod(seed, ANGLES.size())));
-        if (!packet.colonyTopics().isEmpty()) {
-            topic.add("subject", event(packet.colonyTopics().getFirst()));
+        List<ColonyTopics.Selected> events = packet.colonyTopics().stream()
+            .filter(candidate -> !TalkBridge.isSpeech(candidate.kind())).toList();
+        if (!events.isEmpty()) {
+            topic.add("subject", event(events.getFirst()));
             JsonArray alternates = new JsonArray();
-            packet.colonyTopics().stream().skip(1).forEach(candidate -> alternates.add(event(candidate)));
+            events.stream().skip(1).forEach(candidate -> alternates.add(event(candidate)));
             topic.add("alternates", alternates);
             return topic;
         }

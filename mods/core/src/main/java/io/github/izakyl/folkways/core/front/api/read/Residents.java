@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.front.api.read;
 
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.social.api.SocialExchange;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,14 +84,23 @@ public final class Residents {
     }
 
     public record Chat(ServerLevel level, Colony colony, UUID first, UUID second, long expires,
-            Optional<Reason> trigger, String interaction) {
+            Optional<Reason> trigger, String interaction, Optional<SocialExchange> socialExchange) {
+
+        public Chat {
+            socialExchange = socialExchange == null ? Optional.empty() : socialExchange;
+        }
+
+        public Chat(ServerLevel level, Colony colony, UUID first, UUID second, long expires, Optional<Reason> trigger,
+                String interaction) {
+            this(level, colony, first, second, expires, trigger, interaction, Optional.empty());
+        }
 
         public Chat(ServerLevel level, Colony colony, UUID first, UUID second, long expires, Optional<Reason> trigger) {
-            this(level, colony, first, second, expires, trigger, "");
+            this(level, colony, first, second, expires, trigger, "", Optional.empty());
         }
 
         public Chat(ServerLevel level, Colony colony, UUID first, UUID second, long expires) {
-            this(level, colony, first, second, expires, Optional.empty(), "");
+            this(level, colony, first, second, expires, Optional.empty(), "", Optional.empty());
         }
     }
 
