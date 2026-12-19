@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:tea_house",
+  "implemented": true,
+  "name": "folkways.leisure.tea_house.name",
+  "tags": [
+    "folkways_vanilla:dining",
+    "folkways_vanilla:drink"
+  ],
+  "scenery_source": false,
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "seats",
+      "name": "folkways.leisure.tea_house.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "greenery",
+      "name": "folkways.leisure.tea_house.evidence.greenery",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_leaves",
+        "minecraft:spruce_leaves",
+        "minecraft:birch_leaves",
+        "minecraft:jungle_leaves",
+        "minecraft:acacia_leaves",
+        "minecraft:dark_oak_leaves",
+        "minecraft:mangrove_leaves",
+        "minecraft:cherry_leaves",
+        "minecraft:azalea_leaves",
+        "minecraft:flowering_azalea_leaves",
+        "minecraft:short_grass",
+        "minecraft:tall_grass",
+        "minecraft:fern",
+        "minecraft:large_fern",
+        "minecraft:dandelion",
+        "minecraft:poppy",
+        "minecraft:blue_orchid",
+        "minecraft:allium",
+        "minecraft:azure_bluet",
+        "minecraft:red_tulip",
+        "minecraft:orange_tulip",
+        "minecraft:white_tulip",
+        "minecraft:pink_tulip",
+        "minecraft:oxeye_daisy",
+        "minecraft:cornflower",
+        "minecraft:lily_of_the_valley",
+        "minecraft:sunflower",
+        "minecraft:lilac",
+        "minecraft:rose_bush",
+        "minecraft:peony",
+        "minecraft:pink_petals"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "water",
+      "name": "folkways.leisure.tea_house.evidence.water",
+      "kind": "block",
+      "match": [
+        "minecraft:water",
+        "minecraft:water_cauldron"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "books",
+      "name": "folkways.leisure.tea_house.evidence.books",
+      "kind": "block",
+      "match": [
+        "minecraft:bookshelf",
+        "minecraft:chiseled_bookshelf",
+        "minecraft:lectern",
+        "minecraft:cartography_table"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.leisure.tea_house.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:glowstone",
+        "minecraft:sea_lantern",
+        "minecraft:shroomlight",
+        "minecraft:redstone_lamp",
+        "minecraft:jack_o_lantern"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ],
+  "traits": [
+    {
+      "id": "courtyard_tea_room",
+      "name": "folkways.leisure.tea_house.trait.courtyard_tea_room",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.tea_house.trait.courtyard_tea_room",
+          "condition": {
+            "metric": "greenery",
+            "name": "folkways.leisure.tea_house.evidence.greenery",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "waterside_tea_house",
+      "name": "folkways.leisure.tea_house.trait.waterside_tea_house",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.tea_house.trait.waterside_tea_house",
+          "condition": {
+            "metric": "water",
+            "name": "folkways.leisure.tea_house.evidence.water",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "book_tea_room",
+      "name": "folkways.leisure.tea_house.trait.book_tea_room",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.tea_house.trait.book_tea_room",
+          "condition": {
+            "metric": "books",
+            "name": "folkways.leisure.tea_house.evidence.books",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "quiet_tea_seating",
+      "name": "folkways.leisure.tea_house.trait.quiet_tea_seating",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.tea_house.trait.quiet_tea_seating",
+          "condition": {
+            "all": [
+              {
+                "metric": "seats",
+                "name": "folkways.leisure.tea_house.evidence.seats",
+                "at_least": 1
+              },
+              {
+                "metric": "lights",
+                "name": "folkways.leisure.tea_house.evidence.lights",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    }
+  ]
+}

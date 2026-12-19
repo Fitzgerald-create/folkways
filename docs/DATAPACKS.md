@@ -537,14 +537,24 @@ recognized. An implemented family needs at least one required rule; a reserved f
 never recognized. Leisure readings are derived on demand and cached like scenery sources, never saved, and never merged
 with M30 scenery values: a recognized leisure venue publishes one leisure source, and counts as scenery only when its
 family data sets `scenery_source` true, which registers a separate scenery source with its own stable id and no double
-counting. Only `folkways_vanilla:restaurant` and `folkways_vanilla:public_tavern` are implemented; their delegations
-are registered in the Operations facility catalog as leisure facilities and stay distinct from Kaleidoscope
-Tavern/Cookery and residential leisure rooms. Shipper trait lines are data-only examples (restaurant scale I-III,
-garden restaurant, night restaurant, display kitchen; tavern scale I-III, night tavern, waterside tavern, music
-tavern, barrel display) with `stack` false and effect 1, evaluated on demand when the card or the unified W59 facility
-detail shell is read; every trait level, locked or unlocked, is shown there with condition/current/target/missing
-hover data. Leisure venues expose only the read-only `LeisureField` extension point for future M23/W38 road traffic:
-no road-flow integration, no placeholder data, no new block/block entity/container/item/entity and no new saved field.
+counting. Six families are implemented: `folkways_vanilla:restaurant`, `folkways_vanilla:public_tavern`,
+`folkways_vanilla:tea_house` (tea house / cafe), `folkways_vanilla:theatre` (theatre / music stage),
+`folkways_vanilla:bathhouse` (bathhouse / hot spring) and `folkways_vanilla:fairground` (fairground / amusement
+fair); their delegations are registered in the Operations facility catalog as leisure facilities and stay distinct
+from Kaleidoscope Tavern/Cookery and residential leisure rooms. Every threshold, weight and condition of the new
+families lives in their data files with the conservative default (no evidence means unrecognized, zero score and no
+unlocked trait), and keeps `scenery_source` false so no leisure venue is double counted as scenery. Shipper trait
+lines are data-only examples (restaurant scale I-III, garden restaurant, night restaurant, display kitchen; tavern
+scale I-III, night tavern, waterside tavern, music tavern, barrel display; tea house courtyard tea room, waterside tea
+house, book tea room, quiet tea seating; theatre stage performance, theatre seating I-III, night performance, concert
+hall; bathhouse bath pool, hot spring, rest area, night bath; fairground festival market, amusement rides, night fair,
+gathering space) with `stack` false and effect 1, evaluated on demand when the card or the unified W59 facility detail
+shell is read; every trait level, locked or unlocked, is shown there with condition/current/target/missing hover data.
+Leisure venues expose only the read-only `LeisureField` extension point for future M23/W38 road traffic: no
+road-flow integration, no placeholder data, no new block/block entity/container/item/entity and no new saved field.
+The read-only future service/dining interface is reserved as `LeisureService` / `LeisureServices` in the core
+leisure API: it ships no provider, loads no data file, runs nothing at startup or on a tick, implements no
+consumption, stock, ordering, menu price, currency, staff or customer, and its registry stays empty by default.
 
 ## Debug commands
 

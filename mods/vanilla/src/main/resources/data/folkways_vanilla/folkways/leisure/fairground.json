@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:fairground",
+  "implemented": true,
+  "name": "folkways.leisure.fairground.name",
+  "tags": [
+    "folkways_vanilla:market",
+    "folkways_vanilla:gathering"
+  ],
+  "scenery_source": false,
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "stalls",
+      "name": "folkways.leisure.fairground.evidence.stalls",
+      "kind": "block",
+      "match": [
+        "minecraft:barrel",
+        "minecraft:chest",
+        "minecraft:trapped_chest",
+        "minecraft:composter",
+        "minecraft:cartography_table",
+        "minecraft:fletching_table",
+        "minecraft:smithing_table",
+        "minecraft:loom",
+        "minecraft:stonecutter"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "games",
+      "name": "folkways.leisure.fairground.evidence.games",
+      "kind": "block",
+      "match": [
+        "minecraft:target",
+        "minecraft:note_block",
+        "minecraft:jukebox",
+        "minecraft:bell"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.leisure.fairground.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:glowstone",
+        "minecraft:sea_lantern",
+        "minecraft:shroomlight",
+        "minecraft:redstone_lamp",
+        "minecraft:jack_o_lantern"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "seats",
+      "name": "folkways.leisure.fairground.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ],
+  "traits": [
+    {
+      "id": "festival_market",
+      "name": "folkways.leisure.fairground.trait.festival_market",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.fairground.trait.festival_market",
+          "condition": {
+            "metric": "stalls",
+            "name": "folkways.leisure.fairground.evidence.stalls",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "amusement_rides",
+      "name": "folkways.leisure.fairground.trait.amusement_rides",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.fairground.trait.amusement_rides",
+          "condition": {
+            "metric": "games",
+            "name": "folkways.leisure.fairground.evidence.games",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_fair",
+      "name": "folkways.leisure.fairground.trait.night_fair",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.fairground.trait.night_fair",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.leisure.fairground.evidence.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "gathering_space",
+      "name": "folkways.leisure.fairground.trait.gathering_space",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.fairground.trait.gathering_space",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.fairground.evidence.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    }
+  ]
+}

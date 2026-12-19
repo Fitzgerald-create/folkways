@@ -27,7 +27,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * The colony state of the leisure venues. It turns each held restaurant or public tavern zone into one card whose
+ * The colony state of the leisure venues. It turns each held leisure venue zone into one card whose
  * lines carry the family's evidence and local leisure value, and explicitly publishes a recognized venue as one
  * leisure source. Leisure is never published to M30 scenery automatically: only a family whose data explicitly sets
  * scenery_source true also registers a separate scenery source; no production output, facility grade, exclusive

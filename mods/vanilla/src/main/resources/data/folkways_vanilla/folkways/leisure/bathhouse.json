@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:bathhouse",
+  "implemented": true,
+  "name": "folkways.leisure.bathhouse.name",
+  "tags": [
+    "folkways_vanilla:relaxation",
+    "folkways_vanilla:wellness"
+  ],
+  "scenery_source": false,
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "pool",
+      "name": "folkways.leisure.bathhouse.evidence.pool",
+      "kind": "block",
+      "match": [
+        "minecraft:water",
+        "minecraft:water_cauldron"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "steam",
+      "name": "folkways.leisure.bathhouse.evidence.steam",
+      "kind": "block",
+      "match": [
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:magma_block"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "seats",
+      "name": "folkways.leisure.bathhouse.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.leisure.bathhouse.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:glowstone",
+        "minecraft:sea_lantern",
+        "minecraft:shroomlight",
+        "minecraft:redstone_lamp",
+        "minecraft:jack_o_lantern"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ],
+  "traits": [
+    {
+      "id": "bath_pool",
+      "name": "folkways.leisure.bathhouse.trait.bath_pool",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.bathhouse.trait.bath_pool",
+          "condition": {
+            "metric": "pool",
+            "name": "folkways.leisure.bathhouse.evidence.pool",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hot_spring",
+      "name": "folkways.leisure.bathhouse.trait.hot_spring",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.bathhouse.trait.hot_spring",
+          "condition": {
+            "metric": "steam",
+            "name": "folkways.leisure.bathhouse.evidence.steam",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "rest_area",
+      "name": "folkways.leisure.bathhouse.trait.rest_area",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.bathhouse.trait.rest_area",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.bathhouse.evidence.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_bath",
+      "name": "folkways.leisure.bathhouse.trait.night_bath",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.bathhouse.trait.night_bath",
+          "condition": {
+            "metric": "lights",
+            "name": "folkways.leisure.bathhouse.evidence.lights",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    }
+  ]
+}

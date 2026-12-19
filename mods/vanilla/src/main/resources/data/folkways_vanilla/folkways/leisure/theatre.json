@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:theatre",
+  "implemented": true,
+  "name": "folkways.leisure.theatre.name",
+  "tags": [
+    "folkways_vanilla:culture",
+    "folkways_vanilla:performance"
+  ],
+  "scenery_source": false,
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "stage",
+      "name": "folkways.leisure.theatre.evidence.stage",
+      "kind": "block",
+      "match": [
+        "minecraft:red_carpet",
+        "minecraft:white_carpet",
+        "minecraft:black_carpet",
+        "minecraft:red_wool",
+        "minecraft:white_wool",
+        "minecraft:black_wool",
+        "minecraft:yellow_wool",
+        "minecraft:blue_wool"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "seats",
+      "name": "folkways.leisure.theatre.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.leisure.theatre.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:glowstone",
+        "minecraft:sea_lantern",
+        "minecraft:shroomlight",
+        "minecraft:redstone_lamp",
+        "minecraft:jack_o_lantern"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "music",
+      "name": "folkways.leisure.theatre.evidence.music",
+      "kind": "block",
+      "match": [
+        "minecraft:note_block",
+        "minecraft:jukebox",
+        "minecraft:bell"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ],
+  "traits": [
+    {
+      "id": "performance_stage",
+      "name": "folkways.leisure.theatre.trait.performance_stage",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.theatre.trait.performance_stage",
+          "condition": {
+            "metric": "stage",
+            "name": "folkways.leisure.theatre.evidence.stage",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "theatre_seating",
+      "name": "folkways.leisure.theatre.trait.theatre_seating",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.theatre.trait.theatre_seating_1",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.theatre.evidence.seats",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        },
+        {
+          "tier": 2,
+          "name": "folkways.leisure.theatre.trait.theatre_seating_2",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.theatre.evidence.seats",
+            "at_least": 2
+          },
+          "effects": {
+            "leisure": 1
+          }
+        },
+        {
+          "tier": 3,
+          "name": "folkways.leisure.theatre.trait.theatre_seating_3",
+          "condition": {
+            "metric": "seats",
+            "name": "folkways.leisure.theatre.evidence.seats",
+            "at_least": 3
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "night_performance",
+      "name": "folkways.leisure.theatre.trait.night_performance",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.theatre.trait.night_performance",
+          "condition": {
+            "all": [
+              {
+                "metric": "stage",
+                "name": "folkways.leisure.theatre.evidence.stage",
+                "at_least": 1
+              },
+              {
+                "metric": "lights",
+                "name": "folkways.leisure.theatre.evidence.lights",
+                "at_least": 1
+              }
+            ]
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "concert_hall",
+      "name": "folkways.leisure.theatre.trait.concert_hall",
+      "stack": false,
+      "levels": [
+        {
+          "tier": 1,
+          "name": "folkways.leisure.theatre.trait.concert_hall",
+          "condition": {
+            "metric": "music",
+            "name": "folkways.leisure.theatre.evidence.music",
+            "at_least": 1
+          },
+          "effects": {
+            "leisure": 1
+          }
+        }
+      ]
+    }
+  ]
+}

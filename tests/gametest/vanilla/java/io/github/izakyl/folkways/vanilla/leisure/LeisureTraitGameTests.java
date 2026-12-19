@@ -398,8 +398,15 @@ public final class LeisureTraitGameTests {
             "display_kitchen"));
         expected.put(LeisureContent.PUBLIC_TAVERN, Set.of("tavern_scale", "night_tavern", "waterside_tavern",
             "music_tavern", "barrel_display"));
+        expected.put(LeisureContent.TEA_HOUSE, Set.of("courtyard_tea_room", "waterside_tea_house", "book_tea_room",
+            "quiet_tea_seating"));
+        expected.put(LeisureContent.THEATRE, Set.of("performance_stage", "theatre_seating", "night_performance",
+            "concert_hall"));
+        expected.put(LeisureContent.BATHHOUSE, Set.of("bath_pool", "hot_spring", "rest_area", "night_bath"));
+        expected.put(LeisureContent.FAIRGROUND, Set.of("festival_market", "amusement_rides", "night_fair",
+            "gathering_space"));
         helper.assertTrue(LeisureFamilies.all().keySet().equals(expected.keySet()),
-            "only the restaurant and public tavern leisure families ship: " + LeisureFamilies.all().keySet());
+            "the six shipped leisure families load: " + LeisureFamilies.all().keySet());
         for (Map.Entry<ResourceLocation, Set<String>> entry : expected.entrySet()) {
             LeisureVenueFamily family = LeisureFamilies.required(entry.getKey());
             Set<String> ids = new LinkedHashSet<>();
