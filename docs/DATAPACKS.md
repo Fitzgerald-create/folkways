@@ -626,6 +626,26 @@ facility with no event, an untracked kind and scenery/leisure venues stay blank 
 optional kept-bag entry is the only added persisted data: the save format rises to version 28 with an empty
 migration step and saves without the entry read as an empty memory.
 
+Facility recent-status talk tuning (M28) lives at `data/<ns>/folkways/facility_memory/talk.json` and reloads with
+data packs; invalid files are logged, reported in `FacilityMemoryTalkSettings.diagnostics()` (code
+`invalid_facility_memory_talk_config`) and skipped. Every field is data-driven, and omitted fields keep the shipped,
+most conservative tier: optional `schema_version` (1), `enabled` (default false), `chance` (default 0; when enabled
+must be greater than 0 and at most 1), `cooldown_ticks` (default 0; when enabled must be greater than 0) and
+`weight` (default 1.0, finite and >= 0). The projection is read-only and derived on demand only when an existing
+conversation event occurs, never on load or every tick: `FacilityMemoryTopic` exposes the bounded stored events of
+the five tracked production facilities, and `FacilityMemoryBridge` hands them to the W42 fact/voice/pool/bridge path
+without adding a speech system, network packet or protocol field. Each conversation mentions at most one facility
+status; the same facility respects its in-memory cooldown, and a recent `ColonyTopics` event for the same facility
+dedupes the mention. No proximity to the facility is required. Where a pooled line exists, participants speak in the
+first-person voice and uninvolved residents in the hearsay voice chosen by W42; pools never mix, and with no pooled
+line (the shipped state until W45 supplies the text library) the default-template facility branch stays silent
+instead of generating or falling back. No real recent status means no mention and no fabrication from hearsay; no
+heard state, propagation chain or resident knowledge table is stored, and no persistence fields are added. The
+optional AI prompt receives only the structured fact (facility name, status kind, relative time and source category)
+under the existing talk AI settings, and nothing is sent while AI is off. W42 topic weights and the W39/W40
+read-only familiarity and preference hints may softly scale the willingness to chat without changing either system.
+Without the optional talk host nothing bubbles and the path degrades normally.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the

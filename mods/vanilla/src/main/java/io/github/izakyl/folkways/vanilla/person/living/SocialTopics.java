@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.vanilla.person.living;
 
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTalkSettings;
 import io.github.izakyl.folkways.core.social.api.SocialBuiltins;
 import io.github.izakyl.folkways.core.social.api.SocialContext;
 import io.github.izakyl.folkways.core.social.api.SocialExchange;
@@ -34,7 +35,7 @@ import net.minecraft.util.RandomSource;
  * tone and preset line on demand; there is no per-tick scan, no loaded-state recomputation, no heard/propagation
  * table and no LLM requirement. When disabled or when no pool exists it returns empty and nothing is spoken.
  */
-final class SocialTopics {
+public final class SocialTopics {
 
     private record Candidate(SocialFact fact, SocialTopic topic, SocialVoice voice, ResourceLocation tone,
             SocialTextEntry line, double weight) {
@@ -44,7 +45,10 @@ final class SocialTopics {
      * In-memory repeat avoidance per speaker and pool; bounded to the residents known to one colony's living
      * presence and never saved.
      */
-    static final class Recent {
+    public static final class Recent {
+        public Recent() {
+        }
+
         record Key(UUID speaker, ResourceLocation topic, SocialVoice voice, ResourceLocation tone) {
         }
 
@@ -52,6 +56,7 @@ final class SocialTopics {
         }
 
         private final Map<Key, Memory> entries = new HashMap<>();
+        private final Map<ResourceLocation, Long> facilityCooldowns = new HashMap<>();
 
         ResourceLocation excluded(Key key, long now) {
             Memory memory = entries.get(key);
@@ -76,12 +81,36 @@ final class SocialTopics {
             entries.put(key, new Memory(entry, until));
         }
 
+        boolean facilityReady(ResourceLocation facility, long now) {
+            Long until = facilityCooldowns.get(facility);
+            if (until == null) {
+                return true;
+            }
+            if (until <= now) {
+                facilityCooldowns.remove(facility);
+                return true;
+            }
+            return false;
+        }
+
+        void facilitySpoke(ResourceLocation facility, long now, long cooldown) {
+            if (cooldown <= 0L) {
+                facilityCooldowns.remove(facility);
+                return;
+            }
+            if (facilityCooldowns.size() > 512) {
+                facilityCooldowns.values().removeIf(until -> until <= now);
+            }
+            facilityCooldowns.put(facility, now + cooldown);
+        }
+
         void retain(Set<UUID> residents) {
             entries.keySet().removeIf(key -> !residents.contains(key.speaker()));
         }
 
         void clear() {
             entries.clear();
+            facilityCooldowns.clear();
         }
     }
 
@@ -102,9 +131,17 @@ final class SocialTopics {
         }
         SocialContext context = new SocialContext(level, colony, speaker.id(), listener.id(), now);
         List<SocialFact> facts = SocialFactSources.facts(context, settings.maxFactsPerSource());
+        FacilityMemoryTalkSettings facilityTalk = FacilityMemoryTalkSettings.current();
+        boolean hasFacilityFact = facts.stream().anyMatch(fact -> SocialBuiltins.isFacilityTopic(fact.topic()));
+        boolean facilityGate = !hasFacilityFact
+            || (facilityTalk.enabled() && random.nextDouble() < facilityTalk.chance());
         List<Candidate> candidates = new ArrayList<>();
         for (SocialFact fact : facts) {
             if (fact.expired(now)) {
+                continue;
+            }
+            boolean facilityFact = SocialBuiltins.isFacilityTopic(fact.topic());
+            if (facilityFact && (!facilityGate || !recent.facilityReady(fact.subject(), now))) {
                 continue;
             }
             SocialTopic topic = SocialTopicRegistry.find(fact.topic()).orElse(null);
@@ -147,6 +184,9 @@ final class SocialTopics {
             chosen.tone(), chosen.line());
         recent.remember(new Recent.Key(speaker.id(), chosen.topic().id(), chosen.voice(), chosen.tone()),
             chosen.line().id(), now + settings.repeatCooldownTicks(), now, settings.repeatCooldownTicks());
+        if (SocialBuiltins.isFacilityTopic(chosen.topic().id())) {
+            recent.facilitySpoke(chosen.fact().subject(), now, facilityTalk.cooldownTicks());
+        }
         Optional<SocialTextEntry> reply = Optional.empty();
         if (settings.repliesEnabled() && settings.replyChance() > 0.0D && !listener.id().equals(speaker.id())
                 && random.nextDouble() < settings.replyChance()) {
@@ -162,6 +202,9 @@ final class SocialTopics {
     static double weight(LivingPresence living, ResidentEntity speaker, ResidentEntity listener, long now,
             SocialFact fact, SocialTopic topic, SocialTopicSettings settings) {
         double weight = settings.topicWeight(topic.id());
+        if (SocialBuiltins.isFacilityTopic(topic.id())) {
+            weight *= FacilityMemoryTalkSettings.current().weight();
+        }
         if (settings.preferenceWeight() > 0.0D) {
             for (ResourceLocation tag : fact.tags()) {
                 if (!ResidentPreferences.registeredTypes().contains(tag)) {

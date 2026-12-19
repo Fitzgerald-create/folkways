@@ -67,7 +67,8 @@ public final class TalkNetwork {
         var topics = new ArrayList<>(ColonyTopics.select(chat.colony(), chat.level(),
             WorldPos.of(chat.level(), firstEntity.blockPosition()), WorldPos.of(chat.level(), secondEntity.blockPosition()),
             chat.first(), chat.second()));
-        chat.socialExchange().map(TalkBridge::selected).ifPresent(topics::addAll);
+        chat.socialExchange().map(exchange -> TalkBridge.selected(exchange, chat.level().getGameTime()))
+            .ifPresent(topics::addAll);
         for (ServerPlayer player : viewers) {
             if (player.distanceToSqr(firstEntity) > 1024 && player.distanceToSqr(secondEntity) > 1024) {
                 continue;

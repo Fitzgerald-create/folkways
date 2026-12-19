@@ -1,19 +1,30 @@
 package io.github.izakyl.folkways.vanilla.person.living;
 
+import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyTopics;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryBridge;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemorySettings;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTalkSettings;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTopic;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.social.api.SocialBuiltins;
 import io.github.izakyl.folkways.core.social.api.SocialContext;
+import io.github.izakyl.folkways.core.social.api.SocialExchange;
 import io.github.izakyl.folkways.core.social.api.SocialFact;
 import io.github.izakyl.folkways.core.social.api.SocialFactSources;
+import io.github.izakyl.folkways.core.social.api.SocialTopic;
 import io.github.izakyl.folkways.core.social.api.SocialTopicRegistry;
 import io.github.izakyl.folkways.core.social.api.SocialToneProvider;
 import io.github.izakyl.folkways.core.social.api.SocialTones;
+import io.github.izakyl.folkways.core.social.api.SocialVoice;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -42,7 +53,25 @@ public final class SocialContent {
         SocialFactSources.install(SocialBuiltins.COLONY_EVENT_SOURCE, SocialContent::colonyFacts);
         SocialFactSources.install(SocialBuiltins.WORK_SOURCE, SocialContent::workFacts);
         SocialFactSources.install(SocialBuiltins.LIFE_SOURCE, SocialContent::lifeFacts);
+        SocialFactSources.install(SocialBuiltins.FACILITY_SOURCE, SocialContent::facilityFacts);
+        for (ResourceLocation kind : FacilityMemorySettings.defaults().trackedFacilityKinds()) {
+            registerFacilityTopic(kind);
+        }
         SocialTones.register(SocialContent::taggedTone);
+    }
+
+    private static synchronized void registerFacilityTopic(ResourceLocation facilityKind) {
+        ResourceLocation id = SocialBuiltins.facilityTopic(facilityKind);
+        if (SocialTopicRegistry.find(id).isPresent()) {
+            return;
+        }
+        try {
+            SocialTopicRegistry.register(new SocialTopic(id, SocialTopic.Category.FACILITY_STATUS,
+                Set.of(facilityKind), Set.of(SocialVoice.PARTICIPANT, SocialVoice.NON_PARTICIPANT),
+                SocialBuiltins.FACILITY_SOURCE, SocialTopic.Visibility.COLONY));
+        } catch (IllegalArgumentException alreadyRegistered) {
+            // Another caller registered the identical facility topic first; the registry is stable.
+        }
     }
 
     // A fact may name its tone as an open tag (for example a positive or negative living condition); no new state.
@@ -143,6 +172,84 @@ public final class SocialContent {
                 context.now() + ttl));
         }
         return facts;
+    }
+
+    /**
+     * M28/W44 projection of M27 facility memory into M29 facts: read-only, on demand at an existing conversation
+     * event, at most one fresh status per facility, deduplicated against recent ColonyTopics events for the same
+     * facility. Participants are the event's participants plus residents whose current work belongs to the facility;
+     * non-participants use the hearsay voice. No distance to the facility is checked and nothing is written.
+     */
+    private static List<SocialFact> facilityFacts(SocialContext context) {
+        FacilityMemoryTalkSettings talk = FacilityMemoryTalkSettings.current();
+        if (!talk.enabled()) {
+            return List.of();
+        }
+        int cap = SocialTopicSettings.current().maxFactsPerSource();
+        if (cap <= 0) {
+            return List.of();
+        }
+        List<FacilityMemoryTopic> recent = FacilityMemory.recentTopics(context.colony(), context.now(), cap);
+        if (recent.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> mentionedByColonyTopics = new HashSet<>();
+        for (ColonyTopics.Topic topic : ColonyTopics.recent(context.colony(), context.now())) {
+            topic.area().ifPresent(mentionedByColonyTopics::add);
+        }
+        Map<UUID, Set<UUID>> workers = facilityWorkers(context, recent);
+        List<SocialFact> facts = new ArrayList<>();
+        for (FacilityMemoryTopic topic : recent) {
+            if (topic.expired(context.now()) || mentionedByColonyTopics.contains(topic.facility())) {
+                continue;
+            }
+            registerFacilityTopic(topic.facilityKind());
+            Set<UUID> participants = new LinkedHashSet<>(topic.participants());
+            participants.addAll(workers.getOrDefault(topic.facility(), Set.of()));
+            ResourceLocation tone = SocialBuiltins.facilityTone(topic.kind().id());
+            Set<ResourceLocation> tags = new LinkedHashSet<>();
+            tags.add(topic.facilityKind());
+            tags.add(tone);
+            tags.add(topic.source());
+            facts.add(new SocialFact(SocialBuiltins.facilityTopic(topic.facilityKind()),
+                FacilityMemoryBridge.subject(topic.facility()), tags, participants, SocialBuiltins.SCOPE_COLONY,
+                topic.expiresAt(), topic.at()));
+        }
+        return facts;
+    }
+
+    private static Map<UUID, Set<UUID>> facilityWorkers(SocialContext context, List<FacilityMemoryTopic> topics) {
+        Set<UUID> wanted = new HashSet<>();
+        for (FacilityMemoryTopic topic : topics) {
+            wanted.add(topic.facility());
+        }
+        Map<UUID, Set<UUID>> workers = new HashMap<>();
+        for (var resident : context.colony().residents()) {
+            if (!(context.level().getEntity(resident.id()) instanceof ResidentEntity person)) {
+                continue;
+            }
+            person.activeWork().flatMap(Body.WorkIdentity::facility).filter(wanted::contains)
+                .ifPresent(facility -> workers.computeIfAbsent(facility, ignored -> new HashSet<>())
+                    .add(resident.id()));
+        }
+        return workers;
+    }
+
+    /** Test-facing entry to the M29 selection engine for one existing conversation event; same code as Conversations. */
+    public static Optional<SocialExchange> select(Colony colony, ServerLevel level, ResidentEntity speaker,
+            ResidentEntity listener, long now, RandomSource random, SocialTopics.Recent recent) {
+        LivingPresence living = colony.service(LivingContent.ID, LivingPresence.class).orElse(null);
+        if (living == null) {
+            return Optional.empty();
+        }
+        return SocialTopics.select(living, level, colony, speaker, listener, now, random, recent);
+    }
+
+    /** Test-facing entry to the willingness weight used by the selection engine (reuses W42/W39/W40 read-only rules). */
+    public static double weight(Colony colony, ResidentEntity speaker, ResidentEntity listener, long now,
+            SocialFact fact, SocialTopic topic, SocialTopicSettings settings) {
+        LivingPresence living = colony.service(LivingContent.ID, LivingPresence.class).orElse(null);
+        return living == null ? 0.0D : SocialTopics.weight(living, speaker, listener, now, fact, topic, settings);
     }
 
     private static ResidentEntity entity(SocialContext context, UUID id) {

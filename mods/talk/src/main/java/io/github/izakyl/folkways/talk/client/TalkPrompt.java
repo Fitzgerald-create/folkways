@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.izakyl.folkways.core.colony.api.ColonyTopics;
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryBridge;
 import io.github.izakyl.folkways.core.front.api.read.Residents;
 import io.github.izakyl.folkways.core.social.api.TalkBridge;
 import io.github.izakyl.folkways.talk.TalkPacket;
@@ -97,8 +98,19 @@ final class TalkPrompt {
         long seed = session.getMostSignificantBits() ^ session.getLeastSignificantBits();
         JsonObject topic = new JsonObject();
         topic.addProperty("angle", ANGLES.get(Math.floorMod(seed, ANGLES.size())));
-        List<ColonyTopics.Selected> events = packet.colonyTopics().stream()
+        List<ColonyTopics.Selected> rawEvents = packet.colonyTopics().stream()
             .filter(candidate -> !TalkBridge.isSpeech(candidate.kind())).toList();
+        List<ColonyTopics.Selected> events = new ArrayList<>(rawEvents.size());
+        for (ColonyTopics.Selected candidate : rawEvents) {
+            if (FacilityMemoryBridge.isFactKind(candidate.kind())) {
+                events.add(candidate);
+            }
+        }
+        for (ColonyTopics.Selected candidate : rawEvents) {
+            if (!FacilityMemoryBridge.isFactKind(candidate.kind())) {
+                events.add(candidate);
+            }
+        }
         if (!events.isEmpty()) {
             topic.add("subject", event(events.getFirst()));
             JsonArray alternates = new JsonArray();
@@ -128,6 +140,17 @@ final class TalkPrompt {
     }
 
     private static JsonObject event(ColonyTopics.Selected selected) {
+        if (FacilityMemoryBridge.isFactKind(selected.kind())) {
+            // M28/W44: only structured facility status facts reach the optional AI prompt.
+            JsonObject fact = new JsonObject();
+            fact.addProperty("kind", "facility_status");
+            fact.addProperty("facility", selected.place().map(Component::getString).orElse(""));
+            fact.addProperty("status", FacilityMemoryBridge.statusId(selected.kind()));
+            fact.addProperty("when", selected.when());
+            fact.addProperty("source", selected.content().id().toString());
+            fact.addProperty("speaker_participated", selected.participated());
+            return fact;
+        }
         JsonObject event = new JsonObject();
         event.addProperty("kind", selected.kind().toString());
         event.addProperty("action", label("folkways.talk.event.", selected.kind()));

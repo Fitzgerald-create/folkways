@@ -114,27 +114,27 @@ public record SocialTopicSettings(
         }
     }
 
-    static SocialTopicSettings defaults() {
+    public static SocialTopicSettings defaults() {
         return new SocialTopicSettings(DEFAULT_ENABLED, DEFAULT_CHANCE, DEFAULT_FACT_TTL_TICKS,
             DEFAULT_MAX_FACTS_PER_SOURCE, DEFAULT_REPEAT_COOLDOWN_TICKS, DEFAULT_REPLIES_ENABLED,
             DEFAULT_REPLY_CHANCE, DEFAULT_LANGUAGE, Map.of(), Map.of(), DEFAULT_PREFERENCE_WEIGHT,
             DEFAULT_FAMILIARITY_WEIGHT);
     }
 
-    static SocialTopicSettings current() {
+    public static SocialTopicSettings current() {
         return current;
     }
 
-    static void set(SocialTopicSettings settings) {
+    public static void set(SocialTopicSettings settings) {
         current = Objects.requireNonNull(settings, "settings");
     }
 
-    static void reset() {
+    public static void reset() {
         current = defaults();
         diagnostics = List.of();
     }
 
-    static List<Diagnostic> diagnostics() {
+    public static List<Diagnostic> diagnostics() {
         return diagnostics;
     }
 

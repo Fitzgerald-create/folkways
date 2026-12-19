@@ -208,6 +208,95 @@ public final class FacilityMemory {
         }
     }
 
+    /**
+     * Read-only projection of recent facility status for M28 talk: derives at most one fresh, visible event per
+     * tracked facility on demand. It never writes, never infers idle and returns empty when Talk is absent or the
+     * effective mode does not want talk, so a facility without a real recent event yields nothing.
+     */
+    public static List<FacilityMemoryTopic> recentTopics(Colony colony, long now, int limit) {
+        Objects.requireNonNull(colony, "colony");
+        if (limit <= 0) {
+            return List.of();
+        }
+        FacilityMemorySettings settings = FacilityMemorySettings.current();
+        if (!effectiveMode(settings).wantsTalk() || !talkAvailable()) {
+            return List.of();
+        }
+        record Rated(FacilityMemoryTopic topic, double score) {
+        }
+        List<Rated> rated = new ArrayList<>();
+        for (Claim claim : colony.claims()) {
+            ResourceLocation kind = claim.owner();
+            if (!settings.tracks(kind)) {
+                continue;
+            }
+            Stored stored = load(colony, claim.id());
+            if (stored.events().isEmpty()) {
+                continue;
+            }
+            FacilityMemoryEvent best = null;
+            double bestScore = 0.0D;
+            for (FacilityMemoryEvent event : stored.events()) {
+                long ttl = settings.ttlTicks(event.kind());
+                if (now - event.at() > ttl) {
+                    continue;
+                }
+                FacilityMemorySettings.Category category = settings.category(event.kind());
+                if (!category.enabled() || category.weight() <= 0.0D) {
+                    continue;
+                }
+                if (FacilityMemorySources.find(event.source()).isEmpty()) {
+                    continue;
+                }
+                long age = Math.max(0L, now - event.at());
+                double decay = Math.max(0.0D, 1.0D - (double) age / (double) Math.max(1L, ttl));
+                double score = category.weight() * decay;
+                if (score <= 0.0D) {
+                    continue;
+                }
+                if (best == null || betterEvent(event, score, best, bestScore)) {
+                    best = event;
+                    bestScore = score;
+                }
+            }
+            if (best == null) {
+                continue;
+            }
+            long ttl = settings.ttlTicks(best.kind());
+            FacilityMemoryTopic topic = new FacilityMemoryTopic(claim.id(), kind, best.kind(), best.tone(),
+                best.at(), best.source(), best.participants(), best.at() + ttl + 1L);
+            rated.add(new Rated(topic, bestScore));
+        }
+        rated.sort(Comparator.<Rated>comparingDouble(entry -> -entry.score())
+            .thenComparing(entry -> entry.topic().facilityKind().toString())
+            .thenComparing(entry -> entry.topic().facility().toString()));
+        List<FacilityMemoryTopic> topics = new ArrayList<>(Math.min(limit, rated.size()));
+        for (Rated entry : rated) {
+            if (topics.size() >= limit) {
+                break;
+            }
+            topics.add(entry.topic());
+        }
+        return List.copyOf(topics);
+    }
+
+    private static boolean betterEvent(FacilityMemoryEvent candidate, double score, FacilityMemoryEvent current,
+            double currentScore) {
+        int byScore = Double.compare(score, currentScore);
+        if (byScore != 0) {
+            return byScore > 0;
+        }
+        int byPriority = Integer.compare(priority(candidate.kind()), priority(current.kind()));
+        if (byPriority != 0) {
+            return byPriority < 0;
+        }
+        int byAt = Long.compare(candidate.at(), current.at());
+        if (byAt != 0) {
+            return byAt > 0;
+        }
+        return candidate.kind().ordinal() < current.kind().ordinal();
+    }
+
     /** On-demand status for one facility; may infer one real IDLE event when work has been quiet long enough. */
     public static FacilityMemoryStatus status(Colony colony, UUID facility, ResourceLocation kind, long now) {
         Objects.requireNonNull(colony, "colony");

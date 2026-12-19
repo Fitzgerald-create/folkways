@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "chance": 0.0,
+  "cooldown_ticks": 0,
+  "weight": 1.0
+}

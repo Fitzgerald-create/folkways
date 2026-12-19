@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.talk;
 
+import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryBridge;
 import io.github.izakyl.folkways.core.social.api.TalkBridge;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
@@ -17,6 +18,10 @@ public final class TalkLines {
         if (selected(packet, TalkBridge.SPEECH_KIND).isPresent()) {
             return selected(packet, TalkBridge.REPLY_KIND).isPresent() ? 2 : 1;
         }
+        // M28/W44 facility-status branch: with no pooled line the branch stays silent instead of falling back.
+        if (hasFacilityFact(packet)) {
+            return 0;
+        }
         return packet.monologue() ? 1 : 4;
     }
 
@@ -30,6 +35,10 @@ public final class TalkLines {
                 }
             }
             return new Line(packet.first(), speech.get());
+        }
+        if (hasFacilityFact(packet)) {
+            // No pooled facility-status line: silent branch; lineCount returns 0 so this is never rendered.
+            return new Line(packet.first(), "");
         }
         TalkPacket.Speaker speaker = index == 0 || index == 3 ? packet.first() : packet.second();
         TalkPacket.Speaker subject = index < 2 ? packet.first() : packet.second();
@@ -52,6 +61,11 @@ public final class TalkLines {
             }
         }
         return new Line(speaker, key);
+    }
+
+    /** Whether the packet carries the structured M28/W44 facility status fact entry. */
+    public static boolean hasFacilityFact(TalkPacket packet) {
+        return packet.colonyTopics().stream().anyMatch(entry -> FacilityMemoryBridge.isFactKind(entry.kind()));
     }
 
     private static Optional<String> selected(TalkPacket packet, ResourceLocation kind) {

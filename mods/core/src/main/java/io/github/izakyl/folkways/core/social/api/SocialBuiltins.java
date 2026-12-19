@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.social.api;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
@@ -30,12 +31,43 @@ public final class SocialBuiltins {
         ResourceLocation.fromNamespaceAndPath("folkways_core", "work");
     public static final ResourceLocation LIFE_SOURCE =
         ResourceLocation.fromNamespaceAndPath("folkways_core", "life");
+    /** Fact source id for the M28/W44 projection of M27 facility memory. */
+    public static final ResourceLocation FACILITY_SOURCE =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "facility_memory");
+    private static final String FACILITY_TOPIC_PREFIX = "facility_status/";
 
     private SocialBuiltins() {
     }
 
     public static ResourceLocation lifeTopic(String reason) {
         return ResourceLocation.fromNamespaceAndPath("folkways_core", "life/" + reason);
+    }
+
+    /** The M28/W44 facility-status topic for one facility kind; tone carries the memory kind id. */
+    public static ResourceLocation facilityTopic(ResourceLocation facilityKind) {
+        return ResourceLocation.fromNamespaceAndPath("folkways_core",
+            FACILITY_TOPIC_PREFIX + facilityKind.getNamespace() + "/" + facilityKind.getPath());
+    }
+
+    public static boolean isFacilityTopic(ResourceLocation topic) {
+        return topic != null && "folkways_core".equals(topic.getNamespace())
+            && topic.getPath().startsWith(FACILITY_TOPIC_PREFIX)
+            && topic.getPath().indexOf('/', FACILITY_TOPIC_PREFIX.length()) > 0;
+    }
+
+    public static Optional<ResourceLocation> facilityKindOfTopic(ResourceLocation topic) {
+        if (!isFacilityTopic(topic)) {
+            return Optional.empty();
+        }
+        String tail = topic.getPath().substring(FACILITY_TOPIC_PREFIX.length());
+        int slash = tail.indexOf('/');
+        ResourceLocation kind = ResourceLocation.tryParse(tail.substring(0, slash) + ":" + tail.substring(slash + 1));
+        return Optional.ofNullable(kind);
+    }
+
+    /** The tone / pool key for one facility memory kind id, shared by the W42 pools and the W45 text library. */
+    public static ResourceLocation facilityTone(String statusId) {
+        return ResourceLocation.fromNamespaceAndPath("folkways_core", FACILITY_TOPIC_PREFIX + statusId);
     }
 
     /** Built-in topic declarations; the shipped facts have no text of their own until a text source registers one. */
