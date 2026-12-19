@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -27,18 +28,30 @@ public final class VenueScenerySources {
     public static ScenerySource publish(VenueFamily family, UUID venue, ResourceKey<Level> dimension, BlockPos anchor,
             VenueEvaluation evaluation) {
         Objects.requireNonNull(family, "family");
+        Objects.requireNonNull(evaluation, "evaluation");
+        double score = evaluation.recognized() ? evaluation.score() : 0.0D;
+        return publish(family.id(), family.tags(), venue, dimension, anchor, score);
+    }
+
+    /**
+     * Explicitly registers one venue of any family as a scenery source with its own id and tags. A leisure venue
+     * only calls this when its family is explicitly configured as a scenery source; it is never automatic.
+     */
+    public static ScenerySource publish(ResourceLocation family, Set<ResourceLocation> tags, UUID venue,
+            ResourceKey<Level> dimension, BlockPos anchor, double score) {
+        Objects.requireNonNull(family, "family");
+        Objects.requireNonNull(tags, "tags");
         Objects.requireNonNull(venue, "venue");
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(anchor, "anchor");
-        Objects.requireNonNull(evaluation, "evaluation");
-        ResourceLocation id = sourceId(family.id(), venue);
+        ResourceLocation id = sourceId(family, venue);
         double cap = FacilityEffects.settings().sceneryCap();
-        double score = evaluation.recognized() ? Math.min(evaluation.score(), cap) : 0.0D;
-        if (!Double.isFinite(score) || score <= 0.0D) {
+        double clamped = Double.isFinite(score) && score > 0.0D ? Math.min(score, cap) : 0.0D;
+        if (clamped <= 0.0D) {
             SceneryField.remove(id);
             return null;
         }
-        ScenerySource source = new ScenerySource(id, family.id(), family.tags(), score, dimension, anchor);
+        ScenerySource source = new ScenerySource(id, family, tags, clamped, dimension, anchor);
         SceneryField.register(source);
         return source;
     }

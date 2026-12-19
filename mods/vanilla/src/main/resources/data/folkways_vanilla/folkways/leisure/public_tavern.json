@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:public_tavern",
+  "implemented": true,
+  "name": "folkways.leisure.public_tavern.name",
+  "tags": [
+    "folkways_vanilla:dining",
+    "folkways_vanilla:drink"
+  ],
+  "scenery_source": false,
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "seats",
+      "name": "folkways.leisure.public_tavern.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "bar",
+      "name": "folkways.leisure.public_tavern.evidence.bar",
+      "kind": "block",
+      "match": [
+        "minecraft:barrel",
+        "minecraft:brewing_stand",
+        "minecraft:cauldron",
+        "minecraft:water_cauldron",
+        "minecraft:chest",
+        "minecraft:trapped_chest"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "drink_display",
+      "name": "folkways.leisure.public_tavern.evidence.drink_display",
+      "kind": "entity",
+      "match": [
+        "minecraft:item_frame",
+        "minecraft:glow_item_frame"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "hearth",
+      "name": "folkways.leisure.public_tavern.evidence.hearth",
+      "kind": "block",
+      "match": [
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:furnace",
+        "minecraft:smoker",
+        "minecraft:blast_furnace"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.leisure.public_tavern.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:glowstone",
+        "minecraft:sea_lantern",
+        "minecraft:shroomlight",
+        "minecraft:redstone_lamp",
+        "minecraft:jack_o_lantern"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ]
+}

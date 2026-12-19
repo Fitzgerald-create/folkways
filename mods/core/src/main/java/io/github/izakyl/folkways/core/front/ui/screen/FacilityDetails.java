@@ -31,6 +31,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.Residents;
 import io.github.izakyl.folkways.core.resident.api.Resident;
 import io.github.izakyl.folkways.core.resident.api.ResidentKind;
 import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
@@ -198,6 +199,7 @@ final class FacilityDetails {
         tag.putByteArray("problems", encode(problems, access));
 
         boolean venue = VenueFamilies.of(operating.kind()).isPresent();
+        boolean leisureVenue = LeisureFamilies.of(operating.kind()).isPresent();
         FacilityDetail extra = FacilityDetail.EMPTY;
         if (loaded != null && operating instanceof HeldFacilities.Held held) {
             try {
@@ -215,6 +217,8 @@ final class FacilityDetails {
             tag.putString("operationsMode", "unloaded");
         } else if (venue) {
             tag.putString("operationsMode", "venue");
+        } else if (leisureVenue) {
+            tag.putString("operationsMode", "leisure_venue");
         } else {
             tag.putString("operationsMode", "lines");
             tag.putByteArray("operations", encode(lines, access));
@@ -483,6 +487,9 @@ final class FacilityDetails {
         } else if ("venue".equals(mode)) {
             content.addChildren(Rows.note(
                 Component.translatable("folkways.facility_detail.operation.non_production")));
+        } else if ("leisure_venue".equals(mode)) {
+            content.addChildren(Rows.note(
+                Component.translatable("folkways.facility_detail.operation.leisure_venue")));
         } else {
             List<Line> operations = decode(data, "operations", access);
             if (operations.isEmpty()) {

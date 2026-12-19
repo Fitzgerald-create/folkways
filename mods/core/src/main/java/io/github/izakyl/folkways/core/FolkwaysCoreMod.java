@@ -264,6 +264,8 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.house.api.HouseGeneratorSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.scenery.api.ScenerySettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.venue.api.VenueFamilies::reload);
+            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureSettings::reload);
+            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureFamilies::reload);
         });
         NeoForge.EVENT_BUS.addListener(Charters::tick);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.class, event -> {

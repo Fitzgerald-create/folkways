@@ -34,5 +34,6 @@ public final class BuiltinPlugins {
         OrdersPlugin.install(modBus);
         io.github.izakyl.folkways.vanilla.supply.SupplyContent.install(modBus);
         io.github.izakyl.folkways.vanilla.venue.VenuePlugin.install(modBus);
+        io.github.izakyl.folkways.vanilla.leisure.LeisurePlugin.install(modBus);
     }
 }

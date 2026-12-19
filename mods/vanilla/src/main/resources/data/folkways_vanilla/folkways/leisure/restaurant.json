@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "family": "folkways_vanilla:restaurant",
+  "implemented": true,
+  "name": "folkways.leisure.restaurant.name",
+  "tags": [
+    "folkways_vanilla:dining"
+  ],
+  "scenery_source": false,
+  "scan_margin": 0,
+  "evidence": [
+    {
+      "id": "seats",
+      "name": "folkways.leisure.restaurant.evidence.seats",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_stairs",
+        "minecraft:spruce_stairs",
+        "minecraft:birch_stairs",
+        "minecraft:jungle_stairs",
+        "minecraft:acacia_stairs",
+        "minecraft:dark_oak_stairs",
+        "minecraft:mangrove_stairs",
+        "minecraft:cherry_stairs",
+        "minecraft:bamboo_stairs",
+        "minecraft:stone_stairs",
+        "minecraft:cobblestone_stairs",
+        "minecraft:stone_brick_stairs",
+        "minecraft:sandstone_stairs",
+        "minecraft:quartz_stairs"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": true
+    },
+    {
+      "id": "kitchen",
+      "name": "folkways.leisure.restaurant.evidence.kitchen",
+      "kind": "block",
+      "match": [
+        "minecraft:smoker",
+        "minecraft:furnace",
+        "minecraft:crafting_table",
+        "minecraft:barrel",
+        "minecraft:campfire",
+        "minecraft:blast_furnace"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "food_display",
+      "name": "folkways.leisure.restaurant.evidence.food_display",
+      "kind": "entity",
+      "match": [
+        "minecraft:item_frame",
+        "minecraft:glow_item_frame"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "lights",
+      "name": "folkways.leisure.restaurant.evidence.lights",
+      "kind": "block",
+      "match": [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:lantern",
+        "minecraft:soul_lantern",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:glowstone",
+        "minecraft:sea_lantern",
+        "minecraft:shroomlight",
+        "minecraft:redstone_lamp",
+        "minecraft:jack_o_lantern"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    },
+    {
+      "id": "greenery",
+      "name": "folkways.leisure.restaurant.evidence.greenery",
+      "kind": "block",
+      "match": [
+        "minecraft:oak_leaves",
+        "minecraft:spruce_leaves",
+        "minecraft:birch_leaves",
+        "minecraft:jungle_leaves",
+        "minecraft:acacia_leaves",
+        "minecraft:dark_oak_leaves",
+        "minecraft:mangrove_leaves",
+        "minecraft:cherry_leaves",
+        "minecraft:azalea_leaves",
+        "minecraft:flowering_azalea_leaves",
+        "minecraft:short_grass",
+        "minecraft:tall_grass",
+        "minecraft:fern",
+        "minecraft:large_fern",
+        "minecraft:dandelion",
+        "minecraft:poppy",
+        "minecraft:blue_orchid",
+        "minecraft:allium",
+        "minecraft:azure_bluet",
+        "minecraft:red_tulip",
+        "minecraft:orange_tulip",
+        "minecraft:white_tulip",
+        "minecraft:pink_tulip",
+        "minecraft:oxeye_daisy",
+        "minecraft:cornflower",
+        "minecraft:lily_of_the_valley",
+        "minecraft:sunflower",
+        "minecraft:lilac",
+        "minecraft:rose_bush",
+        "minecraft:peony",
+        "minecraft:pink_petals"
+      ],
+      "at_least": 1,
+      "weight": 1,
+      "required": false
+    }
+  ]
+}

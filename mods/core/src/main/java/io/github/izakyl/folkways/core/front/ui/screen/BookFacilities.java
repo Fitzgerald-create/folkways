@@ -21,6 +21,7 @@ import io.github.izakyl.folkways.core.front.api.ui.Pages;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyScopes;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.front.engine.colony.PanelFacilities;
 import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
@@ -199,11 +200,18 @@ final class BookFacilities {
     /** How a facility names its kind in lists and in the unified detail shell. */
     static Component kindName(Operating operating) {
         ResourceLocation kind = operating.kind();
-        return VenueFamilies.of(kind).<Component>map(family -> Component.translatable(family.name()))
-            .orElseGet(() -> operating instanceof HeldFacilities.Held held
-                ? held.kindName()
-                : Component.translatableWithFallback(
-                    "folkways.book.facilities.kind." + kind.getNamespace() + "." + kind.getPath(), kind.toString()));
+        var venue = VenueFamilies.of(kind);
+        if (venue.isPresent()) {
+            return Component.translatable(venue.get().name());
+        }
+        var leisure = LeisureFamilies.of(kind);
+        if (leisure.isPresent()) {
+            return Component.translatable(leisure.get().name());
+        }
+        return operating instanceof HeldFacilities.Held held
+            ? held.kindName()
+            : Component.translatableWithFallback(
+                "folkways.book.facilities.kind." + kind.getNamespace() + "." + kind.getPath(), kind.toString());
     }
 
     private static Entry entry(MinecraftServer server, Operating operating) {

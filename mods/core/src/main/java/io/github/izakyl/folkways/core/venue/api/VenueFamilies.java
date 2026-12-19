@@ -31,8 +31,6 @@ public final class VenueFamilies {
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "family", "implemented", "name", "tags",
         "scan_margin", "evidence", "traits");
-    private static final Set<String> RULE_KEYS = Set.of("id", "name", "kind", "match", "at_least", "weight",
-        "required");
 
     public record Diagnostic(String source, String code, String message) {
         public Diagnostic {
@@ -178,36 +176,7 @@ public final class VenueFamilies {
     }
 
     private static VenueEvidenceRule rule(String source, JsonObject json) {
-        for (String key : json.keySet()) {
-            if (!RULE_KEYS.contains(key)) {
-                throw new IllegalArgumentException(source + " evidence has unknown key '" + key + "'");
-            }
-        }
-        String id = string(json.get("id"), source + " evidence id");
-        String name = string(json.get("name"), source + " evidence " + id + " name");
-        String kindName = string(json.get("kind"), source + " evidence " + id + " kind");
-        VenueEvidenceRule.Kind kind = switch (kindName) {
-            case "block" -> VenueEvidenceRule.Kind.BLOCK;
-            case "entity" -> VenueEvidenceRule.Kind.ENTITY;
-            default -> throw new IllegalArgumentException(source + " evidence " + id + " has unknown kind '"
-                + kindName + "'");
-        };
-        JsonElement matchesElement = json.get("match");
-        if (matchesElement == null || !matchesElement.isJsonArray()) {
-            throw new IllegalArgumentException(source + " evidence " + id + " needs a match array");
-        }
-        List<ResourceLocation> matches = new ArrayList<>();
-        for (JsonElement match : matchesElement.getAsJsonArray()) {
-            matches.add(ResourceLocation.parse(string(match, source + " evidence " + id + " match")));
-        }
-        if (!json.has("at_least") || !json.has("weight")) {
-            throw new IllegalArgumentException(source + " evidence " + id + " needs at_least and weight");
-        }
-        int atLeast = integer(json.get("at_least"), source + " evidence " + id + " at_least");
-        double weight = number(json.get("weight"), source + " evidence " + id + " weight");
-        boolean required = json.has("required") && bool(json.get("required"), source + " evidence " + id
-            + " required");
-        return new VenueEvidenceRule(id, name, kind, matches, atLeast, weight, required);
+        return VenueEvidenceRule.parse(source, json);
     }
 
     private static String string(JsonElement element, String label) {

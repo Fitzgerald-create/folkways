@@ -514,6 +514,21 @@ registers one source explicitly on the M30 read layer under its own family and s
 production facility source. Only `folkways_vanilla:zoo` and `folkways_vanilla:aquarium` are implemented;
 `botanical_garden`, `museum`, `observation_tower` and `plaza` are reserved slots.
 
+Leisure venue families live at `data/<ns>/folkways/leisure/<name>.json` (family id `<ns>:<name>`) and reload
+with data packs; `config.json` in the same folder holds the leisure tuning (`local_radius`, `local_top_n`,
+`distance_exponent`, `repeat_decay`, `diversity_weight`, `display_scale`, `ceiling`) with the same conservative
+defaults as scenery (radius 0, top 1, decay 0, diversity 0, display scale 100, ceiling 100); invalid entries are reported
+in `LeisureSettings.diagnostics()`. Invalid family files are logged, reported in `LeisureFamilies.diagnostics()` and
+skipped. A family declares `schema_version` (1), `family` (must match the file id), `implemented` (default false),
+`name` (translation key), optional `tags`, `scenery_source` (boolean, default false) and `scan_margin` (integer,
+default 0), plus `evidence` rules in the same strict format as scenic venues. An implemented family needs at least one
+required rule; a reserved family has no evidence rules and is never recognized. Leisure readings are derived on demand
+and cached like scenery sources, never saved, and never merged with M30 scenery values: a recognized leisure venue
+publishes one leisure source, and counts as scenery only when its family data sets `scenery_source` true, which
+registers a separate scenery source with its own stable id and no double counting. Only `folkways_vanilla:restaurant`
+and `folkways_vanilla:public_tavern` are implemented; their delegations are registered in the Operations facility
+catalog as leisure facilities and stay distinct from Kaleidoscope Tavern/Cookery and residential leisure rooms.
+
 ## Debug commands
 
 `/folkways debug` (permission level 2) answers read-only questions from the same registries gameplay and cards use,
