@@ -82,7 +82,7 @@ public final class FishingScene {
         fisher.hold(scene, new ItemStack(Items.FISHING_ROD));
         scene.idle(10);
         scene.overlay().showText(90)
-            .text("Fishers need a fishing rod allowed under Settings → Trade tools.")
+            .text("Fishers need a fishing rod allowed under Colony settings → Trade tools.")
             .pointAt(util.vector().topOf(4, 0, 3).add(0.0, 1.5, 0.0))
             .placeNearTarget()
             .attachKeyFrame();

@@ -1,10 +1,11 @@
 # Gameplay
 
-The Colony Book opens to **Overview**,
-where you can see what needs attention. **Workforce** covers residents, **Stock & orders** covers
-supplies and orders, and **Facilities** lists what the colony operates. Filter by kind and select a
-facility to open its card. **Settings** groups colony-wide settings cards under **Colony**, **Industries**
-and **Trade tools**, followed by **Your preferences** and **Advanced**. **Lessons** contains Ponder tutorials.
+The Colony Book opens to **Management** → **Overview**, where you can see what needs attention. **Residents**
+holds the **Workforce** page, **Build** holds **Blueprints** and **Construction**, and **Operations** holds
+**Facilities** and **Stock & orders**. **Facilities** lists what the colony operates; filter by kind and select
+a facility to open its card. Under **Management**, **Colony settings** groups colony-wide cards under **Colony**,
+**Industries** and **Trade tools**, followed by **Advanced**. At the foot of the book, **Game settings** holds
+**Your preferences** and **Advanced** debug options, and **Lessons** contains Ponder tutorials.
 
 Sneak and scroll to choose a kind on the book toolbar. Use **Take in** to register individual blocks.
 For a zone, left-click opposite corners. For a path, left-click points in order. Right-click to finish
@@ -53,7 +54,7 @@ translated names or Pinyin. Its meaning therefore does not depend on a player's
 language or JEC settings.
 
 If residents stop working, enable **Debug logs** under **Advanced** on the Colony Book's
-**Settings** page. While it is on, look at a resident or registered block to show its debug card.
+**Game settings** page. While it is on, look at a resident or registered block to show its debug card.
 Every ten seconds, your chat shows the current planning duration, idle
 residents, task counts, recent blockers and whether the route optimizer used its
 fallback. Blockers and task samples describe the last completed schedule; they can
@@ -155,7 +156,7 @@ a blocked route has **Retry route**. Valid incumbents stay, and vacant weapon st
 before zones and routes. Residents collect their assigned equipment from registered storage.
 The resident card shows their equipment.
 
-On the **Patrol** card under **Settings** → **Industries**, residents without a profile flee by default. The
+On the **Patrol** card under **Colony settings** → **Industries**, residents without a profile flee by default. The
 alternative lets them engage with carried equipment and never fetches gear.
 Assigned residents choose ranged weapons at range and melee up close or without
 ammo. The RTS combat page displays these assignments.
@@ -186,7 +187,7 @@ Residents carry three days of food by default and restock when their pack falls
 below one working day. A day's ration is measured in nutrition rather than item
 count, so different foods need different amounts.
 
-The **Food and daily needs** card under **Settings** → **Industries** has a **Food list mode** switch between whitelist and blacklist. **Pocket rations** opens the item picker, with item, tag and query rules. Switching modes keeps the same rules: a whitelist allows only matching food, and a blacklist refuses matching food. An empty whitelist allows nothing; an empty blacklist allows all safe, nourishing food. These rules govern eating from packs, ration deliveries, pack reserves and new settlers' food requirements. Dining-area meals use the area's own **Table food** selection instead. Having no usable food does not waive the food requirement.
+The **Food and daily needs** card under **Colony settings** → **Industries** has a **Food list mode** switch between whitelist and blacklist. **Pocket rations** opens the item picker, with item, tag and query rules. Switching modes keeps the same rules: a whitelist allows only matching food, and a blacklist refuses matching food. An empty whitelist allows nothing; an empty blacklist allows all safe, nourishing food. These rules govern eating from packs, ration deliveries, pack reserves and new settlers' food requirements. Dining-area meals use the area's own **Table food** selection instead. Having no usable food does not waive the food requirement.
 
 The default is a whitelist containing `#folkways_vanilla:resident_food`, which combines:
 

@@ -73,7 +73,7 @@ public final class FarmingScene {
             Blocks.FARMLAND.defaultBlockState().setValue(BlockStateProperties.MOISTURE, 7), false);
         scene.overlay().showOutline(PonderPalette.GREEN, wheatSoil, wheatSoil, 90);
         scene.overlay().showText(90)
-            .text("Residents hoe the ground inside. Farm must allow a hoe under Settings → Trade tools.")
+            .text("Residents hoe the ground inside. Farm must allow a hoe under Colony settings → Trade tools.")
             .pointAt(util.vector().topOf(2, 0, 1))
             .placeNearTarget()
             .attachKeyFrame();

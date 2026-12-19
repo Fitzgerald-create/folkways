@@ -170,7 +170,7 @@ public final class WorkshopScene {
 
         scene.overlay().showOutline(PonderPalette.GREEN, stations, stations, 90);
         scene.overlay().showText(90)
-            .text("Facilities lists every station; click one to open its card. The Fuel list is in Settings.")
+            .text("Facilities lists every station; click one to open its card. The Fuel list is in Colony settings.")
             .pointAt(util.vector().topOf(furnace))
             .placeNearTarget()
             .attachKeyFrame();

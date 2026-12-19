@@ -24,12 +24,14 @@ import io.github.izakyl.folkways.core.colony.charter.Charters;
 import io.github.izakyl.folkways.core.colony.charter.CurrentColony;
 import io.github.izakyl.folkways.core.front.ui.UiRegistrations;
 import io.github.izakyl.folkways.core.front.ui.screen.PageKinds.BookPage;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -147,17 +149,19 @@ public final class ColonyShell
             }
         });
 
-        Map<ResourceLocation, UIElement> pages = new LinkedHashMap<>();
-        Map<ResourceLocation, UIElement> marks = new LinkedHashMap<>();
-        // Every group scrolls in one list, so every entry is as wide as the next and none is cut short mid-panel.
-        UIElement coreNav = navGroup("folkways.ui.nav.colony");
-        UIElement preferences = navGroup("folkways.ui.nav.preferences");
-        UIElement groups = new UIElement()
-            .layout(layout -> layout.flexDirection(FlexDirection.COLUMN).widthPercent(100).gapAll(6))
-            .addChildren(coreNav, preferences);
-        ScrollerView nav = Rows.box();
-        nav.layout(layout -> layout.width(NAV_WIDTH).flexShrink(0).minHeight(0));
-        nav.addScrollViewChild(groups);
+        Navigation navigation = new Navigation();
+        // The four sections scroll together; the two tools stay at the foot, always reachable.
+        UIElement sections = new UIElement()
+            .layout(layout -> layout.flexDirection(FlexDirection.COLUMN).widthPercent(100).gapAll(1));
+        UIElement tools = new UIElement()
+            .layout(layout -> layout.flexDirection(FlexDirection.COLUMN).widthPercent(100).gapAll(1).flexShrink(0));
+        ScrollerView sectionScroll = Rows.box();
+        sectionScroll.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
+        sectionScroll.addScrollViewChild(sections);
+        UIElement nav = new UIElement()
+            .layout(layout -> layout.flexDirection(FlexDirection.COLUMN).width(NAV_WIDTH).flexShrink(0).minHeight(0)
+                .gapAll(Rows.GAP))
+            .addChildren(sectionScroll, tools);
         Tokens.name(nav, "folkways.navigation");
         UIElement pane = new UIElement()
             .layout(layout -> layout.flexDirection(FlexDirection.COLUMN)
@@ -166,6 +170,12 @@ public final class ColonyShell
         Tokens.name(pane, "folkways.page.content");
         NavFold fold = new NavFold(nav, pane);
         menu.setOnClick(event -> fold.toggle());
+        for (BookSection section : BookSection.values()) {
+            sections.addChildren(sectionEntry(section, navigation.sectionMarks, () -> {
+                navigation.show(navigation.lastPages.get(section));
+                fold.close();
+            }));
+        }
 
         Windows windows = (id, title, body, width, height) -> {
             Window window = desk.add(Window.of(id, title,
@@ -176,17 +186,21 @@ public final class ColonyShell
 
         List<BookPage> listed = PageKinds.all();
         for (BookPage kind : listed) {
-            UIElement page = titled(kind, player, windows);
-            page.setDisplay(kind.equals(listed.get(0)));
-            pages.put(kind.id(), page);
-            pane.addChildren(page);
-            UIElement entries = PageKinds.TRAILING.contains(kind) ? preferences : coreNav;
-            entries.addChildren(entry(kind, marks, () -> {
-                show(pages, marks, kind.id());
+            UIElement page = titled(kind, player, windows, navigation, target -> {
+                navigation.show(target);
                 fold.close();
-            }));
+            });
+            page.setDisplay(false);
+            navigation.pages.put(kind.id(), page);
+            pane.addChildren(page);
+            if (kind.tool()) {
+                tools.addChildren(entry(kind, navigation.toolMarks, () -> {
+                    navigation.show(kind.id());
+                    fold.close();
+                }));
+            }
         }
-        mark(marks, listed.get(0).id());
+        navigation.show(listed.get(0).id());
 
         UIElement workspace = new UIElement()
             .layout(layout -> layout.flexDirection(FlexDirection.ROW)
@@ -229,8 +243,8 @@ public final class ColonyShell
             .map(ResourceLocation::toString).orElse(""))
             .onSyncReceived(value -> {
                 ResourceLocation target = ResourceLocation.tryParse(value);
-                if (target != null && pages.containsKey(target)) {
-                    show(pages, marks, target);
+                if (target != null && navigation.pages.containsKey(target)) {
+                    navigation.show(target);
                 }
             }).build().getSyncValue());
         root.addSyncValue(DataBindingBuilder.componentS2C(() -> heading(player))
@@ -317,10 +331,24 @@ public final class ColonyShell
         }
     }
 
-    private static UIElement navGroup(String nameKey) {
-        UIElement group = new UIElement()
-            .layout(layout -> layout.flexDirection(FlexDirection.COLUMN).widthPercent(100).gapAll(1));
-        return group.addChildren(Rows.group(Component.translatable(nameKey)));
+    private static Button sectionEntry(BookSection section, Map<BookSection, UIElement> marks,
+            Runnable chosen) {
+        UIElement mark = new UIElement()
+            .layout(layout -> layout.width(MARK_WIDTH).heightPercent(100).flexShrink(0))
+            .style(style -> style.background(new ColorRectTexture(0)));
+        marks.put(section, mark);
+
+        Button entry = new Button().noText();
+        entry.layout(layout -> layout.flexDirection(FlexDirection.ROW)
+            .widthPercent(100).height(Rows.ROW_HEIGHT).flexShrink(0)
+            .alignItems(AlignItems.CENTER).gapAll(Rows.GAP - 1).paddingAll(1));
+        entry.addClass("folkways_nav");
+        entry.setOverflowVisible(false);
+        entry.addChildren(mark, Rows.icon(SettingsPage.iconOf(section.icon())),
+            Rows.name(Component.translatable(section.nameKey())));
+        entry.setOnClick(event -> chosen.run());
+        Tokens.name(entry, section.nameKey());
+        return entry;
     }
 
     private static Button entry(BookPage kind, Map<ResourceLocation, UIElement> marks,
@@ -343,22 +371,74 @@ public final class ColonyShell
         return entry;
     }
 
-    private static void show(Map<ResourceLocation, UIElement> pages,
-            Map<ResourceLocation, UIElement> marks, ResourceLocation target) {
-        pages.forEach((id, page) -> page.setDisplay(id.equals(target)));
-        mark(marks, target);
+    private static void markBar(UIElement bar, boolean selected) {
+        bar.style(style -> style.background(new ColorRectTexture(selected ? MARK_ON : 0)));
+        if (selected) {
+            bar.getParent().addClass("folkways_selected");
+        } else {
+            bar.getParent().removeClass("folkways_selected");
+        }
     }
 
-    private static void mark(Map<ResourceLocation, UIElement> marks, ResourceLocation target) {
-        marks.forEach((id, bar) -> {
-            boolean selected = id.equals(target);
-            bar.style(style -> style.background(new ColorRectTexture(selected ? MARK_ON : 0)));
-            if (selected) {
-                bar.getParent().addClass("folkways_selected");
-            } else {
-                bar.getParent().removeClass("folkways_selected");
+    // The pages of the open section, under its page title: only a section with more than one page has them.
+    private static UIElement tabs(BookPage kind, Navigation navigation, Consumer<ResourceLocation> chosen) {
+        List<BookPage> siblings = kind.section().map(PageKinds::pagesOf).orElse(List.of());
+        if (siblings.size() < 2) {
+            return null;
+        }
+        UIElement strip = Rows.strip();
+        strip.layout(layout -> layout.flexShrink(0));
+        for (BookPage sibling : siblings) {
+            Button tab = new Button().setText(Component.translatable(sibling.nameKey()));
+            tab.layout(layout -> layout.widthAuto().flexShrink(0).height(Rows.ROW_HEIGHT - 6)
+                .paddingHorizontal(Rows.GAP));
+            tab.setOnClick(event -> chosen.accept(sibling.id()));
+            Tokens.name(tab, sibling.nameKey());
+            navigation.tab(sibling, tab);
+            strip.addChildren(tab);
+        }
+        return strip;
+    }
+
+    // The shell's navigation state: every page, the marks on sections and tools, the tabs, and each section's last
+    // page. It lives with the open panel only; no part of it is saved.
+    private static final class Navigation {
+        private final Map<ResourceLocation, UIElement> pages = new LinkedHashMap<>();
+        private final Map<BookSection, UIElement> sectionMarks = new LinkedHashMap<>();
+        private final Map<ResourceLocation, UIElement> toolMarks = new LinkedHashMap<>();
+        private final Map<ResourceLocation, List<Button>> tabs = new LinkedHashMap<>();
+        private final Map<BookSection, ResourceLocation> lastPages = new LinkedHashMap<>();
+
+        private Navigation() {
+            for (BookSection section : BookSection.values()) {
+                lastPages.put(section, PageKinds.defaultPage(section).id());
             }
-        });
+        }
+
+        private void show(ResourceLocation target) {
+            pages.forEach((id, page) -> page.setDisplay(id.equals(target)));
+            BookSection active = PageKinds.byId(target).flatMap(BookPage::section).orElse(null);
+            if (active != null) {
+                lastPages.put(active, target);
+            }
+            BookSection shownSection = active;
+            sectionMarks.forEach((id, bar) -> markBar(bar, id == shownSection));
+            toolMarks.forEach((id, bar) -> markBar(bar, id.equals(target)));
+            tabs.forEach((id, buttons) -> {
+                boolean selected = id.equals(target);
+                for (Button button : buttons) {
+                    if (selected) {
+                        button.addClass("folkways_chosen");
+                    } else {
+                        button.removeClass("folkways_chosen");
+                    }
+                }
+            });
+        }
+
+        private void tab(BookPage page, Button button) {
+            tabs.computeIfAbsent(page.id(), ignored -> new ArrayList<>()).add(button);
+        }
     }
 
     private static Component heading(Player player) {
@@ -375,7 +455,8 @@ public final class ColonyShell
     }
 
     // A page in the panel: its name on the left of the title line, its figures and buttons on the right.
-    private static UIElement titled(BookPage kind, Player player, Windows windows) {
+    private static UIElement titled(BookPage kind, Player player, Windows windows, Navigation navigation,
+            Consumer<ResourceLocation> chosen) {
         Draw drawn = drawOf(kind);
         UIElement body = drawn.build(player);
         drawn.windows(player, windows);
@@ -387,6 +468,10 @@ public final class ColonyShell
             page.addChildren(title);
         } else if (!actions.isEmpty()) {
             page.addChildren(Rows.actions(actions.toArray(UIElement[]::new)));
+        }
+        UIElement tabs = tabs(kind, navigation, chosen);
+        if (tabs != null) {
+            page.addChildren(tabs);
         }
         page.addChildren(body);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));

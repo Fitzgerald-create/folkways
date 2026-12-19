@@ -123,7 +123,7 @@ public final class SharedToolsScene {
         scene.world().modifyBlockEntity(rack, KitchenwareRacksBlockEntity.class,
             holder -> holder.setItemRight(new ItemStack(ModItems.IRON_KITCHEN_KNIFE.get())));
         scene.overlay().showOutline(PonderPalette.GREEN, rack, util.select().position(rack), 90);
-        scene.overlay().showText(95).text("Settings → Trade tools still decides which tools may be used. An empty list allows none, and more residents don't mean more tools.")
+        scene.overlay().showText(95).text("Colony settings → Trade tools still decides which tools may be used. An empty list allows none, and more residents don't mean more tools.")
             .pointAt(util.vector().topOf(rack)).placeNearTarget().attachKeyFrame();
         scene.idle(105);
         scene.markAsFinished();

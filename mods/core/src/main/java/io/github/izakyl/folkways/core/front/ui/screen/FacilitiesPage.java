@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
@@ -25,12 +26,12 @@ import net.minecraft.world.entity.player.Player;
  * colony comes to have one that is drawn or kept (zones, routes, what its services keep, what players defined), with a
  * folder for each kind with more than one inside it; blocks taken in stand at the top as folders of their own kind
  * (beds, storage) between the routes and what is kept, since a kind already says what a block is. Troubled ones come
- * first everywhere, and a filter keeps only those. A press on a row opens the facility's card beside the book, its
- * map shows the place from above.
+ * first everywhere, and a filter keeps only those. Build orders have their own page under Build. A press on a row
+ * opens the facility's card beside the book, its map shows the place from above.
  */
 final class FacilitiesPage implements Draw {
 
-    private final BookFacilities.Reader reader = new BookFacilities.Reader();
+    private final BookFacilities.Reader reader = BookFacilities.Reader.without(BuildContent.ID);
     private BookFacilities.Listing listing = BookFacilities.Listing.NONE;
     private boolean troubleOnly;
 

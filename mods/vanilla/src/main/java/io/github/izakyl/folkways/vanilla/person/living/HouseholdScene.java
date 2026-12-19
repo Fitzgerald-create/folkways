@@ -114,7 +114,7 @@ public final class HouseholdScene {
         scene.overlay().showOutline(PonderPalette.OUTPUT, "chest", util.select().position(chest), 90);
         scene.overlay()
             .showText(100)
-            .text("Each resident carries three days of food and eats when hungry. Choose allowed food under Settings → Food and daily needs.")
+            .text("Each resident carries three days of food and eats when hungry. Choose allowed food under Colony settings → Food and daily needs.")
             .pointAt(util.vector().topOf(chest))
             .placeNearTarget()
             .attachKeyFrame();

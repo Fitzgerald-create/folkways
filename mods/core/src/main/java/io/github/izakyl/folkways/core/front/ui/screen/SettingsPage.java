@@ -132,7 +132,6 @@ public final class SettingsPage implements Draw {
         edgeName.style(style -> style.tooltips(edgeTip));
         table.addChildren(Rows.row().addChildren(Rows.icon(ItemStack.EMPTY), edgeName, edgeScrollCamera));
 
-        Razing razing = new Razing();
         UIElement advanced = Rows.table();
         Toggle debugLogs = ScreenControls.tick();
         debugLogs.bind(DataBindingBuilder.bool(() -> LaborDebug.enabled(player), on -> LaborDebug.set(player, on)).build());
@@ -140,19 +139,14 @@ public final class SettingsPage implements Draw {
         debugLogs.style(style -> style.tooltips(Component.translatable("folkways.settings.debug_logs.tip")));
         advanced.addChildren(Rows.row().addChildren(
             Rows.icon(ItemStack.EMPTY), Rows.name(Component.translatable("folkways.settings.debug_logs")), debugLogs));
-        advanced.addChildren(Rows.row().addChildren(
-            Rows.icon(ItemStack.EMPTY),
-            Rows.name(Component.translatable("folkways.settings.colony")),
-            razing.asker(player)));
 
-        // The colony's settings first, scope by scope, then this player's own, then what is rarely wanted.
+        // This player's own settings and the integrations' notices; the colony's are on their own page.
         ScrollerView scroller = Rows.fills(Rows.box());
         scroller.addScrollViewChild(Rows.page().addChildren(integrationNotices(player),
-            new ScopeCards().build(player),
             Rows.heading(Component.translatable("folkways.book.settings.client")), table,
             Rows.heading(Component.translatable("folkways.book.settings.advanced")), advanced));
 
-        UIElement page = Rows.page().addChildren(scroller, razing.confirmation(player, scroller));
+        UIElement page = Rows.page().addChildren(scroller);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
         return page;
     }

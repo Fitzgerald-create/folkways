@@ -142,7 +142,7 @@ public final class PastureScene {
         scene.world().createItemEntity(util.vector().centerOf(9, 1, 2), new Vec3(0.0, 0.15, 0.0),
             new ItemStack(Items.WHITE_WOOL, 2));
         scene.overlay().showText(100)
-            .text("With Shear wool on, sheep are shorn when their wool grows back; shears must be allowed under Settings → Trade tools. Eggs are picked up where they land.")
+            .text("With Shear wool on, sheep are shorn when their wool grows back; shears must be allowed under Colony settings → Trade tools. Eggs are picked up where they land.")
             .pointAt(util.vector().topOf(9, 1, 2))
             .placeNearTarget()
             .attachKeyFrame();

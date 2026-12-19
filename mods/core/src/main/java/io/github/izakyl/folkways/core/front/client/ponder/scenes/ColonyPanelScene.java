@@ -72,7 +72,7 @@ public final class ColonyPanelScene {
         scene.idle(55);
         scene.overlay()
             .showText(80)
-            .text("Right-click with the book to open it. Its pages are listed on the left.")
+            .text("Right-click with the book to open it. Its sections and tools are listed on the left.")
             .pointAt(middle)
             .attachKeyFrame();
         scene.idle(90);
@@ -97,7 +97,7 @@ public final class ColonyPanelScene {
         scene.overlay().showOutline(PonderPalette.RED, "stock", chestArea, 90);
         scene.overlay()
             .showText(90)
-            .text("Delete colony, under Settings → Advanced, ends the colony for good. You must type a phrase to confirm.")
+            .text("Delete colony, under Management → Colony settings → Advanced, ends the colony for good. You must type a phrase to confirm.")
             .pointAt(util.vector().blockSurface(chest, Direction.SOUTH))
             .placeNearTarget()
             .attachKeyFrame();
@@ -107,7 +107,7 @@ public final class ColonyPanelScene {
         scene.overlay().showOutline(PonderPalette.GREEN, "beds", beds, 110);
         scene.overlay()
             .showText(110)
-            .text("Facilities lists everything the colony runs, such as stations and beds. Click one to open its card. Colony-wide lists, like fuel and food, are in Settings.")
+            .text("Facilities lists everything the colony runs, such as stations and beds. Click one to open its card. Colony-wide lists, like fuel and food, are in Colony settings.")
             .pointAt(util.vector().topOf(furnace))
             .placeNearTarget()
             .attachKeyFrame();
@@ -118,7 +118,7 @@ public final class ColonyPanelScene {
         scene.idle(10);
         scene.overlay()
             .showText(100)
-            .text("Settings → Trade tools sets which tools each trade may use. A list left alone uses the trade's defaults; an empty list allows none.")
+            .text("Colony settings → Trade tools sets which tools each trade may use. A list left alone uses the trade's defaults; an empty list allows none.")
             .pointAt(minerHead)
             .placeNearTarget()
             .attachKeyFrame();

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -121,8 +122,25 @@ final class BookFacilities {
 
     /** The server side of one page's listing, read again once its period has passed. */
     static final class Reader {
+        private final Predicate<ResourceLocation> kinds;
         private long readAt = -PERIOD;
         private Tag read = new CompoundTag();
+
+        Reader() {
+            this(kind -> true);
+        }
+
+        Reader(ResourceLocation only) {
+            this(only::equals);
+        }
+
+        private Reader(Predicate<ResourceLocation> kinds) {
+            this.kinds = kinds;
+        }
+
+        static Reader without(ResourceLocation kind) {
+            return new Reader(other -> !other.equals(kind));
+        }
 
         Tag tag(Player player) {
             Optional<Colony> colony = Pages.colonyOf(player);
@@ -134,7 +152,8 @@ final class BookFacilities {
             long now = server.getTickCount();
             if (now - readAt >= PERIOD || now < readAt) {
                 readAt = now;
-                read = BookFacilities.tag(player.registryAccess(), colony.get().id(), read(server, colony.get()));
+                read = BookFacilities.tag(player.registryAccess(), colony.get().id(),
+                    read(server, colony.get(), kinds));
             }
             return read;
         }
@@ -143,17 +162,23 @@ final class BookFacilities {
     private BookFacilities() {
     }
 
-    /** Every facility the colony lists, troubled ones first; a module's book sections and its settings are not. */
-    static List<Entry> read(MinecraftServer server, Colony colony) {
+    /** The facilities a page lists, troubled ones first; a module's book sections and its settings are not. */
+    static List<Entry> read(MinecraftServer server, Colony colony, Predicate<ResourceLocation> kinds) {
         List<Entry> entries = new ArrayList<>();
         for (Operating operating : Operations.shown(colony)) {
             if (operating instanceof ColonyScopes.Scope || operating instanceof PanelFacilities.Section) {
+                continue;
+            }
+            if (!kinds.test(operating.kind())) {
                 continue;
             }
             entries.add(entry(server, operating));
         }
         for (var district : Districts.all(colony)) {
             ResourceLocation kind = district.kind();
+            if (!kinds.test(kind)) {
+                continue;
+            }
             Component title = Component.translatableWithFallback(
                 "folkways.district.kind." + kind.getNamespace() + "." + kind.getPath(), kind.getPath());
             Line line = Line.text(Component.translatable("folkways.district.tool.status.lots",

@@ -176,7 +176,7 @@ public final class BuildScene {
 
         scene.overlay().showOutline(PonderPalette.GREEN, site, site, 90);
         scene.overlay().showText(90)
-            .text("Build orders are listed under Facilities. Cancel on an order's card stops the work and removes its scaffolding.")
+            .text("Build orders are listed under Build → Construction. Cancel on an order's card stops the work and removes its scaffolding.")
             .pointAt(util.vector().topOf(MIDDLE, ROOF, MIDDLE))
             .placeNearTarget()
             .attachKeyFrame();

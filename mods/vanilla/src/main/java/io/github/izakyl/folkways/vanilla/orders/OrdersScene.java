@@ -105,7 +105,7 @@ public final class OrdersScene {
         scene.world().modifyBlock(furnace, state -> state.setValue(BlockStateProperties.LIT, true), false);
         scene.overlay().showOutline(PonderPalette.FAST, furnace, util.select().position(furnace), 90);
         scene.overlay().showText(100)
-            .text("Smelting uses the colony's furnaces, blast furnaces and smokers, fed from the Fuel list in Settings: coal and charcoal by default.")
+            .text("Smelting uses the colony's furnaces, blast furnaces and smokers, fed from the Fuel list in Colony settings: coal and charcoal by default.")
             .pointAt(util.vector().topOf(furnace))
             .placeNearTarget()
             .attachKeyFrame();

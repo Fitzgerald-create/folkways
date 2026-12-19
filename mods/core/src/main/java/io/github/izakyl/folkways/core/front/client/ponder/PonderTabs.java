@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
 import io.github.izakyl.folkways.core.front.client.Lessons;
+import io.github.izakyl.folkways.core.front.ui.screen.BookSection;
 import io.github.izakyl.folkways.core.front.ui.screen.PageKinds.BookPage;
 import io.github.izakyl.folkways.core.front.ui.screen.PageKinds;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 public final class PonderTabs {
 
     private static Map<String, BookPage> byToken;
+    private static Map<String, BookSection> sectionsByToken;
     private static Screen watching;
 
     private PonderTabs() {
@@ -65,13 +67,25 @@ public final class PonderTabs {
             return;
         }
         Map<String, BookPage> pages = pages();
+        Map<String, BookSection> sections = sections();
         for (UIElement element : ui.getLastHoveredElements()) {
             String token = element.getId();
-            BookPage kind = token == null ? null : pages.get(token);
+            if (token == null) {
+                continue;
+            }
+            BookPage kind = pages.get(token);
             if (kind != null) {
                 ResourceLocation lesson = kind.lesson().orElse(kind.id());
                 PonderHint.hover(Lessons.has(lesson) ? lesson : null,
                     Component.translatable(kind.nameKey()));
+                return;
+            }
+            BookSection section = sections.get(token);
+            if (section != null) {
+                BookPage page = PageKinds.defaultPage(section);
+                ResourceLocation lesson = page.lesson().orElse(page.id());
+                PonderHint.hover(Lessons.has(lesson) ? lesson : null,
+                    Component.translatable(section.nameKey()));
                 return;
             }
         }
@@ -88,5 +102,16 @@ public final class PonderTabs {
             byToken = Map.copyOf(built);
         }
         return byToken;
+    }
+
+    private static Map<String, BookSection> sections() {
+        if (sectionsByToken == null) {
+            Map<String, BookSection> built = new LinkedHashMap<>();
+            for (BookSection section : BookSection.values()) {
+                built.put(section.nameKey(), section);
+            }
+            sectionsByToken = Map.copyOf(built);
+        }
+        return sectionsByToken;
     }
 }
