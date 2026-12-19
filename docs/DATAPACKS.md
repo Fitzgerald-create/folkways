@@ -572,6 +572,20 @@ derived on demand or updated at day boundaries, never recomputed in full on load
 preferences are stored as an optional per-resident field; saves without it load as having none. The bundled file
 keeps every switch off and every value zero.
 
+Exclusive social hook tuning (M26) lives at `data/<ns>/folkways/social/exclusive.json` and reloads with data packs;
+invalid files are logged, reported in `ExclusiveHookSettings.diagnostics()` (code
+`invalid_exclusive_settings_config`) and skipped. It only consumes the read-only `ExclusiveBinding` provided by
+resident-side Exclusive assignments (M32/W57); it never reads facility-side whitelist, blacklist or dedicated-resident
+admission and never changes work assignment. Without a binding or with the switches off it stays dormant and changes
+no resident. Every field is optional and omitted fields keep the most conservative tier (no extra effect):
+`focus_enabled` (default false) and `focus_work_speed` (default 1.0, above 1.0 when enabled) add an optional
+work-speed focus modifier only while the resident is doing the bound facility's work, taking the maximum with the
+friend/partner positive modifier instead of stacking; `isolation_enabled` (default false),
+`isolation_threshold_ticks` (default 0, positive when enabled) and `isolation_mood` (default 0, negative when
+enabled) add an optional independent `isolation` mood source only while working at the bound facility and more than
+the threshold since the last chat memory. No new persisted field or work scheduling is added. The bundled file keeps
+every switch off and every value neutral.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the

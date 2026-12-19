@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "focus_enabled": false,
+  "focus_work_speed": 1.0,
+  "isolation_enabled": false,
+  "isolation_threshold_ticks": 0,
+  "isolation_mood": 0
+}

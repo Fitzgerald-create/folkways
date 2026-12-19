@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.person.living;
 
+import io.github.izakyl.folkways.core.assignment.api.ExclusiveBinding;
 import io.github.izakyl.folkways.core.build.BuildOrders;
 import io.github.izakyl.folkways.core.colony.api.Claimed;
 import io.github.izakyl.folkways.core.effect.Scope;
@@ -141,6 +142,11 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
 
     Mood assignMood(UUID resident) {
         return moods.computeIfAbsent(resident, ignored -> new Mood());
+    }
+
+    /** Read-only resident-side Exclusive binding (W57); cached against the kept bag revision. */
+    Optional<ExclusiveBinding> exclusiveBinding(UUID resident) {
+        return ExclusiveBinding.of(colony, resident);
     }
     void changed() {
         unwritten = true;
@@ -627,12 +633,17 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                         preferences.observeWork(resident.id(), kind, now, level, preferenceSettings);
                         preference = preferences.mood(resident.id(), kind, now, preferenceSettings);
                     }
+                    int isolation = 0;
+                    ExclusiveHookSettings exclusiveSettings = ExclusiveHookSettings.current();
+                    if (exclusiveSettings.isolationEnabled() && living instanceof ResidentEntity exclusivePerson) {
+                        isolation = ExclusiveHooks.isolation(this, exclusivePerson, now, exclusiveSettings);
+                    }
                     int shift = mood.step(now, his.foodLevel(), alertnessOf(resident.id()).orElse(Rest.SPENT),
                         home, safety, rain, traits.value(Stats.DISCOMFORT), Wards.comfort(level, living.blockPosition()), environment,
                         traitWeight(level, resident.id(), "safety"), traitWeight(level, resident.id(), "comfort"),
                         traitWeight(level, resident.id(), "fine_meal"),
                         living instanceof ResidentEntity person ? (int) Math.round(person.traitOffset("mood")) : 0,
-                        SceneryMoodSource.amount(level), LeisureMoodSource.amount(level), preference);
+                        SceneryMoodSource.amount(level), LeisureMoodSource.amount(level), preference, isolation);
                     effectCache.remove(resident.id());
                     if (now - lastRemark.getOrDefault(resident.id(), -24000L) >= 1200) {
                         var notable = mood.experiences.stream().filter(part -> Math.abs(part.amount()) >= 6
@@ -1121,6 +1132,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
         relationshipLines(view.level(), resident).forEach(line -> relationships.add(Pages.text(view.level().registryAccess(), line)));
         tag.put("relationships", relationships);
         tag.putString("social_summary", SocialSettings.current().summary());
+        tag.putString("exclusive_summary", ExclusiveHookSettings.current().summary());
         ResidentPreferenceSettings preferenceSettings = ResidentPreferenceSettings.current();
         if (preferenceSettings.panelEnabled()) {
             tag.putString("preference_summary", preferenceSettings.summary());

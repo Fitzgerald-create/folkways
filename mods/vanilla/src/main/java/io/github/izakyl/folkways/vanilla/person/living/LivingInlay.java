@@ -66,7 +66,7 @@ public final class LivingInlay implements Inlay {
         UIElement reasons = Rows.strip();
         reasons.layout(layout -> layout.flexWrap(FlexWrap.WRAP));
         CompoundTag parts = read.getCompound("reasons");
-        for (String reason : List.of("food", "dining", "drink", "housing", "rest", "leisure", "social", "safety", "environment", "scenery", "leisure_venue", "preference", "traits")) {
+        for (String reason : List.of("food", "dining", "drink", "housing", "rest", "leisure", "social", "safety", "environment", "scenery", "leisure_venue", "preference", "isolation", "traits")) {
             int amount = parts.getInt(reason);
             if (amount == 0) { continue; }
             Label label = Rows.value(Component.translatable("folkways.mood.reason." + reason, signed(amount)));
@@ -92,6 +92,9 @@ public final class LivingInlay implements Inlay {
             }
             if (reason.equals("preference")) {
                 label.style(style -> style.tooltips(Component.translatable("folkways.preference.note")));
+            }
+            if (reason.equals("isolation")) {
+                label.style(style -> style.tooltips(Component.translatable("folkways.exclusive.note")));
             }
             reasons.addChildren(label);
         }
@@ -156,6 +159,14 @@ public final class LivingInlay implements Inlay {
         if (!socialSummary.isEmpty()) {
             page.addChildren(Rows.note(Component.translatable("folkways.social.summary",
                 Component.translatable("folkways.social.summary." + socialSummary))));
+        }
+        String exclusiveSummary = read.getString("exclusive_summary");
+        if (!exclusiveSummary.isEmpty()) {
+            page.addChildren(Rows.note(Component.translatable("folkways.exclusive.summary",
+                Component.translatable("folkways.exclusive.summary." + exclusiveSummary))));
+            if (!exclusiveSummary.equals("off")) {
+                page.addChildren(Rows.note(Component.translatable("folkways.exclusive.note")));
+            }
         }
         ListTag relationships = read.getList("relationships", Tag.TAG_COMPOUND);
         if (relationships.isEmpty()) {

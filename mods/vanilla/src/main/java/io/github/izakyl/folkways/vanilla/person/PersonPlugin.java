@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.front.api.ui.Editor;
 import io.github.izakyl.folkways.core.front.api.ui.RegisteringUi;
 import io.github.izakyl.folkways.core.library.Shelves;
 import io.github.izakyl.folkways.vanilla.person.fear.FearContent;
+import io.github.izakyl.folkways.vanilla.person.living.ExclusiveHookSettings;
 import io.github.izakyl.folkways.vanilla.person.living.Housing;
 import io.github.izakyl.folkways.vanilla.person.living.LivingContent;
 import io.github.izakyl.folkways.vanilla.person.living.LivingInlay;
@@ -94,6 +95,8 @@ public final class PersonPlugin {
                 SocialSettings::reload);
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
                 ResidentPreferenceSettings::reload);
+            event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                ExclusiveHookSettings::reload);
         });
         NeoForge.EVENT_BUS.addListener(LivingContent::exerted);
         NeoForge.EVENT_BUS.addListener(LivingContent::damaged);

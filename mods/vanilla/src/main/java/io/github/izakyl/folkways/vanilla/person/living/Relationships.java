@@ -160,13 +160,25 @@ final class Relationships {
                 && peer.perks().level(trade.get()) >= 5;
         }
         List<Effects.Part> parts = new ArrayList<>();
-        // At most one positive and one negative modifier; friends and rivals take priority over the softer axes.
+        // At most one positive and one negative modifier; the strongest positive wins without stacking.
+        String positiveSource = null;
+        double positiveFactor = 1.0D;
         if (friend && settings.friendWorkSpeed() != 1.0D) {
-            parts.add(new Effects.Part("social/friend", new Modifier.Multiply(Stats.WORK_SPEED,
-                settings.friendWorkSpeed(), Scope.trade(trade.get()))));
+            positiveSource = "social/friend";
+            positiveFactor = settings.friendWorkSpeed();
         } else if (familiar && settings.familiarityWorkSpeed() != 1.0D) {
-            parts.add(new Effects.Part("social/familiarity", new Modifier.Multiply(Stats.WORK_SPEED,
-                settings.familiarityWorkSpeed(), Scope.trade(trade.get()))));
+            positiveSource = "social/familiarity";
+            positiveFactor = settings.familiarityWorkSpeed();
+        }
+        ExclusiveHookSettings hook = ExclusiveHookSettings.current();
+        if (hook.focusEnabled() && hook.focusWorkSpeed() > 1.0D && hook.focusWorkSpeed() > positiveFactor
+                && ExclusiveHooks.boundAtWork(living, person)) {
+            positiveSource = "social/exclusive";
+            positiveFactor = hook.focusWorkSpeed();
+        }
+        if (positiveSource != null) {
+            parts.add(new Effects.Part(positiveSource, new Modifier.Multiply(Stats.WORK_SPEED,
+                positiveFactor, Scope.trade(trade.get()))));
         }
         if (rival && settings.rivalWorkSpeed() != 1.0D) {
             parts.add(new Effects.Part("social/rival", new Modifier.Multiply(Stats.WORK_SPEED,
