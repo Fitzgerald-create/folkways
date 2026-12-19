@@ -1,8 +1,13 @@
 package io.github.izakyl.folkways.vanilla;
 
+import io.github.izakyl.folkways.core.base.persist.Reader;
+import io.github.izakyl.folkways.core.build.Blueprint;
+import io.github.izakyl.folkways.core.build.BlueprintBuildOrder;
+import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.BuildPresence;
 import io.github.izakyl.folkways.core.build.Buildings;
 import io.github.izakyl.folkways.core.build.Commissions;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.build.draft.Chosen;
 import io.github.izakyl.folkways.core.build.draft.Commission;
 import io.github.izakyl.folkways.core.build.draft.DraftSite;
@@ -18,6 +23,8 @@ import io.github.izakyl.folkways.core.front.api.PathGeometryView;
 import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import io.github.izakyl.folkways.core.front.api.Shape;
+import io.github.izakyl.folkways.core.facility.api.Operating;
+import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
@@ -50,10 +57,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -174,6 +183,64 @@ public final class PathGeometryGameTests {
         }
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void geometryEditMarksFinishedRoadForRebuildWithoutTouchingBlocks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(8, 2, 8)).atY(120);
+        ground(level, base, -6, 24, -6, 24);
+        List<BlockPos> points = List.of(base, base.east(12), base.east(12).south(12));
+        Colony colony = Colonies.mint(level.getServer());
+        Cleanup.on(helper, () -> {
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        });
+        var path = ColonyFront.of(colony).addPath(level, PATH, points, ColonySettings.empty()).orElseThrow();
+        Pattern pattern = Patterns.find(ROAD).orElseThrow();
+        CompletableFuture<Commissions.Said> filed = Commissions.commission(level, colony, ROAD,
+            new Hint.Path(points).save(), Chosen.defaults(pattern.knobs()).save(), Direction.NORTH,
+            "finished road test", Optional.empty(), "tester");
+        helper.startSequence()
+            .thenWaitUntil(AsyncWait.until(helper, filed::isDone, "road order filed"))
+            .thenExecute(() -> {
+                helper.assertTrue(filed.join().filed(), "road order filed: " + filed.join().message());
+                var orders = Commissioning.source().orElseThrow().orders(colony);
+                helper.assertValueEqual(orders.size(), 1, "one road order stands");
+                layBlueprint(level, colony, orders.getFirst().id());
+            })
+            .thenWaitUntil(AsyncWait.until(helper, () -> Buildings.all(colony).size() == 1, "road built"))
+            .thenExecute(() -> {
+                var road = Buildings.all(colony).getFirst();
+                helper.assertTrue(road.source().endsWith(":road"), "the built record is a road: " + road.source());
+                Map<BlockPos, BlockState> before = snapshot(level, base, -6, 24, -6, 24, 4);
+                PathEdits.Result result = PathEdits.apply(level, colony, path.id(), points,
+                    List.of(0.0D, 3.0D, 0.0D));
+                helper.assertTrue(result.applied(), "the node edit is taken");
+                helper.assertValueEqual(result.roadsMarked(), 1, "the finished road is marked for rebuild");
+                helper.assertTrue(BuildPresence.markedForRebuild(colony, road.id()),
+                    "the finished road waits for rebuilding");
+                helper.assertValueEqual(Buildings.all(colony).size(), 1, "the finished road stays recorded");
+                helper.assertTrue(Buildings.all(colony).getFirst().id().equals(road.id()),
+                    "the finished road keeps its record");
+                helper.assertTrue(snapshot(level, base, -6, 24, -6, 24, 4).equals(before),
+                    "the edit leaves every block as it was built");
+                Operating operating = Operations.find(colony, road.id()).orElseThrow();
+                helper.assertTrue(operating.kind().equals(BuildContent.ID),
+                    "the marked road is listed by the colony book");
+                List<Line> lines = operating.facility().lines(level, Map.of());
+                helper.assertTrue(!lines.isEmpty() && lines.getFirst() instanceof Line.Text text
+                    && text.component().getContents() instanceof TranslatableContents marked
+                    && marked.getKey().equals("folkways.build.rebuild_marked"),
+                    "the marked road shows the rebuild marker: " + lines);
+                helper.assertTrue(Operations.shown(colony).stream().anyMatch(listed -> listed.id().equals(road.id())),
+                    "the marked road appears in the colony book");
+                PathEdits.Result same = PathEdits.apply(level, colony, path.id(), points,
+                    List.of(0.0D, 3.0D, 0.0D));
+                helper.assertTrue(same.applied() && same.roadsMarked() == 0,
+                    "an unchanged edit marks nothing again");
+            })
+            .thenSucceed();
+    }
+
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 200)
     public static void nodeEditLeavesPublishedWayGraphDebugWaypointsUnchanged(GameTestHelper helper) {
         for (int x = 0; x <= 2; x++) {
@@ -273,6 +340,21 @@ public final class PathGeometryGameTests {
                         "district paint still prints a paved road at x=" + x);
                 }
             }).thenSucceed();
+    }
+
+    // Match the construction target directly, as the other construction GameTests do.
+    private static void layBlueprint(ServerLevel level, Colony colony, UUID orderId) {
+        Reader book = Reader.of(colony.kept(BuildContent.ID).getCompound("book"));
+        var order = book.children("buildOrders").stream()
+            .map(entry -> BlueprintBuildOrder.load(entry, level.registryAccess()).orElseThrow())
+            .filter(filed -> filed.id().equals(orderId)).findFirst().orElseThrow();
+        var blueprint = book.children("blueprints").stream()
+            .map(entry -> Blueprint.load(entry, level.registryAccess()).orElseThrow())
+            .filter(drawing -> drawing.id().equals(order.blueprintId())).findFirst().orElseThrow();
+        for (var block : blueprint.blocks()) {
+            level.setBlock(order.anchor().cell().offset(block.offset()), block.state(),
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
     }
 
     private static Drawn.Ready drawRoad(GameTestHelper helper, Pattern pattern, Hint hint, int width) {

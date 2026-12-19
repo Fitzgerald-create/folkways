@@ -18,6 +18,7 @@ import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.facility.api.DefinedFacilities;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.Ghost;
+import io.github.izakyl.folkways.core.front.api.RouteGeometry;
 import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
 import io.github.izakyl.folkways.core.front.api.GhostSource;
 import io.github.izakyl.folkways.core.front.api.Placard;
@@ -64,6 +65,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
 
 public final class BuildPresence implements GhostSource {
 
@@ -196,12 +198,14 @@ public final class BuildPresence implements GhostSource {
     }
 
     /**
-     * Marks every standing order drafted along the old line of an edited path for rebuilding. Nothing is relaid:
-     * the order's card tells the player it awaits a rebuild, and the road stays as it was until then.
+     * Marks every standing order drafted along the old line of an edited path, and every road already built along
+     * it, for rebuilding. Nothing is relaid: the order's card and the built road's card tell the player they await
+     * a rebuild, and the blocks stay as they were until then.
      */
-    public static int markPathChanged(Colony colony, ServerLevel level, List<BlockPos> oldPoints) {
+    public static int markPathChanged(Colony colony, ServerLevel level, List<BlockPos> oldPoints,
+            List<Double> oldRadii) {
         return colony.service(BuildContent.ID, BuildPresence.class)
-            .map(presence -> presence.markPath(oldPoints))
+            .map(presence -> presence.markPath(level, oldPoints, oldRadii))
             .orElse(0);
     }
 
@@ -211,27 +215,79 @@ public final class BuildPresence implements GhostSource {
             .orElse(false);
     }
 
-    private int markPath(List<BlockPos> oldPoints) {
+    private int markPath(ServerLevel level, List<BlockPos> oldPoints, List<Double> oldRadii) {
         Set<UUID> standing = new LinkedHashSet<>();
         for (BlueprintBuildOrder order : book.allBuildOrders()) {
             if (!cancelled.contains(order.id())) {
                 standing.add(order.id());
             }
         }
-        int marked = 0;
+        Set<UUID> marked = new LinkedHashSet<>();
         for (Map.Entry<UUID, Drafted> entry : drafted.entrySet()) {
             if (!standing.contains(entry.getKey())) {
                 continue;
             }
             if (entry.getValue().hint() instanceof Hint.Path path && path.points().equals(oldPoints)) {
-                rebuildMarked.add(entry.getKey());
-                marked++;
+                marked.add(entry.getKey());
             }
         }
-        if (marked > 0) {
+        marked.addAll(laidAlong(level, oldPoints, oldRadii));
+        rebuildMarked.addAll(marked);
+        if (!marked.isEmpty()) {
             keep();
         }
-        return marked;
+        return marked.size();
+    }
+
+    /** How far a built road's surface may lie from the old centreline and still count as built along it. */
+    private static final int ROAD_REACH = 1;
+
+    // The already built roads whose surface covers the old centreline: those were laid from the line just edited.
+    private List<UUID> laidAlong(ServerLevel level, List<BlockPos> oldPoints, List<Double> oldRadii) {
+        List<Vec3> centreline = RouteGeometry.sample(oldPoints, oldRadii);
+        if (centreline.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> laid = new ArrayList<>();
+        for (Building building : Buildings.all(colony)) {
+            if (!building.anchor().in(level)) {
+                continue;
+            }
+            List<BlockPos> surface = building.marks().cells().getOrDefault("part:surface", List.of());
+            if (surface.isEmpty()) {
+                continue;
+            }
+            Set<Long> columns = new HashSet<>();
+            for (BlockPos cell : surface) {
+                columns.add(column(cell));
+            }
+            boolean follows = true;
+            for (Vec3 point : centreline) {
+                if (!besideSurface(columns, BlockPos.containing(point.x, point.y, point.z))) {
+                    follows = false;
+                    break;
+                }
+            }
+            if (follows) {
+                laid.add(building.id());
+            }
+        }
+        return laid;
+    }
+
+    private static boolean besideSurface(Set<Long> columns, BlockPos sample) {
+        for (int x = -ROAD_REACH; x <= ROAD_REACH; x++) {
+            for (int z = -ROAD_REACH; z <= ROAD_REACH; z++) {
+                if (columns.contains(column(sample.offset(x, 0, z)))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static long column(BlockPos pos) {
+        return new BlockPos(pos.getX(), 0, pos.getZ()).asLong();
     }
 
     boolean buildingAt(ServerLevel level, WorldPos at) {
@@ -1109,16 +1165,39 @@ public final class BuildPresence implements GhostSource {
         return true;
     }
 
-    Optional<OrderFacility> operation(UUID id) {
-        return book.allBuildOrders().stream().filter(order -> order.id().equals(id))
+    Optional<ListedFacility> operation(UUID id) {
+        Optional<OrderFacility> order = book.allBuildOrders().stream().filter(filed -> filed.id().equals(id))
             .findFirst().map(OrderFacility::new).or(() -> AutomaticMaintenance.find(colony, id)
                 .filter(AutomaticMaintenance.Status::orderCard).map(OrderFacility::new));
+        if (order.isPresent()) {
+            return Optional.of(order.get());
+        }
+        if (!rebuildMarked.contains(id)) {
+            return Optional.empty();
+        }
+        return Buildings.all(colony).stream().filter(building -> building.id().equals(id))
+            .<ListedFacility>map(MarkedBuilding::new).findFirst();
     }
 
-    List<OrderFacility> operations() {
-        return java.util.stream.Stream.concat(book.allBuildOrders().stream().map(OrderFacility::new),
-            AutomaticMaintenance.all(colony).stream().filter(AutomaticMaintenance.Status::orderCard)
-                .map(OrderFacility::new)).toList();
+    List<ListedFacility> operations() {
+        List<ListedFacility> listed = new ArrayList<>();
+        Set<UUID> seen = new HashSet<>();
+        for (BlueprintBuildOrder order : book.allBuildOrders()) {
+            listed.add(new OrderFacility(order));
+            seen.add(order.id());
+        }
+        for (AutomaticMaintenance.Status status : AutomaticMaintenance.all(colony)) {
+            if (status.orderCard()) {
+                listed.add(new OrderFacility(status));
+                seen.add(status.id());
+            }
+        }
+        for (Building building : Buildings.all(colony)) {
+            if (rebuildMarked.contains(building.id()) && !seen.contains(building.id())) {
+                listed.add(new MarkedBuilding(building));
+            }
+        }
+        return listed;
     }
 
     final class OrderFacility implements ListedFacility {
@@ -1195,7 +1274,10 @@ public final class BuildPresence implements GhostSource {
         public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
             var warning = AutomaticMaintenance.find(colony, id()).filter(AutomaticMaintenance.Status::orderCard);
             if (warning.isPresent()) {
-                return List.of(Line.text(warning.get().message()));
+                return rebuildMarked.contains(id())
+                    ? List.of(Line.text(Component.translatable("folkways.build.rebuild_marked")),
+                        Line.text(warning.get().message()))
+                    : List.of(Line.text(warning.get().message()));
             }
             if (cancelled.contains(id())) {
                 return List.of(Line.text(Component.translatable("folkways.page.build.cleanup")));
@@ -1239,6 +1321,49 @@ public final class BuildPresence implements GhostSource {
                     ""));
             }
             return List.of();
+        }
+    }
+
+    /**
+     * A road already built whose saved path has since changed. Its blocks stay as they were laid; this card only
+     * tells the player it waits for a rebuild, which an order placed again over the new line carries out.
+     */
+    final class MarkedBuilding implements ListedFacility {
+
+        private final Building building;
+
+        MarkedBuilding(Building building) {
+            this.building = building;
+        }
+
+        @Override
+        public ResourceLocation kind() {
+            return BuildContent.ID;
+        }
+
+        @Override
+        public UUID id() {
+            return building.id();
+        }
+
+        @Override
+        public WorldPos site() {
+            return building.anchor();
+        }
+
+        @Override
+        public Component title() {
+            return Component.literal(building.name());
+        }
+
+        @Override
+        public Optional<ResourceLocation> icon() {
+            return Optional.of(ResourceLocation.withDefaultNamespace("bricks"));
+        }
+
+        @Override
+        public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
+            return List.of(Line.text(Component.translatable("folkways.build.rebuild_marked")));
         }
     }
 }

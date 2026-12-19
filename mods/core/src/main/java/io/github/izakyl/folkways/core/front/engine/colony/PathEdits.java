@@ -49,14 +49,15 @@ public final class PathEdits {
         if (points.size() < 2 || points.size() > shape.maxPoints()) {
             return Result.REFUSED;
         }
-        if (line.points().stream().anyMatch(point -> !point.in(level.dimension()))) {
-            return Result.REFUSED;
-        }
-        List<Double> normalized = RouteGeometry.normalizeRadii(points.size(), radii);
         List<WorldPos> addressed = new ArrayList<>(points.size());
         for (BlockPos point : points) {
-            addressed.add(WorldPos.of(level, point));
+            WorldPos where = WorldPos.of(level, point);
+            if (!where.in(level.dimension())) {
+                return Result.REFUSED;
+            }
+            addressed.add(where);
         }
+        List<Double> normalized = RouteGeometry.normalizeRadii(points.size(), radii);
         Claimed.Line next = new Claimed.Line(addressed, normalized);
         if (next.equals(line)) {
             return new Result(true, 0);
@@ -65,8 +66,9 @@ public final class PathEdits {
             .map(point -> WorldSpaces.storage(level, point).orElse(null))
             .filter(Objects::nonNull)
             .toList();
+        List<Double> oldRadii = oldPoints.size() == line.points().size() ? line.radii() : List.of();
         colony.putLine(pathId, claim.owner(), next);
-        int marked = BuildPresence.markPathChanged(colony, level, oldPoints);
+        int marked = BuildPresence.markPathChanged(colony, level, oldPoints, oldRadii);
         return new Result(true, marked);
     }
 }
