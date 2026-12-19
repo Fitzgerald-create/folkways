@@ -245,27 +245,46 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
     }
 
     List<Residents.Relationship> relationships(ServerLevel level, UUID resident) {
+        long now = level.getGameTime();
+        SocialSettings settings = SocialSettings.current();
+        Mood mood = mood(resident);
         return colony.residents().stream().filter(LivingContent::looksAfter).map(Resident::id)
             .filter(id -> !id.equals(resident)).map(id -> relationship(level, resident, id))
             .filter(relation -> relation.opinion() != 0 || !relation.housing().isEmpty()
-                || !relation.family().isEmpty() || !relation.memories().isEmpty())
-            .sorted(Comparator.comparingInt((Residents.Relationship relation) -> Math.abs(relation.opinion())).reversed()
-                .thenComparing(Residents.Relationship::resident)).toList();
+                || !relation.family().isEmpty() || !relation.memories().isEmpty()
+                || (settings.familiarityEnabled() && Relationships.familiarity(mood, relation.resident(), now) > 0)
+                || (settings.frictionEnabled() && Relationships.friction(mood, relation.resident(), now,
+                    settings.frictionWindowTicks()) > 0))
+            .sorted(Comparator.comparingInt((Residents.Relationship relation) -> {
+                int salience = Math.abs(relation.opinion());
+                if (settings.familiarityEnabled()) {
+                    salience += Relationships.familiarity(mood, relation.resident(), now);
+                }
+                if (settings.frictionEnabled()) {
+                    salience += Relationships.friction(mood, relation.resident(), now, settings.frictionWindowTicks());
+                }
+                return salience;
+            }).reversed().thenComparing(Residents.Relationship::resident)).toList();
     }
 
     List<Component> relationshipLines(ServerLevel level, UUID resident) {
+        long now = level.getGameTime();
+        Mood mood = mood(resident);
         return relationships(level, resident).stream().limit(6).map(relation -> {
             var entity = level.getEntity(relation.resident());
             Component name = entity == null ? Component.literal(relation.resident().toString()) : entity.getDisplayName();
             var line = Component.translatable("folkways.relationship.entry", name,
                 Component.translatable("folkways.relationship." + relation.label()), relation.opinion());
+            for (String tag : Relationships.tags(mood, relation.resident(), relation.opinion(), now)) {
+                line.append(" · ").append(Component.translatable("folkways.relationship." + tag));
+            }
             if (!relation.housing().isEmpty()) {
                 line.append(" · ").append(Component.translatable("folkways.relationship." + relation.housing()));
             }
             if (!relation.family().isEmpty()) {
                 line.append(" · ").append(Component.translatable("folkways.relationship." + relation.family()));
             }
-            for (var reason : relation.reasons().stream().limit(3).toList()) {
+            for (var reason : relation.reasons().stream().limit(2).toList()) {
                 line.append(" · ").append(Component.translatable("folkways.relationship." + reason.key()))
                     .append(" " + (reason.amount() > 0 ? "+" : "") + reason.amount());
             }
@@ -1091,6 +1110,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
         ListTag relationships = new ListTag();
         relationshipLines(view.level(), resident).forEach(line -> relationships.add(Pages.text(view.level().registryAccess(), line)));
         tag.put("relationships", relationships);
+        tag.putString("social_summary", SocialSettings.current().summary());
         tag.putInt("mood", (int) mood.value);
         tag.putDouble("speed", Math.round(Mood.speed(mood.value) * 100) / 100.0);
         if (SceneryMoodSettings.current().enabled()) {

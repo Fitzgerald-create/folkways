@@ -16,6 +16,7 @@ import io.github.izakyl.folkways.vanilla.person.living.LivingInlay;
 import io.github.izakyl.folkways.vanilla.person.living.MoodSparks;
 import io.github.izakyl.folkways.vanilla.person.living.LeisureMoodSettings;
 import io.github.izakyl.folkways.vanilla.person.living.SceneryMoodSettings;
+import io.github.izakyl.folkways.vanilla.person.living.SocialSettings;
 import io.github.izakyl.folkways.vanilla.person.look.LookPool;
 import io.github.izakyl.folkways.vanilla.person.look.LookSet;
 import io.github.izakyl.folkways.vanilla.person.look.LooksPage;
@@ -88,6 +89,8 @@ public final class PersonPlugin {
                 SceneryMoodSettings::reload);
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
                 LeisureMoodSettings::reload);
+            event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                SocialSettings::reload);
         });
         NeoForge.EVENT_BUS.addListener(LivingContent::exerted);
         NeoForge.EVENT_BUS.addListener(LivingContent::damaged);

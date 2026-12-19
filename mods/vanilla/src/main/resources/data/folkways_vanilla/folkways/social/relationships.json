@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "worked_together_counts_as_affinity": false,
+  "familiarity_enabled": true,
+  "familiarity_threshold": 12,
+  "familiarity_work_speed": 1.02,
+  "friction_enabled": false,
+  "friction_threshold": 8,
+  "friction_window_ticks": 24000,
+  "friction_work_speed": 0.98,
+  "friend_enabled": true,
+  "friend_threshold": 20,
+  "friend_work_speed": 1.03,
+  "rival_enabled": true,
+  "rival_threshold": 20,
+  "rival_work_speed": 0.97,
+  "mentor_enabled": true,
+  "mentor_proficiency": 1.15,
+  "companion_threshold": 60
+}

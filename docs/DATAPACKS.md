@@ -542,6 +542,19 @@ carries the `leisure_venue` reason so it never collides with the resident person
 zero without touching mood or the leisure field when disabled or without leisure data. `LeisureFamilies` skips
 `mood.json` (and `config.json`) when loading venue families.
 
+Resident relationship tuning (M24) lives at `data/<ns>/folkways/social/relationships.json` and reloads with data
+packs; invalid files are logged, reported in `SocialSettings.diagnostics()` (code `invalid_social_settings_config`)
+and skipped. Every field is optional and omitted fields keep the pre-W39 behavior: `worked_together_counts_as_affinity`
+(default true, shared work still counts toward affinity), `familiarity_enabled` (default false) and
+`friction_enabled` (default false), with the existing friend/rival/mentor thresholds 20/20/60 and factors
+1.03/0.97/1.15 unchanged. The bundled file selects the conservative tier: shared work feeds familiarity only
+(`familiarity_threshold` 12 for three effective shared jobs, `familiarity_work_speed` 1.02), friction stays off
+by default (`friction_threshold` 8, `friction_window_ticks` 24000, `friction_work_speed` 0.98), and friend, rival
+and mentor keep their factors; `companion_threshold` defaults to 60. All relationship axes are derived on demand from
+the existing `Mood.Memory` entries with no new relation table, no new persisted field and no load or per-tick full
+scan; at most one positive and one negative work modifier apply without stacking, and only for the work both residents
+are doing right now.
+
 Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
 data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
 read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the

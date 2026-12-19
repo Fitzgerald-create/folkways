@@ -18,10 +18,12 @@ final class Relationships {
 
     static Residents.Relationship read(LivingPresence living, ServerLevel level, UUID first, UUID second) {
         long now = level.getGameTime();
+        SocialSettings settings = SocialSettings.current();
         var memories = living.mood(first).about(second, now);
-        int opinion = memories.stream().mapToInt(memory -> memory.opinion(now)).sum();
+        int opinion = memories.stream().filter(memory -> countsForAffinity(memory, settings))
+            .mapToInt(memory -> memory.opinion(now)).sum();
         var reasons = new ArrayList<Residents.Reason>();
-        memories.stream().filter(memory -> memory.opinion(now) != 0)
+        memories.stream().filter(memory -> memory.opinion(now) != 0 && countsForAffinity(memory, settings))
             .collect(java.util.stream.Collectors.groupingBy(Mood.Memory::kind,
                 java.util.stream.Collectors.summingInt(memory -> memory.opinion(now))))
             .forEach((kind, amount) -> reasons.add(new Residents.Reason(kind.id, amount)));
@@ -42,14 +44,52 @@ final class Relationships {
         }
         opinion = Math.clamp(opinion, -100, 100);
         boolean sustained = memories.stream().filter(memory -> now - memory.start() >= Mood.DAY)
-            .mapToInt(memory -> memory.opinion(now)).sum() + room + (family.isEmpty() ? 0 : 25) >= 60;
-        String label = opinion >= 60 && sustained ? "companion" : opinion >= 20 ? "friend"
-            : opinion <= -20 ? "rival" : "neutral";
+            .filter(memory -> countsForAffinity(memory, settings))
+            .mapToInt(memory -> memory.opinion(now)).sum() + room + (family.isEmpty() ? 0 : 25)
+            >= settings.companionThreshold();
+        String label = opinion >= settings.companionThreshold() && sustained ? "companion"
+            : opinion >= settings.friendThreshold() ? "friend"
+            : opinion <= -settings.rivalThreshold() ? "rival" : "neutral";
         reasons.sort(Comparator.comparingInt((Residents.Reason reason) -> Math.abs(reason.amount())).reversed()
             .thenComparing(Residents.Reason::key));
         var experiences = memories.stream().map(memory ->
             new Residents.SocialMemory(memory.kind().id, memory.amount(), Math.max(0, now - memory.start()))).toList();
         return new Residents.Relationship(second, opinion, label, family, housing, reasons, experiences);
+    }
+
+    // Under the separated model only social facts feed affinity; shared work feeds the familiarity axis instead.
+    private static boolean countsForAffinity(Mood.Memory memory, SocialSettings settings) {
+        return settings.workedTogetherCountsAsAffinity() || memory.kind() != Mood.Kind.WORKED_TOGETHER;
+    }
+
+    /** Derived familiarity axis: only shared-work evidence, never stored separately. */
+    static int familiarity(Mood mood, UUID about, long now) {
+        return mood.about(about, now).stream().filter(memory -> memory.kind() == Mood.Kind.WORKED_TOGETHER)
+            .mapToInt(memory -> memory.opinion(now)).sum();
+    }
+
+    /** Derived friction axis: recent negative interactions, decaying by the configured window. */
+    static int friction(Mood mood, UUID about, long now, long windowTicks) {
+        return mood.about(about, now).stream()
+            .filter(memory -> (memory.kind() == Mood.Kind.SLIGHT || memory.kind() == Mood.Kind.ARGUMENT)
+                && now - memory.start() <= windowTicks)
+            .mapToInt(memory -> Math.max(0, -memory.amount())).sum();
+    }
+
+    /** Additional derived tags for a relationship; original labels are kept unchanged. */
+    static List<String> tags(Mood mood, UUID about, int opinion, long now) {
+        SocialSettings settings = SocialSettings.current();
+        List<String> tags = new ArrayList<>();
+        boolean rival = opinion <= -settings.rivalThreshold();
+        if (settings.familiarityEnabled() && !rival
+                && familiarity(mood, about, now) >= settings.familiarityThreshold()) {
+            tags.add("partner");
+        }
+        if (settings.frictionEnabled() && friction(mood, about, now, settings.frictionWindowTicks())
+                >= settings.frictionThreshold()) {
+            tags.add("friction");
+        }
+        return List.copyOf(tags);
     }
 
     static Interaction choose(LivingPresence living, ServerLevel level, ResidentEntity first, ResidentEntity second) {
@@ -77,7 +117,8 @@ final class Relationships {
                 b.remember(Mood.Kind.DEEP_TALK, first, 12, now);
             }
             case SLIGHT -> {
-                boolean argument = living.relationship(level, second, first).opinion() <= -20;
+                boolean argument = living.relationship(level, second, first).opinion()
+                    <= -SocialSettings.current().rivalThreshold();
                 a.remember(Mood.Kind.SLIGHT, second, -8, now);
                 b.remember(Mood.Kind.SLIGHT, first, -20, now);
                 if (argument) {
@@ -94,26 +135,49 @@ final class Relationships {
         if (trade.isEmpty()) {
             return List.of();
         }
-        boolean friend = false, rival = false, mentor = false;
+        SocialSettings settings = SocialSettings.current();
+        long now = level.getGameTime();
+        var work = person.activeWork();
+        boolean friend = false, familiar = false, rival = false, friction = false, mentor = false;
         for (ResidentEntity peer : level.getEntitiesOfClass(ResidentEntity.class, person.getBoundingBox().inflate(6),
                 other -> other != person && other.isAlive() && other.colonyId().equals(person.colonyId())
                     && other.activeTrade().equals(trade))) {
             int opinion = living.relationship(level, person.id(), peer.id()).opinion();
-            if (person.activeWork().equals(peer.activeWork())) {
-                friend |= opinion >= 20;
-                rival |= opinion <= -20;
+            // Social work modifiers only bear on the work both residents are doing right now.
+            if (work.isPresent() && work.equals(peer.activeWork())) {
+                friend |= settings.friendEnabled() && opinion >= settings.friendThreshold();
+                rival |= settings.rivalEnabled() && opinion <= -settings.rivalThreshold();
+                if (settings.familiarityEnabled() && opinion > -settings.rivalThreshold()) {
+                    familiar |= familiarity(living.mood(person.id()), peer.id(), now)
+                        >= settings.familiarityThreshold();
+                }
+                if (settings.frictionEnabled()) {
+                    friction |= friction(living.mood(person.id()), peer.id(), now,
+                        settings.frictionWindowTicks()) >= settings.frictionThreshold();
+                }
             }
-            mentor |= person.perks().level(trade.get()) <= 2 && peer.perks().level(trade.get()) >= 5;
+            mentor |= settings.mentorEnabled() && person.perks().level(trade.get()) <= 2
+                && peer.perks().level(trade.get()) >= 5;
         }
         List<Effects.Part> parts = new ArrayList<>();
-        if (friend) {
-            parts.add(new Effects.Part("social/friend", new Modifier.Multiply(Stats.WORK_SPEED, 1.03, Scope.trade(trade.get()))));
+        // At most one positive and one negative modifier; friends and rivals take priority over the softer axes.
+        if (friend && settings.friendWorkSpeed() != 1.0D) {
+            parts.add(new Effects.Part("social/friend", new Modifier.Multiply(Stats.WORK_SPEED,
+                settings.friendWorkSpeed(), Scope.trade(trade.get()))));
+        } else if (familiar && settings.familiarityWorkSpeed() != 1.0D) {
+            parts.add(new Effects.Part("social/familiarity", new Modifier.Multiply(Stats.WORK_SPEED,
+                settings.familiarityWorkSpeed(), Scope.trade(trade.get()))));
         }
-        if (rival) {
-            parts.add(new Effects.Part("social/rival", new Modifier.Multiply(Stats.WORK_SPEED, 0.97, Scope.trade(trade.get()))));
+        if (rival && settings.rivalWorkSpeed() != 1.0D) {
+            parts.add(new Effects.Part("social/rival", new Modifier.Multiply(Stats.WORK_SPEED,
+                settings.rivalWorkSpeed(), Scope.trade(trade.get()))));
+        } else if (friction && settings.frictionWorkSpeed() != 1.0D) {
+            parts.add(new Effects.Part("social/friction", new Modifier.Multiply(Stats.WORK_SPEED,
+                settings.frictionWorkSpeed(), Scope.trade(trade.get()))));
         }
-        if (mentor) {
-            parts.add(new Effects.Part("social/mentor", new Modifier.Multiply(Stats.PROFICIENCY, 1.15, Scope.trade(trade.get()))));
+        if (mentor && settings.mentorProficiency() != 1.0D) {
+            parts.add(new Effects.Part("social/mentor", new Modifier.Multiply(Stats.PROFICIENCY,
+                settings.mentorProficiency(), Scope.trade(trade.get()))));
         }
         return parts;
     }

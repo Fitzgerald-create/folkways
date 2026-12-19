@@ -117,6 +117,11 @@ public final class LivingInlay implements Inlay {
             page.addChildren(Rows.note(Pages.readText(registries, entry)));
         }
         page.addChildren(Rows.heading(Component.translatable("folkways.relationship.title")));
+        String socialSummary = read.getString("social_summary");
+        if (!socialSummary.isEmpty()) {
+            page.addChildren(Rows.note(Component.translatable("folkways.social.summary",
+                Component.translatable("folkways.social.summary." + socialSummary))));
+        }
         ListTag relationships = read.getList("relationships", Tag.TAG_COMPOUND);
         if (relationships.isEmpty()) {
             page.addChildren(Rows.note(Component.translatable("folkways.relationship.empty")));
