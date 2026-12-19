@@ -18,5 +18,6 @@ public final class CoreUpgrades {
         Upgrades.part("core/zone_parcels", new V9_ZoneParcels());
         Upgrades.part("core/house_freezes", new V24_HouseFreezes());
         Upgrades.part("core/path_radii", new V25_PathRadii());
+        Upgrades.part("core/street_routes", new V26_StreetRoutes());
     }
 }

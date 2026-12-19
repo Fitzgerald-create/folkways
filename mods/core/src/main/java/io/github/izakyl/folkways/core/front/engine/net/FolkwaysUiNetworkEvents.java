@@ -23,7 +23,11 @@ import io.github.izakyl.folkways.core.front.client.ColonyDebugState;
 import io.github.izakyl.folkways.core.front.client.ColonyHighlightState;
 import io.github.izakyl.folkways.core.front.client.ColonyLookState;
 import io.github.izakyl.folkways.core.front.client.PathNodeEditor;
+import io.github.izakyl.folkways.core.front.client.StreetCrowdClient;
 import io.github.izakyl.folkways.core.front.client.ZoneSelection;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdSnapshot;
 import io.github.izakyl.folkways.core.world.client.ClientRooms;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.front.engine.Enrollments;
@@ -167,6 +171,21 @@ public final class FolkwaysUiNetworkEvents {
             (packet, context) -> onClient(context, () -> ColonyHighlightState.handleColonyOverview(packet)));
         registrar.playToClient(CurrentColonyPacket.TYPE, CurrentColonyPacket.STREAM_CODEC,
             (packet, context) -> onClient(context, () -> CurrentColony.heard(packet.colonyId())));
+        registrar.playToServer(RequestStreetCrowdPacket.TYPE, RequestStreetCrowdPacket.STREAM_CODEC,
+            asPlayer((packet, player) -> {
+                if (!player.serverLevel().dimension().equals(packet.dimension())) {
+                    return;
+                }
+                ColonyAuthority.forColony(player, packet.colony()).ifPresent(authority -> {
+                    var level = player.serverLevel();
+                    var computed = StreetCrowdPlans.current(authority.colony(), level);
+                    StreetCrowdSnapshot snapshot = StreetCrowdSnapshot.of(authority.colony().id(),
+                        level.dimension(), computed, StreetCrowdSettings.current());
+                    PacketDistributor.sendToPlayer(player, new StreetCrowdPacket(authority.colony().id(), snapshot));
+                });
+            }));
+        registrar.playToClient(StreetCrowdPacket.TYPE, StreetCrowdPacket.STREAM_CODEC,
+            (packet, context) -> onClient(context, () -> StreetCrowdClient.heard(packet)));
     }
 
     private static <T extends CustomPacketPayload> IPayloadHandler<T> asPlayer(BiConsumer<T, ServerPlayer> work) {

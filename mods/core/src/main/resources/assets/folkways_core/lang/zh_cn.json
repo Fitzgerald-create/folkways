@@ -1805,5 +1805,20 @@
   "folkways.facility_detail.traits": "词条",
   "folkways.facility_detail.actions": "操作",
   "folkways.facility_detail.action.open_card": "打开设施卡",
-  "folkways.facility_detail.action.map": "在地图上显示"
+  "folkways.facility_detail.action.map": "在地图上显示",
+  "folkways.street.policy.title": "街道人流",
+  "folkways.street.policy.normal": "正常",
+  "folkways.street.policy.reduced": "减少",
+  "folkways.street.policy.none": "无人流",
+  "folkways.street.unresolved": "不可解析：没有可用的作者路径几何",
+  "folkways.settings.show_street_crowd": "显示街道人流",
+  "folkways.settings.show_street_crowd.tooltip": "为当前所代表的殖民地在地面上绘制街道人流行人。",
+  "folkways.debug.street_crowd.heading": "街道人流 %s（%s）",
+  "folkways.debug.street_crowd.settings": "设置 base=%s scenery=%s footfall=%s length=%s reduced=%s max_segments=%s max_walkers=%s distance=%s",
+  "folkways.debug.street_crowd.street": "街道 %s 归属=%s 来源=%s 策略=%s 宽度=%s 长度=%s 路段=%s",
+  "folkways.debug.street_crowd.unresolved": "不可解析 %s：%s",
+  "folkways.debug.street_crowd.segment": "路段 %s 长度=%s 密度=%s 目标=%s",
+  "folkways.debug.street_crowd.none": "没有街道",
+  "folkways.debug.street_crowd.truncated": "街道人流计划在 max_segments 处被截断",
+  "folkways.debug.street_crowd.no_colony": "这里没有殖民地"
 }

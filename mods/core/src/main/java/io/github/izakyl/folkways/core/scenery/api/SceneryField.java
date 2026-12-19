@@ -31,6 +31,7 @@ public final class SceneryField {
     private static final Map<ResourceLocation, ScenerySource> SOURCES = new LinkedHashMap<>();
     private static final Map<LocalKey, SceneryValue> LOCAL_CACHE = new HashMap<>();
     private static final Map<ResourceKey<Level>, SceneryValue> REGION_CACHE = new HashMap<>();
+    private static long revision = 0L;
 
     private SceneryField() {
     }
@@ -166,10 +167,16 @@ public final class SceneryField {
         return region(dimension).display();
     }
 
+    /** Bumped whenever sources or cached readings change, so derived plans know to recompute. */
+    public static synchronized long revision() {
+        return revision;
+    }
+
     /** Drops every cached local and regional reading. */
     public static synchronized void invalidate() {
         LOCAL_CACHE.clear();
         REGION_CACHE.clear();
+        revision++;
     }
 
     static SceneryValue reading(List<Candidate> candidates, ScenerySettings settings, double cap) {

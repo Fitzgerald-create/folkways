@@ -454,6 +454,48 @@ is shown as value × 100). Readings are derived on demand from the explicit sour
 }
 ```
 
+Street crowd tuning lives at `data/<ns>/folkways/street_crowd/config.json` and reloads with data packs; invalid files
+are logged, reported in `StreetCrowdSettings.diagnostics()` and skipped. The plan reads only the existing W37 route
+geometry, built roads' own marks and street districts' atlas streets, and reuses the unified W46 `SceneryField` for
+scenery; it never edits resident way graphs, jobs, production or scenery. Every field is optional and the shipped
+defaults are the most conservative neutral tier: `base_density` 0, `min_density` 0, `max_density` 1,
+`scenery_weight` 0, `footfall_weight` 0, `width_bonus` 0, `tier_bonus` `{}`, `environment_enabled` false with
+`day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 1, `scenery_samples` 1, `footfall_enabled` true with
+`footfall_radius` 0 and `footfall_cap` 1, `segment_length` 16 (8–16), `reduced_ratio` 0.5, `max_segments` 256,
+`max_walkers` 128 and `render_distance` 64. Per segment the density is
+`clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P` where `P` is
+1 for NORMAL, `reduced_ratio` for REDUCED and 0 for NONE, and `target = round(density × segment_length_of_segment / 16)`.
+Every derived road or street district gets a card whose `street_crowd` choice stores NORMAL, REDUCED or NONE in the
+colony's sparse policy bag; a road built before route geometry existed stays listed with an unresolved reason and draws
+no walkers.
+
+```json
+{
+  "schema_version": 1,
+  "base_density": 0.0,
+  "min_density": 0.0,
+  "max_density": 1.0,
+  "scenery_weight": 0.0,
+  "footfall_weight": 0.0,
+  "segment_length": 16,
+  "reduced_ratio": 0.5,
+  "scenery_samples": 1,
+  "footfall_enabled": true,
+  "footfall_radius": 0.0,
+  "footfall_cap": 1.0,
+  "width_bonus": 0.0,
+  "tier_bonus": {},
+  "environment_enabled": false,
+  "day_ratio": 1.0,
+  "night_ratio": 1.0,
+  "rain_ratio": 1.0,
+  "snow_ratio": 1.0,
+  "max_segments": 256,
+  "max_walkers": 128,
+  "render_distance": 64.0
+}
+```
+
 Resident facility work-state tuning lives at `data/<ns>/folkways/work_assignment/config.json` and reloads with
 data packs; invalid files are logged, reported in `WorkAssignmentSettings.diagnostics()` and skipped. Every field
 is optional: `priority_tier_steps` (integer, default 1) is how many keenness tiers a resident's Priority state
@@ -561,8 +603,8 @@ consumption, stock, ordering, menu price, currency, staff or customer, and its r
 `/folkways debug` (permission level 2) answers read-only questions from the same registries gameplay and cards use,
 without changing the world:
 
-- `diagnostics` lists the skipped or unreadable building, output, processing, feed, machine and scenery profiles
-  from the last reload, and says so when there are none.
+- `diagnostics` lists the skipped or unreadable building, output, processing, feed, machine, scenery and street
+  crowd profiles from the last reload, and says so when there are none.
 - `settings` prints the four facility effect ceilings (output count, high-tier chance, premium chance, scenery), whether
   each comes from the default or a `folkways_core-server.toml` override, and the grade-to-level map with its output
   bonuses.
@@ -571,6 +613,9 @@ without changing the world:
   the diet and pen delivery config.
 - `scenery` prints the local and regional scenery readings at the player's block (0–1 value and 0–100 display value),
   the active scenery settings and the contributing sources.
+- `streetcrowd` prints the current colony's derived street crowd plan in the player's dimension: the active settings,
+  each street's owner, source, policy, width, length and segment count, any unresolved reason, and up to 64 segment
+  density/target lines, plus whether `max_segments` truncated the plan.
 - `here` lists the colony facilities covering the player's block, with their parameters and card lines.
 
 ## Tags

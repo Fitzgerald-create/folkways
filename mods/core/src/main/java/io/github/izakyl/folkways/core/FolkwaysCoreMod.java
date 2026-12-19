@@ -97,6 +97,9 @@ import io.github.izakyl.folkways.core.travel.api.Passages;
 import io.github.izakyl.folkways.core.travel.internal.ColonyWays;
 import io.github.izakyl.folkways.core.travel.internal.PathfindingLoad;
 import io.github.izakyl.folkways.core.travel.internal.TickBudget;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdFacilities;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
 import io.github.izakyl.folkways.core.upgrade.CoreUpgrades;
 import io.github.izakyl.folkways.core.vocation.api.VocationGroup;
 import io.github.izakyl.folkways.core.vocation.api.VocationSpec;
@@ -153,6 +156,7 @@ public final class FolkwaysCoreMod {
         io.github.izakyl.folkways.core.state.internal.ReadTools.register(
                 io.github.izakyl.folkways.core.state.api.QueryRegistry.READS);
         CoreUpgrades.register();
+        StreetCrowdFacilities.install();
         io.github.izakyl.folkways.core.state.internal.FacilityStateEntries.install();
         BuildPlugin.install(modBus);
         ColonyTopics.install(Facilities::topicPlace);
@@ -263,6 +267,7 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.assignment.api.WorkAssignmentSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.house.api.HouseGeneratorSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.scenery.api.ScenerySettings::reload);
+            event.addListener((ResourceManagerReloadListener) StreetCrowdSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.venue.api.VenueFamilies::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureFamilies::reload);
@@ -402,6 +407,7 @@ public final class FolkwaysCoreMod {
         ColonyFront.forgetAll();
         Shelves.forgetServer();
         io.github.izakyl.folkways.core.scenery.api.SceneryField.clear();
+        StreetCrowdPlans.forget();
     }
 
     private static void reportDegradedMixins(FMLCommonSetupEvent event) {

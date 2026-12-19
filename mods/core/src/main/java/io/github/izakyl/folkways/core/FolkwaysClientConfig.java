@@ -10,6 +10,7 @@ public final class FolkwaysClientConfig {
     private static final ModConfigSpec.BooleanValue REMEMBER_DRAWING_SETTINGS;
     private static final ModConfigSpec.BooleanValue OVERLAYS_WITHOUT_BOOK;
     private static final ModConfigSpec.BooleanValue EDGE_SCROLL_CAMERA;
+    private static final ModConfigSpec.BooleanValue SHOW_STREET_CROWD;
 
     public static final ModConfigSpec SPEC;
 
@@ -47,6 +48,13 @@ public final class FolkwaysClientConfig {
             + " frees become the RTS",
             "facility card's grid (Q W E R / A S D F).")
             .define("edgeScrollCamera", false);
+        BUILDER.pop();
+
+        BUILDER.push("street");
+        SHOW_STREET_CROWD =
+            BUILDER.translation("folkways.settings.show_street_crowd")
+            .comment("Draw the street crowd walkers over the world for the colony you act for.")
+            .define("showStreetCrowd", true);
         BUILDER.pop();
 
         SPEC = BUILDER.build();
@@ -90,6 +98,16 @@ public final class FolkwaysClientConfig {
 
     public static void edgeScrollCamera(boolean on) {
         EDGE_SCROLL_CAMERA.set(on);
+        SPEC.save();
+    }
+
+    /** Whether the client draws the street crowd walkers over the world for the current colony. */
+    public static boolean streetCrowd() {
+        return SPEC.isLoaded() && SHOW_STREET_CROWD.get();
+    }
+
+    public static void streetCrowd(boolean on) {
+        SHOW_STREET_CROWD.set(on);
         SPEC.save();
     }
 

@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.colony.charter.CurrentColony;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
@@ -21,7 +22,11 @@ import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
 import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
 import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
+import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +76,7 @@ public final class DebugCommand {
                     .executes(context -> feed(context.getSource(),
                         StringArgumentType.getString(context, "animal")))))
             .then(Commands.literal("scenery").executes(context -> scenery(context.getSource())))
+            .then(Commands.literal("streetcrowd").executes(context -> streetCrowd(context.getSource())))
             .then(Commands.literal("here").executes(context -> here(context.getSource())));
     }
 
@@ -87,6 +93,8 @@ public final class DebugCommand {
         add(lines, "machine", MachineRules.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         add(lines, "scenery", ScenerySettings.diagnostics(),
+            item -> item.source() + " (" + item.code() + "): " + item.message());
+        add(lines, "street_crowd", StreetCrowdSettings.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         source.sendSuccess(() -> Component.translatable(TOKEN + ".diagnostics.heading", lines.size()), false);
         if (lines.isEmpty()) {
@@ -245,6 +253,63 @@ public final class DebugCommand {
             ScenerySource item = contribution.source();
             source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.source", item.id().toString(),
                 item.family().toString(), item.score(), contribution.weight(), contribution.effective()), false);
+        }
+        return 1;
+    }
+
+    private static int streetCrowd(CommandSourceStack source) {
+        ServerPlayer player;
+        try {
+            player = source.getPlayerOrException();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+            source.sendFailure(Component.translatable(TOKEN + ".here.player_only"));
+            return 0;
+        }
+        ServerLevel level = player.serverLevel();
+        MinecraftServer server = player.getServer();
+        Optional<Colony> colony = CurrentColony.of(player);
+        if (colony.isEmpty() && server != null) {
+            colony = Facilities.colonyAt(level, WorldPos.of(level, player.blockPosition()))
+                .flatMap(id -> Colonies.of(server, id));
+        }
+        if (colony.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.no_colony"), false);
+            return 0;
+        }
+        Colony current = colony.get();
+        StreetCrowdPlans.Computed computed = StreetCrowdPlans.current(current, level);
+        StreetCrowdSettings settings = StreetCrowdSettings.current();
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.heading",
+            current.id().toString(), level.dimension().location().toString()), false);
+        source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.settings", settings.baseDensity(),
+            settings.sceneryWeight(), settings.footfallWeight(), settings.segmentLength(), settings.reducedRatio(),
+            settings.maxSegments(), settings.maxWalkers(), settings.renderDistance()), false);
+        if (computed.plans().isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.none")
+                .withStyle(ChatFormatting.GRAY), false);
+            return 0;
+        }
+        int shown = 0;
+        for (StreetCrowdPlan plan : computed.plans()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.street", plan.label(),
+                plan.owner().toString(), plan.source().name().toLowerCase(Locale.ROOT), plan.policy().token(),
+                plan.width(), plan.length(), plan.segments().size()), false);
+            if (!plan.resolvable()) {
+                source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.unresolved",
+                    plan.owner().toString(), plan.unresolvedReason()).withStyle(ChatFormatting.RED), false);
+            }
+            for (StreetCrowdPlan.SegmentPlan segment : plan.segments()) {
+                if (shown >= 64) {
+                    break;
+                }
+                shown++;
+                source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.segment", segment.index(),
+                    segment.length(), segment.density(), segment.target()), false);
+            }
+        }
+        if (computed.truncated()) {
+            source.sendSuccess(() -> Component.translatable(TOKEN + ".street_crowd.truncated")
+                .withStyle(ChatFormatting.YELLOW), false);
         }
         return 1;
     }

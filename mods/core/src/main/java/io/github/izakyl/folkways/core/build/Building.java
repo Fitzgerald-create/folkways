@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
+import io.github.izakyl.folkways.core.build.draft.Hint;
 import io.github.izakyl.folkways.core.state.api.Scope;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 
 public record Building(UUID id, String source, CompoundTag settings, String name, WorldPos anchor,
         Direction facing, List<BlockPos> cells, Marks marks, long builtAt, List<Entry> ledger, List<String> problems,
-        Optional<BuildingScriptSnapshot> script)
+        Optional<BuildingScriptSnapshot> script, Optional<Hint.Path> route)
         implements Scope.BuildingExtent {
 
     public Building {
@@ -26,20 +27,38 @@ public record Building(UUID id, String source, CompoundTag settings, String name
         problems = List.copyOf(problems);
         settings = settings.copy();
         cells = cells.stream().map(BlockPos::immutable).toList();
+        route = route == null ? Optional.empty() : route;
     }
 
     public Building(UUID id, String source, CompoundTag settings, String name, WorldPos anchor,
             Direction facing, List<BlockPos> cells, Marks marks, long builtAt) {
-        this(id, source, settings, name, anchor, facing, cells, marks, builtAt, List.of(), List.of(), Optional.empty());
+        this(id, source, settings, name, anchor, facing, cells, marks, builtAt, List.of(), List.of(),
+            Optional.empty(), Optional.empty());
+    }
+
+    /** A building without route geometry, carrying its script snapshot. */
+    public Building(UUID id, String source, CompoundTag settings, String name, WorldPos anchor,
+            Direction facing, List<BlockPos> cells, Marks marks, long builtAt, List<Entry> ledger,
+            List<String> problems, Optional<BuildingScriptSnapshot> script) {
+        this(id, source, settings, name, anchor, facing, cells, marks, builtAt, ledger, problems, script,
+            Optional.empty());
+    }
+
+    /** A building finished from a marked path keeps the path geometry it was laid along. */
+    public Building(UUID id, String source, CompoundTag settings, String name, WorldPos anchor,
+            Direction facing, List<BlockPos> cells, Marks marks, long builtAt, Optional<Hint.Path> route) {
+        this(id, source, settings, name, anchor, facing, cells, marks, builtAt, List.of(), List.of(),
+            Optional.empty(), route);
     }
 
     public Building withLedger(List<Entry> entries, List<String> issues) {
-        return new Building(id, source, settings, name, anchor, facing, cells, marks, builtAt, entries, issues, script);
+        return new Building(id, source, settings, name, anchor, facing, cells, marks, builtAt, entries, issues, script,
+            route);
     }
 
     Building withScript(BuildingScriptSnapshot snapshot) {
         return new Building(id, source, settings, name, anchor, facing, cells, marks, builtAt, ledger, problems,
-            Optional.of(snapshot));
+            Optional.of(snapshot), route);
     }
 
     @Override
@@ -87,6 +106,7 @@ public record Building(UUID id, String source, CompoundTag settings, String name
             .longValue("builtAt", builtAt);
         writer.tag().putLongArray("cells", cells.stream().mapToLong(BlockPos::asLong).toArray());
         script.ifPresent(snapshot -> writer.blob("script", snapshot.save()));
+        route.ifPresent(path -> writer.blob("route", path.save()));
         return writer.tag();
     }
 
@@ -102,11 +122,13 @@ public record Building(UUID id, String source, CompoundTag settings, String name
             return Optional.empty();
         }
         List<BlockPos> cells = Arrays.stream(reader.longArray("cells").orElseGet(() -> new long[0])).mapToObj(BlockPos::of).toList();
+        Optional<Hint.Path> route = reader.blob("route").flatMap(Hint::load)
+            .flatMap(hint -> hint instanceof Hint.Path path ? Optional.of(path) : Optional.empty());
         return Optional.of(new Building(id.get(), source.get(), reader.blob("settings").orElseGet(CompoundTag::new),
             name.get(), anchor.get(), facing.get(), cells,
             reader.child("marks").map(Marks::load).orElse(Marks.EMPTY), builtAt.get(),
             reader.children("ledger").stream().map(Entry::load).toList(),
             reader.children("problems").stream().map(entry -> entry.string("reason").orElseThrow()).toList(),
-            reader.child("script").map(BuildingScriptSnapshot::load)));
+            reader.child("script").map(BuildingScriptSnapshot::load), route));
     }
 }

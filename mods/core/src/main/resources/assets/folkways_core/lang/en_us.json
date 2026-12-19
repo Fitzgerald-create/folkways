@@ -1805,5 +1805,20 @@
   "folkways.facility_detail.traits": "Traits",
   "folkways.facility_detail.actions": "Actions",
   "folkways.facility_detail.action.open_card": "Open facility card",
-  "folkways.facility_detail.action.map": "Show on map"
+  "folkways.facility_detail.action.map": "Show on map",
+  "folkways.street.policy.title": "Street crowd",
+  "folkways.street.policy.normal": "Normal",
+  "folkways.street.policy.reduced": "Reduced",
+  "folkways.street.policy.none": "None",
+  "folkways.street.unresolved": "Unresolved: no usable author path geometry",
+  "folkways.settings.show_street_crowd": "Show street crowd",
+  "folkways.settings.show_street_crowd.tooltip": "Draw the street crowd walkers over the world for the colony you act for.",
+  "folkways.debug.street_crowd.heading": "street crowd %s (%s)",
+  "folkways.debug.street_crowd.settings": "settings base=%s scenery=%s footfall=%s length=%s reduced=%s max_segments=%s max_walkers=%s distance=%s",
+  "folkways.debug.street_crowd.street": "street %s owner=%s source=%s policy=%s width=%s length=%s segments=%s",
+  "folkways.debug.street_crowd.unresolved": "unresolved %s: %s",
+  "folkways.debug.street_crowd.segment": "segment %s length=%s density=%s target=%s",
+  "folkways.debug.street_crowd.none": "no streets",
+  "folkways.debug.street_crowd.truncated": "street crowd plan was truncated at max_segments",
+  "folkways.debug.street_crowd.no_colony": "no colony here"
 }

@@ -128,6 +128,7 @@ public final class FolkwaysClientGameEvents {
         ShapePreview.showConfirmation(List.of());
         HeldPlacement.clear();
         PathNodeEditor.reset();
+        StreetCrowdClient.reset();
         CurrentColony.forgetOnClient();
     }
 
@@ -146,6 +147,7 @@ public final class FolkwaysClientGameEvents {
         HeldPlacement.tick();
         ColonyLookState.tick();
         ColonyDebugState.tick();
+        StreetCrowdClient.tick(minecraft);
     }
 
     @SubscribeEvent
@@ -314,6 +316,7 @@ public final class FolkwaysClientGameEvents {
         ToolOverlay.render(event);
         ColonyHighlightState.queueCards(event);
         ColonyDebugState.render(event);
+        StreetCrowdClient.render(event);
         LookLineCards.render(event);
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
             // A standing card is laid first: the world's cards it covers give way to it.

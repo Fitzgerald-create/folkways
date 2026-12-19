@@ -964,11 +964,13 @@ public final class BuildPresence implements GhostSource {
                 CompoundTag settings = recipe == null ? new CompoundTag() : recipe.settings();
                 CompoundTag placed = book.blueprint(filed.blueprintId())
                     .map(blueprint -> DistrictDemolition.placed(settings, blueprint)).orElse(settings);
+                Optional<Hint.Path> route = recipe != null && recipe.hint() instanceof Hint.Path path
+                    ? Optional.of(path) : Optional.empty();
                 Building building = new Building(order,
                     recipe == null ? filed.source() : "pattern:" + recipe.pattern(), placed, filed.name(), filed.anchor(),
                     recipe == null ? filed.facing() : recipe.facing(), List.copyOf(sites.get(order).metCells()),
                     recipe == null ? Marks.EMPTY : recipe.marks().moved(filed.anchor().cell()),
-                    filed.anchor().level(server).orElseThrow().getGameTime());
+                    filed.anchor().level(server).orElseThrow().getGameTime(), route);
                 Building completed = Buildings.completed(colony, building,
                     recipe == null ? Optional.empty() : recipe.source());
                 if (filed.autoDamageControl()) {

@@ -320,6 +320,35 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
+街道人流调参文件放在 `data/<ns>/folkways/street_crowd/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `StreetCrowdSettings.diagnostics()` 中并跳过。该计划只读取既有 W37 路线几何、已建成道路自身的标记与街区图集街道，风景统一复用 W46 `SceneryField`；不修改居民寻路图、工作、产出或风景值。所有字段均可省略，内置默认取最保守的中性档：`base_density` 0、`min_density` 0、`max_density` 1、`scenery_weight` 0、`footfall_weight` 0、`width_bonus` 0、`tier_bonus` `{}`、`environment_enabled` false 且 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 均为 1、`scenery_samples` 1、`footfall_enabled` true 且 `footfall_radius` 0、`footfall_cap` 1、`segment_length` 16（8–16）、`reduced_ratio` 0.5、`max_segments` 256、`max_walkers` 128、`render_distance` 64。每段密度为 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P`，其中 `P` 对 NORMAL 为 1、REDUCED 为 `reduced_ratio`、NONE 为 0，`target = round(density × 该段长度 / 16)`。每条派生道路或街区都有卡片，其 `street_crowd` 选项把 NORMAL、REDUCED 或 NONE 存入殖民地稀疏策略袋；在路线几何出现前就已建成的旧道路仍会列出并标明不可解析原因，但不绘制行人。
+
+```json
+{
+  "schema_version": 1,
+  "base_density": 0.0,
+  "min_density": 0.0,
+  "max_density": 1.0,
+  "scenery_weight": 0.0,
+  "footfall_weight": 0.0,
+  "segment_length": 16,
+  "reduced_ratio": 0.5,
+  "scenery_samples": 1,
+  "footfall_enabled": true,
+  "footfall_radius": 0.0,
+  "footfall_cap": 1.0,
+  "width_bonus": 0.0,
+  "tier_bonus": {},
+  "environment_enabled": false,
+  "day_ratio": 1.0,
+  "night_ratio": 1.0,
+  "rain_ratio": 1.0,
+  "snow_ratio": 1.0,
+  "max_segments": 256,
+  "max_walkers": 128,
+  "render_distance": 64.0
+}
+```
+
 居民设施工作状态的调参文件放在 `data/<ns>/folkways/work_assignment/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `WorkAssignmentSettings.diagnostics()` 中并跳过。字段均可省略：`priority_tier_steps`（整数，默认 1）是居民的「优先」状态在候选排序中降低多少档工种优先级；`dedicated_resident_limit`（整数，默认 1，0 表示禁用专属）是单个设施最多可设为专属的居民数。两者都不改变工作速度、产出、工种权限或个人需求；「不处理」与「只处理」直接过滤候选，设施白名单、黑名单与专属只进一步缩小候选范围。修改该设置不会清理已保存的设施政策。
 
 ```json
@@ -352,11 +381,12 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 
 `/folkways debug`（权限等级 2）从玩法与卡片使用的同一批注册表读取答案，只读查询、不改动世界：
 
-- `diagnostics` 列出上次重载中被跳过或无法读取的建筑、产出、加工、饲料、机械与风景配置档案；没有问题时也会明确说明。
+- `diagnostics` 列出上次重载中被跳过或无法读取的建筑、产出、加工、饲料、机械、风景与街道人流配置档案；没有问题时也会明确说明。
 - `settings` 打印四项设施效果上限（主产出数量、高阶概率、精品概率、风景值）、每项来自默认值还是 `folkways_core-server.toml` 覆盖值，以及评级到等级的映射与等级产出加成。
 - `profiles` 列出已加载的建筑、产出、加工、饲料与机械档案 ID 与数量。
 - `building <id>`、`output <id>` 与 `feed <animal>` 打印一份已加载档案：参数、风格、节点、条目，或食性与栏舍投料配置。
 - `scenery` 打印玩家所在方块的局部与区域风景读数（0–1 值与 0–100 展示值）、当前风景配置与参与来源。
+- `streetcrowd` 打印当前殖民地在玩家所在维度派生的街道人流计划：当前配置、每条街道的归属、来源、策略、宽度、长度与路段数、不可解析原因，最多 64 行路段密度/目标，以及是否被 `max_segments` 截断。
 - `here` 列出覆盖玩家所在方块的殖民地设施及其参数与卡片行。
 
 ## 标签

@@ -80,7 +80,7 @@ public final class Buildings {
             settings.putString(BuildingScripts.INLINE_SOURCE, inline.get());
             building = new Building(building.id(), building.source(), settings, building.name(), building.anchor(),
                 building.facing(), building.cells(), building.marks(), building.builtAt(), building.ledger(),
-                building.problems(), building.script());
+                building.problems(), building.script(), building.route());
         }
         put(colony, building);
         ColonyTopics.record(colony, new ColonyTopics.Topic(ResourceLocation.fromNamespaceAndPath("folkways_core", "built"),
@@ -190,7 +190,7 @@ public final class Buildings {
         }
         put(colony, new Building(id, record.source(), record.settings(), name, record.anchor(),
             record.facing(), record.cells(), record.marks(), record.builtAt(),
-            record.ledger(), record.problems(), record.script()));
+            record.ledger(), record.problems(), record.script(), record.route()));
         return true;
     }
 
