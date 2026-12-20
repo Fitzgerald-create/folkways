@@ -3,6 +3,7 @@ package io.github.izakyl.folkways.core.build.district;
 import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.BuildPresence;
 import io.github.izakyl.folkways.core.build.DistrictGrowth;
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -17,6 +18,7 @@ import io.github.izakyl.folkways.core.facility.api.Routine;
 import io.github.izakyl.folkways.core.facility.api.Trigger;
 import io.github.izakyl.folkways.core.facility.api.control.Reading;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
@@ -158,8 +160,25 @@ public final class DistrictFacilities {
         }
 
         @Override
+        public Operating.Role role() {
+            if (roadDistrict()) {
+                return Operating.Role.ROAD;
+            }
+            return FacilityPanel.roleOf(kind());
+        }
+
+        /** Whether this district is a road district: a road registered under it, or a right of way drawn as one. */
+        private boolean roadDistrict() {
+            if (Roads.of(colony).stream()
+                    .anyMatch(road -> road.district().filter(district.id()::equals).isPresent())) {
+                return true;
+            }
+            return DistrictKinds.find(district.kind()).map(drawn -> "road".equals(drawn.pattern())).orElse(false);
+        }
+
+        @Override
         public boolean operatorAssignment() {
-            return fieldKind;
+            return fieldKind && role() == Operating.Role.WORKED;
         }
 
         @Override
@@ -301,6 +320,41 @@ public final class DistrictFacilities {
             subdistrictLine(level).ifPresent(lines::add);
             lines.add(Line.text(Component.translatable("folkways.district.tool.status.lots",
                 district.plan().lots().size())));
+            if (BuildPresence.districtPaused(colony, district.id())) {
+                lines.add(Line.text(Component.translatable("folkways.district.realize.paused")));
+            }
+            lines.addAll(content.lines().lines(level, colony, district));
+            return List.copyOf(lines);
+        }
+
+        @Override
+        public List<Line> panelLines(ServerLevel level, Map<String, Value> readings) {
+            Operating.Role role = role();
+            if (role == Operating.Role.ROAD) {
+                List<Roads.Road> roads = Roads.of(colony).stream()
+                    .filter(road -> road.district().filter(district.id()::equals).isPresent()).toList();
+                return FacilityPanel.roadLines(colony, level, roads);
+            }
+            List<Line> lines = new ArrayList<>();
+            held.ifPresent(zone -> lines.addAll(zone.panelLines(level, readings)));
+            subdistrictLine(level).ifPresent(lines::add);
+            if (role == Operating.Role.WORKED) {
+                DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
+                if (kind == null || !kind.roles().isEmpty()) {
+                    if (district.plan().lots().isEmpty() && kind != null) {
+                        String gap = DistrictDesk.lotGap(level, colony, district, kind);
+                        lines.add(Line.text(Component.translatable("folkways.district.card.no_lots",
+                            Component.translatableWithFallback("folkways.district.lot_gap." + gap,
+                                gap.replace('_', ' ')))));
+                        DistrictPlanner.Parameters rule = kind.lots();
+                        lines.add(Line.text(Component.translatable("folkways.district.card.lot_rule",
+                            rule.lotWidth().min(), rule.lotDepth().min(), rule.streetWidth())));
+                    } else {
+                        lines.add(Line.text(Component.translatable("folkways.district.tool.status.lots",
+                            district.plan().lots().size())));
+                    }
+                }
+            }
             if (BuildPresence.districtPaused(colony, district.id())) {
                 lines.add(Line.text(Component.translatable("folkways.district.realize.paused")));
             }

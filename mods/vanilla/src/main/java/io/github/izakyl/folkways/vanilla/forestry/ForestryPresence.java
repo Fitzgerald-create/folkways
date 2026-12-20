@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.forestry;
 
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
@@ -533,6 +534,16 @@ public final class ForestryPresence implements HoldingKind {
                 FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
+    }
+
+    @Override
+    public List<Line> panelLines(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(ForestryContent.FORESTRY))
+            .map(zone -> FacilityPanel.keep(lines(held, view), key ->
+                FacilityPanel.cardKey("folkways.forestry", key)
+                    || key.equals("folkways.forestry.card.no_forester")
+                    || key.equals("folkways.forestry.card.migrated_zone")))
+            .orElseGet(List::of);
     }
 
     private static Component speciesName(ResourceLocation species) {

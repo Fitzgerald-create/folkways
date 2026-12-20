@@ -12,6 +12,7 @@ import io.github.izakyl.folkways.core.facility.api.DefinedFacilities;
 import io.github.izakyl.folkways.core.facility.api.ListedFacility;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
@@ -84,6 +85,11 @@ public final class StreetCrowdFacilities {
         }
 
         @Override
+        public Operating.Role role() {
+            return Operating.Role.ROAD;
+        }
+
+        @Override
         public UUID id() {
             return road.id();
         }
@@ -136,60 +142,7 @@ public final class StreetCrowdFacilities {
 
         @Override
         public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
-            List<Line> lines = new ArrayList<>();
-            if (BuildPresence.markedForRebuild(colony, road.id())) {
-                lines.add(Line.text(Component.translatable("folkways.build.rebuild_marked")));
-            }
-            if (!road.resolvable()) {
-                lines.add(Line.text(Component.translatable("folkways.street.unresolved")));
-            }
-            RoadGrades.Grade grade = RoadGrades.Grade.parse(road.grade()).orElse(RoadGrades.Grade.BRANCH);
-            double length = road.segments().stream().mapToDouble(Roads.Segment::length).sum();
-            lines.add(Line.chip(
-                Component.translatable("folkways.road.grade.chip", Component.translatable(grade.translationKey())),
-                Component.translatable("folkways.road.grade.chip.detail",
-                    String.format(Locale.ROOT, "%.1f", road.width()),
-                    String.format(Locale.ROOT, "%.0f", length)),
-                Line.Tone.NEUTRAL));
-            if (level != null) {
-                FacilityInfluences.Report report = FacilityInfluences.of(level, colony, road.id());
-                long incoming = report.incoming().stream()
-                    .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().count();
-                long outgoing = report.outgoing().stream()
-                    .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().count();
-                lines.add(Line.chip(Component.translatable("folkways.road.influence.chip", incoming, outgoing),
-                    Component.translatable("folkways.road.influence.chip.detail",
-                        names(report.incoming()), names(report.outgoing())),
-                    Line.Tone.NEUTRAL));
-                List<FacilityInfluences.Influence> leads = report.outgoing(FacilityInfluences.Mechanism.ACCESS);
-                lines.add(Line.chip(Component.translatable("folkways.road.leads.chip", names(leads)),
-                    Component.translatable("folkways.road.leads.chip.detail"), Line.Tone.NEUTRAL));
-            }
-            return List.copyOf(lines);
-        }
-
-        /** The bounded names of the facilities on one side of the influence chip, for its hover detail. */
-        private Component names(List<FacilityInfluences.Influence> influences) {
-            List<UUID> unique = influences.stream()
-                .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().limit(4).toList();
-            if (unique.isEmpty()) {
-                return Component.translatable("folkways.road.influence.none");
-            }
-            net.minecraft.network.chat.MutableComponent listed = Component.empty();
-            for (int at = 0; at < unique.size(); at++) {
-                if (at > 0) {
-                    listed.append(Component.translatable("folkways.road.influence.separator"));
-                }
-                UUID other = unique.get(at);
-                listed.append(Operations.find(colony, other).map(Operating::title)
-                    .orElseGet(() -> Component.literal(other.toString().substring(0, 8))));
-            }
-            long total = influences.stream()
-                .map((FacilityInfluences.Influence influence) -> influence.other()).distinct().count();
-            if (total > unique.size()) {
-                listed.append(Component.translatable("folkways.road.influence.more", total - unique.size()));
-            }
-            return listed;
+            return FacilityPanel.roadLines(colony, level, road);
         }
 
         @Override

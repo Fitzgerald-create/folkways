@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.fishing;
 
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.colony.api.Closing;
@@ -71,6 +72,14 @@ final class FishingPresence implements HoldingKind {
                 FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
+    }
+
+    @Override
+    public List<Line> panelLines(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(FishingContent.FISHERY))
+            .map(zone -> FacilityPanel.keep(lines(held, view), key ->
+                FacilityPanel.cardKey("folkways.fish", key) || FacilityPanel.processingKey(key)))
+            .orElseGet(List::of);
     }
 
     public void tick(MinecraftServer server) {

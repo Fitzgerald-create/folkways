@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.facility.api;
 
 import io.github.izakyl.folkways.core.colony.api.Visibility;
 import io.github.izakyl.folkways.core.card.api.Card;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.facility.api.control.Reading;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import java.util.List;
@@ -21,6 +22,41 @@ import net.minecraft.world.phys.Vec3;
  * answers through this, so a card works the same on any of them. All of it runs on the server thread.
  */
 public interface Operating {
+
+    /** What a facility is for, which decides what its panels show. */
+    enum Role {
+        /** Worked by residents for output: grade, style, entries and gaps stay, output ledgers are left out. */
+        WORKED,
+        /** A road: only its grade, the facilities it leads to and its influence on nearby facilities. */
+        ROAD,
+        /** A scenic venue: its evidence, traits and scenery, never an operating state or workers. */
+        VENUE,
+        /** A leisure venue: its evidence, traits, leisure and scenery, never an operating state or workers. */
+        LEISURE
+    }
+
+    /** What its panels treat it as; derived kinds override this for venues, leisure venues and roads. */
+    default Role role() {
+        return Role.WORKED;
+    }
+
+    /** Whether residents are assigned to it; venues and roads are not worked. */
+    default boolean operatorAssignment() {
+        return role() == Role.WORKED;
+    }
+
+    /** Whether its card and detail show an operating state such as running, last run or idle. */
+    default boolean showsState() {
+        return role() == Role.WORKED;
+    }
+
+    /**
+     * Its status lines as the panels (card, book summary and detail shell) show them. By default the same as the
+     * world card's lines; worked facilities and roads trim their panel lines to what their role needs.
+     */
+    default List<Line> panelLines(ServerLevel level, Map<String, Value> readings) {
+        return facility().lines(level, readings);
+    }
 
     /** The kind used to group facilities in the colony book. */
     default ResourceLocation kind() {
@@ -43,10 +79,6 @@ public interface Operating {
 
     default Card card() {
         return facility().card();
-    }
-
-    default boolean operatorAssignment() {
-        return true;
     }
 
     default java.util.Set<UUID> operators(io.github.izakyl.folkways.core.colony.api.Colony colony) {

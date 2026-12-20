@@ -58,6 +58,11 @@ public interface HoldingKind {
         return List.of();
     }
 
+    /** What the panels show of the held thing; by default the same lines as its card. */
+    default List<Line> panelLines(Held held, ColonyView view) {
+        return lines(held, view);
+    }
+
     /** Whether nearby stalled work belongs on this holding's card. */
     default boolean showsStall(Held held, Stall stall) {
         return true;

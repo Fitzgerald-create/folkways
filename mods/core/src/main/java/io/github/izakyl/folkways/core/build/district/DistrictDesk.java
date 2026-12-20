@@ -524,6 +524,12 @@ final class DistrictDesk {
         return lotGap(ground, kind.lots(), frontage);
     }
 
+    /** The same reading for a district on the server, as its facility panels show when it planned no lot. */
+    static String lotGap(ServerLevel level, Colony colony, District district, DistrictKind kind) {
+        Set<Cell> ground = district.floorCells();
+        return lotGap(ground, kind, roadFrontage(level, colony, ground));
+    }
+
     /** The same reading against explicit lot parameters, so the rule can be checked without a loaded data pack. */
     static String lotGap(Set<Cell> ground, DistrictPlanner.Parameters rule, boolean frontage) {
         int minWidth = rule.lotWidth().min();

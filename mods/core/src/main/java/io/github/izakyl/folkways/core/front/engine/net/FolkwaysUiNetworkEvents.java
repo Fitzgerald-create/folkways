@@ -400,7 +400,7 @@ public final class FolkwaysUiNetworkEvents {
             List<Line> control = CardInfo.lines(level, operating, Card.Side.CONTROL);
             if (operating instanceof HeldFacilities.Held held
                     && (held.holding().what() instanceof Claimed.Area || held.holding().what() instanceof Claimed.Line)) {
-                build = held.lines(level, Map.of());
+                build = held.panelLines(level, Map.of());
                 if (!build.isEmpty() || !control.isEmpty()) {
                     notes.add(new Placards.Note(held.id(), facility.site().block(level),
                         CardPlaces.at(level, facility, Card.Side.BUILD, Card.Face.INFO),

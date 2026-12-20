@@ -298,6 +298,17 @@ final class GroundPresence implements HoldingKind {
             ? List.of(Line.blocked(Notice.of(site.refusal.get()))) : made.lines(zone, view);
     }
 
+    @Override
+    public List<Line> panelLines(Held held, ColonyView view) {
+        ZoneView zone = held.zone().orElse(null);
+        if (zone == null || !zone.delegation().equals(GroundworkContent.ZONE)) {
+            return List.of();
+        }
+        Site site = sites.get(zone.id());
+        return site != null && site.refusal.isPresent()
+            ? List.of(Line.blocked(Notice.of(site.refusal.get()))) : List.of();
+    }
+
     public void tick(MinecraftServer server) {
         sweep.tick(server, this::refresh, this::goals);
     }

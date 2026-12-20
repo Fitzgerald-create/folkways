@@ -20,6 +20,7 @@ import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.facility.api.Operators;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ui.Pages;
 import io.github.izakyl.folkways.core.front.api.ui.Pane;
@@ -179,7 +180,7 @@ final class FacilityDetails {
                 Map<String, Value> taken = new LinkedHashMap<>();
                 operating.facility().readings(world).forEach((name, reading) ->
                     reading.read(world).ifPresent(value -> taken.put(name, value)));
-                lines = operating.facility().lines(world, taken);
+                lines = operating.panelLines(world, taken);
             } catch (RuntimeException unreadable) {
                 lines = List.of();
                 invalidReason = Optional.empty();
@@ -195,12 +196,25 @@ final class FacilityDetails {
         boolean blocked = invalidReason.isPresent() || !problems.isEmpty();
         String status = loaded == null ? "unloaded" : blocked ? "blocked"
             : !operating.running().isEmpty() ? "running" : "ready";
+        Operating.Role role = operating.role();
+        tag.putString("role", role.name().toLowerCase(Locale.ROOT));
         tag.putString("status", status);
         invalidReason.ifPresent(reason -> tag.put("statusReason", Pages.text(access, reason)));
+        if (role != Operating.Role.WORKED && loaded == null) {
+            problems.add(Line.text(Component.translatable("folkways.facility_detail.unloaded")));
+        }
+        if (role == Operating.Role.VENUE || role == Operating.Role.LEISURE) {
+            for (Line line : lines) {
+                if (line instanceof Line.Text text && FacilityPanel.key(text.component())
+                        .filter(key -> key.equals("folkways.venue.card.unreachable")).isPresent()) {
+                    problems.add(line);
+                }
+            }
+        }
         tag.putByteArray("problems", encode(problems, access));
 
-        boolean venue = VenueFamilies.of(operating.kind()).isPresent();
-        boolean leisureVenue = LeisureFamilies.of(operating.kind()).isPresent();
+        boolean venue = role == Operating.Role.VENUE;
+        boolean leisureVenue = role == Operating.Role.LEISURE;
         FacilityDetail extra = FacilityDetail.EMPTY;
         HeldFacilities.Held held = operating instanceof HeldFacilities.Held direct ? direct
             : operating instanceof DistrictFacilities.DistrictFacility district
@@ -478,44 +492,49 @@ final class FacilityDetails {
             facts.add(new Line.Chip(where, Component.translatable("folkways.facility_detail.location"),
                 Line.Tone.NEUTRAL));
         }
-        Line.Tone statusTone = switch (status) {
-            case "running", "ready" -> Line.Tone.GOOD;
-            case "blocked" -> Line.Tone.BAD;
-            default -> Line.Tone.NEUTRAL;
-        };
-        Component statusDetail = Component.translatable("folkways.facility_detail.status");
-        if (data.contains("statusReason")) {
-            statusDetail = statusDetail.copy().append(" · ").append(Pages.readText(access, data.get("statusReason")));
+        String role = data.getString("role");
+        boolean worked = role.isEmpty() || "worked".equals(role);
+        if (worked) {
+            Line.Tone statusTone = switch (status) {
+                case "running", "ready" -> Line.Tone.GOOD;
+                case "blocked" -> Line.Tone.BAD;
+                default -> Line.Tone.NEUTRAL;
+            };
+            Component statusDetail = Component.translatable("folkways.facility_detail.status");
+            if (data.contains("statusReason")) {
+                statusDetail = statusDetail.copy().append(" · ")
+                    .append(Pages.readText(access, data.get("statusReason")));
+            }
+            facts.add(new Line.Chip(Component.translatable("folkways.facility_detail.status." + status),
+                statusDetail, statusTone));
         }
-        facts.add(new Line.Chip(Component.translatable("folkways.facility_detail.status." + status), statusDetail,
-            statusTone));
         content.addChildren(Rows.chips(facts));
 
-        section("problems");
         List<Line> problems = decode(data, "problems", access);
-        if (problems.isEmpty()) {
-            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.problems.none")));
-        } else {
+        if (!problems.isEmpty()) {
+            section("problems");
             addLines(problems, CardLines.WARN);
         }
 
-        section("operations");
-        String mode = data.getString("operationsMode");
-        if ("unloaded".equals(status)) {
-            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.unloaded")));
-        } else if ("venue".equals(mode)) {
-            content.addChildren(Rows.note(
-                Component.translatable("folkways.facility_detail.operation.non_production")));
-        } else if ("leisure_venue".equals(mode)) {
-            content.addChildren(Rows.note(
-                Component.translatable("folkways.facility_detail.operation.leisure_venue")));
-        } else {
-            List<Line> operations = decode(data, "operations", access);
-            if (operations.isEmpty()) {
-                content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.operation.empty")));
+        if (worked) {
+            section("operations");
+            if ("unloaded".equals(status)) {
+                content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.unloaded")));
             } else {
-                // Chips stay vivid; the detailed lines beneath them read as quiet notes of the same facts.
-                addLines(operations, Rows.QUIET);
+                List<Line> operations = decode(data, "operations", access);
+                if (operations.isEmpty()) {
+                    content.addChildren(Rows.note(
+                        Component.translatable("folkways.facility_detail.operation.empty")));
+                } else {
+                    // Chips stay vivid; the detailed lines beneath them read as quiet notes of the same facts.
+                    addLines(operations, Rows.QUIET);
+                }
+            }
+        } else if ("road".equals(role)) {
+            List<Line> effects = decode(data, "operations", access);
+            if (!effects.isEmpty()) {
+                section("effects");
+                addLines(effects, Rows.QUIET);
             }
         }
 
@@ -523,30 +542,23 @@ final class FacilityDetails {
             renderWorkers(data.getCompound("workers"), access);
         }
 
-        section("scenery");
         if (data.contains("scenery")) {
+            section("scenery");
             content.addChildren(Rows.chips(List.of(new Line.Chip(
                 Component.translatable("folkways.facility_detail.scenery.value", amount(data.getDouble("scenery"))),
                 Component.translatable("folkways.facility_detail.scenery"), Line.Tone.NEUTRAL))));
-        } else {
-            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.scenery.empty")));
         }
 
-        section("leisure");
         if (data.contains("leisure")) {
+            section("leisure");
             content.addChildren(Rows.chips(List.of(new Line.Chip(
                 Component.translatable("folkways.facility_detail.leisure.value", amount(data.getDouble("leisure"))),
                 Component.translatable("folkways.facility_detail.leisure"), Line.Tone.NEUTRAL))));
-        } else {
-            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.leisure.empty")));
         }
 
-        section("exhibits");
         List<Line> exhibits = decode(data, "exhibits", access);
-        if (exhibits.isEmpty()) {
-            content.addChildren(Rows.note(Component.translatable("unloaded".equals(status)
-                ? "folkways.facility_detail.unloaded" : "folkways.facility_detail.exhibits.empty")));
-        } else {
+        if (!exhibits.isEmpty() && !"unloaded".equals(status)) {
+            section("exhibits");
             addLines(exhibits, Rows.INK);
         }
 

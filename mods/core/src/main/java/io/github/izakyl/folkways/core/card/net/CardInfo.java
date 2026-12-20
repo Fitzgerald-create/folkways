@@ -38,7 +38,7 @@ public final class CardInfo {
         List<Line> lines = new ArrayList<>();
         for (var indexed : elements) {
             switch (indexed.element()) {
-                case Card.Element.Lines ignored -> lines.addAll(operating.facility().lines(level, readings));
+                case Card.Element.Lines ignored -> lines.addAll(operating.panelLines(level, readings));
                 case Card.Element.Readout readout ->
                     readout(level, operating, readout, readings.get(readout.reading()), lines);
                 case Card.Element.Note note -> lines.add(Line.text(note.text().component()));

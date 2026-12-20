@@ -42,7 +42,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public record CardStatus(UUID colony, UUID facility, Component title, Card card, Map<String, Value> parameters,
                          Map<String, Boolean> triggers, List<Reading> readings, Map<String, String> disabled,
-                         List<String> running, Optional<Operating.Recent> recent, List<Line> lines,
+                         List<String> running, Optional<Operating.Recent> recent, boolean showsState, List<Line> lines,
                          Map<String, List<Card.Row>> rows, List<Operating.Overlay> overlays, Optional<GlobalPos> site,
                          Optional<Vec3> stands, Optional<Vec3> buildStands)
     implements CustomPacketPayload {
@@ -175,7 +175,7 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
         }
         List<Line> lines = new ArrayList<>();
         if (level != null && card.elements().stream().anyMatch(Card.Element.Lines.class::isInstance)) {
-            lines.addAll(operating.facility().lines(level, taken));
+            lines.addAll(operating.panelLines(level, taken));
         }
         if (noCandidate.isPresent()) {
             lines.add(Line.text(Component.translatable("folkways.assignment.facility.no_candidate",
@@ -186,7 +186,7 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
             ? Optional.empty() : Optional.of(GlobalPos.of(level.dimension(), at.block(level)));
         return new CardStatus(colony.id(), operating.id(), operating.title(), card, operating.parameters(),
             operating.switches(), readings, disabled, operating.running(), operating.recent(),
-            lines.subList(0, Math.min(lines.size(), MOST_LINES)), rows,
+            operating.showsState(), lines.subList(0, Math.min(lines.size(), MOST_LINES)), rows,
             level == null ? List.of() : operating.overlays(level), site,
             site.isEmpty() ? Optional.empty() : CardPlaces.at(level, operating.facility(), Card.Side.CONTROL, Card.Face.CONTROL),
             site.isEmpty() ? Optional.empty() : CardPlaces.at(level, operating.facility(), Card.Side.BUILD, Card.Face.CONTROL));
@@ -231,6 +231,7 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
             b.writeUtf(last.ending(), MAX);
             b.writeOptional(last.reason(), (buf, reason) -> buf.writeUtf(reason, MAX));
         });
+        b.writeBoolean(showsState);
         Line.encodeAll(b, lines, MOST_LINES);
         b.writeVarInt(rows.size());
         rows.forEach((source, list) -> {
@@ -285,6 +286,7 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
         }
         Optional<Operating.Recent> recent = b.readBoolean() ? Optional.of(new Operating.Recent(b.readUtf(MAX),
             b.readUtf(MAX), b.readOptional(buf -> buf.readUtf(MAX)))) : Optional.empty();
+        boolean showsState = b.readBoolean();
         List<Line> lines = Line.decodeAll(b, MOST_LINES);
         Map<String, List<Card.Row>> rows = new LinkedHashMap<>();
         for (int n = count(b); n > 0; n--) {
@@ -306,8 +308,8 @@ public record CardStatus(UUID colony, UUID facility, Component title, Card card,
             });
         }
         return new CardStatus(colony, facility, title, card, parameters, triggers, readings, disabled, running, recent,
-            lines, rows, overlays, b.readOptional(GlobalPos.STREAM_CODEC), b.readOptional(in -> in.readVec3()),
-            b.readOptional(in -> in.readVec3()));
+            showsState, lines, rows, overlays, b.readOptional(GlobalPos.STREAM_CODEC),
+            b.readOptional(in -> in.readVec3()), b.readOptional(in -> in.readVec3()));
     }
 
     private static int count(RegistryFriendlyByteBuf b) {

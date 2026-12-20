@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
@@ -118,6 +119,14 @@ public final class FarmPresence implements HoldingKind {
                 FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
+    }
+
+    @Override
+    public List<Line> panelLines(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
+            .map(zone -> FacilityPanel.keep(styles.lines(view.level(), zone, plans, this::linkedMetrics),
+                key -> FacilityPanel.cardKey("folkways.farm", key)))
+            .orElseGet(List::of);
     }
 
     @Override

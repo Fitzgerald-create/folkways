@@ -1798,6 +1798,7 @@
   "folkways.facility_detail.problems": "问题",
   "folkways.facility_detail.problems.none": "没有问题",
   "folkways.facility_detail.operations": "运行与需求",
+  "folkways.facility_detail.effects": "功能与影响",
   "folkways.facility_detail.operation.non_production": "这是一处景观场馆，没有生产产出或输入需求。",
   "folkways.facility_detail.operation.leisure_venue": "这是一处休闲场馆，没有生产产出或输入需求。",
   "folkways.facility_detail.operation.empty": "当前没有运行中的工作或需求。",

@@ -20,6 +20,7 @@ import io.github.izakyl.folkways.core.facility.api.Trigger;
 import io.github.izakyl.folkways.core.facility.api.control.Reading;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.Delegation;
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneRing;
 import io.github.izakyl.folkways.core.front.engine.Enrollments;
@@ -152,6 +153,11 @@ public final class HeldFacilities {
         @Override
         public ResourceLocation kind() {
             return delegation.id();
+        }
+
+        @Override
+        public Operating.Role role() {
+            return FacilityPanel.roleOf(kind());
         }
 
         @Override
@@ -387,6 +393,15 @@ public final class HeldFacilities {
 
         @Override
         public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
+            return lines(level, false);
+        }
+
+        @Override
+        public List<Line> panelLines(ServerLevel level, Map<String, Value> readings) {
+            return lines(level, true);
+        }
+
+        private List<Line> lines(ServerLevel level, boolean panel) {
             ColonyView view = colony.view(level);
             HoldingKind.Held held = view();
             List<Line> lines = new ArrayList<>();
@@ -394,7 +409,7 @@ public final class HeldFacilities {
             if (invalid.isPresent()) {
                 return List.of(Line.text(invalid.get()));
             }
-            kinds().forEach(kind -> lines.addAll(kind.lines(held, view)));
+            kinds().forEach(kind -> lines.addAll(panel ? kind.panelLines(held, view) : kind.lines(held, view)));
             held.zone().ifPresent(zone -> lines.addAll(ColonyStalls.lines(colony, level, zone.cells()::contains,
                 stall -> kinds().stream().allMatch(kind -> kind.showsStall(held, stall)))));
             return lines;

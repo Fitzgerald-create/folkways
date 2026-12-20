@@ -1798,6 +1798,7 @@
   "folkways.facility_detail.problems": "Problems",
   "folkways.facility_detail.problems.none": "No problems",
   "folkways.facility_detail.operations": "Work and needs",
+  "folkways.facility_detail.effects": "Function and influence",
   "folkways.facility_detail.operation.non_production": "This is a scenic venue: it has no production output or input needs.",
   "folkways.facility_detail.operation.leisure_venue": "This is a leisure venue: it has no production output or input needs.",
   "folkways.facility_detail.operation.empty": "Nothing is running or needed right now.",

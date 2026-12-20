@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.mine;
 
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
@@ -286,6 +287,16 @@ public final class MinePresence implements HoldingKind {
             FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
             return List.copyOf(lines);
         }).orElseGet(List::of);
+    }
+
+    @Override
+    public List<Line> panelLines(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(MineContent.ID)).map(zone ->
+            FacilityPanel.keep(lines(held, view), key ->
+                FacilityPanel.cardKey("folkways.mine", key)
+                    || key.startsWith("folkways.mine.card.status.")
+                    || FacilityPanel.processingKey(key)))
+            .orElseGet(List::of);
     }
 
     private static Component statusLine(Summary summary) {

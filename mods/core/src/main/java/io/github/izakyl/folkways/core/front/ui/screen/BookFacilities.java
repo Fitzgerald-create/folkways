@@ -220,7 +220,7 @@ final class BookFacilities {
                 Map<String, Value> taken = new LinkedHashMap<>();
                 operating.facility().readings(level)
                     .forEach((name, reading) -> reading.read(level).ifPresent(value -> taken.put(name, value)));
-                lines = operating.facility().lines(level, taken);
+                lines = operating.panelLines(level, taken);
             }
         } catch (RuntimeException unreadable) {
             lines = List.of();

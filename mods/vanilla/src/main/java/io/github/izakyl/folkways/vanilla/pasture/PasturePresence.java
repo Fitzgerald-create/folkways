@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.pasture;
 
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.base.persist.Reader;
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
@@ -208,6 +209,11 @@ final class PasturePresence implements HoldingKind {
         public List<Line> lines(Held held, ColonyView view) {
             return presence.apiaryLines(held, view);
         }
+
+        @Override
+        public List<Line> panelLines(Held held, ColonyView view) {
+            return presence.apiaryPanelLines(held);
+        }
     }
 
     private List<Line> apiaryLines(Held held, ColonyView view) {
@@ -218,6 +224,14 @@ final class PasturePresence implements HoldingKind {
         List<Line> lines = new ArrayList<>(apiaries.lines(zone));
         lines.addAll(made.lines(zone, view));
         return List.copyOf(lines);
+    }
+
+    private List<Line> apiaryPanelLines(Held held) {
+        ZoneView zone = held.zone().orElse(null);
+        if (zone == null || !zone.delegation().equals(PastureContent.APIARY)) {
+            return List.of();
+        }
+        return apiaries.lines(zone);
     }
 
     @Override
@@ -235,6 +249,25 @@ final class PasturePresence implements HoldingKind {
         lines.addAll(made.lines(zone, view));
         lines.addAll(styles.lines(view.level(), zone, this::feedQualityRule, neighborhood));
         FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
+        return List.copyOf(lines);
+    }
+
+    @Override
+    public List<Line> panelLines(Held held, ColonyView view) {
+        ZoneView zone = held.zone().orElse(null);
+        if (zone == null || !zone.delegation().equals(PastureContent.PASTURE)) {
+            return List.of();
+        }
+        List<Line> lines = new ArrayList<>();
+        herd.enclosure(zone.id()).flatMap(PasturePresence::warning)
+            .ifPresent(found -> lines.add(Line.blocked(Notice.of(found))));
+        lines.addAll(penLines(zone, view));
+        lines.addAll(FacilityPanel.keep(feedLines(zone, view), key ->
+            key.equals("folkways_vanilla.pasture.feed.fed")
+                || key.equals("folkways_vanilla.pasture.feed.underfed")));
+        lines.addAll(handlingLines(zone));
+        lines.addAll(FacilityPanel.keep(styles.lines(view.level(), zone, this::feedQualityRule, neighborhood),
+            key -> FacilityPanel.cardKey("folkways.pasture", key)));
         return List.copyOf(lines);
     }
 

@@ -351,7 +351,7 @@ public final class CardView {
     private void build() {
         Tokens.name(body, ID + "body");
         Tokens.name(page, ID + "card");
-        if (host.states()) {
+        if (host.states() && status.showsState()) {
             page.addChildren(state());
         }
         page.addChildren(refusal());
