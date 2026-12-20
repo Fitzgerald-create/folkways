@@ -1864,5 +1864,21 @@
   "folkways.district.tool.status.road": "Road marks · brush %s",
   "folkways.district.reason.not_marked": "No road is marked there",
   "folkways.district.reason.not_loaded": "That ground is not loaded",
-  "folkways.district.reason.road_too_large": "Road too large"
+  "folkways.district.reason.road_too_large": "Road too large",
+  "folkways.road.grade.main": "Main road",
+  "folkways.road.grade.branch": "Branch road",
+  "folkways.road.grade.auto": "Auto",
+  "folkways.road.grade.title": "Road grade",
+  "folkways.road.grade.chip": "Grade: %s",
+  "folkways.road.grade.chip.detail": "Width %s · Length %s blocks",
+  "folkways.road.leads.chip": "Leads to %s",
+  "folkways.road.leads.chip.detail": "Facilities reachable along this road",
+  "folkways.venue.card.unreachable": "No road reaches this venue, so it adds no scenery",
+  "folkways.district.tool.option.draw_route": "Draw route",
+  "folkways.district.tool.option.draw_route.tip": "Click points to draw one route line that becomes a road when finished; Enter finishes, right-click steps back",
+  "folkways.district.tool.hint.route_point": "Add route point",
+  "folkways.district.tool.hint.route_finish": "Finish route",
+  "folkways.district.tool.hint.route_width": "Adjust road width",
+  "folkways.district.tool.status.route": "Road route · width %s · %s cells",
+  "folkways.district.tool.status.route_idle": "Road route · width %s"
 }

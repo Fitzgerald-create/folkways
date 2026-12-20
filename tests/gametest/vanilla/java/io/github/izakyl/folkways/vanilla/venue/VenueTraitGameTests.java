@@ -1,5 +1,8 @@
 package io.github.izakyl.folkways.vanilla.venue;
 
+import io.github.izakyl.folkways.core.build.RoadMarks;
+import io.github.izakyl.folkways.core.build.Roads;
+import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
@@ -225,14 +228,26 @@ public final class VenueTraitGameTests {
                     .equals("folkways.venue.card.trait_active"),
                 "the visiting route unlocks alongside the other lines");
             ResourceLocation sourceId = VenueScenerySources.sourceId(ZOO, zoo.id());
+            helper.assertTrue(SceneryField.source(sourceId).isEmpty(),
+                "a zoo with no road reaches no scenery source yet");
+            BlockPos road = center.offset(2, 0, 0);
+            level.setBlockAndUpdate(road.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(road, Blocks.AIR.defaultBlockState());
+            helper.assertTrue(RoadMarks.paint(level, colony,
+                    Set.of(new Cell(road.getX(), road.getZ())), false).applied(),
+                "marking a road column beside the zoo applies");
+            held.lines(level, Map.of());
             ScenerySource published = SceneryField.source(sourceId).orElseThrow();
             // six satisfied evidence weights + five active zoo trait weights = 11.
-            assertClose(helper, 11.0D, published.score(), "venue scenery includes all active trait effects");
+            assertClose(helper, 11.0D, published.score(),
+                "venue scenery includes all active trait effects once a road reaches it");
             helper.succeed();
         } finally {
             if (cow != null) {
                 cow.discard();
             }
+            RoadMarks.forgetAll();
+            Roads.forget();
             ColonyFront.forget(colony.id());
             colony.raze();
             SceneryField.clear();

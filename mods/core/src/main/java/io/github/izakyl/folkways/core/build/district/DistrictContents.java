@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.build.district;
 
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.front.api.Category;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +41,7 @@ public final class DistrictContents {
      * book icon, its growth stage and optional extra card lines.
      */
     public record Content(ResourceLocation kind, ResourceLocation facilityKind, ResourceLocation icon, Stage stage,
-            Lines lines) {
+            Lines lines, Category category) {
 
         public static final Lines NO_LINES = (level, colony, district) -> List.of();
 
@@ -50,10 +51,16 @@ public final class DistrictContents {
             Objects.requireNonNull(icon, "icon");
             Objects.requireNonNull(stage, "stage");
             Objects.requireNonNull(lines, "lines");
+            Objects.requireNonNull(category, "category");
+        }
+
+        public Content(ResourceLocation kind, ResourceLocation facilityKind, ResourceLocation icon, Stage stage,
+                Lines lines) {
+            this(kind, facilityKind, icon, stage, lines, Category.CONSTRUCTION);
         }
 
         public Content(ResourceLocation kind, ResourceLocation facilityKind, ResourceLocation icon, Stage stage) {
-            this(kind, facilityKind, icon, stage, NO_LINES);
+            this(kind, facilityKind, icon, stage, NO_LINES, Category.CONSTRUCTION);
         }
     }
 
@@ -61,14 +68,14 @@ public final class DistrictContents {
     private static final Map<ResourceLocation, Content> REGISTERED = new ConcurrentHashMap<>();
 
     static {
-        vanilla("residential", Stage.STANDARD, "grass_block");
-        vanilla("road", Stage.STANDARD, "bricks");
-        vanilla("railway", Stage.STANDARD, "rail");
-        vanilla("wall", Stage.STANDARD, "stone_bricks");
-        vanilla("farm", Stage.FIELD, "wheat");
-        vanilla("forestry", Stage.FIELD, "oak_sapling");
-        vanilla("zoo", Stage.FIELD, "cow_spawn_egg");
-        vanilla("groundwork", Stage.GROUNDWORK, "dirt");
+        vanilla("residential", Stage.STANDARD, "grass_block", Category.LIVING);
+        vanilla("road", Stage.STANDARD, "bricks", Category.LOGISTICS);
+        vanilla("railway", Stage.STANDARD, "rail", Category.LOGISTICS);
+        vanilla("wall", Stage.STANDARD, "stone_bricks", Category.DEFENSE);
+        vanilla("farm", Stage.FIELD, "wheat", Category.FOOD);
+        vanilla("forestry", Stage.FIELD, "oak_sapling", Category.FOOD);
+        vanilla("zoo", Stage.FIELD, "cow_spawn_egg", Category.CONSTRUCTION);
+        vanilla("groundwork", Stage.GROUNDWORK, "dirt", Category.CONSTRUCTION);
     }
 
     private DistrictContents() {
@@ -120,14 +127,20 @@ public final class DistrictContents {
             .orElseGet(() -> new Content(kindId, kindId, GRASS, Stage.STANDARD));
     }
 
+    /** The book category a district content is filed under, defaulting to construction for unknown kinds. */
+    public static Category category(ResourceLocation kind) {
+        return content(kind).category();
+    }
+
     /** The translation key of a district kind's name, as its facility and card show it. */
     public static String titleKey(ResourceLocation kind) {
         Objects.requireNonNull(kind, "kind");
         return "folkways.district.kind." + kind.getNamespace() + "." + kind.getPath().replace('/', '.');
     }
 
-    private static void vanilla(String path, Stage stage, String icon) {
+    private static void vanilla(String path, Stage stage, String icon, Category category) {
         ResourceLocation kind = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", path);
-        register(new Content(kind, kind, ResourceLocation.withDefaultNamespace(icon), stage));
+        register(new Content(kind, kind, ResourceLocation.withDefaultNamespace(icon), stage, Content.NO_LINES,
+            category));
     }
 }

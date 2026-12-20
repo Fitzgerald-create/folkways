@@ -1,4 +1,5 @@
 load("folkways_vanilla:materials.star", "FENCES", "LAMPS", "LOGS", "MASONRY", "PLANKS", "WOOD_SLABS", "WOOD_STAIRS", "offer")
+category = "logistics"
 
 accepts = ["path"]
 knobs = [

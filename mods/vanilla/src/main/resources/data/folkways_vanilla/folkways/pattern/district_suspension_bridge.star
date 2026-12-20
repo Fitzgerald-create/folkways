@@ -1,4 +1,5 @@
 load("folkways_vanilla:district_mount_road.star", "mounted_road")
+category = "logistics"
 
 accepts = ["zone"]
 mounts = ["wall", "ceiling"]

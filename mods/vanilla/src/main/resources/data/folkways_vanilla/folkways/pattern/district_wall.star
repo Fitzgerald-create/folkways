@@ -1,3 +1,4 @@
+category = "defense"
 accepts = ["zone"]
 lang = {
     "en_us": {"title": "District wall"},

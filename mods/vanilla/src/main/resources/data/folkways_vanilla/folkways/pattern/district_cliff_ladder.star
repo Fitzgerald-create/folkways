@@ -1,3 +1,4 @@
+category = "logistics"
 accepts = ["zone"]
 mounts = ["wall"]
 lang = {

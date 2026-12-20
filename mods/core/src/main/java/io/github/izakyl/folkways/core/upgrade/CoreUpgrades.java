@@ -23,5 +23,6 @@ public final class CoreUpgrades {
         Upgrades.part("core/facility_memory", new V28_FacilityMemory());
         Upgrades.part("core/subdistrict_marks", new V29_SubdistrictMarks());
         Upgrades.part("core/road_marks", new V30_RoadMarks());
+        Upgrades.part("core/road_grades", new V31_RoadGrades());
     }
 }

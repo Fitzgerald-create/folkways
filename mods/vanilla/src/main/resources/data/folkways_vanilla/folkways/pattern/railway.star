@@ -1,4 +1,5 @@
 load("folkways_vanilla:materials.star", "MASONRY", "offer")
+category = "logistics"
 
 accepts = ["path"]
 # A conservative grade for a planned leg, with room left for the track transitions.

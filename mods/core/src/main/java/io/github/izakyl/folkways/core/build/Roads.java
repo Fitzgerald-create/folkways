@@ -53,8 +53,8 @@ public final class Roads {
      */
     public record Road(UUID id, Optional<UUID> district, boolean network, boolean marked,
             ResourceKey<Level> dimension, String label, Optional<ResourceLocation> districtKind, String tier,
-            double width, boolean resolvable, String unresolvedReason, BlockPos site, List<Segment> segments,
-            Set<BlockPos> cover, Set<BlockPos> surface) {
+            String grade, double width, boolean resolvable, String unresolvedReason, BlockPos site,
+            List<Segment> segments, Set<BlockPos> cover, Set<BlockPos> surface) {
 
         public Road {
             Objects.requireNonNull(id, "id");
@@ -63,6 +63,7 @@ public final class Roads {
             Objects.requireNonNull(label, "label");
             Objects.requireNonNull(districtKind, "districtKind");
             Objects.requireNonNull(tier, "tier");
+            Objects.requireNonNull(grade, "grade");
             Objects.requireNonNull(unresolvedReason, "unresolvedReason");
             Objects.requireNonNull(site, "site");
             segments = List.copyOf(segments);
@@ -71,7 +72,8 @@ public final class Roads {
         }
     }
 
-    private record Signature(long buildings, long districts, long roadMarks, int segmentLength) {
+    private record Signature(long buildings, long districts, long roadMarks, long roadGrades, long roadHierarchy,
+            int segmentLength) {
     }
 
     private record Cached(Signature signature, List<Road> roads) {
@@ -97,7 +99,7 @@ public final class Roads {
     public static synchronized List<Road> of(Colony colony, int segmentLength) {
         int cut = Math.max(1, segmentLength);
         Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
-            colony.keptRevision(RoadMarks.ID), cut);
+            colony.keptRevision(RoadMarks.ID), colony.keptRevision(RoadGrades.ID), RoadGrades.revision(), cut);
         Cached cached = CACHE.get(colony);
         if (cached != null && cached.signature().equals(signature)) {
             return cached.roads();
@@ -145,7 +147,8 @@ public final class Roads {
         }
         Map<Key, Builder> builders = new LinkedHashMap<>();
         for (Building building : Buildings.all(colony)) {
-            if (!isRoad(building)) {
+            List<String> surfaceParts = surfaceParts(building);
+            if (surfaceParts.isEmpty()) {
                 continue;
             }
             ResourceKey<Level> dimension = dimensionOf(building.anchor());
@@ -180,8 +183,8 @@ public final class Roads {
             if (builder.tier.isEmpty()) {
                 builder.tier = tier;
             }
-            Set<BlockPos> surface = new HashSet<>(building.marks().cells().getOrDefault("part:surface", List.of()));
-            builder.cover.addAll(markCover(building.marks()));
+            Set<BlockPos> surface = surfaceOf(building, surfaceParts);
+            builder.cover.addAll(markCover(building.marks(), surfaceParts));
             builder.surface.addAll(surface);
             if (building.route().isPresent()) {
                 List<Vec3> sample = RouteGeometry.sample(building.route().get().points(),
@@ -249,6 +252,8 @@ public final class Roads {
         }
         List<Road> roads = new ArrayList<>(builders.size());
         for (Builder builder : builders.values()) {
+            double length = builder.segments.stream().mapToDouble(Segment::length).sum();
+            builder.grade = RoadGrades.of(colony, builder.id, builder.width, length).token();
             roads.add(builder.toRoad());
         }
         roads.sort(Comparator.comparing((Road road) -> road.dimension().location().toString())
@@ -256,16 +261,48 @@ public final class Roads {
         return List.copyOf(roads);
     }
 
-    private static boolean isRoad(Building building) {
+    /**
+     * The mark part names a road style writes its walkable surface into. Every shipped road, bridge, dock and
+     * mounted-road style has its own named part; styles unknown to this table fall back to the legacy rule (a path
+     * whose name mentions road, street or bridge and whose surface part is not empty).
+     */
+    private static final Map<String, List<String>> SURFACE_PARTS = Map.ofEntries(
+        Map.entry("road", List.of("surface")),
+        Map.entry("arch_bridge", List.of("deck")),
+        Map.entry("stone_arch_bridge", List.of("deck")),
+        Map.entry("district_road", List.of("paving")),
+        Map.entry("district_mount_road", List.of("deck")),
+        Map.entry("district_suspension_bridge", List.of("deck")),
+        Map.entry("district_wall_walkway", List.of("deck")),
+        Map.entry("district_switchback_stair", List.of("deck")),
+        Map.entry("district_cliff_transition", List.of("deck")),
+        Map.entry("district_ceiling_transition", List.of("deck")),
+        Map.entry("dock", List.of("deck", "landing")));
+
+    /** The surface parts a building's pattern writes, empty when the building is not a road. */
+    private static List<String> surfaceParts(Building building) {
         String source = building.source();
         if (!source.startsWith("pattern:")) {
-            return false;
+            return List.of();
         }
         String path = patternPath(source).toLowerCase(Locale.ROOT);
-        if (!path.contains("road") && !path.contains("street") && !path.contains("bridge")) {
-            return false;
+        List<String> mapped = SURFACE_PARTS.get(path);
+        if (mapped != null) {
+            return surfaceOf(building, mapped).isEmpty() ? List.of() : mapped;
         }
-        return !building.marks().cells().getOrDefault("part:surface", List.of()).isEmpty();
+        if (!path.contains("road") && !path.contains("street") && !path.contains("bridge")) {
+            return List.of();
+        }
+        return building.marks().cells().getOrDefault("part:surface", List.of()).isEmpty()
+            ? List.of() : List.of("surface");
+    }
+
+    private static Set<BlockPos> surfaceOf(Building building, List<String> parts) {
+        Set<BlockPos> surface = new HashSet<>();
+        for (String part : parts) {
+            surface.addAll(building.marks().cells().getOrDefault("part:" + part, List.of()));
+        }
+        return surface;
     }
 
     private static String patternPath(String source) {
@@ -309,9 +346,11 @@ public final class Roads {
         };
     }
 
-    private static Set<BlockPos> markCover(Marks marks) {
+    private static Set<BlockPos> markCover(Marks marks, List<String> parts) {
         Set<BlockPos> cover = new HashSet<>();
-        cover.addAll(marks.cells().getOrDefault("part:surface", List.of()));
+        for (String part : parts) {
+            cover.addAll(marks.cells().getOrDefault("part:" + part, List.of()));
+        }
         cover.addAll(marks.cells().getOrDefault("part:edge", List.of()));
         return cover;
     }
@@ -491,6 +530,7 @@ public final class Roads {
         String label;
         Optional<ResourceLocation> districtKind;
         String tier = "";
+        String grade = "branch";
         double width = 1.0D;
         BlockPos site;
         final List<Segment> segments = new ArrayList<>();
@@ -525,8 +565,8 @@ public final class Roads {
             }
             String reason = resolvable ? "" : (unresolvedReason.isEmpty() ? "no_geometry" : unresolvedReason);
             BlockPos at = site == null ? BlockPos.ZERO : site;
-            return new Road(id, district, network, marked, dimension, label, districtKind, tier, width, resolvable,
-                reason, at, indexed, cover, surface);
+            return new Road(id, district, network, marked, dimension, label, districtKind, tier, grade, width,
+                resolvable, reason, at, indexed, cover, surface);
         }
     }
 }

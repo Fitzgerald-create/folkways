@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.Fields;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.build.BuildPlugin;
+import io.github.izakyl.folkways.core.build.RoadGrades;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.combat.api.FireControl;
 import io.github.izakyl.folkways.core.combat.api.StdBallistics;
@@ -268,6 +269,7 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.house.api.HouseGeneratorSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.scenery.api.ScenerySettings::reload);
             event.addListener((ResourceManagerReloadListener) StreetCrowdSettings::reload);
+            event.addListener((ResourceManagerReloadListener) RoadGrades::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.venue.api.VenueFamilies::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureFamilies::reload);

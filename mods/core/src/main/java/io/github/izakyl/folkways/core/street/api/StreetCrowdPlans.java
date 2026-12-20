@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.street.api;
 
+import io.github.izakyl.folkways.core.build.RoadGrades;
 import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -31,7 +32,7 @@ public final class StreetCrowdPlans {
     }
 
     private record Signature(long buildings, long districts, long policies, long settings, long scenery,
-            int environment) {
+            long roadGrades, long roadHierarchy, int environment) {
     }
 
     private record Entry(Signature signature, Computed computed) {
@@ -51,7 +52,8 @@ public final class StreetCrowdPlans {
         int environment = settings.environmentEnabled()
             ? (level.isDay() ? 1 : 0) | (level.isRaining() ? 2 : 0) : 0;
         Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
-            colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), SceneryField.revision(), environment);
+            colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), SceneryField.revision(),
+            colony.keptRevision(RoadGrades.ID), RoadGrades.revision(), environment);
         Map<ResourceKey<Level>, Entry> byDimension = CACHE.computeIfAbsent(colony, ignored -> new HashMap<>());
         Entry cached = byDimension.get(level.dimension());
         if (cached != null && cached.signature().equals(signature)) {
@@ -72,6 +74,7 @@ public final class StreetCrowdPlans {
     public static synchronized void forget() {
         CACHE.clear();
         Roads.forget();
+        RoadGrades.forget();
         StreetCrowdPolicies.forget();
         FacilityInfluences.forgetAll();
     }
@@ -92,7 +95,9 @@ public final class StreetCrowdPlans {
                 case REDUCED -> settings.reducedRatio();
                 case NONE -> 0.0D;
             };
-            double effectiveBase = settings.baseDensity() * widthFactor;
+            RoadGrades.Grade grade = RoadGrades.Grade.parse(street.grade()).orElse(RoadGrades.Grade.BRANCH);
+            double gradeFactor = 1.0D + RoadGrades.current().mainDensityBonus() * (grade == RoadGrades.Grade.MAIN ? 1.0D : 0.0D);
+            double effectiveBase = settings.baseDensity() * widthFactor * gradeFactor;
             List<StreetCrowdPlan.SegmentPlan> segmentPlans = new ArrayList<>();
             double totalLength = 0.0D;
             for (Roads.Segment segment : street.segments()) {

@@ -1,4 +1,5 @@
 load("folkways_vanilla:materials.star", "LOGS", "MASONRY", "PLANKS", "ROOFING", "offer")
+category = "defense"
 
 accepts = ["path"]
 way_limits = {"width_margin": 7}

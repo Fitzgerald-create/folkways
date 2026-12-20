@@ -8,10 +8,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import io.github.izakyl.folkways.core.front.api.Category;
 import io.github.izakyl.folkways.core.front.api.Ghost;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.ui.Confirms;
 import io.github.izakyl.folkways.core.front.api.ui.FilterStacks;
+import io.github.izakyl.folkways.core.front.api.ui.IdTree;
 import io.github.izakyl.folkways.core.front.api.ui.Inks;
 import io.github.izakyl.folkways.core.front.api.ui.Picker;
 import io.github.izakyl.folkways.core.FolkwaysConfig;
@@ -214,7 +216,7 @@ public final class DraftPanel {
     // The patterns stand in folders with a search over them; a click on one takes it and comes back to the page.
     private void pickPattern() {
         Picker picker = new Picker(TOKEN, false).openRoots().immediate(true).outsideClose(true)
-            .size(PICKER_WIDTH, PICKER_HEIGHT);
+            .size(PICKER_WIDTH, PICKER_HEIGHT).naming(DraftPanel::folderName);
         picker.fill(patterns.stream().map(pattern -> new Picker.Leaf(pattern.id().toString(),
             filedOf(pattern), nameOf(pattern), TOKEN + ".pattern." + Tokens.of(pattern.id()))).toList());
         Set<String> held = chosen == null ? Set.of() : Set.of(chosen.id().toString());
@@ -228,8 +230,23 @@ public final class DraftPanel {
     private static String filedOf(Pattern pattern) {
         ResourceLocation id = pattern.id();
         boolean ours = id.getNamespace().equals("folkways_vanilla") || id.getNamespace().equals(Shelves.NAMESPACE);
-        return (LocalPatterns.local(pattern) ? "own:" : "shared:") + (ours ? "" : id.getNamespace() + "/")
-            + FileNames.decodePath(id.getPath());
+        return (LocalPatterns.local(pattern) ? "own:" : "shared:") + pattern.category().id().getPath() + "/"
+            + (ours ? "" : id.getNamespace() + "/") + FileNames.decodePath(id.getPath());
+    }
+
+    // The first folder under each root is the style's book category, shown by its translated category name.
+    private static Component folderName(IdTree.Folder<Picker.Leaf> folder) {
+        if (!folder.root()) {
+            String name = folder.name();
+            int slash = name.indexOf('/');
+            String first = slash >= 0 ? name.substring(0, slash) : name;
+            Category category = Category.of(ResourceLocation.fromNamespaceAndPath("folkways_core", first));
+            if (category.id().getPath().equals(first)) {
+                return slash < 0 ? Component.translatable(category.nameKey())
+                    : Component.translatable(category.nameKey()).append(Component.literal(name.substring(slash)));
+            }
+        }
+        return Picker.rootNamed(folder);
     }
 
     // A pattern's own words come first; the game's language files name the ones that bring none.

@@ -1,3 +1,4 @@
+category = "logistics"
 accepts = ["zone"]
 knobs = [items("surface", ["minecraft:stone_bricks", "minecraft:bricks", "minecraft:smooth_stone"],
     default = ["minecraft:stone_bricks"])]

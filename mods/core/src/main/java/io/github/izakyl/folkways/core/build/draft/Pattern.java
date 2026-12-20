@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.draft;
 
+import io.github.izakyl.folkways.core.front.api.Category;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.front.api.Settings;
 import io.github.izakyl.folkways.core.card.api.notice.Notice;
@@ -55,7 +56,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public record Pattern(ResourceLocation id, Schema knobs, Face face, Set<String> accepts, List<String> phases,
-        Capture capture, String detail, int grain, Object draw, Optional<String> postSource, Optional<Footprint> footprint, Set<String> mounts, WayLimits wayLimits) {
+        Capture capture, String detail, int grain, Object draw, Optional<String> postSource, Optional<Footprint> footprint, Set<String> mounts, WayLimits wayLimits, Category category) {
 
     /** The constraints a path planner can satisfy before submitting a drawing. Zero means unspecified. */
     public record WayLimits(int minimum, int gradeRun, int landing, int widthMargin, int wetDepth, int wetLength) {
@@ -78,6 +79,60 @@ public record Pattern(ResourceLocation id, Schema knobs, Face face, Set<String> 
             }
             return number.toInt(key);
         }
+    }
+
+    /**
+     * The book category a style is filed under. A style may declare {@code category = "<token>"} (either a core
+     * category path such as "logistics" or a full category id); one that declares none is classified by what its
+     * path names, so every shipped style lands in a book category without touching every star file. Unknown
+     * declarations fail the pattern load so a typo is not silently filed under another category.
+     */
+    private static Category category(Object declared, ResourceLocation id) throws EvalException {
+        if (declared != null) {
+            if (!(declared instanceof String text) || text.isBlank()) {
+                throw Starlark.errorf("category must be a non-empty string");
+            }
+            String token = text.trim().toLowerCase(Locale.ROOT);
+            ResourceLocation wanted = token.indexOf(':') >= 0
+                ? ResourceLocation.tryParse(token)
+                : ResourceLocation.fromNamespaceAndPath("folkways_core", token);
+            Category known = wanted == null ? Category.OTHER : Category.of(wanted);
+            if (wanted == null || !known.id().equals(wanted)) {
+                throw Starlark.errorf("unknown category '%s'", text);
+            }
+            return known;
+        }
+        return defaultCategory(id);
+    }
+
+    private static Category defaultCategory(ResourceLocation id) {
+        String path = id.getPath().toLowerCase(Locale.ROOT);
+        String[] parts = path.split("/");
+        String name = parts[parts.length - 1];
+        if (parts.length > 1 && List.of("timber", "med", "jp", "hui", "nordic", "desert", "tropical")
+                .contains(parts[0])) {
+            return Category.LIVING;
+        }
+        if (name.contains("house") || name.contains("cottage") || name.contains("cabin")
+                || name.equals("mounted_cottage") || name.equals("prefab")) {
+            return Category.LIVING;
+        }
+        if (name.contains("farm") || name.contains("field") || name.contains("pasture")
+                || name.contains("orchard") || name.contains("granary") || name.contains("well")) {
+            return Category.FOOD;
+        }
+        if (name.contains("road") || name.contains("street") || name.contains("bridge")
+                || name.contains("dock") || name.contains("rail") || name.contains("runway")
+                || name.contains("taxiway") || name.contains("apron") || name.contains("airfield")
+                || name.contains("helipad") || name.contains("airport") || name.contains("approach")
+                || name.contains("wharf")) {
+            return Category.LOGISTICS;
+        }
+        if (name.contains("wall") || name.contains("rampart") || name.contains("gate")
+                || name.contains("fort")) {
+            return Category.DEFENSE;
+        }
+        return Category.CONSTRUCTION;
     }
 
     public static final int DEFAULT_GRAIN = 8;
@@ -104,6 +159,7 @@ public record Pattern(ResourceLocation id, Schema knobs, Face face, Set<String> 
         mounts = Set.copyOf(mounts);
         phases = List.copyOf(phases);
         Objects.requireNonNull(capture, "capture");
+        Objects.requireNonNull(category, "category");
         if (draw == null) {
             throw new IllegalArgumentException("a pattern defines draw(site)");
         }
@@ -166,7 +222,7 @@ public record Pattern(ResourceLocation id, Schema knobs, Face face, Set<String> 
                 Capture.parse(module.getGlobal(CAPTURE)), detail, grain(module.getGlobal("grain"), detail), drawing,
                 module.getGlobal("on_built") == null ? Optional.empty() : Optional.of(source),
                 Optional.ofNullable((Footprint) module.getGlobal("footprint")), mounts(module.getGlobal("mounts")),
-                WayLimits.parse(module.getGlobal("way_limits")));
+                WayLimits.parse(module.getGlobal("way_limits")), category(module.getGlobal("category"), id));
             Set<ResourceLocation> unloaded = pattern.unloaded();
             if (!unloaded.isEmpty()) {
                 LOGGER.warn("{}: needs {}, which this game has not loaded", id, unloaded);

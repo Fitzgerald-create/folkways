@@ -1864,5 +1864,21 @@
   "folkways.district.tool.status.road": "道路标记 · 笔刷 %s",
   "folkways.district.reason.not_marked": "那里没有标记道路",
   "folkways.district.reason.not_loaded": "那片地面尚未加载",
-  "folkways.district.reason.road_too_large": "道路过大"
+  "folkways.district.reason.road_too_large": "道路过大",
+  "folkways.road.grade.main": "主路",
+  "folkways.road.grade.branch": "支路",
+  "folkways.road.grade.auto": "自动",
+  "folkways.road.grade.title": "道路等级",
+  "folkways.road.grade.chip": "等级：%s",
+  "folkways.road.grade.chip.detail": "宽 %s · 长 %s 格",
+  "folkways.road.leads.chip": "通向 %s",
+  "folkways.road.leads.chip.detail": "沿道路可直接到达的设施",
+  "folkways.venue.card.unreachable": "没有道路可达，此处不增加风景值",
+  "folkways.district.tool.option.draw_route": "绘制路线",
+  "folkways.district.tool.option.draw_route.tip": "逐点点击绘制一条路线，完成后整条线成为道路；Enter 完成，右键撤销上一点",
+  "folkways.district.tool.hint.route_point": "添加路线点",
+  "folkways.district.tool.hint.route_finish": "完成路线",
+  "folkways.district.tool.hint.route_width": "调整路宽",
+  "folkways.district.tool.status.route": "道路路线 · 宽 %s · %s 格",
+  "folkways.district.tool.status.route_idle": "道路路线 · 宽 %s"
 }

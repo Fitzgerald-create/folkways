@@ -1,4 +1,5 @@
 load("folkways_vanilla:materials.star", "FENCES", "GATES", "LAMPS", "LOGS", "MASONRY", "PLANKS", "STONE_STAIRS", "WOOD_STAIRS", "offer")
+category = "construction"
 
 accepts = ["zone"]
 capture = {"around": 10, "down": "all", "up": 2}

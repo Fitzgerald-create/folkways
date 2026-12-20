@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.street.api;
 
 import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.BuildPresence;
+import io.github.izakyl.folkways.core.build.RoadGrades;
 import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.DistrictContents;
 import io.github.izakyl.folkways.core.card.api.Card;
@@ -14,7 +15,9 @@ import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,6 +68,7 @@ public final class StreetCrowdFacilities {
     private static final class StreetFacility implements ListedFacility {
 
         private static final String POLICY_PARAMETER = "street_crowd";
+        private static final String GRADE_PARAMETER = "road_grade";
 
         private final Colony colony;
         private final Roads.Road road;
@@ -117,12 +121,16 @@ public final class StreetCrowdFacilities {
         @Override
         public Card card() {
             StreetCrowdPolicy current = StreetCrowdPolicies.of(colony, road.id());
+            String grade = RoadGrades.pin(colony, road.id()).map(RoadGrades.Grade::token).orElse("auto");
             return new Card(List.of(
                 new Card.Element.Lines(),
                 new Card.Element.Heading(new Card.Label("folkways.street.policy.title", true)),
                 new Card.Element.Choice(POLICY_PARAMETER, List.of("normal", "reduced", "none"), List.of(),
                     List.of(), Optional.empty(), Optional.empty(), Optional.of(current.token()), Optional.empty(),
-                    Map.of())),
+                    Map.of()),
+                new Card.Element.Heading(new Card.Label("folkways.road.grade.title", true)),
+                new Card.Element.Choice(GRADE_PARAMETER, List.of("auto", "main", "branch"), List.of(),
+                    List.of(), Optional.empty(), Optional.empty(), Optional.of(grade), Optional.empty(), Map.of())),
                 List.of(), List.of(), Card.Places.ON_TOP);
         }
 
@@ -135,6 +143,14 @@ public final class StreetCrowdFacilities {
             if (!road.resolvable()) {
                 lines.add(Line.text(Component.translatable("folkways.street.unresolved")));
             }
+            RoadGrades.Grade grade = RoadGrades.Grade.parse(road.grade()).orElse(RoadGrades.Grade.BRANCH);
+            double length = road.segments().stream().mapToDouble(Roads.Segment::length).sum();
+            lines.add(Line.chip(
+                Component.translatable("folkways.road.grade.chip", Component.translatable(grade.translationKey())),
+                Component.translatable("folkways.road.grade.chip.detail",
+                    String.format(Locale.ROOT, "%.1f", road.width()),
+                    String.format(Locale.ROOT, "%.0f", length)),
+                Line.Tone.NEUTRAL));
             if (level != null) {
                 FacilityInfluences.Report report = FacilityInfluences.of(level, colony, road.id());
                 long incoming = report.incoming().stream()
@@ -145,6 +161,9 @@ public final class StreetCrowdFacilities {
                     Component.translatable("folkways.road.influence.chip.detail",
                         names(report.incoming()), names(report.outgoing())),
                     Line.Tone.NEUTRAL));
+                List<FacilityInfluences.Influence> leads = report.outgoing(FacilityInfluences.Mechanism.ACCESS);
+                lines.add(Line.chip(Component.translatable("folkways.road.leads.chip", names(leads)),
+                    Component.translatable("folkways.road.leads.chip.detail"), Line.Tone.NEUTRAL));
             }
             return List.copyOf(lines);
         }
@@ -175,11 +194,32 @@ public final class StreetCrowdFacilities {
 
         @Override
         public Map<String, Value> parameters() {
-            return Map.of(POLICY_PARAMETER, new Value.Text(StreetCrowdPolicies.of(colony, road.id()).token()));
+            Map<String, Value> values = new LinkedHashMap<>();
+            values.put(POLICY_PARAMETER, new Value.Text(StreetCrowdPolicies.of(colony, road.id()).token()));
+            values.put(GRADE_PARAMETER, new Value.Text(
+                RoadGrades.pin(colony, road.id()).map(RoadGrades.Grade::token).orElse("auto")));
+            return Map.copyOf(values);
         }
 
         @Override
         public List<DefinedFacilities.Problem> setParameter(String parameter, Value value) {
+            if (GRADE_PARAMETER.equals(parameter)) {
+                if (!(value instanceof Value.Text text)) {
+                    return List.of(new DefinedFacilities.Problem("parameters." + parameter, "invalid",
+                        String.valueOf(value)));
+                }
+                String token = text.value().trim().toLowerCase(Locale.ROOT);
+                if ("auto".equals(token)) {
+                    RoadGrades.set(colony, road.id(), null);
+                    return List.of();
+                }
+                Optional<RoadGrades.Grade> parsed = RoadGrades.Grade.parse(token);
+                if (parsed.isEmpty()) {
+                    return List.of(new DefinedFacilities.Problem("parameters." + parameter, "invalid", text.value()));
+                }
+                RoadGrades.set(colony, road.id(), parsed.get());
+                return List.of();
+            }
             if (!POLICY_PARAMETER.equals(parameter)) {
                 return List.of(new DefinedFacilities.Problem("parameters." + parameter, "missing", parameter));
             }

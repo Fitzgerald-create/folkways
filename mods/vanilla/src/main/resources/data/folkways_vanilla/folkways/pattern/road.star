@@ -1,5 +1,6 @@
 load("folkways_vanilla:grading.star", "at", "centreline", "earthworks", "floor", "only", "profile", "trace")
 load("folkways_vanilla:materials.star", "EARTH", "FENCES", "LAMPS", "MASONRY", "WALLS", "offer")
+category = "logistics"
 
 accepts = ["path"]
 way_limits = {"minimum": 2, "grade_run": 2, "wet_depth": 6, "wet_length": 24}

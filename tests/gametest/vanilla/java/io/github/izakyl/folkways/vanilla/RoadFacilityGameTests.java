@@ -4,6 +4,7 @@ import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.Building;
 import io.github.izakyl.folkways.core.build.Buildings;
 import io.github.izakyl.folkways.core.build.Marks;
+import io.github.izakyl.folkways.core.build.RoadGrades;
 import io.github.izakyl.folkways.core.build.RoadMarks;
 import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.District;
@@ -14,6 +15,7 @@ import io.github.izakyl.folkways.core.card.api.Card;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.facility.api.Operating;
+import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
@@ -111,12 +113,19 @@ public final class RoadFacilityGameTests {
         helper.assertValueEqual(Operations.all(fixture.colony).stream()
             .filter(listed -> listed.id().equals(roadId)).count(), 1L, "the marked road is listed once");
 
-        Line.Chip chip = influenceChip(operating.facility().lines(fixture.level, Map.of())).orElseThrow();
+        List<Line> cardLines = operating.facility().lines(fixture.level, Map.of());
+        Line.Chip chip = chip(cardLines, INFLUENCE_CHIP).orElseThrow();
         TranslatableContents chipTitle = contents(chip.title());
         helper.assertValueEqual(chipTitle.getKey(), INFLUENCE_CHIP, "the road card carries the influence chip");
         helper.assertValueEqual(chipTitle.getArgs()[0].toString(), "0", "no facility influences the lone road yet");
         helper.assertValueEqual(chipTitle.getArgs()[1].toString(), "0", "the lone road serves no facility yet");
         helper.assertValueEqual(chip.tone(), Line.Tone.NEUTRAL, "the influence chip stays quiet");
+        Line.Chip gradeChip = chip(cardLines, "folkways.road.grade.chip").orElseThrow();
+        TranslatableContents gradeTitle = contents(gradeChip.title());
+        helper.assertValueEqual(contents((Component) gradeTitle.getArgs()[0]).getKey(),
+            "folkways.road.grade.branch", "a short narrow marked road shows the branch grade");
+        helper.assertTrue(chip(cardLines, "folkways.road.leads.chip").isPresent(),
+            "the road card also carries the leads-to chip");
 
         StreetCrowdPlan plan = StreetCrowdPlans.plan(fixture.level, fixture.colony, StreetCrowdSettings.defaults(),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
@@ -170,8 +179,8 @@ public final class RoadFacilityGameTests {
         helper.assertTrue(FacilityInfluences.ofRoad(fixture.level, fixture.colony, roadId).orElseThrow()
             .equals(report), "the road is queried through the same influence report");
 
-        TranslatableContents chip = contents(influenceChip(Operations.find(fixture.colony, roadId).orElseThrow()
-            .facility().lines(fixture.level, Map.of())).orElseThrow().title());
+        TranslatableContents chip = contents(chip(Operations.find(fixture.colony, roadId).orElseThrow()
+            .facility().lines(fixture.level, Map.of()), INFLUENCE_CHIP).orElseThrow().title());
         helper.assertValueEqual(chip.getArgs()[0].toString(), "1",
             "the card chip counts the facility influencing the road");
 
@@ -224,10 +233,16 @@ public final class RoadFacilityGameTests {
             .orElseThrow().kind(), Operations.find(fixture.colony, district.id()).orElseThrow().kind(),
             "the access link names the served facility kind");
 
-        TranslatableContents roadChip = contents(influenceChip(Operations.find(fixture.colony, roadId).orElseThrow()
-            .facility().lines(fixture.level, Map.of())).orElseThrow().title());
+        List<Line> roadLines = Operations.find(fixture.colony, roadId).orElseThrow()
+            .facility().lines(fixture.level, Map.of());
+        TranslatableContents roadChip = contents(chip(roadLines, INFLUENCE_CHIP).orElseThrow().title());
         helper.assertValueEqual(roadChip.getArgs()[1].toString(), "1",
             "the road card chip counts the district facility it serves");
+        Line.Chip leads = chip(roadLines, "folkways.road.leads.chip").orElseThrow();
+        TranslatableContents leadsTitle = contents(leads.title());
+        String served = Operations.find(fixture.colony, district.id()).orElseThrow().title().getString();
+        helper.assertTrue(((Component) leadsTitle.getArgs()[0]).getString().contains(served),
+            "the leads-to chip names the served facility: " + leadsTitle.getArgs()[0]);
 
         helper.assertTrue(RoadMarks.paint(fixture.level, fixture.colony, roadColumns, true).applied(),
             "erasing the roadside columns applies");
@@ -279,17 +294,120 @@ public final class RoadFacilityGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void roadGradesDeriveFromWidthAndLengthAndCanBePinnedFromCard(GameTestHelper helper) {
+        var fixture = new DistrictGrowthGameTests.Fixture(helper, 12, 6);
+        Cleanup.on(helper, () -> {
+            RoadGrades.forget();
+            RoadMarks.forgetAll();
+            Roads.forget();
+            StreetCrowdPlans.forget();
+            ColonyFront.forget(fixture.colony.id());
+            fixture.close();
+        });
+        UUID roadId = RoadMarks.paint(fixture.level, fixture.colony, cells(fixture, 2, 2, 3, 1), false).road()
+            .orElseThrow();
+        Roads.Road road = Roads.find(fixture.colony, roadId).orElseThrow();
+        helper.assertValueEqual(road.grade(), "branch", "a short narrow marked road defaults to a branch road");
+        Operating operating = Operations.find(fixture.colony, roadId).orElseThrow();
+        Card.Element.Choice grade = operating.facility().card().parameters().stream()
+            .filter(Card.Element.Choice.class::isInstance).map(Card.Element.Choice.class::cast)
+            .filter(element -> element.param().equals("road_grade")).findFirst().orElseThrow();
+        helper.assertValueEqual(grade.options(), List.of("auto", "main", "branch"),
+            "the card offers the automatic, main and branch road grades");
+        helper.assertTrue(operating.setParameter("road_grade", new Value.Text("bogus")).size() == 1,
+            "an unknown grade is refused");
+        helper.assertTrue(operating.setParameter("road_grade", new Value.Text("main")).isEmpty(),
+            "a player can pin the road to main");
+        helper.assertValueEqual(Roads.find(fixture.colony, roadId).orElseThrow().grade(), "main",
+            "the pinned main grade reaches the unified road register");
+        Operating pinned = Operations.find(fixture.colony, roadId).orElseThrow();
+        helper.assertValueEqual(pinned.parameters().get("road_grade"), new Value.Text("main"),
+            "the pinned grade is read back as the road parameter");
+        helper.assertTrue(pinned.setParameter("road_grade", new Value.Text("auto")).isEmpty(),
+            "auto clears the pin");
+        helper.assertValueEqual(Roads.find(fixture.colony, roadId).orElseThrow().grade(), "branch",
+            "the cleared road follows the automatic branch grade again");
+
+        CompoundTag wide = new CompoundTag();
+        wide.putDouble("width", 5.0D);
+        BlockPos anchor = new BlockPos(fixture.origin.getX() + 1, fixture.origin.getY(),
+            fixture.origin.getZ() + 4);
+        Building built = Buildings.completed(fixture.colony, new Building(UUID.randomUUID(),
+            "pattern:folkways_vanilla:road", wide, "Wide road", WorldPos.of(fixture.level, anchor),
+            Direction.NORTH, List.of(anchor), new Marks(Map.of("part:surface", List.of(anchor))),
+            fixture.level.getGameTime()));
+        Roads.Road wideRoad = Roads.find(fixture.colony, built.id()).orElseThrow();
+        helper.assertValueEqual(wideRoad.grade(), "main", "a road at or above the configured width is main");
+        helper.assertValueEqual(wideRoad.tier(), "road", "a built road keeps its style tier");
+        helper.assertValueEqual(wideRoad.width(), 5.0D, "the road width comes from its build settings");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void shippedRoadStylesAreRecognisedFromTheirOwnSurfaceParts(GameTestHelper helper) {
+        var fixture = new DistrictGrowthGameTests.Fixture(helper, 14, 8);
+        Cleanup.on(helper, () -> {
+            RoadMarks.forgetAll();
+            Roads.forget();
+            StreetCrowdPlans.forget();
+            ColonyFront.forget(fixture.colony.id());
+            fixture.close();
+        });
+        BlockPos a = new BlockPos(fixture.origin.getX() + 2, fixture.origin.getY(), fixture.origin.getZ() + 2);
+        BlockPos b = a.east();
+        Building bridge = Buildings.completed(fixture.colony, new Building(UUID.randomUUID(),
+            "pattern:folkways_vanilla:arch_bridge", new CompoundTag(), "Bridge", WorldPos.of(fixture.level, a),
+            Direction.NORTH, List.of(a, b), new Marks(Map.of("part:deck", List.of(a, b))),
+            fixture.level.getGameTime()));
+        Roads.Road bridgeRoad = Roads.find(fixture.colony, bridge.id())
+            .orElseThrow(() -> new AssertionError("an arch bridge registers as a road from its deck part"));
+        helper.assertValueEqual(bridgeRoad.surface().size(), 2, "the bridge surface is its deck cells");
+
+        BlockPos c = a.offset(0, 0, 3);
+        Building dock = Buildings.completed(fixture.colony, new Building(UUID.randomUUID(),
+            "pattern:folkways_vanilla:dock", new CompoundTag(), "Dock", WorldPos.of(fixture.level, c),
+            Direction.NORTH, List.of(c), new Marks(Map.of("part:deck", List.of(c), "part:landing", List.of(c.west()))),
+            fixture.level.getGameTime()));
+        Roads.Road dockRoad = Roads.find(fixture.colony, dock.id())
+            .orElseThrow(() -> new AssertionError("a dock registers as a road from its deck and landing parts"));
+        helper.assertValueEqual(dockRoad.surface().size(), 2, "the dock surface covers its deck and landing");
+
+        BlockPos d = a.offset(3, 0, 0);
+        Building paving = Buildings.completed(fixture.colony, new Building(UUID.randomUUID(),
+            "pattern:folkways_vanilla:district_road", new CompoundTag(), "Paving",
+            WorldPos.of(fixture.level, d), Direction.NORTH, List.of(d),
+            new Marks(Map.of("part:paving", List.of(d))), fixture.level.getGameTime()));
+        helper.assertTrue(Roads.find(fixture.colony, paving.id()).isPresent(),
+            "a district road registers from its paving part");
+
+        BlockPos e = a.offset(3, 0, 3);
+        Building wall = Buildings.completed(fixture.colony, new Building(UUID.randomUUID(),
+            "pattern:folkways_vanilla:city_wall", new CompoundTag(), "Wall", WorldPos.of(fixture.level, e),
+            Direction.NORTH, List.of(e), new Marks(Map.of("part:walk", List.of(e))),
+            fixture.level.getGameTime()));
+        helper.assertTrue(Roads.find(fixture.colony, wall.id()).isEmpty(),
+            "a city wall walkway is not a colony road");
+        Building railway = Buildings.completed(fixture.colony, new Building(UUID.randomUUID(),
+            "pattern:folkways_vanilla:railway", new CompoundTag(), "Rail", WorldPos.of(fixture.level, e),
+            Direction.NORTH, List.of(e), new Marks(Map.of("part:deck", List.of(e))),
+            fixture.level.getGameTime()));
+        helper.assertTrue(Roads.find(fixture.colony, railway.id()).isEmpty(),
+            "a railway track is not a colony road");
+        helper.succeed();
+    }
+
     private static Card.Element.Choice crowdChoice(Card card) {
         return card.parameters().stream().filter(Card.Element.Choice.class::isInstance)
             .map(Card.Element.Choice.class::cast).filter(element -> element.param().equals("street_crowd"))
             .findFirst().orElseThrow();
     }
 
-    private static Optional<Line.Chip> influenceChip(List<Line> lines) {
+    private static Optional<Line.Chip> chip(List<Line> lines, String key) {
         for (Line line : lines) {
             if (line instanceof Line.Chips chips) {
                 for (Line.Chip chip : chips.chips()) {
-                    if (contents(chip.title()).getKey().equals(INFLUENCE_CHIP)) {
+                    if (contents(chip.title()).getKey().equals(key)) {
                         return Optional.of(chip);
                     }
                 }

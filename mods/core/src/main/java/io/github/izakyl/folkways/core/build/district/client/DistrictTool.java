@@ -158,6 +158,12 @@ final class DistrictTool implements OverheadTools.Handler {
     private boolean marking;
     /** Whether the brush paints or erases manual road marks anywhere on the ground instead of district cells. */
     private boolean roadMarking;
+    /** Whether road marking places route points that become one road line instead of painting a freehand stroke. */
+    private boolean routeDrawing;
+    /** The points of the road route being drawn, in order. */
+    private final List<SurfaceCell> route = new ArrayList<>();
+    private int routeRevision = -1;
+    private Set<SurfaceCell> routeDrawn = Set.of();
     private boolean autoDamageControl = true;
     /** Whether what is painted takes the ground of the districts already there, rather than stopping at them. */
     private boolean overriding;
@@ -281,6 +287,7 @@ final class DistrictTool implements OverheadTools.Handler {
         marking = !marking;
         if (marking) {
             roadMarking = false;
+            routeDrawing = false;
         }
         dropDrawing();
     }
@@ -292,6 +299,21 @@ final class DistrictTool implements OverheadTools.Handler {
     void toggleRoadMarking() {
         roadMarking = !roadMarking;
         if (roadMarking) {
+            marking = false;
+        } else {
+            routeDrawing = false;
+        }
+        dropDrawing();
+    }
+
+    boolean routeDrawing() {
+        return routeDrawing;
+    }
+
+    void toggleRouteDrawing() {
+        routeDrawing = !routeDrawing;
+        if (routeDrawing) {
+            roadMarking = true;
             marking = false;
         }
         dropDrawing();
@@ -327,6 +349,13 @@ final class DistrictTool implements OverheadTools.Handler {
 
     /** The cells being drawn, as the stroke or the line lays them. */
     Set<SurfaceCell> drawn() {
+        if (roadMarking && routeDrawing && !route.isEmpty()) {
+            if (routeRevision != revision) {
+                routeDrawn = Cells.surfaceLine(route, width);
+                routeRevision = revision;
+            }
+            return routeDrawn;
+        }
         if (roadMark != null) {
             return roadMark.cells;
         }
@@ -347,11 +376,15 @@ final class DistrictTool implements OverheadTools.Handler {
     }
 
     boolean drawingErase() {
-        return roadMark != null ? roadMark.erase
+        return roadMarking && routeDrawing && !route.isEmpty() ? erasing
+            : roadMark != null ? roadMark.erase
             : mark != null ? mark.erase : stroke != null ? stroke.erase : line != null && line.erase;
     }
 
     List<SurfaceCell> points() {
+        if (roadMarking && routeDrawing) {
+            return List.copyOf(route);
+        }
         return line == null ? List.of() : List.copyOf(line.points);
     }
 
@@ -455,6 +488,27 @@ final class DistrictTool implements OverheadTools.Handler {
             return true;
         }
         if (roadMarking) {
+            if (routeDrawing) {
+                if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+                    if (!route.isEmpty()) {
+                        route.removeLast();
+                        routeRevision = -1;
+                        revision++;
+                    } else {
+                        OverheadTools.deselect();
+                    }
+                    return true;
+                }
+                if (route.size() >= MOST_POINTS) {
+                    refuse("too_many_points");
+                    return true;
+                }
+                if (route.isEmpty() || !route.getLast().equals(cell)) {
+                    route.add(cell);
+                    revision++;
+                }
+                return true;
+            }
             if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                 if (roadMark != null) {
                     roadMark = null;
@@ -679,7 +733,8 @@ final class DistrictTool implements OverheadTools.Handler {
         }
         // A notch grows or shrinks the brush by a cell on each side; the brush is always centred on a cell.
         int step = scrollY > 0 ? 2 : -2;
-        boolean lined = !marking && !roadMarking && kind().map(DistrictData.Kind::drawnAsLine).orElse(false);
+        boolean lined = (!marking && !roadMarking && kind().map(DistrictData.Kind::drawnAsLine).orElse(false))
+            || (roadMarking && routeDrawing);
         if (lined) {
             width((width | 1) + step);
         } else {
@@ -698,7 +753,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 if (DistrictWindow.WINDOW.closePopup() || cancelPending()) {
                     return true;
                 }
-                if (line != null || stroke != null || mark != null || roadMark != null) {
+                if (line != null || stroke != null || mark != null || roadMark != null || !route.isEmpty()) {
                     dropDrawing();
                     return true;
                 }
@@ -709,7 +764,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 return false;
             }
             case InputConstants.KEY_BACKSPACE, InputConstants.KEY_DELETE -> {
-                if (line != null) {
+                if (line != null || (roadMarking && routeDrawing && !route.isEmpty())) {
                     undo();
                 } else if (stroke != null || mark != null || roadMark != null) {
                     dropDrawing();
@@ -720,6 +775,10 @@ final class DistrictTool implements OverheadTools.Handler {
             }
             case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
                 if (confirmPending()) {
+                    return true;
+                }
+                if (roadMarking && routeDrawing) {
+                    finish();
                     return true;
                 }
                 if (line != null) {
@@ -738,6 +797,10 @@ final class DistrictTool implements OverheadTools.Handler {
 
     /** Paints the line set down so far. */
     void finish() {
+        if (roadMarking && routeDrawing) {
+            finishRoute();
+            return;
+        }
         if (line == null || line.points.isEmpty() || sending) {
             return;
         }
@@ -747,8 +810,33 @@ final class DistrictTool implements OverheadTools.Handler {
         send(args, done.id, done.erase);
     }
 
+    /** Turns the road route points into one marked road. */
+    private void finishRoute() {
+        if (!roadMarking || !routeDrawing || route.isEmpty() || sending) {
+            return;
+        }
+        Set<SurfaceCell> cells = Cells.surfaceLine(route, width);
+        if (cells.isEmpty()) {
+            return;
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("cells", marksWritten(cells));
+        args.addProperty("erase", erasing);
+        if (!ClientDistricts.ask("roads", args, this::roadMarked)) {
+            dropDrawing();
+        }
+    }
+
     /** Takes back the corner set down last. */
     void undo() {
+        if (roadMarking && routeDrawing) {
+            if (!route.isEmpty()) {
+                route.removeLast();
+                routeRevision = -1;
+                revision++;
+            }
+            return;
+        }
         if (line != null) {
             line.points.removeLast();
             revision++;
@@ -762,6 +850,9 @@ final class DistrictTool implements OverheadTools.Handler {
         stroke = null;
         mark = null;
         roadMark = null;
+        route.clear();
+        routeRevision = -1;
+        routeDrawn = Set.of();
         line = null;
         preview = null;
         revision++;
@@ -787,6 +878,10 @@ final class DistrictTool implements OverheadTools.Handler {
 
     private void roadMarked(JsonObject reply) {
         roadMark = null;
+        route.clear();
+        routeRevision = -1;
+        routeDrawn = Set.of();
+        revision++;
         if (applied(reply)) {
             refusal = null;
             ClientDistricts.refresh();
@@ -962,6 +1057,12 @@ final class DistrictTool implements OverheadTools.Handler {
     public List<Cue> cues() {
         List<Cue> cues = new ArrayList<>();
         if (roadMarking) {
+            if (routeDrawing) {
+                cues.add(Cue.of(KEY + "hint.route_point", Cue.Key.CLICK));
+                cues.add(Cue.of(KEY + "hint.route_finish", Cue.Key.ENTER));
+                cues.add(Cue.of(KEY + "hint.route_width", Cue.Key.MODIFIER, Cue.Key.WHEEL));
+                return cues;
+            }
             cues.add(Cue.of(KEY + "hint.mark_roads", Cue.Key.CLICK, Cue.Key.DRAG));
             cues.add(Cue.of(KEY + "hint.erase", Cue.Key.SNEAK, Cue.Key.CLICK, Cue.Key.DRAG));
             cues.add(Cue.of(KEY + "hint.brush", Cue.Key.MODIFIER, Cue.Key.WHEEL));
@@ -1032,6 +1133,9 @@ final class DistrictTool implements OverheadTools.Handler {
             this::marking, this::toggleMarking).tip(Component.translatable(KEY + "option.mark_subdistricts.tip")));
         how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.mark_roads"), ItemStack.EMPTY,
             this::roadMarking, this::toggleRoadMarking).tip(Component.translatable(KEY + "option.mark_roads.tip")));
+        how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.draw_route"), ItemStack.EMPTY,
+            () -> roadMarking && routeDrawing, this::toggleRouteDrawing)
+            .tip(Component.translatable(KEY + "option.draw_route.tip")));
         if (picked.isPresent()) {
             how.add(OverheadTools.Option.of(Component.translatable("folkways.district.knobs"), ItemStack.EMPTY,
                 () -> false, () -> kind().ifPresent(kind -> DistrictWindow.WINDOW.settings(kind, knobs(kind),
@@ -1073,7 +1177,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 OverheadTools.Action.of("folkways.district.conflict.confirm", this::confirmPending, Cue.Key.ENTER),
                 OverheadTools.Action.of("folkways.action.cancel", this::cancelPending, Cue.Key.ESCAPE));
         }
-        if (line == null) {
+        if ((line == null || line.points.isEmpty()) && !(roadMarking && routeDrawing && !route.isEmpty())) {
             return List.of();
         }
         return List.of(
@@ -1100,6 +1204,9 @@ final class DistrictTool implements OverheadTools.Handler {
         if (sending) {
             return Optional.of(Component.translatable(KEY + "status.sending", name));
         }
+        if (roadMarking && routeDrawing && !route.isEmpty()) {
+            return Optional.of(Component.translatable(KEY + "status.route", width, drawn().size()));
+        }
         if (roadMark != null) {
             int cells = roadMark.cells.size();
             return Optional.of(Component.translatable(roadMark.erase ? KEY + "status.unmarking_road"
@@ -1123,7 +1230,9 @@ final class DistrictTool implements OverheadTools.Handler {
             return Optional.of(lots == 0 ? told
                 : told.copy().append(" · ").append(Component.translatable(KEY + "status.lots", lots)));
         }
-        Component idle = roadMarking
+        Component idle = roadMarking && routeDrawing
+            ? Component.translatable(KEY + "status.route_idle", width)
+            : roadMarking
             ? Component.translatable(KEY + "status.road", brush)
             : kind.get().drawnAsLine()
                 ? Component.translatable(KEY + "status.line", name, width)

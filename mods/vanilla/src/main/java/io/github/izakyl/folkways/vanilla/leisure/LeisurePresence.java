@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.vanilla.leisure;
 
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Claim;
+import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ClaimRelease;
 import io.github.izakyl.folkways.core.colony.api.Closing;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
@@ -13,6 +14,7 @@ import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.leisure.api.LeisureField;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
+import io.github.izakyl.folkways.core.scenery.api.SceneryAccess;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.venue.api.VenueScenerySources;
 import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
@@ -60,15 +62,15 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
 
     @Override
     public List<Line> lines(Held held, ColonyView view) {
-        return held.zone().map(zone -> linesOf(view.level(), zone)).orElseGet(List::of);
+        return held.zone().map(zone -> linesOf(view.level(), held.colony(), zone)).orElseGet(List::of);
     }
 
-    private List<Line> linesOf(ServerLevel level, ZoneView zone) {
+    private List<Line> linesOf(ServerLevel level, Colony colony, ZoneView zone) {
         LeisureVenueFamily family = LeisureFamilies.of(zone.delegation()).orElse(null);
         if (family == null || zone.cells().isEmpty()) {
             return List.of();
         }
-        Optional<LeisureRead> read = read(level, zone, family);
+        Optional<LeisureRead> read = read(level, colony, zone, family);
         if (read.isEmpty()) {
             return LeisureCardLines.unloaded(family);
         }
@@ -78,15 +80,15 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
 
     @Override
     public FacilityDetail detail(Held held, ColonyView view) {
-        return held.zone().map(zone -> detailOf(view.level(), zone)).orElse(FacilityDetail.EMPTY);
+        return held.zone().map(zone -> detailOf(view.level(), held.colony(), zone)).orElse(FacilityDetail.EMPTY);
     }
 
-    private FacilityDetail detailOf(ServerLevel level, ZoneView zone) {
+    private FacilityDetail detailOf(ServerLevel level, Colony colony, ZoneView zone) {
         LeisureVenueFamily family = LeisureFamilies.of(zone.delegation()).orElse(null);
         if (family == null || zone.cells().isEmpty()) {
             return FacilityDetail.EMPTY;
         }
-        Optional<LeisureRead> read = read(level, zone, family);
+        Optional<LeisureRead> read = read(level, colony, zone, family);
         if (read.isEmpty()) {
             return new FacilityDetail(Optional.empty(), Optional.empty(),
                 List.of(Line.text(Component.translatable("folkways.leisure.card.unloaded"))), List.of());
@@ -99,7 +101,8 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
     private record LeisureRead(LeisureEvaluation evaluation, double leisure, double scenery) {
     }
 
-    private Optional<LeisureRead> read(ServerLevel level, ZoneView zone, LeisureVenueFamily family) {
+    private Optional<LeisureRead> read(ServerLevel level, Colony colony, ZoneView zone,
+            LeisureVenueFamily family) {
         Optional<LeisureEvaluation> evaluated = surveys.evaluate(level, zone, family);
         if (evaluated.isEmpty()) {
             return Optional.empty();
@@ -114,8 +117,10 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
         }
         ResourceLocation sceneryId = VenueScenerySources.sourceId(family.id(), zone.id());
         if (family.scenerySource()) {
+            double share = SceneryAccess.share(level, colony, zone.id(), zone.cells());
+            double score = evaluation.recognized() ? evaluation.score() * share : 0.0D;
             if (VenueScenerySources.publish(family.id(), family.tags(), zone.id(), level.dimension(), anchor,
-                    evaluation.recognized() ? evaluation.score() : 0.0D) == null) {
+                    score) == null) {
                 publishedScenery.remove(sceneryId);
             } else {
                 publishedScenery.add(sceneryId);

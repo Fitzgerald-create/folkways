@@ -1,3 +1,4 @@
+category = "logistics"
 # A deck joins the painted rock through a beam or a side hanger. The
 # standing column remains open, including the space above each stair tread.
 def mounted_road(site):

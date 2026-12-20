@@ -2,6 +2,9 @@ package io.github.izakyl.folkways.vanilla.venue;
 
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.card.api.Card;
+import io.github.izakyl.folkways.core.build.RoadMarks;
+import io.github.izakyl.folkways.core.build.Roads;
+import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -203,23 +206,42 @@ public final class VenueFamilyGameTests {
                 "the zoo card is not marked unrecognized: " + zooKeys);
 
             ResourceLocation zooSource = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
+            helper.assertTrue(zooKeys.contains("folkways.venue.card.unreachable"),
+                "a zoo with no road at all reports that no road reaches it: " + zooKeys);
+            helper.assertTrue(SceneryField.source(zooSource).isEmpty(),
+                "the recognized zoo publishes no scenery source until a road reaches it");
+            SceneryValue zooLocal = SceneryField.local(level.dimension(),
+                FacilityScenerySources.anchor(zooCells));
+            assertClose(helper, 0.0D, zooLocal.display(), "a zoo with no road adds no local scenery");
+            helper.assertTrue("0.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
+                "the zoo card shows zero scenery without a road: "
+                    + argument(zooLines, "folkways.venue.card.scenery"));
+
+            BlockPos zooRoad = zooCenter.offset(2, 0, 0);
+            level.setBlockAndUpdate(zooRoad.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(zooRoad, Blocks.AIR.defaultBlockState());
+            helper.assertTrue(RoadMarks.paint(level, colony,
+                    Set.of(new Cell(zooRoad.getX(), zooRoad.getZ())), false).applied(),
+                "marking a road column beside the zoo applies");
+            List<Line> roadZooLines = zooHeld.lines(level, Map.of());
             ScenerySource publishedZoo = SceneryField.source(zooSource)
-                .orElseThrow(() -> new AssertionError("the recognized zoo publishes a scenery source"));
+                .orElseThrow(() -> new AssertionError("the road-reachable zoo publishes a scenery source"));
             helper.assertTrue(publishedZoo.family().equals(VenueContent.ZOO),
                 "the zoo source keeps its own family");
             assertClose(helper, 9.0D, publishedZoo.score(),
                 "the zoo counts each satisfied evidence rule and active trait once");
-            SceneryValue zooLocal = SceneryField.local(level.dimension(),
+            SceneryValue zooRoadLocal = SceneryField.local(level.dimension(),
                 FacilityScenerySources.anchor(zooCells));
-            assertClose(helper, 9.0D, zooLocal.display(), "the zoo local scenery display");
-            helper.assertTrue("9.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
-                "the zoo card shows its local scenery: " + argument(zooLines, "folkways.venue.card.scenery"));
+            assertClose(helper, 9.0D, zooRoadLocal.display(), "the reached zoo local scenery display");
+            helper.assertTrue("9.0".equals(argument(roadZooLines, "folkways.venue.card.scenery")),
+                "the reached zoo card shows its local scenery: "
+                    + argument(roadZooLines, "folkways.venue.card.scenery"));
 
             zooHeld.lines(level, Map.of());
             helper.assertTrue(SceneryField.sources().size() == 1 && SceneryField.source(zooSource).isPresent(),
-                "reading the zoo card again keeps its one source");
+                "reading the reached zoo card again keeps its one source");
             assertClose(helper, 9.0D, SceneryField.source(zooSource).orElseThrow().score(),
-                "reading the zoo card again does not double count");
+                "reading the reached zoo card again does not double count");
 
             BlockPos aquariumOrigin = helper.absolutePos(new BlockPos(8, 3, 2));
             Set<BlockPos> aquariumCells = placeAquarium(level, aquariumOrigin, fish, true);
@@ -240,8 +262,23 @@ public final class VenueFamilyGameTests {
                 "the aquarium card lists the required water: " + aquariumKeys);
             helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.evidence.fish"),
                 "the aquarium card lists the fish: " + aquariumKeys);
+            helper.assertTrue(SceneryField.source(aquariumSource).isEmpty(),
+                "the recognized aquarium publishes no scenery source until a road reaches it");
+            SceneryValue dryAquariumLocal = SceneryField.local(level.dimension(),
+                FacilityScenerySources.anchor(aquariumCells));
+            assertClose(helper, 0.0D, dryAquariumLocal.display(), "an unreached aquarium adds no scenery");
+            helper.assertTrue("0.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
+                "the aquarium card shows zero scenery without a road: "
+                    + argument(aquariumLines, "folkways.venue.card.scenery"));
+            BlockPos aquariumRoad = aquariumOrigin.offset(2, 0, 0);
+            level.setBlockAndUpdate(aquariumRoad.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(aquariumRoad, Blocks.AIR.defaultBlockState());
+            helper.assertTrue(RoadMarks.paint(level, colony,
+                    Set.of(new Cell(aquariumRoad.getX(), aquariumRoad.getZ())), false).applied(),
+                "marking a road column beside the aquarium applies");
+            aquariumLines = aquariumHeld.lines(level, Map.of());
             ScenerySource publishedAquarium = SceneryField.source(aquariumSource)
-                .orElseThrow(() -> new AssertionError("the recognized aquarium publishes a scenery source"));
+                .orElseThrow(() -> new AssertionError("the road-reachable aquarium publishes a scenery source"));
             assertClose(helper, 4.0D, publishedAquarium.score(),
                 "water and fish weigh two and their active traits add two");
             SceneryValue aquariumLocal = SceneryField.local(level.dimension(),
@@ -251,9 +288,9 @@ public final class VenueFamilyGameTests {
                 "the aquarium card shows its local scenery: "
                     + argument(aquariumLines, "folkways.venue.card.scenery"));
             helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
-                "the regional index counts both venues once");
+                "the regional index counts both reached venues once");
             assertClose(helper, 13.0D, SceneryField.region(level.dimension()).display(),
-                "the regional display adds both venues once");
+                "the regional display adds both reached venues once");
 
             BlockPos dryAt = helper.absolutePos(new BlockPos(13, 3, 6));
             level.setBlockAndUpdate(dryAt.below(), Blocks.STONE.defaultBlockState());
@@ -279,6 +316,8 @@ public final class VenueFamilyGameTests {
             if (fish != null) {
                 fish.discard();
             }
+            RoadMarks.forgetAll();
+            Roads.forget();
             ColonyFront.forget(colony.id());
             colony.raze();
             SceneryField.clear();
@@ -465,8 +504,17 @@ public final class VenueFamilyGameTests {
             HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id()).orElseThrow();
             held.lines(level, Map.of());
             ResourceLocation sourceId = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
+            helper.assertTrue(SceneryField.source(sourceId).isEmpty(),
+                "the unreached zoo publishes no source when its card is read");
+            BlockPos road = center.offset(2, 0, 0);
+            level.setBlockAndUpdate(road.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(road, Blocks.AIR.defaultBlockState());
+            helper.assertTrue(RoadMarks.paint(level, colony,
+                    Set.of(new Cell(road.getX(), road.getZ())), false).applied(),
+                "marking a road column beside the zoo applies");
+            held.lines(level, Map.of());
             helper.assertTrue(SceneryField.source(sourceId).isPresent(),
-                "the recognized zoo publishes its source when its card is read");
+                "the road-reached zoo publishes its source when its card is read");
             helper.assertTrue(front.erase(zoo.id()), "the venue zone is released");
             helper.assertTrue(colony.claim(zoo.id()).isEmpty(),
                 "the released venue zone is no longer held");
@@ -481,6 +529,8 @@ public final class VenueFamilyGameTests {
             if (cow != null) {
                 cow.discard();
             }
+            RoadMarks.forgetAll();
+            Roads.forget();
             ColonyFront.forget(colony.id());
             colony.raze();
             SceneryField.clear();

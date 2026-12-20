@@ -1,4 +1,5 @@
 load("folkways_vanilla:materials.star", "MASONRY", "offer")
+category = "logistics"
 
 detail = "bits"
 accepts = ["path", "zone"]

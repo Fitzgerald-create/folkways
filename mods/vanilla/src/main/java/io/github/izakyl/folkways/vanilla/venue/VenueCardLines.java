@@ -21,7 +21,7 @@ final class VenueCardLines {
     private VenueCardLines() {
     }
 
-    static List<Line> lines(VenueFamily family, VenueEvaluation evaluation, double localDisplay) {
+    static List<Line> lines(VenueFamily family, VenueEvaluation evaluation, double localDisplay, double roadShare) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.text(Component.translatable(family.name())));
         lines.addAll(exhibits(evaluation));
@@ -30,6 +30,9 @@ final class VenueCardLines {
         }
         lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
             String.format(Locale.ROOT, "%.1f", localDisplay))));
+        if (roadShare <= 0.0D) {
+            lines.add(Line.text(Component.translatable("folkways.venue.card.unreachable")));
+        }
         return List.copyOf(lines);
     }
 

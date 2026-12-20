@@ -1,4 +1,5 @@
 load("folkways_vanilla:materials.star", "FENCES", "MASONRY", "WALLS", "offer")
+category = "logistics"
 
 accepts = ["path"]
 way_limits = {"minimum": 6, "grade_run": 4, "landing": 12}

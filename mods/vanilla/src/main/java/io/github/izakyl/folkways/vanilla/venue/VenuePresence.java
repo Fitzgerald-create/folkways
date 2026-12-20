@@ -8,6 +8,8 @@ import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
+import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.scenery.api.SceneryAccess;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
 import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
@@ -53,33 +55,33 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
 
     @Override
     public List<Line> lines(Held held, ColonyView view) {
-        return held.zone().map(zone -> linesOf(view.level(), zone)).orElseGet(List::of);
+        return held.zone().map(zone -> linesOf(view.level(), held.colony(), zone)).orElseGet(List::of);
     }
 
-    private List<Line> linesOf(ServerLevel level, ZoneView zone) {
+    private List<Line> linesOf(ServerLevel level, Colony colony, ZoneView zone) {
         VenueFamily family = VenueFamilies.of(zone.delegation()).orElse(null);
         if (family == null || zone.cells().isEmpty()) {
             return List.of();
         }
-        Optional<VenueRead> read = read(level, zone, family);
+        Optional<VenueRead> read = read(level, colony, zone, family);
         if (read.isEmpty()) {
             return VenueCardLines.unloaded(family);
         }
         VenueRead got = read.get();
-        return VenueCardLines.lines(family, got.evaluation(), got.display());
+        return VenueCardLines.lines(family, got.evaluation(), got.display(), got.share());
     }
 
     @Override
     public FacilityDetail detail(Held held, ColonyView view) {
-        return held.zone().map(zone -> detailOf(view.level(), zone)).orElse(FacilityDetail.EMPTY);
+        return held.zone().map(zone -> detailOf(view.level(), held.colony(), zone)).orElse(FacilityDetail.EMPTY);
     }
 
-    private FacilityDetail detailOf(ServerLevel level, ZoneView zone) {
+    private FacilityDetail detailOf(ServerLevel level, Colony colony, ZoneView zone) {
         VenueFamily family = VenueFamilies.of(zone.delegation()).orElse(null);
         if (family == null || zone.cells().isEmpty()) {
             return FacilityDetail.EMPTY;
         }
-        Optional<VenueRead> read = read(level, zone, family);
+        Optional<VenueRead> read = read(level, colony, zone, family);
         if (read.isEmpty()) {
             return new FacilityDetail(Optional.empty(), Optional.empty(),
                 List.of(Line.text(Component.translatable("folkways.venue.card.unloaded"))), List.of());
@@ -89,10 +91,10 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
             VenueCardLines.exhibits(got.evaluation()), got.evaluation().traits().statuses());
     }
 
-    private record VenueRead(VenueEvaluation evaluation, double display) {
+    private record VenueRead(VenueEvaluation evaluation, double display, double share) {
     }
 
-    private Optional<VenueRead> read(ServerLevel level, ZoneView zone, VenueFamily family) {
+    private Optional<VenueRead> read(ServerLevel level, Colony colony, ZoneView zone, VenueFamily family) {
         Optional<VenueEvaluation> evaluated = surveys.evaluate(level, zone, family);
         if (evaluated.isEmpty()) {
             return Optional.empty();
@@ -100,13 +102,16 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
         VenueEvaluation evaluation = evaluated.get();
         BlockPos anchor = FacilityScenerySources.anchor(zone.cells());
         ResourceLocation sourceId = VenueScenerySources.sourceId(family.id(), zone.id());
-        if (VenueScenerySources.publish(family, zone.id(), level.dimension(), anchor, evaluation) == null) {
+        double share = SceneryAccess.share(level, colony, zone.id(), zone.cells());
+        double score = evaluation.recognized() ? evaluation.score() * share : 0.0D;
+        if (VenueScenerySources.publish(family.id(), family.tags(), zone.id(), level.dimension(), anchor,
+                score) == null) {
             published.remove(sourceId);
         } else {
             published.add(sourceId);
         }
         double display = SceneryField.local(level.dimension(), anchor).display();
-        return Optional.of(new VenueRead(evaluation, display));
+        return Optional.of(new VenueRead(evaluation, display, share));
     }
 
     void closed(Closing why) {
