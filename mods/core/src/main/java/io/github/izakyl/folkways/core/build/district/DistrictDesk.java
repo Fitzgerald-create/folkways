@@ -419,8 +419,10 @@ final class DistrictDesk {
             JsonObject view = new JsonObject();
             view.addProperty("id", district.id().toString());
             view.addProperty("kind", district.kind().toString());
-            DistrictKinds.find(district.kind()).ifPresent(kind ->
-                view.addProperty("layer", kind.layer().name().toLowerCase(Locale.ROOT)));
+            DistrictKinds.find(district.kind()).ifPresent(kind -> {
+                view.addProperty("layer", kind.layer().name().toLowerCase(Locale.ROOT));
+                addLotRule(view, player, colony, district, kind);
+            });
             view.addProperty("knobs", district.knobs().toString());
             JsonArray surfaces = new JsonArray();
             for (int coordinate : District.packSurfaces(district.cells())) {
@@ -490,6 +492,109 @@ final class DistrictDesk {
         reply.add("districts", districts);
         reply.add("roadMarks", roadMarks);
         return reply;
+    }
+
+    /**
+     * Adds what a kind that plans lots asks of its ground: the least lot size and street width, and when it planned
+     * no lot at all, the leading reason read from its floor: too small, too narrow or shallow for the least lot, or
+     * no side touching a road. Read on demand with the nearby list; nothing extra is stored.
+     */
+    private static void addLotRule(JsonObject view, ServerPlayer player, Colony colony, District district,
+            DistrictKind kind) {
+        if (kind.roles().isEmpty()) {
+            return;
+        }
+        DistrictPlanner.Parameters rule = kind.lots();
+        JsonObject limits = new JsonObject();
+        limits.addProperty("minWidth", rule.lotWidth().min());
+        limits.addProperty("maxWidth", rule.lotWidth().max());
+        limits.addProperty("minDepth", rule.lotDepth().min());
+        limits.addProperty("maxDepth", rule.lotDepth().max());
+        limits.addProperty("areaMin", rule.lotAreaMin());
+        limits.addProperty("streetWidth", rule.streetWidth());
+        view.add("lotRule", limits);
+        if (district.plan().lots().isEmpty()) {
+            Set<Cell> ground = district.floorCells();
+            view.addProperty("lotGap", lotGap(ground, kind, roadFrontage(player.serverLevel(), colony, ground)));
+        }
+    }
+
+    /** The leading reason a kind that plans lots planned none, from the district floor and its road frontage. */
+    static String lotGap(Set<Cell> ground, DistrictKind kind, boolean frontage) {
+        return lotGap(ground, kind.lots(), frontage);
+    }
+
+    /** The same reading against explicit lot parameters, so the rule can be checked without a loaded data pack. */
+    static String lotGap(Set<Cell> ground, DistrictPlanner.Parameters rule, boolean frontage) {
+        int minWidth = rule.lotWidth().min();
+        int minDepth = rule.lotDepth().min();
+        int least = Math.max(rule.lotAreaMin(), minWidth * minDepth);
+        if (ground.size() < least) {
+            return "area";
+        }
+        if (!fitsLot(ground, minWidth, minDepth) && !fitsLot(ground, minDepth, minWidth)) {
+            return "size";
+        }
+        return frontage ? "size" : "frontage";
+    }
+
+    private static boolean roadFrontage(ServerLevel level, Colony colony, Set<Cell> ground) {
+        Set<Cell> roads = Districts.roads(colony, level);
+        if (roads.isEmpty() || ground.isEmpty()) {
+            return false;
+        }
+        for (Cell cell : ground) {
+            if (roads.contains(cell)
+                    || roads.contains(new Cell(cell.x() + 1, cell.z()))
+                    || roads.contains(new Cell(cell.x() - 1, cell.z()))
+                    || roads.contains(new Cell(cell.x(), cell.z() + 1))
+                    || roads.contains(new Cell(cell.x(), cell.z() - 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether an axis-aligned rectangle of this width and depth lies wholly on the ground. */
+    private static boolean fitsLot(Set<Cell> ground, int width, int depth) {
+        if (ground.isEmpty()) {
+            return false;
+        }
+        int minX = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (Cell cell : ground) {
+            minX = Math.min(minX, cell.x());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        int wide = maxX - minX + 1;
+        int tall = maxZ - minZ + 1;
+        if (width > wide || depth > tall) {
+            return false;
+        }
+        int[][] prefix = new int[wide + 1][tall + 1];
+        for (Cell cell : ground) {
+            prefix[cell.x() - minX + 1][cell.z() - minZ + 1]++;
+        }
+        for (int x = 1; x <= wide; x++) {
+            for (int z = 1; z <= tall; z++) {
+                prefix[x][z] += prefix[x - 1][z] + prefix[x][z - 1] - prefix[x - 1][z - 1];
+            }
+        }
+        int want = width * depth;
+        for (int x = 0; x + width <= wide; x++) {
+            for (int z = 0; z + depth <= tall; z++) {
+                int sum = prefix[x + width][z + depth] - prefix[x][z + depth]
+                    - prefix[x + width][z] + prefix[x][z];
+                if (sum == want) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static JsonArray packed(Set<Cell> cells) {

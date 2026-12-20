@@ -16,6 +16,7 @@ import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
+import io.github.izakyl.folkways.core.scenery.api.SceneryAccess;
 import io.github.izakyl.folkways.core.testing.AsyncWait;
 import io.github.izakyl.folkways.core.testing.Cleanup;
 import java.util.List;
@@ -144,6 +145,12 @@ public final class ZooDistrictGameTests {
                         && text.component().getContents() instanceof TranslatableContents contents
                         && contents.getKey().equals("folkways.venue.zoo.name")),
                     "the zoo card shows the zoo venue lines");
+                helper.assertValueEqual(SceneryAccess.share(fixture.level, fixture.colony, id, zone.cells()), 1.0D,
+                    "the zoo behind its fence ring reaches the road beside it");
+                helper.assertTrue(lines.stream().noneMatch(line -> line instanceof Line.Text text
+                        && text.component().getContents() instanceof TranslatableContents contents
+                        && contents.getKey().equals("folkways.venue.card.unreachable")),
+                    "the fenced zoo beside a road is not reported as unreachable: " + lines);
                 Card card = facility.card();
                 helper.assertTrue(card.elements().stream().anyMatch(Card.Element.Lines.class::isInstance),
                     "the zoo card carries the unified lines element");

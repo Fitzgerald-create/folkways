@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.front.ui.screen;
 
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.IDataSource;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -46,6 +48,9 @@ final class FacilitiesPage implements Draw {
     private FacilityCatalog.Category filter;
     private final List<Button> filterButtons = new ArrayList<>();
     private final List<FacilityCatalog.Category> filterKinds = new ArrayList<>();
+    // The last detail request the client sent, as a sequence and facility id; the server opens what it names.
+    private String openRequest = "";
+    private int openSequence;
 
     private UIElement rootView;
     private UIElement table;
@@ -99,6 +104,11 @@ final class FacilitiesPage implements Draw {
         page.addSyncValue(DataBindingBuilder.tagS2C(() -> details.tag(player))
             .onSyncReceived(tag -> details.show(tag, player.registryAccess()))
             .build().getSyncValue());
+        // One page-level value carries which row was pressed: rows are rebuilt on the client from the listing, so
+        // their presses never go through a server event registered on the server's own element tree.
+        var opener = DataBindingBuilder.stringC2S(this::openRequested).build();
+        opener.setRemoteDataSource(IDataSource.of(ignored -> { }, () -> openRequest));
+        page.addSyncValue(opener.getSyncValue());
         return page;
     }
 
@@ -110,6 +120,24 @@ final class FacilitiesPage implements Draw {
     @Override
     public boolean titled() {
         return false;
+    }
+
+    /** Runs on the server when the client presses a row: shows that facility in the detail window. */
+    private void openRequested(String request) {
+        int split = request.indexOf(':');
+        if (split <= 0 || split + 1 >= request.length()) {
+            return;
+        }
+        try {
+            details.open(UUID.fromString(request.substring(split + 1)));
+        } catch (IllegalArgumentException malformed) {
+            // Not a facility request; leave whatever the detail window shows.
+        }
+    }
+
+    /** Runs on the client when a row is pressed: asks the server for that facility's details. */
+    private void choose(BookFacilities.Entry entry) {
+        openRequest = (++openSequence) + ":" + entry.id();
     }
 
     private void addFilter(UIElement strip, FacilityCatalog.Category category, String key) {
@@ -231,8 +259,7 @@ final class FacilitiesPage implements Draw {
             List<BookFacilities.Entry> entries = entriesOf(grouped, openGroup, openKind);
             if (entries != null) {
                 for (BookFacilities.Entry entry : entries) {
-                    subTable.addChildren(BookFacilities.row(listing.colony(), entry,
-                        target -> details.open(target.id())));
+                    subTable.addChildren(BookFacilities.row(listing.colony(), entry, this::choose));
                     any = true;
                 }
             }
@@ -242,8 +269,7 @@ final class FacilitiesPage implements Draw {
             for (List<BookFacilities.Entry> entries : ordered) {
                 if (openGroup == BookFacilities.Group.DISTRICTS || entries.size() == 1 || ordered.size() == 1) {
                     for (BookFacilities.Entry entry : entries) {
-                        subTable.addChildren(BookFacilities.row(listing.colony(), entry,
-                            target -> details.open(target.id())));
+                        subTable.addChildren(BookFacilities.row(listing.colony(), entry, this::choose));
                     }
                 } else {
                     subTable.addChildren(kindRow(openGroup, entries));

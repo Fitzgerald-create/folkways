@@ -337,10 +337,12 @@ public final class SurvivalCommissions implements Commissioning.Source {
         Pattern pattern = pattern(request).orElseThrow();
         var site = BuildContent.presenceIn(colony.service(BuildContent.ID, Object.class)).orElseThrow();
         Chosen chosen = settings(pattern, request.settings());
-        return Rounds.drawOnce(level, pattern, hint(request), chosen, request.facing())
+        Hint requested = hint(request);
+        return Rounds.drawOnce(level, pattern, requested, chosen, request.facing())
             .thenCompose(once -> once instanceof Rounds.Once.Drafted drafted
                 ? BuildPackets.raised(level, site, drafted.blueprint(), drafted.corner(), pattern.id().toString(),
-                    chosen.save(), request.facing(), drafted.marks(), Optional.of(player.getUUID()))
+                    chosen.save(), request.facing(), drafted.marks(), Optional.of(player.getUUID()),
+                    () -> false, () -> true, BuildPackets.route(requested))
                 : CompletableFuture.completedFuture(new Commissioning.Result(false,
                     ((Rounds.Once.Refused) once).why(), Optional.of("raise_failed"))));
     }

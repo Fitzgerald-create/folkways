@@ -10,10 +10,12 @@ import io.github.izakyl.folkways.vanilla.world.GeometryCache;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,6 +30,9 @@ import net.minecraft.world.phys.AABB;
  * counted only when a card or query asks for it. Nothing here runs on a tick or starts a scanner of its own.
  */
 final class LeisureSurveys {
+
+    /** How many blocks above a zone cell the evidence scan reaches, so what stands on the ground counts. */
+    private static final int ABOVE = 4;
 
     private final GeometryCache<UUID, Map<String, Integer>> blocks = new GeometryCache<>();
 
@@ -56,9 +61,20 @@ final class LeisureSurveys {
         blocks.close();
     }
 
+    /**
+     * The cells a zone's evidence is read from: its own layer and the blocks above each cell (torches, stairs,
+     * leaves and water sit on the ground, one or more blocks above the zone layer), never below it, where paths
+     * would count buried stone. With a margin the box is widened in every direction and raised the same way.
+     */
     private static List<BlockPos> scanCells(Set<BlockPos> cells, int margin) {
         if (margin <= 0) {
-            return List.copyOf(cells);
+            Set<BlockPos> scanned = new LinkedHashSet<>();
+            for (BlockPos cell : new TreeSet<>(cells)) {
+                for (int up = 0; up <= ABOVE; up++) {
+                    scanned.add(cell.above(up));
+                }
+            }
+            return List.copyOf(scanned);
         }
         int minX = Integer.MAX_VALUE;
         int minY = Integer.MAX_VALUE;
@@ -76,7 +92,7 @@ final class LeisureSurveys {
         }
         List<BlockPos> expanded = new ArrayList<>();
         for (BlockPos cell : BlockPos.betweenClosed(new BlockPos(minX - margin, minY - margin, minZ - margin),
-                new BlockPos(maxX + margin, maxY + margin, maxZ + margin))) {
+                new BlockPos(maxX + margin, maxY + margin + ABOVE, maxZ + margin))) {
             expanded.add(cell.immutable());
         }
         return expanded;

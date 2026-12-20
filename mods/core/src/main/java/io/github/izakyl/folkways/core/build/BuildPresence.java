@@ -303,6 +303,11 @@ public final class BuildPresence implements GhostSource {
 
     void raised(ServerLevel level, Blueprint blueprint, BlockPos anchor, String source, CompoundTag settings,
             Direction facing, Marks marks, Optional<UUID> playerId) {
+        raised(level, blueprint, anchor, source, settings, facing, marks, playerId, Optional.empty());
+    }
+
+    void raised(ServerLevel level, Blueprint blueprint, BlockPos anchor, String source, CompoundTag settings,
+            Direction facing, Marks marks, Optional<UUID> playerId, Optional<Hint.Path> route) {
         // Raising the same filed blueprint fulfills its original order; do not register a second building.
         Optional<BlueprintBuildOrder> filed = book.allBuildOrders().stream()
             .filter(order -> !cancelled.contains(order.id()) && order.anchor().equals(WorldPos.of(level, anchor))
@@ -320,7 +325,7 @@ public final class BuildPresence implements GhostSource {
         Building building = new Building(UUID.randomUUID(), source, DistrictDemolition.placed(settings, blueprint), siteName(""),
             WorldPos.of(level, anchor), facing,
             blueprint.blocks().stream().map(block -> anchor.offset(block.offset())).toList(),
-            marks.moved(anchor), level.getGameTime());
+            marks.moved(anchor), level.getGameTime(), route);
         spend("");
         Building completed = Buildings.completed(colony, building);
         HouseFreezes.remember(colony, completed.id(), settings);

@@ -112,7 +112,7 @@ final class DistrictCard implements Dock.Content {
         Object signature = List.of(plan.kind(), plan.realize(), plan.progress(), plan.cells().size(),
             plan.lots().stream().map(lot -> lot.role() + "/" + lot.state()).toList(),
             plan.subdistricts().stream().map(sub -> sub.group() + "/" + sub.area()).toList(),
-            ClientDistricts.acts(), creative(), plan.maintenance());
+            ClientDistricts.acts(), creative(), plan.maintenance(), plan.lotGap());
         if (!signature.equals(drawn)) {
             drawn = signature;
             holder.clearAllChildren();
@@ -135,6 +135,18 @@ final class DistrictCard implements Dock.Content {
         stack.addChildren(Rows.figure(plan.layer().title(), Component.translatable(KEY + "card.size",
             plan.cells().size(), plan.lots().size())));
         rows++;
+        if (plan.lots().isEmpty() && plan.lotRule().isPresent()) {
+            DistrictData.LotRule rule = plan.lotRule().get();
+            if (!plan.lotGap().isEmpty()) {
+                stack.addChildren(Rows.note(Component.translatable(KEY + "card.no_lots",
+                    Component.translatableWithFallback(KEY + "lot_gap." + plan.lotGap(),
+                        plan.lotGap().replace('_', ' ')))));
+                rows++;
+            }
+            stack.addChildren(Rows.note(Component.translatable(KEY + "card.lot_rule",
+                rule.minWidth(), rule.minDepth(), rule.streetWidth())));
+            rows++;
+        }
         if (!plan.subdistricts().isEmpty()) {
             stack.addChildren(Rows.figure(Component.translatable(KEY + "subdistrict.card"),
                 Component.translatable(KEY + "subdistrict.card.value", plan.subdistricts().size(),

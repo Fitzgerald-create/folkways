@@ -125,6 +125,20 @@ public final class VenueFamilyGameTests {
         return null;
     }
 
+    private static int evidenceCount(List<Line> lines, String ruleKey) {
+        for (Line line : lines) {
+            if (line instanceof Line.Text text
+                    && text.component().getContents() instanceof TranslatableContents translated
+                    && (translated.getKey().equals("folkways.venue.card.evidence_required")
+                        || translated.getKey().equals("folkways.venue.card.evidence"))
+                    && translated.getArgs().length >= 2 && translated.getArgs()[0] instanceof Component name
+                    && name.getContents() instanceof TranslatableContents rule && rule.getKey().equals(ruleKey)) {
+                return ((Number) translated.getArgs()[1]).intValue();
+            }
+        }
+        return -1;
+    }
+
     private static void assertClose(GameTestHelper helper, double expected, double actual, String message) {
         helper.assertTrue(Math.abs(expected - actual) <= 1.0E-9D,
             message + " (expected " + expected + ", got " + actual + ")");
@@ -477,6 +491,67 @@ public final class VenueFamilyGameTests {
                 "the aquarium card reads its own venue family: " + aquariumKeys);
             helper.assertTrue(aquariumKeys.stream().noneMatch(key -> key.startsWith("folkways.fishing.")),
                 "the aquarium card shows no fishery lines: " + aquariumKeys);
+            helper.succeed();
+        } finally {
+            if (cow != null) {
+                cow.discard();
+            }
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            SceneryField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void zooEvidenceCountsBlocksStandingAboveTheZoneLayer(GameTestHelper helper) {
+        SceneryField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        Mob cow = EntityType.COW.create(level);
+        try {
+            helper.assertTrue(cow != null, "the test animal is created");
+            ColonyFront front = ColonyFront.of(colony);
+            BlockPos center = helper.absolutePos(new BlockPos(4, 3, 4));
+            Set<BlockPos> cells = new LinkedHashSet<>();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos cell = center.offset(dx, 0, dz);
+                    level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(cell.above(), Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(cell.above(2), Blocks.AIR.defaultBlockState());
+                    cells.add(cell);
+                }
+            }
+            // Every piece of evidence stands one or two blocks above the zone layer; the layer itself stays air
+            // except the dirt under the water.
+            level.setBlockAndUpdate(center, Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(0, 1, 0), Blocks.WATER.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 1, -1), Blocks.OAK_LEAVES.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(1, 1, -1), Blocks.STONE_BRICKS.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 1, 1), Blocks.OAK_STAIRS.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(0, 2, 1), Blocks.LANTERN.defaultBlockState());
+            cow.setNoAi(true);
+            cow.moveTo(center.getX() + 0.5D, center.getY() + 1.0D, center.getZ() + 0.5D, 0.0F, 0.0F);
+            level.addFreshEntity(cow);
+            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, cells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the zoo zone is added"));
+            HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id()).orElseThrow();
+            List<Line> lines = held.lines(level, Map.of());
+            helper.assertTrue(keys(lines).contains("folkways.venue.card.recognized"),
+                "the zoo recognizes evidence standing above the zone layer: " + keys(lines));
+            helper.assertValueEqual(evidenceCount(lines, "folkways.venue.zoo.evidence.animals"), 1,
+                "the animal above the zone is counted");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.venue.zoo.evidence.plants"), 1,
+                "the leaves one layer above the zone are counted");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.venue.zoo.evidence.water"), 1,
+                "the water one layer above the zone is counted");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.venue.zoo.evidence.paths"), 1,
+                "the stone bricks one layer above the zone are counted");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.venue.zoo.evidence.seats"), 1,
+                "the stairs one layer above the zone are counted");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.venue.zoo.evidence.lights"), 1,
+                "the lantern two layers above the zone is counted");
             helper.succeed();
         } finally {
             if (cow != null) {

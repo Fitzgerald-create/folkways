@@ -265,6 +265,11 @@ public final class Overhead {
             selectedCard = null;
             return;
         }
+        // A drag or a paint still in flight keeps the camera where the pointer started, so the ray under the
+        // mouse does not jump between samples; the pending card focuses once the gesture has ended.
+        if (OverheadTools.selectedHandler().map(OverheadTools.Handler::blocksCameraFocus).orElse(false)) {
+            return;
+        }
         if (selectedCard != card || subject == null || focus == null) {
             double distance = focus == null ? eye.position().distanceTo(next) : eye.position().distanceTo(focus);
             focus = next;

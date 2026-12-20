@@ -466,6 +466,12 @@ final class DistrictTool implements OverheadTools.Handler {
     }
 
     @Override
+    public boolean blocksCameraFocus() {
+        return stroke != null || mark != null || roadMark != null || line != null || !route.isEmpty()
+            || sending || pending != null;
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != InputConstants.MOUSE_BUTTON_LEFT && button != InputConstants.MOUSE_BUTTON_RIGHT) {
             return false;

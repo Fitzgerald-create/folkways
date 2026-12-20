@@ -325,7 +325,7 @@ final class BookFacilities {
         return row(colony, entry, null);
     }
 
-    /** One facility on a page; a server handler replaces the client card-open press when the page asks for details. */
+    /** One facility on a page; a page handler replaces the client card-open press when the page asks for details. */
     static UIElement row(UUID colony, Entry entry, Consumer<Entry> serverOpen) {
         UIElement mark = new UIElement()
             .layout(layout -> layout.width(2).heightPercent(100).flexShrink(0))
@@ -352,10 +352,12 @@ final class BookFacilities {
                 : ChatFormatting.GRAY)));
         tip.add(Component.translatable(serverOpen == null ? "folkways.book.facilities.open"
             : "folkways.book.facilities.details").withStyle(ChatFormatting.GRAY));
+        // The press runs on the client for both: the page answers a detail request through its synced value,
+        // not through a per-row server event, since the rows are rebuilt from the listing after the page is built.
         if (serverOpen == null) {
             press.setOnClick(event -> BookCards.open(colony, entry.id()));
         } else {
-            press.setOnServerClick(event -> serverOpen.accept(entry));
+            press.setOnClick(event -> serverOpen.accept(entry));
         }
         press.style(style -> style.tooltips(tip.toArray(Component[]::new)));
         Tokens.name(press, "folkways.book.facility." + entry.id());

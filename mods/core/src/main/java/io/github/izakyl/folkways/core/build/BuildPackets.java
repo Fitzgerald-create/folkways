@@ -249,7 +249,7 @@ public final class BuildPackets {
         }
         if (raise) {
             raise(player, site.get(), prepared, anchor, source, maintenance(new CompoundTag(), autoDamageControl),
-                facing, Marks.EMPTY);
+                facing, Marks.EMPTY, Optional.empty());
             return;
         }
         Optional<BlueprintBuildOrder> filed;
@@ -329,7 +329,7 @@ public final class BuildPackets {
                 return;
             }
             raise(player, site, drafted.blueprint(), drafted.corner(), "pattern:" + pattern.id(),
-                maintenance(settings.save(), autoDamageControl), facing, drafted.marks());
+                maintenance(settings.save(), autoDamageControl), facing, drafted.marks(), route(hint));
         }));
     }
 
@@ -344,14 +344,19 @@ public final class BuildPackets {
                 CompoundTag saved = Chosen.defaults(pattern.knobs()).save();
                 HouseFreezes.stamp(saved, pattern, request, drafted.reports());
                 raise(player, site, drafted.blueprint(), drafted.corner(), "pattern:" + pattern.id(),
-                    maintenance(saved, autoDamageControl), facing, drafted.marks());
+                    maintenance(saved, autoDamageControl), facing, drafted.marks(), route(hint));
             }));
     }
 
+    /** The route a drawn piece keeps when its hint is a path, so roads stay walkable for the street crowd. */
+    static Optional<Hint.Path> route(Hint hint) {
+        return hint instanceof Hint.Path path ? Optional.of(path) : Optional.empty();
+    }
+
     private static void raise(ServerPlayer player, BuildPresence site, Blueprint blueprint, BlockPos anchor,
-            String source, CompoundTag settings, Direction facing, Marks marks) {
+            String source, CompoundTag settings, Direction facing, Marks marks, Optional<Hint.Path> route) {
         Rounds.logged(raised(player.serverLevel(), site, blueprint, anchor, source, settings, facing, marks,
-            Optional.of(player.getUUID())).thenAccept(result -> {
+            Optional.of(player.getUUID()), () -> false, () -> true, route).thenAccept(result -> {
             if (!player.isRemoved()) {
                 refuse(player, result.message());
             }
@@ -365,18 +370,27 @@ public final class BuildPackets {
     static CompletableFuture<Commissioning.Result> raised(ServerLevel level, BuildPresence site, Blueprint blueprint,
             BlockPos anchor, String source, CompoundTag settings, Direction facing, Marks marks,
             Optional<UUID> playerId) {
-        return raised(level, site, blueprint, anchor, source, settings, facing, marks, playerId, () -> false);
+        return raised(level, site, blueprint, anchor, source, settings, facing, marks, playerId, () -> false,
+            () -> true, Optional.empty());
     }
 
     static CompletableFuture<Commissioning.Result> raised(ServerLevel level, BuildPresence site, Blueprint blueprint,
             BlockPos anchor, String source, CompoundTag settings, Direction facing, Marks marks,
             Optional<UUID> playerId, BooleanSupplier paused) {
-        return raised(level, site, blueprint, anchor, source, settings, facing, marks, playerId, paused, () -> true);
+        return raised(level, site, blueprint, anchor, source, settings, facing, marks, playerId, paused,
+            () -> true, Optional.empty());
     }
 
     static CompletableFuture<Commissioning.Result> raised(ServerLevel level, BuildPresence site, Blueprint blueprint,
             BlockPos anchor, String source, CompoundTag settings, Direction facing, Marks marks,
             Optional<UUID> playerId, BooleanSupplier paused, BooleanSupplier wanted) {
+        return raised(level, site, blueprint, anchor, source, settings, facing, marks, playerId, paused, wanted,
+            Optional.empty());
+    }
+
+    static CompletableFuture<Commissioning.Result> raised(ServerLevel level, BuildPresence site, Blueprint blueprint,
+            BlockPos anchor, String source, CompoundTag settings, Direction facing, Marks marks,
+            Optional<UUID> playerId, BooleanSupplier paused, BooleanSupplier wanted, Optional<Hint.Path> route) {
         Blueprint confirmed;
         try {
             confirmed = blueprint.confirm(level);
@@ -401,7 +415,7 @@ public final class BuildPackets {
                 Joints.joiner().cost(level, between.from(), between.to())
                     .ifPresent(cost -> Joints.joiner().join(level, between.from(), between.to(), cost));
             }
-            site.raised(level, confirmed, anchor, source, settings, facing, marks, playerId);
+            site.raised(level, confirmed, anchor, source, settings, facing, marks, playerId, route);
             return new Commissioning.Result(true, Component.translatable("folkways.blueprint.raised",
                 confirmed.name()));
         });

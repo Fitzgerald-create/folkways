@@ -62,6 +62,14 @@ public final class OverheadTools {
             return false;
         }
 
+        /**
+         * Whether a pointer gesture is under way that the view must not move the camera under, such as a painted
+         * stroke still being dragged or sent; a selection card that appears meanwhile focuses only once it ends.
+         */
+        default boolean blocksCameraFocus() {
+            return false;
+        }
+
         default boolean mouseClicked(double mouseX, double mouseY, int button) {
             return false;
         }

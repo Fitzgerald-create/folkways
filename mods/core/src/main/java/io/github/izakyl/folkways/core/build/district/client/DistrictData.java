@@ -128,11 +128,15 @@ final class DistrictData {
         }
     }
 
+    /** The least lot a kind that plans lots asks of its ground, and the street width it lays. */
+    record LotRule(int minWidth, int maxWidth, int minDepth, int maxDepth, int areaMin, int streetWidth) {
+    }
+
     /** A district's plan as drawn: its cells when told, the lots and the roads through and out of it. */
     record Plan(Optional<UUID> id, ResourceLocation kind, Layer layer, CompoundTag knobs, Set<Long> cells,
             Set<SurfaceCell> surfaces, Set<SurfaceCell> excluded, List<Lot> lots, Set<Long> streets,
             Set<Long> connections, Set<Long> crossings, List<Subdistrict> subdistricts, String realize,
-            Optional<Progress> progress, List<Maintenance> maintenance) {
+            Optional<Progress> progress, List<Maintenance> maintenance, Optional<LotRule> lotRule, String lotGap) {
 
         boolean covers(int x, int z) {
             long cell = Cells.of(x, z);
@@ -286,11 +290,18 @@ final class DistrictData {
             subdistricts.add(new Subdistrict(integer(entry, "group", -1),
                 entry.has("manual") && entry.get("manual").getAsBoolean(), cells, Set.copyOf(covers)));
         }
+        Optional<LotRule> lotRule = Optional.empty();
+        if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {
+            JsonObject rule = view.getAsJsonObject("lotRule");
+            lotRule = Optional.of(new LotRule(integer(rule, "minWidth", 1), integer(rule, "maxWidth", 1),
+                integer(rule, "minDepth", 1), integer(rule, "maxDepth", 1), integer(rule, "areaMin", 1),
+                integer(rule, "streetWidth", 1)));
+        }
         return Optional.of(new Plan(id, kind, layer, knobs, cells(view.get("cells")),
             surfaceCells, surfaces(view.get("excluded")), List.copyOf(lots),
             cells(view.get("streets")), cells(view.get("connections")), cells(view.get("crossings")),
             List.copyOf(subdistricts), string(view, "realize", ""), progress(view.get("progress")),
-            List.copyOf(maintenance)));
+            List.copyOf(maintenance), lotRule, string(view, "lotGap", "")));
     }
 
     private static Optional<Lot> lotOf(JsonElement element) {

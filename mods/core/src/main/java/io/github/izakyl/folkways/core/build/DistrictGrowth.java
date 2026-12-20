@@ -1116,7 +1116,8 @@ public final class DistrictGrowth {
                         () -> BuildPresence.districtPaused(colony, district.id()),
                         () -> active && Districts.all(colony).stream().anyMatch(current ->
                             current.id().equals(district.id()) && current.cells().equals(district.cells())
-                                && current.plan().equals(district.plan()) && current.knobs().equals(district.knobs())))
+                                && current.plan().equals(district.plan()) && current.knobs().equals(district.knobs())),
+                        BuildPackets.route(hint))
                         .thenAccept(raised -> {
                             if (!raised.filed() && active) {
                                 failed(attempt, district, lotKey, "raise_failed");

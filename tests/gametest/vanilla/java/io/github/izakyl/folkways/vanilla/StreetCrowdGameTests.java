@@ -8,7 +8,9 @@ import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.Buildings;
 import io.github.izakyl.folkways.core.build.Building;
 import io.github.izakyl.folkways.core.build.Commissions;
+import io.github.izakyl.folkways.core.build.DistrictGrowth;
 import io.github.izakyl.folkways.core.build.Marks;
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.draft.Chosen;
 import io.github.izakyl.folkways.core.build.draft.Hint;
 import io.github.izakyl.folkways.core.build.draft.Pattern;
@@ -45,6 +47,7 @@ import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.netty.buffer.Unpooled;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -423,6 +426,99 @@ public final class StreetCrowdGameTests {
             && level.getBlockState(surface).equals(beforeSurface),
             "the old road plan and card write no blocks");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2000)
+    public static void printedDistrictRoadKeepsRouteAndStreetCrowdSeesWalkers(GameTestHelper helper) {
+        var fixture = new DistrictGrowthGameTests.Fixture(helper, 34, 8);
+        Cleanup.on(helper, () -> {
+            StreetCrowdPlans.forget();
+            fixture.close();
+        });
+        UUID roadId = UUID.randomUUID();
+        fixture.paint(roadId, "road", fixture.rect(2, 2, 28, 1), new CompoundTag(), "print");
+        helper.startSequence()
+            .thenWaitUntil(AsyncWait.until(helper, () -> !DistrictGrowth.generating(fixture.colony, roadId)
+                && !districtBuildings(fixture.colony, roadId).isEmpty(), "printed district road raised"))
+            .thenExecute(() -> {
+                List<Building> printed = districtBuildings(fixture.colony, roadId);
+                helper.assertTrue(!printed.isEmpty(), "the printed road district raised a road building");
+                for (Building building : printed) {
+                    helper.assertTrue(building.route().isPresent(),
+                        "a printed district road keeps its route: " + building.source());
+                }
+                Roads.forget();
+                StreetCrowdSettings configured = parse("""
+                    {"base_density": 1.0, "max_density": 1.0, "segment_length": 16, "footfall_enabled": false}
+                    """);
+                List<StreetCrowdPlan> plans = StreetCrowdPlans.plan(fixture.level, fixture.colony, configured,
+                    StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
+                    .filter(plan -> printed.stream().anyMatch(building -> building.id().equals(plan.owner())))
+                    .toList();
+                helper.assertTrue(!plans.isEmpty(), "the printed district road appears in the street crowd plan");
+                for (StreetCrowdPlan plan : plans) {
+                    helper.assertTrue(plan.resolvable(),
+                        "the printed district road is resolvable: " + plan.unresolvedReason());
+                    helper.assertFalse(plan.segments().isEmpty(),
+                        "the printed district road is cut into walker segments");
+                    helper.assertTrue(plan.segments().stream().allMatch(segment -> segment.target() > 0),
+                        "every printed span carries at least one walker: "
+                            + plan.segments().stream().map(StreetCrowdPlan.SegmentPlan::target).toList());
+                }
+                int walkers = plans.stream().flatMap(plan -> plan.segments().stream())
+                    .mapToInt(StreetCrowdPlan.SegmentPlan::target).sum();
+                helper.assertTrue(walkers > 0, "the printed district road carries walkers: " + walkers);
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 300)
+    public static void districtRoadWithoutRouteDerivesCentrelineForStreetCrowd(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(8, 2, 8)).atY(120);
+        Colony colony = Colonies.mint(level.getServer());
+        Cleanup.on(helper, () -> {
+            StreetCrowdPlans.forget();
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        });
+        UUID district = UUID.randomUUID();
+        CompoundTag settings = new CompoundTag();
+        settings.putString("district:id", district.toString());
+        List<BlockPos> surface = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            surface.add(base.east(i));
+        }
+        Building road = new Building(UUID.randomUUID(), "pattern:folkways_vanilla:road", settings,
+            "Old district road", WorldPos.of(level, base), Direction.NORTH, List.of(base),
+            new Marks(Map.of("part:surface", surface)), level.getGameTime());
+        Building recorded = Buildings.completed(colony, road);
+        helper.assertTrue(recorded.route().isEmpty(), "the saved district road has no route");
+
+        StreetCrowdSettings configured = parse("""
+            {"base_density": 1.0, "max_density": 1.0, "segment_length": 16, "footfall_enabled": false}
+            """);
+        StreetCrowdPlan plan = StreetCrowdPlans.plan(level, colony, configured,
+            StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
+            .filter(found -> found.owner().equals(recorded.id())).findFirst().orElseThrow();
+        helper.assertTrue(plan.resolvable(),
+            "a district road saved without a route derives its centreline from the surface: "
+                + plan.unresolvedReason());
+        helper.assertFalse(plan.segments().isEmpty(), "the derived centreline has segments");
+        helper.assertTrue(plan.segments().stream().noneMatch(segment -> segment.length() < 1.0D),
+            "the derived centreline is cut into spans, not single cells: "
+                + plan.segments().stream().map(StreetCrowdPlan.SegmentPlan::length).toList());
+        int walkers = plan.segments().stream().mapToInt(StreetCrowdPlan.SegmentPlan::target).sum();
+        helper.assertTrue(walkers > 0, "the derived centreline keeps the walkers: " + walkers);
+        helper.assertValueEqual(plan.policy(), StreetCrowdPolicy.NORMAL, "the derived district road keeps normal");
+        helper.succeed();
+    }
+
+    private static List<Building> districtBuildings(Colony colony, UUID districtId) {
+        String id = districtId.toString();
+        return Buildings.all(colony).stream()
+            .filter(building -> id.equals(building.settings().getString("district:id")))
+            .toList();
     }
 
     private static StreetCrowdPlan only(GameTestHelper helper, StreetCrowdPlans.Computed computed, UUID owner) {

@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.build;
 
 import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan;
+import io.github.izakyl.folkways.core.build.district.DistrictStrands;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.build.district.SurfaceRoads;
@@ -197,7 +198,15 @@ public final class Roads {
                     builder.cover.addAll(sampleCover(sample));
                 }
             } else if (!network) {
-                builder.unresolved("no_route");
+                // A district road whose building kept no route still wrote its surface columns: derive its
+                // centreline from those, on demand, so the street crowd sees a district road laid as printed
+                // pieces. A hand-drawn legacy road outside any district keeps its no_route verdict.
+                if (districtId != null) {
+                    derivedSegments(builder, surface, segmentLength);
+                }
+                if (builder.segments.isEmpty()) {
+                    builder.unresolved("no_route");
+                }
             }
         }
         List<District> districts = new ArrayList<>(Districts.all(colony));
@@ -387,6 +396,38 @@ public final class Roads {
      * Splits the parent-to-child streets into single-child chains. A branch ends a chain; the child starting each
      * branch is picked up in the second pass, so every edge is walked once.
      */
+    /**
+     * Derives a road's centreline from its written surface columns when no route was kept: the surface strip is
+     * thinned to its centre line exactly as a painted road band is (the same {@link DistrictStrands} corners the
+     * printing pass would have kept), sampled at the highest surface height of each corner. Nothing is stored; the
+     * result feeds the same segment and cover lists a kept route would.
+     */
+    private static void derivedSegments(Builder builder, Set<BlockPos> surface, int segmentLength) {
+        Map<DistrictPlan.Cell, Integer> heights = new LinkedHashMap<>();
+        for (BlockPos at : surface) {
+            heights.merge(new DistrictPlan.Cell(at.getX(), at.getZ()), at.getY(), Math::max);
+        }
+        for (DistrictStrands.Strand strand : DistrictStrands.of(new TreeSet<>(heights.keySet()))) {
+            List<DistrictPlan.Cell> turns = strand.points();
+            List<Vec3> sample = new ArrayList<>(Math.max(2, turns.size()));
+            if (turns.size() == 1) {
+                DistrictPlan.Cell only = turns.getFirst();
+                double y = heights.get(only) + 0.1D;
+                sample.add(new Vec3(only.x() + 0.25D, y, only.z() + 0.5D));
+                sample.add(new Vec3(only.x() + 0.75D, y, only.z() + 0.5D));
+            } else {
+                for (DistrictPlan.Cell turn : turns) {
+                    sample.add(new Vec3(turn.x() + 0.5D, heights.get(turn) + 0.1D, turn.z() + 0.5D));
+                }
+            }
+            if (sample.size() < 2) {
+                continue;
+            }
+            builder.segments.addAll(cut(sample, segmentLength));
+            builder.cover.addAll(sampleCover(sample));
+        }
+    }
+
     /**
      * Cuts a manual road mark into centreline segments: the marked columns are walked as four-neighbour chains,
      * roots and leftovers starting their own chain, and a single isolated column gets a short segment so the road
