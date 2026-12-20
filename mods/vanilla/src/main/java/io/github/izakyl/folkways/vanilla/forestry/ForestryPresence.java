@@ -540,7 +540,12 @@ public final class ForestryPresence implements HoldingKind {
     public List<Line> panelLines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(ForestryContent.FORESTRY))
             .map(zone -> FacilityPanel.keep(lines(held, view), key ->
-                FacilityPanel.cardKey("folkways.forestry", key)
+                FacilityPanel.cardKey("folkways.forestry", key,
+                    "folkways.forestry.card.why_harvest",
+                    "folkways.forestry.card.why_replant",
+                    "folkways.forestry.card.plan",
+                    "folkways.forestry.card.renew_on",
+                    "folkways.forestry.card.renew_off")
                     || key.equals("folkways.forestry.card.no_forester")
                     || key.equals("folkways.forestry.card.migrated_zone")))
             .orElseGet(List::of);

@@ -16,6 +16,8 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
+import io.github.izakyl.folkways.core.front.api.HoldingKind;
+import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
@@ -26,6 +28,9 @@ import io.github.izakyl.folkways.core.street.api.FacilityInfluences;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
 import io.github.izakyl.folkways.core.testing.AsyncWait;
 import io.github.izakyl.folkways.core.testing.Cleanup;
+import io.github.izakyl.folkways.core.world.api.WorldPos;
+import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
+import io.github.izakyl.folkways.vanilla.forestry.ForestryPresence;
 import io.github.izakyl.folkways.vanilla.leisure.LeisureContent;
 import io.github.izakyl.folkways.vanilla.venue.VenueContent;
 import io.netty.buffer.Unpooled;
@@ -33,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -42,6 +48,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -283,6 +291,94 @@ public final class PanelLeanGameTests {
             LeisureField.clear();
             SceneryField.clear();
         }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 200)
+    public static void forestryPanelKeepsPlanRenewalAndWorkLimitReasons(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(2, 1, 2));
+        ResourceLocation oak = ResourceLocation.withDefaultNamespace("oak_sapling");
+        Set<BlockPos> renewCells = new HashSet<>();
+        for (int z = 0; z < 2; z++) {
+            BlockPos ground = origin.offset(0, 0, z);
+            level.setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+            renewCells.add(ground);
+        }
+        BlockPos offGround = origin.offset(2, 0, 0);
+        level.setBlockAndUpdate(offGround, Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(offGround.above(), Blocks.AIR.defaultBlockState());
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+            ColonyZone renew = front.addZone(level, ForestryContent.FORESTRY, renewCells,
+                ColonySettings.empty()
+                    .with(ForestryContent.CROP, new ColonySettings.Value.Choice(oak))
+                    .with(ForestryContent.INTENSITY, new ColonySettings.Value.Count(100))
+                    .with(ForestryContent.RENEW, new ColonySettings.Value.Flag(true))).orElseThrow();
+            ColonyZone stopped = front.addZone(level, ForestryContent.FORESTRY, Set.of(offGround),
+                ColonySettings.empty()
+                    .with(ForestryContent.CROP, new ColonySettings.Value.Choice(oak))
+                    .with(ForestryContent.INTENSITY, new ColonySettings.Value.Count(0))
+                    .with(ForestryContent.RENEW, new ColonySettings.Value.Flag(false))).orElseThrow();
+            ForestryPresence presence = colony.service(ForestryContent.ID, ForestryPresence.class).orElseThrow();
+            presence.tick(level.getServer());
+            ZoneView renewView = front.zonesIn(level).stream().filter(zone -> zone.id().equals(renew.id()))
+                .findFirst().orElseThrow();
+            ZoneView stoppedView = front.zonesIn(level).stream().filter(zone -> zone.id().equals(stopped.id()))
+                .findFirst().orElseThrow();
+            HoldingKind.Held renewHeld = held(colony, level, renewView);
+            HoldingKind.Held stoppedHeld = held(colony, level, stoppedView);
+
+            List<String> rawKeys = keys(presence.lines(renewHeld, colony.view(level)));
+            helper.assertTrue(rawKeys.contains("folkways.forestry.card.stand")
+                && rawKeys.contains("folkways.forestry.card.work")
+                && rawKeys.contains("folkways.forestry.card.harvest_plan")
+                && rawKeys.contains("folkways.forestry.card.plan_progress")
+                && rawKeys.contains("folkways.forestry.card.atmosphere"),
+                "the raw forestry lines still carry the operation ledgers: " + rawKeys);
+
+            List<String> renewKeys = keys(presence.panelLines(renewHeld, colony.view(level)));
+            helper.assertTrue(renewKeys.contains("folkways.forestry.card.plan"),
+                "the forestry panel keeps its management plan: " + renewKeys);
+            helper.assertTrue(renewKeys.contains("folkways.forestry.card.renew_on"),
+                "the forestry panel keeps renewal on: " + renewKeys);
+            helper.assertTrue(renewKeys.contains("folkways.forestry.card.why_harvest")
+                && renewKeys.stream().anyMatch(key -> key.startsWith("folkways.forestry.reason.harvest.")),
+                "the forestry panel keeps why harvesting is stopped: " + renewKeys);
+            helper.assertTrue(renewKeys.contains("folkways.forestry.card.why_replant")
+                && renewKeys.stream().anyMatch(key -> key.startsWith("folkways.forestry.reason.replant.")),
+                "the forestry panel keeps why replanting is stopped: " + renewKeys);
+            helper.assertTrue(renewKeys.stream().noneMatch(key ->
+                    key.equals("folkways.forestry.card.stand")
+                        || key.equals("folkways.forestry.card.work")
+                        || key.equals("folkways.forestry.card.harvest_plan")
+                        || key.equals("folkways.forestry.card.standing_percent")
+                        || key.equals("folkways.forestry.card.health")
+                        || key.equals("folkways.forestry.card.plan_progress")
+                        || key.equals("folkways.forestry.card.current_work")
+                        || key.equals("folkways.forestry.card.atmosphere")),
+                "the forestry panel still drops output and operation ledgers: " + renewKeys);
+
+            List<String> stoppedKeys = keys(presence.panelLines(stoppedHeld, colony.view(level)));
+            helper.assertTrue(stoppedKeys.contains("folkways.forestry.card.plan")
+                && stoppedKeys.contains("folkways.forestry.card.renew_off")
+                && stoppedKeys.contains("folkways.forestry.card.why_harvest")
+                && stoppedKeys.contains("folkways.forestry.card.why_replant"),
+                "a stopped forest keeps its plan, renewal off and work limits: " + stoppedKeys);
+            helper.assertTrue(stoppedKeys.contains("folkways.forestry.reason.harvest.intensity_zero"),
+                "a zero intensity forest keeps its harvest explanation: " + stoppedKeys);
+            helper.succeed();
+        } finally {
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        }
+    }
+
+    private static HoldingKind.Held held(Colony colony, ServerLevel level, ZoneView zone) {
+        return new HoldingKind.Held(colony, zone.id(), zone.delegation(),
+            WorldPos.of(level, zone.cells().iterator().next()), Optional.of(zone), Optional.empty(),
+            ColonyFront.of(colony).drawn(zone.id()).orElseGet(ColonySettings::empty));
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
