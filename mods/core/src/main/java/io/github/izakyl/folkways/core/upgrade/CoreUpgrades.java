@@ -23,5 +23,6 @@ public final class CoreUpgrades {
         Upgrades.part("core/facility_memory", new V28_FacilityMemory());
         Upgrades.part("core/road_marks", new V30_RoadMarks());
         Upgrades.part("core/road_grades", new V31_RoadGrades());
+        Upgrades.part("core/profile_duty", new V32_ProfileDuty());
     }
 }

@@ -213,7 +213,8 @@ final class ScopeCards {
             return;
         }
         CardStatus status = ClientCards.status(scope.id).filter(told -> told.colony().equals(colony)).orElse(null);
-        if (status == scope.drawn) {
+        // Upstream holds a card still while its working hours are being dragged on the timeline.
+        if (status == scope.drawn || scope.view != null && scope.view.draggingHours()) {
             return;
         }
         scope.drawn = status;

@@ -195,6 +195,8 @@ public final class ParcelSettings implements Settings {
         return switch (declared) {
             case Schema.Setting.Flag flag -> Value.of(flag.byDefault());
             case Schema.Setting.Count count -> Value.of(count.byDefault());
+            // Working hours live on the colony scope alone, as upstream's own inspectors declare.
+            case Schema.Setting.Hours ignored -> throw new IllegalArgumentException("Colony-only setting");
             case Schema.Setting.Choice choice -> new Value.Text(choice.byDefault().toString());
             case Schema.Setting.Items items -> new Value.Items(items.byDefault());
         };
@@ -208,6 +210,7 @@ public final class ParcelSettings implements Settings {
             case Schema.Setting.Flag ignored -> held instanceof Value.Bool;
             case Schema.Setting.Count count -> held instanceof Value.Real set
                 && set.value() >= count.min() && set.value() <= count.max();
+            case Schema.Setting.Hours ignored -> throw new IllegalArgumentException("Colony-only setting");
             case Schema.Setting.Choice choice -> {
                 if (!(held instanceof Value.Text text)) {
                     yield false;
