@@ -28,7 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * The colony state of the scenic venues. It turns each held zoo or aquarium zone into one card whose lines carry
+ * The colony state of the zoo and aquarium venue families. It turns each held zone into one card whose lines carry
  * the family's evidence and local scenery value, and explicitly publishes a recognized venue as one M30 scenery
  * source. Production facilities never hold either delegation, so they are never read as venues; no production
  * output, facility grade, exclusive building style or tick scan is involved.

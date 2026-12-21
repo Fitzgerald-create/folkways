@@ -9,7 +9,7 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * One scenic venue family registered by the data-pack venue config. It names the world evidence the family reads,
+ * One venue family registered by the data-pack venue config. It names the world evidence the family reads,
  * the score weight each satisfied rule carries, the tags its scenery sources publish and its additive trait lines.
  * An unimplemented family is an explicit data slot only: it has no evidence rules, carries data-only traits and can
  * never be recognized or evaluated.

@@ -15,6 +15,7 @@ import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
+import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
@@ -58,9 +59,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * W70: facility panels show what a facility is for. A road keeps only its grade, influence and leads-to chips; a
- * worked facility keeps its grade, style, entries, gaps and blocked lines and drops output ledgers and day-to-day
- * operation details; a venue or leisure venue shows evidence, traits, scenery and leisure, never an operating state.
+ * W70/W71: facility panels show what a facility is for. A road keeps only its grade, influence and leads-to chips; a
+ * production facility keeps its grade, style, entries, gaps and blocked lines and drops output ledgers and day-to-day
+ * operation details; a leisure facility shows evidence, traits, scenery and leisure, never an operating state.
  */
 @EventBusSubscriber(modid = FolkwaysVanillaMod.ID, bus = EventBusSubscriber.Bus.MOD)
 @GameTestHolder(FolkwaysVanillaMod.ID)
@@ -165,9 +166,13 @@ public final class PanelLeanGameTests {
         knobs.putString("crop", "minecraft:carrots");
         District district = fixture.paint("farm", fixture.rect(1, 1, 8, 8), knobs);
         Operating farm = Operations.find(fixture.colony, district.id()).orElseThrow();
-        helper.assertValueEqual(farm.role(), Operating.Role.WORKED, "a farm is worked");
-        helper.assertTrue(farm.showsState(), "a worked facility keeps its operating state");
-        helper.assertTrue(farm.operatorAssignment(), "a worked field district assigns operators");
+        helper.assertValueEqual(farm.role(), Operating.Role.PRODUCTION, "a farm is production");
+        helper.assertTrue(farm.showsState(), "a production facility keeps its operating state");
+        helper.assertTrue(farm.operatorAssignment(), "a production field district assigns operators");
+        var farmCategories = FacilityCatalog.categories(farm);
+        helper.assertTrue(farmCategories.contains(FacilityCatalog.Category.PRODUCTION)
+                && !farmCategories.contains(FacilityCatalog.Category.LEISURE),
+            "a production facility with a scenery ledger stays production: " + farmCategories);
 
         List<Line> raw = farm.facility().lines(fixture.level, Map.of());
         List<String> rawKeys = keys(raw);
@@ -195,8 +200,8 @@ public final class PanelLeanGameTests {
         Cleanup.on(helper, fixture::close);
         District district = fixture.paint("residential", fixture.rect(1, 1, 8, 8));
         Operating residential = Operations.find(fixture.colony, district.id()).orElseThrow();
-        helper.assertValueEqual(residential.role(), Operating.Role.WORKED, "a residential district is worked");
-        helper.assertTrue(residential.showsState(), "a worked district keeps its operating state");
+        helper.assertValueEqual(residential.role(), Operating.Role.PRODUCTION, "a residential district is production");
+        helper.assertTrue(residential.showsState(), "a production district keeps its operating state");
         List<Line> raw = residential.facility().lines(fixture.level, Map.of());
         helper.assertTrue(keys(raw).contains("folkways.district.tool.status.lots"),
             "the raw lines only state the lot count: " + keys(raw));
@@ -219,24 +224,28 @@ public final class PanelLeanGameTests {
         Cleanup.on(helper, fixture::close);
         District zoo = fixture.paint("zoo", fixture.rect(1, 1, 8, 8));
         Operating venue = Operations.find(fixture.colony, zoo.id()).orElseThrow();
-        helper.assertValueEqual(venue.role(), Operating.Role.VENUE, "a zoo is a scenic venue");
-        helper.assertFalse(venue.showsState(), "a venue shows no idle, running or last-run state");
-        helper.assertFalse(venue.operatorAssignment(), "a venue is not worked by residents");
+        helper.assertValueEqual(venue.role(), Operating.Role.LEISURE, "a zoo is a leisure facility");
+        helper.assertFalse(venue.showsState(), "a leisure facility shows no idle, running or last-run state");
+        helper.assertFalse(venue.operatorAssignment(), "a leisure facility is not worked by residents");
+        var venueCategories = FacilityCatalog.categories(venue);
+        helper.assertTrue(venueCategories.contains(FacilityCatalog.Category.LEISURE)
+                && !venueCategories.contains(FacilityCatalog.Category.PRODUCTION),
+            "a zoo is listed as leisure, not production: " + venueCategories);
         List<Line> raw = venue.facility().lines(fixture.level, Map.of());
         helper.assertTrue(keys(raw).contains("folkways.district.tool.status.lots"),
             "the raw venue lines still carry the production lot count: " + keys(raw));
         List<Line> panel = venue.panelLines(fixture.level, Map.of());
         List<String> panelKeys = keys(panel);
         helper.assertTrue(panelKeys.contains("folkways.venue.zoo.name"),
-            "the venue panel keeps its family and evidence lines: " + panelKeys);
+            "the leisure zoo panel keeps its family and evidence lines: " + panelKeys);
         helper.assertFalse(panelKeys.contains("folkways.district.tool.status.lots"),
-            "the venue panel drops the lot count: " + panelKeys);
+            "the leisure zoo panel drops the lot count: " + panelKeys);
         helper.assertTrue(panelKeys.stream().noneMatch(key ->
                 key.startsWith("folkways.card.") || key.startsWith("folkways.district.card.no_lots")),
-            "the venue panel drops output ledgers and missing-lot gaps: " + panelKeys);
+            "the leisure zoo panel drops output ledgers and missing-lot gaps: " + panelKeys);
         CardStatus status = CardStatus.of(fixture.level.getServer(), fixture.colony, venue);
-        helper.assertFalse(status.showsState(), "the venue card status hides operating state");
-        assertNoOperatingSections(helper, status.card(), "a venue card");
+        helper.assertFalse(status.showsState(), "the leisure zoo card status hides operating state");
+        assertNoOperatingSections(helper, status.card(), "a leisure zoo card");
         helper.succeed();
     }
 

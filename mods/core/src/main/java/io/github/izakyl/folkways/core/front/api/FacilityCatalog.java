@@ -6,21 +6,20 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import io.github.izakyl.folkways.core.facility.api.Operating;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.ResourceLocation;
 
 /**
  * The data-driven categories the Operations facilities page filters by. A module registers the facility kinds it
  * already owns here; no kind is inferred from new gameplay data and registering one adds no facility, block or item.
- * Scenery venue families are recognized from the venue registry directly; areas come from the page's district and
- * zone records; a category with no registered source (leisure and networks in the first version) stays empty.
+ * Facility kinds are listed as production or leisure facilities; areas, networks and problems are filter views.
  */
 public final class FacilityCatalog {
 
     /** One filter category bit, used in the listing rows sent to the client. */
     public enum Category {
         PRODUCTION("production"),
-        SCENERY("scenery"),
         LEISURE("leisure"),
         AREAS("areas"),
         NETWORKS("networks"),
@@ -65,6 +64,25 @@ public final class FacilityCatalog {
         Objects.requireNonNull(kind, "kind");
         EnumSet<Category> held = REGISTERED.get(kind);
         return held == null ? EnumSet.noneOf(Category.class) : EnumSet.copyOf(held);
+    }
+
+    /**
+     * The categories of one facility instance. The kind's registration is the base; when the instance's current role
+     * differs from it (for example a future fishery or forestry upgraded from production to leisure), the instance's
+     * role decides which facility category it is listed under.
+     */
+    public static EnumSet<Category> categories(Operating facility) {
+        Objects.requireNonNull(facility, "facility");
+        EnumSet<Category> held = categories(facility.kind());
+        Operating.Role role = facility.role();
+        if (role == Operating.Role.LEISURE) {
+            held.remove(Category.PRODUCTION);
+            held.add(Category.LEISURE);
+        } else if (role == Operating.Role.PRODUCTION && held.contains(Category.LEISURE)) {
+            held.remove(Category.LEISURE);
+            held.add(Category.PRODUCTION);
+        }
+        return held;
     }
 
     /** Every kind registered under a category, sorted by id so callers get a stable order. */

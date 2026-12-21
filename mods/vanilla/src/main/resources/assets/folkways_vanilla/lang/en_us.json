@@ -1394,7 +1394,7 @@
   "folkways.venue.aquarium.evidence.paths": "Paths",
   "folkways.venue.aquarium.evidence.seats": "Seating",
   "folkways.venue.aquarium.evidence.lights": "Lights",
-  "folkways.venue.card.recognized": "Recognized scenic venue",
+  "folkways.venue.card.recognized": "Recognized leisure facility",
   "folkways.venue.card.unrecognized": "Not recognized: missing %s",
   "folkways.venue.card.unloaded": "World evidence not loaded yet",
   "folkways.venue.card.evidence": "%s: %s/%s",

@@ -5,6 +5,7 @@ import io.github.izakyl.folkways.core.extension.api.Declaring;
 import io.github.izakyl.folkways.core.front.api.Category;
 import io.github.izakyl.folkways.core.front.api.Delegation;
 import io.github.izakyl.folkways.core.front.api.Enrollment;
+import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.Registering;
 import io.github.izakyl.folkways.core.front.api.Schema;
@@ -15,9 +16,10 @@ import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Registers the first scenic venue families on the same colony holding, zone and card model the production
- * facilities use. Venues add no block, item, entity or container, carry no production profile and no facility
- * grade: a held zone is only a venue instance whose card reads its family's world evidence config.
+ * Registers the zoo and aquarium families on the same colony holding, zone and card model the production
+ * facilities use; they are listed as leisure facilities in the operations catalog. They add no block, item, entity
+ * or container, carry no production profile and no facility grade: a held zone is only a family instance whose card
+ * reads its family's world evidence config.
  */
 public final class VenueContent {
 
@@ -53,6 +55,9 @@ public final class VenueContent {
             new Delegation(AQUARIUM, new Shape.Volume(cap()),
                 ResourceLocation.withDefaultNamespace("tropical_fish_bucket")).in(Category.CONSTRUCTION)),
             Schema.none()));
+        for (ResourceLocation family : FAMILIES) {
+            FacilityCatalog.register(family, FacilityCatalog.Category.LEISURE);
+        }
     }
 
     private static Optional<HoldingKind> kind(Colony colony) {

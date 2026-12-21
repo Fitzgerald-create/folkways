@@ -25,29 +25,35 @@ public interface Operating {
 
     /** What a facility is for, which decides what its panels show. */
     enum Role {
-        /** Worked by residents for output: grade, style, entries and gaps stay, output ledgers are left out. */
-        WORKED,
+        /** Production facility worked by residents: grade, style, entries and gaps stay, output ledgers are left out. */
+        PRODUCTION,
         /** A road: only its grade, the facilities it leads to and its influence on nearby facilities. */
         ROAD,
-        /** A scenic venue: its evidence, traits and scenery, never an operating state or workers. */
-        VENUE,
-        /** A leisure venue: its evidence, traits, leisure and scenery, never an operating state or workers. */
+        /** A leisure facility: its evidence, traits, leisure and scenery, never an operating state or workers. */
         LEISURE
     }
 
-    /** What its panels treat it as; derived kinds override this for venues, leisure venues and roads. */
+    /** What its panels treat it as; derived kinds override this for leisure facilities and roads. */
     default Role role() {
-        return Role.WORKED;
+        return Role.PRODUCTION;
     }
 
-    /** Whether residents are assigned to it; venues and roads are not worked. */
+    /**
+     * The role this facility instance has when its own current state changes it, such as a fishery or forestry
+     * upgraded from production to leisure later. Empty leaves the role to its kind; no upgrade rule is implemented yet.
+     */
+    default Optional<Role> roleState() {
+        return Optional.empty();
+    }
+
+    /** Whether residents are assigned to it; leisure facilities and roads are not worked. */
     default boolean operatorAssignment() {
-        return role() == Role.WORKED;
+        return role() == Role.PRODUCTION;
     }
 
     /** Whether its card and detail show an operating state such as running, last run or idle. */
     default boolean showsState() {
-        return role() == Role.WORKED;
+        return role() == Role.PRODUCTION;
     }
 
     /**

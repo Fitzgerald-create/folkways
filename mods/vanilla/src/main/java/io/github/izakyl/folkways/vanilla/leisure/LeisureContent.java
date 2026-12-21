@@ -18,7 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Registers the shipped leisure venue families (restaurant, public tavern, tea house/cafe, theatre/music stage,
  * bathhouse/hot spring and fairground/amusement fair) on the same colony holding, zone and card model the production
- * facilities and scenic venues use. Leisure venues add no block, item, entity or container, carry no production
+ * facilities and venue families use. Leisure venues add no block, item, entity or container, carry no production
  * profile and no facility grade, and are registered in W59's Operations catalog as leisure facilities. Their IDs and
  * names stay distinct from Kaleidoscope Tavern/Cookery and from residential leisure rooms. Every threshold stays in
  * the family's data file; no service, dining, stock or tick behaviour is registered here.

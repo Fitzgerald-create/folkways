@@ -1394,7 +1394,7 @@
   "folkways.venue.aquarium.evidence.paths": "路径",
   "folkways.venue.aquarium.evidence.seats": "座椅",
   "folkways.venue.aquarium.evidence.lights": "灯具",
-  "folkways.venue.card.recognized": "已识别为景观场馆",
+  "folkways.venue.card.recognized": "已识别为休闲设施",
   "folkways.venue.card.unrecognized": "未识别：缺少%s",
   "folkways.venue.card.unloaded": "尚未加载世界证据",
   "folkways.venue.card.evidence": "%s：%s/%s",

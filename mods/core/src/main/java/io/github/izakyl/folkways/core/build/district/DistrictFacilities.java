@@ -164,7 +164,7 @@ public final class DistrictFacilities {
             if (roadDistrict()) {
                 return Operating.Role.ROAD;
             }
-            return FacilityPanel.roleOf(kind());
+            return held.map(HeldFacilities.Held::role).orElseGet(() -> FacilityPanel.roleOf(kind()));
         }
 
         /** Whether this district is a road district: a road registered under it, or a right of way drawn as one. */
@@ -178,7 +178,7 @@ public final class DistrictFacilities {
 
         @Override
         public boolean operatorAssignment() {
-            return fieldKind && role() == Operating.Role.WORKED;
+            return fieldKind && role() == Operating.Role.PRODUCTION;
         }
 
         @Override
@@ -338,7 +338,7 @@ public final class DistrictFacilities {
             List<Line> lines = new ArrayList<>();
             held.ifPresent(zone -> lines.addAll(zone.panelLines(level, readings)));
             subdistrictLine(level).ifPresent(lines::add);
-            if (role == Operating.Role.WORKED) {
+            if (role == Operating.Role.PRODUCTION) {
                 DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
                 if (kind == null || !kind.roles().isEmpty()) {
                     if (district.plan().lots().isEmpty() && kind != null) {

@@ -165,14 +165,12 @@ public final class LeisureVenueGameTests {
             "restaurant and public tavern keep distinct display names");
         helper.assertTrue(VenueFamilies.of(LeisureContent.RESTAURANT).isEmpty()
                 && VenueFamilies.of(LeisureContent.PUBLIC_TAVERN).isEmpty(),
-            "leisure venue families are not scenic venue families");
+            "leisure venue families are not venue families");
 
         for (ResourceLocation kind : LeisureContent.FAMILIES) {
             var categories = FacilityCatalog.categories(kind);
             helper.assertTrue(categories.contains(FacilityCatalog.Category.LEISURE),
                 "leisure family " + kind + " is listed in the leisure category: " + categories);
-            helper.assertTrue(!categories.contains(FacilityCatalog.Category.SCENERY),
-                "leisure family " + kind + " is not registered as scenery: " + categories);
             helper.assertTrue(!categories.contains(FacilityCatalog.Category.PRODUCTION),
                 "leisure family " + kind + " is not registered as production: " + categories);
         }
@@ -183,7 +181,7 @@ public final class LeisureVenueGameTests {
         }
         helper.assertTrue(LeisureFamilies.of(VenueContent.ZOO).isEmpty()
                 && LeisureFamilies.of(VenueContent.AQUARIUM).isEmpty(),
-            "scenic venues are not leisure families");
+            "zoo and aquarium remain venue families until the family merge");
         helper.succeed();
     }
 

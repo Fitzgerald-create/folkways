@@ -25,25 +25,27 @@ import net.minecraft.server.level.ServerLevel;
 
 /**
  * What facility panels show: a road tells only how it functions (its grade, the facilities it reaches and what it
- * influences), while worked facilities keep their grade, style, entries and gaps and drop output ledgers and
+ * influences), while production facilities keep their grade, style, entries and gaps and drop output ledgers and
  * day-to-day operation details. Raw card lines stay as they were for tests and debug reads; panels read here.
  */
 public final class FacilityPanel {
     private FacilityPanel() {
     }
 
-    /** What a facility kind is for: worked, road, scenic venue or leisure venue. */
+    /** What a facility kind is for by default: production, road or leisure facility. */
     public static Operating.Role roleOf(ResourceLocation kind) {
         if (BuildContent.ID.equals(kind)) {
             return Operating.Role.ROAD;
         }
-        if (VenueFamilies.of(kind).isPresent()) {
-            return Operating.Role.VENUE;
-        }
-        if (LeisureFamilies.of(kind).isPresent()) {
+        if (VenueFamilies.of(kind).isPresent() || LeisureFamilies.of(kind).isPresent()) {
             return Operating.Role.LEISURE;
         }
-        return Operating.Role.WORKED;
+        return Operating.Role.PRODUCTION;
+    }
+
+    /** What one facility instance is for right now, read from its own current state before its kind's default. */
+    public static Operating.Role roleOf(Operating facility) {
+        return facility.role();
     }
 
     /** The translation key of a component, when it is a plain translatable one. */

@@ -157,7 +157,7 @@ public final class HeldFacilities {
 
         @Override
         public Operating.Role role() {
-            return FacilityPanel.roleOf(kind());
+            return roleState().orElseGet(() -> FacilityPanel.roleOf(kind()));
         }
 
         @Override

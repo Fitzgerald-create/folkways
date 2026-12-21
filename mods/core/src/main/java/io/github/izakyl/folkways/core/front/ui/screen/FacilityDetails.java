@@ -33,11 +33,9 @@ import io.github.izakyl.folkways.core.front.engine.colony.Residents;
 import io.github.izakyl.folkways.core.resident.api.Resident;
 import io.github.izakyl.folkways.core.resident.api.ResidentKind;
 import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
-import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
-import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import io.github.izakyl.folkways.core.world.api.Realm;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.netty.buffer.Unpooled;
@@ -200,10 +198,10 @@ final class FacilityDetails {
         tag.putString("role", role.name().toLowerCase(Locale.ROOT));
         tag.putString("status", status);
         invalidReason.ifPresent(reason -> tag.put("statusReason", Pages.text(access, reason)));
-        if (role != Operating.Role.WORKED && loaded == null) {
+        if (role != Operating.Role.PRODUCTION && loaded == null) {
             problems.add(Line.text(Component.translatable("folkways.facility_detail.unloaded")));
         }
-        if (role == Operating.Role.VENUE || role == Operating.Role.LEISURE) {
+        if (role == Operating.Role.LEISURE) {
             for (Line line : lines) {
                 if (line instanceof Line.Text text && FacilityPanel.key(text.component())
                         .filter(key -> key.equals("folkways.venue.card.unreachable")).isPresent()) {
@@ -213,8 +211,7 @@ final class FacilityDetails {
         }
         tag.putByteArray("problems", encode(problems, access));
 
-        boolean venue = role == Operating.Role.VENUE;
-        boolean leisureVenue = role == Operating.Role.LEISURE;
+        boolean leisure = role == Operating.Role.LEISURE;
         FacilityDetail extra = FacilityDetail.EMPTY;
         HeldFacilities.Held held = operating instanceof HeldFacilities.Held direct ? direct
             : operating instanceof DistrictFacilities.DistrictFacility district
@@ -233,10 +230,8 @@ final class FacilityDetails {
 
         if ("unloaded".equals(status)) {
             tag.putString("operationsMode", "unloaded");
-        } else if (venue) {
-            tag.putString("operationsMode", "venue");
-        } else if (leisureVenue) {
-            tag.putString("operationsMode", "leisure_venue");
+        } else if (leisure) {
+            tag.putString("operationsMode", "leisure");
         } else {
             tag.putString("operationsMode", "lines");
             tag.putByteArray("operations", encode(lines, access));
@@ -493,8 +488,8 @@ final class FacilityDetails {
                 Line.Tone.NEUTRAL));
         }
         String role = data.getString("role");
-        boolean worked = role.isEmpty() || "worked".equals(role);
-        if (worked) {
+        boolean production = role.isEmpty() || "production".equals(role);
+        if (production) {
             Line.Tone statusTone = switch (status) {
                 case "running", "ready" -> Line.Tone.GOOD;
                 case "blocked" -> Line.Tone.BAD;
@@ -516,7 +511,7 @@ final class FacilityDetails {
             addLines(problems, CardLines.WARN);
         }
 
-        if (worked) {
+        if (production) {
             section("operations");
             if ("unloaded".equals(status)) {
                 content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.unloaded")));

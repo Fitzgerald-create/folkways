@@ -232,15 +232,12 @@ final class BookFacilities {
         Group group = Group.of(operating);
         boolean trouble = invalid || blocked.isPresent();
         return new Entry(operating.id(), operating.title(), operating.icon().orElse(FACILITY), kind, kindName,
-            group, line, trouble, at, categories(kind, group, trouble));
+            group, line, trouble, at, categories(operating, group, trouble));
     }
 
-    /** The filter bits a row matches: registered kind categories, venue scenery, area records and current trouble. */
-    private static int categories(ResourceLocation kind, Group group, boolean trouble) {
-        EnumSet<FacilityCatalog.Category> categories = FacilityCatalog.categories(kind);
-        if (VenueFamilies.of(kind).isPresent()) {
-            categories.add(FacilityCatalog.Category.SCENERY);
-        }
+    /** The filter bits a row matches: the instance's categories, area records and current trouble. */
+    private static int categories(Operating operating, Group group, boolean trouble) {
+        EnumSet<FacilityCatalog.Category> categories = FacilityCatalog.categories(operating);
         if (group == Group.ZONES || group == Group.ROUTES || group == Group.DISTRICTS) {
             categories.add(FacilityCatalog.Category.AREAS);
         }

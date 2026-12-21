@@ -20,7 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * Loads the reloadable scenic venue families from {@code data/<namespace>/folkways/venue/<name>.json}. Every
+ * Loads the reloadable venue families from {@code data/<namespace>/folkways/venue/<name>.json}. Every
  * threshold, evidence list, tag and score weight lives in the data file; the code only supplies neutral parsing
  * defaults (no scan margin, no tags, no evidence). Invalid files are skipped and reported as diagnostics.
  */

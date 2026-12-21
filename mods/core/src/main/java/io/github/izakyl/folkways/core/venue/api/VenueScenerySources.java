@@ -12,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
 /**
- * Explicitly publishes a recognized scenic venue on the unified M30 scenery read layer. A venue is never merged
+ * Explicitly publishes a recognized venue family on the unified M30 scenery read layer. A venue is never merged
  * automatically with a production facility source: it uses its own family and stable source id, and publishing the
  * same venue again replaces its one source instead of adding a second contribution.
  */

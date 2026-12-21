@@ -190,8 +190,7 @@ public final class LeisureMoreFamiliesGameTests {
                 "leisure family " + kind + " has its own display name: " + family.name());
             helper.assertTrue(FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.LEISURE),
                 "leisure family " + kind + " is listed as leisure: " + FacilityCatalog.categories(kind));
-            helper.assertTrue(!FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.SCENERY)
-                    && !FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.PRODUCTION),
+            helper.assertTrue(!FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.PRODUCTION),
                 "leisure family " + kind + " is neither scenery nor production: "
                     + FacilityCatalog.categories(kind));
             helper.assertTrue(LeisureServices.all().isEmpty() && LeisureServices.of(kind).isEmpty(),
@@ -212,7 +211,7 @@ public final class LeisureMoreFamiliesGameTests {
         for (ResourceLocation kind : ADDED) {
             LeisureVenueFamily family = LeisureFamilies.required(kind);
             helper.assertTrue(VenueFamilies.of(kind).isEmpty(),
-                "leisure family " + kind + " is not a scenic venue family");
+                "leisure family " + kind + " is not a venue family");
             helper.assertTrue(family.evidence().stream().anyMatch(VenueEvidenceRule::required),
                 "new leisure family " + kind + " declares a required evidence rule in data");
             helper.assertTrue(!family.evidence().isEmpty(),

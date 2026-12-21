@@ -1394,7 +1394,7 @@
   "folkways.venue.aquarium.evidence.paths": "路徑",
   "folkways.venue.aquarium.evidence.seats": "座椅",
   "folkways.venue.aquarium.evidence.lights": "燈具",
-  "folkways.venue.card.recognized": "已識別為景觀場館",
+  "folkways.venue.card.recognized": "已識別為休閒設施",
   "folkways.venue.card.unrecognized": "未識別：缺少%s",
   "folkways.venue.card.unloaded": "尚未載入世界證據",
   "folkways.venue.card.evidence": "%s：%s/%s",
