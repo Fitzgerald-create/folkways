@@ -29,7 +29,7 @@ public record Crew(List<Hand> hands) {
                        List<Licence> licences, List<ItemStack> tools, Optional<UUID> holding,
                        List<ItemStack> cargo, ToolPolicy toolRules, PackSpace space, boolean personalOnly,
                        Operators.Permissions operators, ResidentAssignments assignments,
-                       FacilityWorkPolicies facilityPolicies) {
+                       FacilityWorkPolicies facilityPolicies, boolean workTime) {
 
         public Hand {
             licences = List.copyOf(licences);
@@ -37,6 +37,19 @@ public record Crew(List<Hand> hands) {
             cargo = cargo.stream().map(ItemStack::copy).toList();
             assignments = assignments == null ? ResidentAssignments.EMPTY : assignments;
             facilityPolicies = facilityPolicies == null ? FacilityWorkPolicies.empty() : facilityPolicies;
+        }
+
+        /**
+         * A hand read without an answer from the resident's schedule: free to work, as before. Only the reader
+         * that knows the day and the resident passes {@link #workTime()}.
+         */
+        public Hand(Resident who, WorldPos at, int packCells, int packCapacity, double pace,
+                    List<Licence> licences, List<ItemStack> tools, Optional<UUID> holding,
+                    List<ItemStack> cargo, ToolPolicy toolRules, PackSpace space, boolean personalOnly,
+                    Operators.Permissions operators, ResidentAssignments assignments,
+                    FacilityWorkPolicies facilityPolicies) {
+            this(who, at, packCells, packCapacity, pace, licences, tools, holding, cargo, toolRules, space,
+                personalOnly, operators, assignments, facilityPolicies, true);
         }
 
         public Hand(Resident who, WorldPos at, int packCells, int packCapacity, double pace,

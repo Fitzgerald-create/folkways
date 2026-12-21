@@ -286,6 +286,27 @@ public final class WorkAssignmentTest {
         assertFalse(new FacilityWorkPolicies(Map.of()).save().contains("facilities"));
     }
 
+    // Acceptance 17: the schedule is a time gate outside the resolver, so every state keeps the admission
+    // result it had.
+    @Test
+    public void everyStateKeepsItsAdmissionResult() {
+        assertEquals(4, AssignmentState.values().length);
+        assertEquals(AssignmentState.NORMAL, AssignmentState.DEFAULT);
+        for (AssignmentState state : AssignmentState.values()) {
+            ResidentAssignments assignments = ResidentAssignments.of(Map.of(LOW, state));
+            assertEquals("state " + state.key() + " on its own facility",
+                state == AssignmentState.IGNORE, WorkAssignmentResolver.refuses(assignments, Optional.of(LOW)));
+            assertEquals("state " + state.key() + " on a facility it was never given",
+                state == AssignmentState.EXCLUSIVE,
+                WorkAssignmentResolver.refuses(assignments, Optional.of(HIGH)));
+        }
+        ResidentAssignments exclusive = ResidentAssignments.of(Map.of(LOW, AssignmentState.EXCLUSIVE));
+        assertEquals(Optional.of(LOW), exclusive.exclusive());
+        assertTrue(WorkAssignmentResolver.refuses(exclusive, Optional.empty()));
+        assertEquals(1, WorkAssignmentSettings.defaults().dedicatedResidentLimit());
+        assertEquals(1, WorkAssignmentSettings.defaults().priorityTierSteps());
+    }
+
     @Test
     public void exclusiveBindingComesOnlyFromResidentExclusiveState() {
         assertEquals(Optional.empty(), ExclusiveBinding.of(LOW, ResidentAssignments.EMPTY));

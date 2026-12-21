@@ -23,6 +23,7 @@ import io.github.izakyl.folkways.core.plan.internal.Crew;
 import io.github.izakyl.folkways.core.plan.internal.Known;
 import io.github.izakyl.folkways.core.plan.internal.Situation;
 import io.github.izakyl.folkways.core.plan.internal.Stock;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.core.plan.internal.StorageTransport;
 import io.github.izakyl.folkways.core.transport.api.TransportSnapshot;
 import io.github.izakyl.folkways.core.transport.api.TransportTravel;
@@ -76,7 +77,8 @@ final class Survey {
         return one.who().routeKind().equals(other.who().routeKind())
             && one.at().realm().equals(other.at().realm()) && one.packCells() == other.packCells()
             && one.packCapacity() == other.packCapacity() && one.pace() == other.pace()
-            && one.personalOnly() == other.personalOnly() && one.operators().equals(other.operators())
+            && one.personalOnly() == other.personalOnly() && one.workTime() == other.workTime()
+            && one.operators().equals(other.operators())
             && one.assignments().equals(other.assignments()) && one.facilityPolicies().equals(other.facilityPolicies())
             && one.licences().equals(other.licences()) && sameStacks(one.tools(), other.tools())
             && sameStacks(one.cargo(), other.cargo()) && one.toolRules().equals(other.toolRules());
@@ -188,6 +190,10 @@ final class Survey {
             if (cached != null && !cached.at().realm().equals(WorldSpaces.at(body.mob()).realm())) {
                 handsOf.add(body.id());
             }
+            // A slot boundary can take a hand out of work without touching anything else about it.
+            if (cached != null && cached.workTime() != workTime(colony, level, body)) {
+                handsOf.add(body.id());
+            }
             // A setting can request missing clothing without changing the pack or native armor slots yet.
             // Re-read that hand so Kits can publish or withdraw its real clothing delivery.
             if (cached != null && !Equipment.wanted(colony.works(), body).equals(equipmentRead.get(body.id()))) {
@@ -266,7 +272,7 @@ final class Survey {
                     continue;
                 }
                 handsOf.remove(resident);
-                answered |= readHand(colony, present.get(resident), resident, operators,
+                answered |= readHand(colony, level, present.get(resident), resident, operators,
                     assignments.forResident(resident), facilityPolicies, seen, cargoChanged);
             }
         } finally {
@@ -366,7 +372,12 @@ final class Survey {
         stands = around.done();
     }
 
-    private boolean readHand(ColonyData colony, Body body, UUID resident, Operators operators,
+    /** Whether the resident's schedule leaves them free to take work at this moment of the day. */
+    private static boolean workTime(ColonyData colony, ServerLevel level, Body body) {
+        return body == null || ScheduleGate.workTime(colony.works(), level, body.resident());
+    }
+
+    private boolean readHand(ColonyData colony, ServerLevel level, Body body, UUID resident, Operators operators,
             ResidentAssignments assignments, FacilityWorkPolicies facilityPolicies,
             BiConsumer<Body, Boolean> seen, Consumer<UUID> cargoChanged) {
         if (body != null && reserved.contains(resident)) {
@@ -405,7 +416,7 @@ final class Survey {
             tools,
             Optional.empty(),
             kit.cargoIn(contents), KitRules.snapshot(colony.works()), space, personalOnly.contains(resident),
-                operators.permissions(resident), assignments, facilityPolicies));
+                operators.permissions(resident), assignments, facilityPolicies, workTime(colony, level, body)));
         Crew.Hand current = hands.get(resident);
         if (had != null && !current.cargo().isEmpty() && !sameStacks(had.cargo(), current.cargo())) {
             cargoChanged.accept(resident);
