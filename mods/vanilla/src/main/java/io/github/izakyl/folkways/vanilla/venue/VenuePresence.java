@@ -4,14 +4,14 @@ import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.colony.api.ClaimRelease;
 import io.github.izakyl.folkways.core.colony.api.Closing;
+import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
-import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.scenery.api.SceneryAccess;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
 import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
 import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import io.github.izakyl.folkways.core.venue.api.VenueFamily;
@@ -21,7 +21,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -29,8 +28,9 @@ import net.minecraft.server.level.ServerLevel;
 
 /**
  * The colony state of the zoo and aquarium venue families. It turns each held zone into one card whose lines carry
- * the family's evidence and local scenery value, and explicitly publishes a recognized venue as one M30 scenery
- * source. Production facilities never hold either delegation, so they are never read as venues; no production
+ * the family's evidence and local scenery value, and explicitly publishes a recognized venue's per-metric scores on
+ * the unified facility metric field (base evidence to LEISURE, scenery traits to SCENERY with access scaling only
+ * SCENERY). Production facilities never hold either delegation, so they are never read as venues; no production
  * output, facility grade, exclusive building style or tick scan is involved.
  */
 final class VenuePresence implements HoldingKind, Claim.Watch {
@@ -47,8 +47,8 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
 
     @Override
     public void released(Claim holding, ClaimRelease why) {
-        ResourceLocation sourceId = ScenerySource.facilityId(holding.owner(), holding.id());
-        SceneryField.remove(sourceId);
+        ResourceLocation sourceId = VenueScenerySources.sourceId(holding.owner(), holding.id());
+        VenueScenerySources.remove(holding.owner(), holding.id());
         published.remove(sourceId);
         surveys.remove(holding.id());
     }
@@ -103,20 +103,18 @@ final class VenuePresence implements HoldingKind, Claim.Watch {
         BlockPos anchor = FacilityScenerySources.anchor(zone.cells());
         ResourceLocation sourceId = VenueScenerySources.sourceId(family.id(), zone.id());
         double share = SceneryAccess.share(level, colony, zone.id(), zone.cells());
-        double score = evaluation.recognized() ? evaluation.score() * share : 0.0D;
-        if (VenueScenerySources.publish(family.id(), family.tags(), zone.id(), level.dimension(), anchor,
-                score) == null) {
+        if (VenueScenerySources.publish(family, zone.id(), level.dimension(), anchor, evaluation, share) == null) {
             published.remove(sourceId);
         } else {
             published.add(sourceId);
         }
-        double display = SceneryField.local(level.dimension(), anchor).display();
+        double display = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), anchor).display();
         return Optional.of(new VenueRead(evaluation, display, share));
     }
 
     void closed(Closing why) {
         for (ResourceLocation sourceId : List.copyOf(published)) {
-            SceneryField.remove(sourceId);
+            FacilityMetricField.remove(sourceId);
         }
         published.clear();
         surveys.close();

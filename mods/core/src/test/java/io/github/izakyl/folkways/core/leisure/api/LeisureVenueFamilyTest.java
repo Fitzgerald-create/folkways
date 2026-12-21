@@ -9,9 +9,10 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonParser;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
@@ -57,12 +58,10 @@ public final class LeisureVenueFamilyTest {
 
     @After
     public void reset() {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
         LeisureFamilies.reload(manager(Map.of()));
         VenueFamilies.reload(manager(Map.of()));
-        LeisureSettings.reload(manager(Map.of()));
-        ScenerySettings.reload(manager(Map.of()));
+        FacilityMetricSettings.reload(manager(Map.of()));
     }
 
     private static String restaurantJson(ResourceLocation id, boolean scenerySource) {
@@ -192,41 +191,48 @@ public final class LeisureVenueFamilyTest {
         LeisureEvaluation evaluation = LeisureEvaluation.evaluate(family, Map.of("seats", 1, "kitchen", 1));
         UUID venue = UUID.randomUUID();
         ResourceLocation venueSourceId = LeisureVenueSources.sourceId(RESTAURANT_ID, venue);
-        assertTrue(LeisureField.source(venueSourceId).isEmpty());
+        assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, venueSourceId).isEmpty());
 
-        LeisureSource first = LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, evaluation);
+        FacilityMetricSource first = LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, evaluation);
         assertNotNull(first);
         assertEquals(RESTAURANT_ID, first.family());
         assertEquals(family.tags(), first.tags());
-        assertEquals(1, LeisureField.sources().size());
-        assertEquals(3.0D, LeisureField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
-        assertTrue("leisure publication is not scenery", SceneryField.sources().isEmpty());
-        assertEquals(0.0D, SceneryField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
+        assertEquals(3.0D, first.score(FacilityMetric.LEISURE), 0.0D);
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.LEISURE).size());
+        assertEquals(3.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
+        assertTrue("leisure publication is not scenery",
+            FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
+        assertEquals(0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, OVERWORLD, ANCHOR), 1.0E-9D);
 
         // Republishing the same venue id replaces its one source instead of adding a second contribution.
         LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, evaluation);
-        assertEquals(1, LeisureField.sources().size());
-        assertEquals(3.0D, LeisureField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.LEISURE).size());
+        assertEquals(3.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
 
-        // Only an explicit scenery registration adds a separate M30 source, with its own stable id and clamped score.
-        ScenerySource explicit = VenueScenerySources.publish(family.id(), family.tags(), venue, OVERWORLD, ANCHOR,
-            evaluation.score());
+        // Only an explicit scenery registration adds a separate SCENERY entry, with its own stable id and clamped score.
+        FacilityMetricSource explicit = VenueScenerySources.publish(family.id(), family.tags(), venue, OVERWORLD,
+            ANCHOR, Map.of(FacilityMetric.SCENERY, evaluation.score()));
         assertNotNull(explicit);
         assertEquals(RESTAURANT_ID, explicit.family());
-        assertEquals(1, SceneryField.sources().size());
-        double cap = FacilityEffects.settings().sceneryCap();
-        double expected = Math.min(3.0D, cap) / cap * ScenerySettings.current().displayScale();
-        assertEquals(expected, SceneryField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
-        assertEquals(3.0D, LeisureField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
-        assertEquals(1, LeisureField.sources().size());
+        assertEquals(3.0D, explicit.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.SCENERY).size());
+        double cap = FacilityMetricSettings.current().ceiling(FacilityMetric.SCENERY);
+        double expected = Math.min(3.0D, cap) / cap * FacilityMetricSettings.current().displayScale();
+        assertEquals(expected, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, OVERWORLD, ANCHOR),
+            1.0E-9D);
+        assertEquals(3.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.LEISURE).size());
 
-        VenueScenerySources.publish(family.id(), family.tags(), venue, OVERWORLD, ANCHOR, evaluation.score());
-        assertEquals(1, SceneryField.sources().size());
-        assertEquals(expected, SceneryField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
+        VenueScenerySources.publish(family.id(), family.tags(), venue, OVERWORLD, ANCHOR,
+            Map.of(FacilityMetric.SCENERY, evaluation.score()));
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.SCENERY).size());
+        assertEquals(expected, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, OVERWORLD, ANCHOR),
+            1.0E-9D);
 
         LeisureEvaluation unrecognized = LeisureEvaluation.evaluate(family, Map.of("kitchen", 1));
         assertNull(LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, unrecognized));
-        assertTrue(LeisureField.sources().isEmpty());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
     }
 
 
@@ -342,7 +348,7 @@ public final class LeisureVenueFamilyTest {
     }
 
     @Test
-    public void unrecognizedLeisureVenueScoresZeroAndTraitEffectsStayOutOfScenery() {
+    public void unrecognizedLeisureVenuePublishesNothingAndSceneryTraitsGoToSceneryMetric() {
         LeisureVenueFamily family = parse(RESTAURANT_ID, traitedRestaurantJson(RESTAURANT_ID));
         // No required seating: traits still evaluate, but the venue is unrecognized and scores zero.
         LeisureEvaluation unrecognized = LeisureEvaluation.evaluate(family, Map.of("kitchen", 2));
@@ -351,16 +357,33 @@ public final class LeisureVenueFamilyTest {
         assertEquals(3, unrecognized.traits().active().size());
         UUID venue = UUID.randomUUID();
         assertNull(LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, unrecognized));
-        assertTrue(LeisureField.sources().isEmpty());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
 
-        // A trait's scenery effect never leaks into the leisure score; only the leisure key counts.
+        // A trait's scenery effect goes only to SCENERY; the evaluation score and LEISURE never include it.
         LeisureEvaluation recognized = LeisureEvaluation.evaluate(family, Map.of("seats", 2, "kitchen", 2));
         assertEquals(5.0D, recognized.traits().effect(TraitEffects.LEISURE), 0.0D);
+        assertEquals(5.0D, recognized.traits().effect(TraitEffects.SCENERY), 0.0D);
         assertEquals(8.0D, recognized.score(), 0.0D);
-        assertNotNull(LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, recognized));
-        assertTrue("leisure traits never publish scenery", SceneryField.sources().isEmpty());
-        assertEquals(0.0D, SceneryField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
-        assertEquals(8.0D, LeisureField.localDisplay(OVERWORLD, ANCHOR), 1.0E-9D);
+        FacilityMetricSource published = LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, recognized);
+        assertNotNull(published);
+        assertEquals(8.0D, published.score(FacilityMetric.LEISURE), 0.0D);
+        assertEquals(5.0D, published.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(8.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
+        double cap = FacilityMetricSettings.current().ceiling(FacilityMetric.SCENERY);
+        double expectedScenery = Math.min(5.0D, cap) / cap * FacilityMetricSettings.current().displayScale();
+        assertEquals(expectedScenery, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, OVERWORLD, ANCHOR),
+            1.0E-9D);
+
+        // The access share scales only SCENERY; LEISURE keeps its full value.
+        FacilityMetricSource shared = LeisureVenueSources.publish(family, venue, OVERWORLD, ANCHOR, recognized, 0.5D);
+        assertNotNull(shared);
+        assertEquals(8.0D, shared.score(FacilityMetric.LEISURE), 0.0D);
+        assertEquals(2.5D, shared.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(8.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
+        double expectedHalf = Math.min(2.5D, cap) / cap * FacilityMetricSettings.current().displayScale();
+        assertEquals(expectedHalf, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, OVERWORLD, ANCHOR),
+            1.0E-9D);
     }
 
     @Test

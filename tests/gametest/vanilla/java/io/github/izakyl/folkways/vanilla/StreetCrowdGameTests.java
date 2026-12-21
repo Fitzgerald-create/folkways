@@ -30,9 +30,10 @@ import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.net.StreetCrowdPacket;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
-import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
 import io.github.izakyl.folkways.core.street.api.FootfallSource;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
@@ -66,6 +67,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
@@ -333,13 +335,21 @@ public final class StreetCrowdGameTests {
             buffer.release();
         }
 
-        ScenerySource scenery = new ScenerySource(SCENERY,
-            ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "street_crowd_test_family"), Set.of(),
-            5.0D, level.dimension(), base.east(6));
-        SceneryField.register(scenery);
+        ResourceLocation sceneryFamily =
+            ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "street_crowd_test_family");
+        FacilityMetricSource scenery = new FacilityMetricSource(SCENERY, sceneryFamily, Set.of(),
+            FacilityMetric.SCENERY, 5.0D, level.dimension(), base.east(6));
+        FacilityMetricField.register(FacilityMetric.SCENERY, scenery);
+        FacilityMetricField.register(FacilityMetric.LEISURE, new FacilityMetricSource(SCENERY, sceneryFamily,
+            Set.of(), FacilityMetric.LEISURE, 9.0D, level.dimension(), base.east(6)));
         try {
-            SceneryValue readingBefore = SceneryField.local(level.dimension(), base.east(6));
-            int sourcesBefore = SceneryField.sources().size();
+            FacilityMetricValue readingBefore = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
+                base.east(6));
+            int sourcesBefore = FacilityMetricField.sources(FacilityMetric.SCENERY).size();
+            double streetDirect = StreetScenerySource.shared().value(level, Vec3.atCenterOf(base.east(6)),
+                Vec3.atCenterOf(base.east(6)), 1);
+            helper.assertTrue(Math.abs(streetDirect - readingBefore.value()) < 1.0E-9D,
+                "the shared street scenery source reads the SCENERY metric and ignores the LEISURE entry");
             StreetCrowdSettings scenerySettings = parse("""
                 {"base_density": 0.5, "max_density": 1.0, "scenery_weight": 1.0, "segment_length": 16,
                  "footfall_enabled": false}
@@ -353,12 +363,13 @@ public final class StreetCrowdGameTests {
             double expected = Math.max(0.0D, Math.min(1.0D, 0.5D * (1.0D + segment.scenery())));
             helper.assertTrue(Math.abs(segment.density() - expected) < 1.0E-6D,
                 "the segment density applies the documented scenery formula");
-            helper.assertTrue(SceneryField.local(level.dimension(), base.east(6)).equals(readingBefore),
-                "planning reads the scenery field without changing its value");
-            helper.assertValueEqual(SceneryField.sources().size(), sourcesBefore,
+            helper.assertTrue(FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), base.east(6))
+                    .equals(readingBefore),
+                "planning reads the SCENERY metric without changing its value");
+            helper.assertValueEqual(FacilityMetricField.sources(FacilityMetric.SCENERY).size(), sourcesBefore,
                 "planning never registers scenery sources");
         } finally {
-            SceneryField.remove(SCENERY);
+            FacilityMetricField.remove(SCENERY);
         }
 
         helper.assertValueEqual(Buildings.all(colony).size(), buildingsBefore, "planning and policy changes build nothing");

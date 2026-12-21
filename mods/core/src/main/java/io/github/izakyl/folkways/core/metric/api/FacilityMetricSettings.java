@@ -1,10 +1,12 @@
-package io.github.izakyl.folkways.core.scenery.api;
+package io.github.izakyl.folkways.core.metric.api;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -14,14 +16,17 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * Loads the reloadable scenery tuning file {@code data/<namespace>/folkways/scenery/config.json}. Every threshold,
- * radius and weight the read layer uses lives here; the shipped defaults are the most conservative neutral values
- * (no assumed influence radius, one local source, no diversity bonus, only the strongest source per family).
+ * Loads the single reloadable metric tuning file {@code data/<namespace>/folkways/metric/config.json}. The shared
+ * thresholds, radius, weights and display scale live here once, with optional per-metric ceilings under
+ * {@code ceilings}. The shipped defaults are the most conservative neutral values (no assumed influence radius, one
+ * local source, no diversity bonus, only the strongest source per family, and the existing 0-100 display and leisure
+ * ceiling conventions). When no scenery ceiling is configured the scenery metric keeps following the configured W11
+ * facility effect scenery cap, so production scenery values are unchanged.
  */
-public record ScenerySettings(double localRadius, int localTopN, double distanceExponent, double repeatDecay,
-        double diversityWeight, double displayScale) {
+public record FacilityMetricSettings(double localRadius, int localTopN, double distanceExponent, double repeatDecay,
+        double diversityWeight, double displayScale, Map<FacilityMetric, Double> ceilings) {
 
-    public static final String FOLDER = "folkways/scenery";
+    public static final String FOLDER = "folkways/metric";
     public static final String CONFIG_ID = "config";
     public static final int SCHEMA_VERSION = 1;
 
@@ -31,9 +36,10 @@ public record ScenerySettings(double localRadius, int localTopN, double distance
     public static final double DEFAULT_REPEAT_DECAY = 0.0D;
     public static final double DEFAULT_DIVERSITY_WEIGHT = 0.0D;
     public static final double DEFAULT_DISPLAY_SCALE = 100.0D;
+    public static final double DEFAULT_LEISURE_CEILING = 100.0D;
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "local_radius", "local_top_n",
-        "distance_exponent", "repeat_decay", "diversity_weight", "display_scale");
+        "distance_exponent", "repeat_decay", "diversity_weight", "display_scale", "ceilings");
 
     /** A file the last reload skipped. */
     public record Diagnostic(String source, String code, String message) {
@@ -44,10 +50,10 @@ public record ScenerySettings(double localRadius, int localTopN, double distance
         }
     }
 
-    private static volatile ScenerySettings current = defaults();
+    private static volatile FacilityMetricSettings current = defaults();
     private static volatile List<Diagnostic> diagnostics = List.of();
 
-    public ScenerySettings {
+    public FacilityMetricSettings {
         if (!Double.isFinite(localRadius) || localRadius < 0.0D) {
             throw new IllegalArgumentException("local_radius must be a non-negative finite number: " + localRadius);
         }
@@ -68,15 +74,27 @@ public record ScenerySettings(double localRadius, int localTopN, double distance
         if (!Double.isFinite(displayScale) || displayScale < 0.0D) {
             throw new IllegalArgumentException("display_scale must be a non-negative finite number: " + displayScale);
         }
+        Objects.requireNonNull(ceilings, "ceilings");
+        Map<FacilityMetric, Double> checked = new LinkedHashMap<>();
+        for (Map.Entry<FacilityMetric, Double> entry : ceilings.entrySet()) {
+            FacilityMetric metric = Objects.requireNonNull(entry.getKey(), "metric");
+            Double ceiling = entry.getValue();
+            if (ceiling == null || !Double.isFinite(ceiling) || ceiling <= 0.0D) {
+                throw new IllegalArgumentException(metric.id() + " ceiling must be a positive finite number: "
+                    + ceiling);
+            }
+            checked.put(metric, ceiling);
+        }
+        ceilings = Map.copyOf(checked);
     }
 
     /** The conservative defaults used when no valid config file has loaded. */
-    public static ScenerySettings defaults() {
-        return new ScenerySettings(DEFAULT_LOCAL_RADIUS, DEFAULT_LOCAL_TOP_N, DEFAULT_DISTANCE_EXPONENT,
-            DEFAULT_REPEAT_DECAY, DEFAULT_DIVERSITY_WEIGHT, DEFAULT_DISPLAY_SCALE);
+    public static FacilityMetricSettings defaults() {
+        return new FacilityMetricSettings(DEFAULT_LOCAL_RADIUS, DEFAULT_LOCAL_TOP_N, DEFAULT_DISTANCE_EXPONENT,
+            DEFAULT_REPEAT_DECAY, DEFAULT_DIVERSITY_WEIGHT, DEFAULT_DISPLAY_SCALE, Map.of());
     }
 
-    public static ScenerySettings current() {
+    public static FacilityMetricSettings current() {
         return current;
     }
 
@@ -84,10 +102,25 @@ public record ScenerySettings(double localRadius, int localTopN, double distance
         return diagnostics;
     }
 
-    /** Replaces the active settings from the data-pack config and drops cached scenery values. */
+    /**
+     * The configured ceiling of one metric. An explicit {@code ceilings} entry wins; otherwise leisure uses the
+     * existing 100 convention and scenery keeps following {@link FacilityEffects#settings()}'s configured scenery cap.
+     */
+    public double ceiling(FacilityMetric metric) {
+        Objects.requireNonNull(metric, "metric");
+        Double configured = ceilings.get(metric);
+        if (configured != null) {
+            return configured;
+        }
+        return metric == FacilityMetric.SCENERY
+            ? FacilityEffects.settings().sceneryCap()
+            : DEFAULT_LEISURE_CEILING;
+    }
+
+    /** Replaces the active settings from the data-pack config and drops every cached metric reading. */
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
-        ScenerySettings loaded = defaults();
+        FacilityMetricSettings loaded = defaults();
         List<Diagnostic> issues = new ArrayList<>();
         String suffix = "/" + CONFIG_ID + ".json";
         Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> files = new TreeMap<>();
@@ -97,22 +130,22 @@ public record ScenerySettings(double localRadius, int localTopN, double distance
             try (var reader = entry.getValue().openAsReader()) {
                 JsonElement root = JsonParser.parseReader(reader);
                 if (!root.isJsonObject()) {
-                    throw new IllegalArgumentException("scenery config must be a JSON object");
+                    throw new IllegalArgumentException("metric config must be a JSON object");
                 }
                 loaded = parse(entry.getKey().toString(), root.getAsJsonObject());
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
-                issues.add(new Diagnostic(entry.getKey().toString(), "invalid_scenery_config", message));
-                LogUtils.getLogger().warn("Invalid scenery config {}: {}", entry.getKey(), message);
+                issues.add(new Diagnostic(entry.getKey().toString(), "invalid_metric_config", message));
+                LogUtils.getLogger().warn("Invalid metric config {}: {}", entry.getKey(), message);
             }
         }
         current = loaded;
         diagnostics = List.copyOf(issues);
-        SceneryField.invalidate();
+        FacilityMetricField.invalidate();
     }
 
     /** Parses one config object; omitted fields keep their conservative default. */
-    public static ScenerySettings parse(String source, JsonObject json) {
+    public static FacilityMetricSettings parse(String source, JsonObject json) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(json, "json");
         for (String key : json.keySet()) {
@@ -124,13 +157,43 @@ public record ScenerySettings(double localRadius, int localTopN, double distance
                 != SCHEMA_VERSION) {
             throw new IllegalArgumentException(source + " supports schema_version " + SCHEMA_VERSION + " only");
         }
-        return new ScenerySettings(
+        return new FacilityMetricSettings(
             number(json, "local_radius", DEFAULT_LOCAL_RADIUS, source),
             integer(json, "local_top_n", DEFAULT_LOCAL_TOP_N, source),
             number(json, "distance_exponent", DEFAULT_DISTANCE_EXPONENT, source),
             number(json, "repeat_decay", DEFAULT_REPEAT_DECAY, source),
             number(json, "diversity_weight", DEFAULT_DIVERSITY_WEIGHT, source),
-            number(json, "display_scale", DEFAULT_DISPLAY_SCALE, source));
+            number(json, "display_scale", DEFAULT_DISPLAY_SCALE, source),
+            ceilings(json, source));
+    }
+
+    private static Map<FacilityMetric, Double> ceilings(JsonObject json, String source) {
+        if (!json.has("ceilings")) {
+            return Map.of();
+        }
+        JsonElement element = json.get("ceilings");
+        if (!element.isJsonObject()) {
+            throw new IllegalArgumentException(source + " ceilings must be a JSON object");
+        }
+        Map<FacilityMetric, Double> found = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+            FacilityMetric metric = metric(entry.getKey(), source);
+            JsonElement value = entry.getValue();
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+                throw new IllegalArgumentException(source + " ceilings." + entry.getKey() + " must be a number");
+            }
+            found.put(metric, value.getAsDouble());
+        }
+        return found;
+    }
+
+    private static FacilityMetric metric(String id, String source) {
+        for (FacilityMetric metric : FacilityMetric.values()) {
+            if (metric.id().equals(id)) {
+                return metric;
+            }
+        }
+        throw new IllegalArgumentException(source + " has unknown ceiling metric '" + id + "'");
     }
 
     private static double number(JsonObject json, String key, double fallback, String source) {

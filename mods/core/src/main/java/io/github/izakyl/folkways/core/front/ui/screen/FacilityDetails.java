@@ -33,7 +33,8 @@ import io.github.izakyl.folkways.core.front.engine.colony.Residents;
 import io.github.izakyl.folkways.core.resident.api.Resident;
 import io.github.izakyl.folkways.core.resident.api.ResidentKind;
 import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import io.github.izakyl.folkways.core.world.api.Realm;
@@ -277,10 +278,11 @@ final class FacilityDetails {
         try {
             if (loaded != null && site.in(loaded.dimension())) {
                 BlockPos pos = site.block(loaded);
-                return Optional.of(SceneryField.localDisplay(loaded.dimension(), pos));
+                return Optional.of(FacilityMetricField.localDisplay(FacilityMetric.SCENERY, loaded.dimension(), pos));
             }
             if (playerLevel != null && site.in(playerLevel.dimension())) {
-                return Optional.of(SceneryField.localDisplay(playerLevel.dimension(), site.cell()));
+                return Optional.of(FacilityMetricField.localDisplay(FacilityMetric.SCENERY,
+                    playerLevel.dimension(), site.cell()));
             }
         } catch (RuntimeException unavailable) {
             // The facility's place could not be resolved in a loaded world.

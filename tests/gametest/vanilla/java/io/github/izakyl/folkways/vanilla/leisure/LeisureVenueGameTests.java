@@ -13,12 +13,11 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
-import io.github.izakyl.folkways.core.leisure.api.LeisureField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
 import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
@@ -187,8 +186,8 @@ public final class LeisureVenueGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void restaurantEvidenceCountsFurnitureStandingAboveTheZoneLayer(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -233,15 +232,15 @@ public final class LeisureVenueGameTests {
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            LeisureField.clear();
-            SceneryField.clear();
+            FacilityMetricField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void restaurantAndPublicTavernPublishLeisureAndShowInDetail(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -258,7 +257,7 @@ public final class LeisureVenueGameTests {
                 ColonySettings.empty()).orElseThrow(() -> new AssertionError("the restaurant zone is added"));
             HeldFacilities.Held restaurantHeld = HeldFacilities.find(colony, restaurant.id())
                 .orElseThrow(() -> new AssertionError("the restaurant zone has a facility card"));
-            helper.assertTrue(LeisureField.sources().isEmpty() && SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty() && FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "holding a leisure venue publishes nothing before its card is read");
 
             List<Line> restaurantLines = restaurantHeld.lines(level, Map.of());
@@ -281,22 +280,22 @@ public final class LeisureVenueGameTests {
 
             ResourceLocation restaurantSource =
                 LeisureVenueSources.sourceId(LeisureContent.RESTAURANT, restaurant.id());
-            helper.assertTrue(LeisureField.source(restaurantSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isPresent(),
                 "the recognized restaurant publishes a leisure source");
-            assertClose(helper, 8.0D, LeisureField.source(restaurantSource).orElseThrow().score(),
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "seats, kitchen, lights and greenery plus four active trait effects");
-            assertClose(helper, 8.0D, LeisureField.localDisplay(level.dimension(),
+            assertClose(helper, 8.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, level.dimension(),
                 FacilityScenerySources.anchor(restaurantCells)), "the restaurant local leisure display");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "a leisure-only venue never publishes an M30 scenery source automatically");
-            assertClose(helper, 0.0D, SceneryField.localDisplay(level.dimension(),
+            assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
                 FacilityScenerySources.anchor(restaurantCells)), "leisure does not flow into scenery");
 
             restaurantHeld.lines(level, Map.of());
-            helper.assertTrue(LeisureField.sources().size() == 1
-                    && LeisureField.source(restaurantSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isPresent(),
                 "reading the restaurant card again keeps its one leisure source");
-            assertClose(helper, 8.0D, LeisureField.source(restaurantSource).orElseThrow().score(),
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "reading the restaurant card again does not double count");
 
             FacilityDetail detail = FacilityDetail.EMPTY;
@@ -353,33 +352,33 @@ public final class LeisureVenueGameTests {
                     + tavernKeys);
 
             ResourceLocation tavernSource = LeisureVenueSources.sourceId(LeisureContent.PUBLIC_TAVERN, tavern.id());
-            helper.assertTrue(LeisureField.source(tavernSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, tavernSource).isPresent(),
                 "the recognized public tavern publishes a leisure source");
-            assertClose(helper, 6.0D, LeisureField.source(tavernSource).orElseThrow().score(),
+            assertClose(helper, 6.0D, FacilityMetricField.source(FacilityMetric.LEISURE, tavernSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "seats, bar and lights plus three active trait effects");
-            assertClose(helper, 14.0D, LeisureField.regionDisplay(level.dimension()),
+            assertClose(helper, 14.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "the regional leisure index adds both leisure families once");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "neither leisure venue automatically counts as scenery");
 
             helper.assertTrue(front.erase(restaurant.id()), "the restaurant zone is released");
-            helper.assertTrue(LeisureField.source(restaurantSource).isEmpty(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isEmpty(),
                 "releasing the restaurant removes its leisure source");
-            assertClose(helper, 6.0D, LeisureField.regionDisplay(level.dimension()),
+            assertClose(helper, 6.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "the released restaurant contributes nothing to the regional leisure index");
             helper.assertTrue(front.erase(tavern.id()), "the public tavern zone is released");
-            helper.assertTrue(LeisureField.source(tavernSource).isEmpty(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, tavernSource).isEmpty(),
                 "releasing the public tavern removes its leisure source");
-            helper.assertTrue(LeisureField.region(level.dimension()).contributions().isEmpty(),
+            helper.assertTrue(FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions().isEmpty(),
                 "released leisure venues leave no regional contribution");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "releasing leisure venues never leaves or creates scenery sources");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            LeisureField.clear();
-            SceneryField.clear();
+            FacilityMetricField.clear();
+            FacilityMetricField.clear();
         }
     }
 }

@@ -6,5 +6,7 @@
   "repeat_decay": 0.0,
   "diversity_weight": 0.0,
   "display_scale": 100.0,
-  "ceiling": 100.0
+  "ceilings": {
+    "leisure": 100.0
+  }
 }

@@ -15,9 +15,8 @@ import io.github.izakyl.folkways.vanilla.person.living.Housing;
 import io.github.izakyl.folkways.vanilla.person.living.LivingContent;
 import io.github.izakyl.folkways.vanilla.person.living.LivingInlay;
 import io.github.izakyl.folkways.vanilla.person.living.MoodSparks;
-import io.github.izakyl.folkways.vanilla.person.living.LeisureMoodSettings;
 import io.github.izakyl.folkways.vanilla.person.living.ResidentPreferenceSettings;
-import io.github.izakyl.folkways.vanilla.person.living.SceneryMoodSettings;
+import io.github.izakyl.folkways.vanilla.person.living.FacilityMetricMoodSettings;
 import io.github.izakyl.folkways.vanilla.person.living.SocialContent;
 import io.github.izakyl.folkways.vanilla.person.living.SocialSettings;
 import io.github.izakyl.folkways.vanilla.person.living.SocialTopicSettings;
@@ -91,9 +90,7 @@ public final class PersonPlugin {
         NeoForge.EVENT_BUS.addListener(ResidentModels::onAddReloadListener);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.AddReloadListenerEvent.class, event -> {
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
-                SceneryMoodSettings::reload);
-            event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
-                LeisureMoodSettings::reload);
+                FacilityMetricMoodSettings::reload);
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
                 SocialSettings::reload);
             event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)

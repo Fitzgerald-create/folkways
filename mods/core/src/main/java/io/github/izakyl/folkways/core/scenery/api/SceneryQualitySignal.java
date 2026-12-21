@@ -1,5 +1,8 @@
 package io.github.izakyl.folkways.core.scenery.api;
 
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -11,8 +14,8 @@ import net.minecraft.world.level.Level;
 
 /**
  * Reserved read-only scenery input for a future resident quality system (M30 P4). A signal is only a derived
- * snapshot of the unified scenery read layer: it is never saved, has no mutable state, and this version applies it to
- * no settlement, skill, recruitment, work, output or relationship.
+ * snapshot of the unified facility metric field's SCENERY metric: it is never saved, has no mutable state, and this
+ * version applies it to no settlement, skill, recruitment, work, output or relationship.
  */
 public interface SceneryQualitySignal {
 
@@ -31,20 +34,21 @@ public interface SceneryQualitySignal {
     static SceneryQualitySignal read(ResourceKey<Level> dimension, BlockPos at) {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(at, "at");
-        return new Snapshot(dimension, SceneryField.localValue(dimension, at), SceneryField.regionValue(dimension),
-            themesOf(dimension));
+        return new Snapshot(dimension, FacilityMetricField.localValue(FacilityMetric.SCENERY, dimension, at),
+            FacilityMetricField.regionValue(FacilityMetric.SCENERY, dimension), themesOf(dimension));
     }
 
     /** Reads the current derived regional index for one dimension without a local position. */
     static SceneryQualitySignal region(ResourceKey<Level> dimension) {
         Objects.requireNonNull(dimension, "dimension");
-        return new Snapshot(dimension, 0.0D, SceneryField.regionValue(dimension), themesOf(dimension));
+        return new Snapshot(dimension, 0.0D, FacilityMetricField.regionValue(FacilityMetric.SCENERY, dimension),
+            themesOf(dimension));
     }
 
     private static List<ResourceLocation> themesOf(ResourceKey<Level> dimension) {
         TreeSet<ResourceLocation> themes = new TreeSet<>(Comparator.comparing(ResourceLocation::toString));
-        for (ScenerySource source : SceneryField.sourcesIn(dimension)) {
-            if (source.score() > 0.0D) {
+        for (FacilityMetricSource source : FacilityMetricField.sourcesIn(FacilityMetric.SCENERY, dimension)) {
+            if (source.contributes(FacilityMetric.SCENERY)) {
                 themes.addAll(source.tags());
             }
         }

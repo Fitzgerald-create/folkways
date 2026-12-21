@@ -8,8 +8,10 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -42,9 +44,9 @@ public final class VenueTraitTest {
 
     @After
     public void reset() {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         VenueFamilies.reload(manager(Map.of()));
-        ScenerySettings.reload(manager(Map.of()));
+        FacilityMetricSettings.reload(manager(Map.of()));
     }
 
     private static JsonObject json(String text) {
@@ -166,7 +168,8 @@ public final class VenueTraitTest {
         assertTrue(evaluation.evidence().isEmpty());
         UUID venue = UUID.randomUUID();
         assertNull(VenueScenerySources.publish(museum, venue, OVERWORLD, ANCHOR, evaluation));
-        assertTrue(SceneryField.sources().isEmpty());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
     }
 
     @Test

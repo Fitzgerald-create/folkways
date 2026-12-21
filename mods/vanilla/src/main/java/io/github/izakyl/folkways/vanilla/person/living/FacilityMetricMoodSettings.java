@@ -4,8 +4,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
-import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,15 +17,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * Reloadable tuning for the leisure venue mood source (M34/W51), loaded from
- * {@code data/<namespace>/folkways/leisure/mood.json}. It mirrors the scenery mood source: every number, the scope and
- * the master switch live in the data file and the shipped defaults are the most conservative tier (off, zero
- * strength). The only supported scope is the regional/colony leisure index, never a local value.
+ * Reloadable tuning for the generic regional mood read, loaded once from
+ * {@code data/<namespace>/folkways/metric/mood.json}. Each metric keeps its own independent block with its own master
+ * switch, scope, strength and index range; the shipped defaults are the most conservative tier (off, zero strength).
+ * The only supported scope is the regional / colony metric index, never a local value.
  */
-public record LeisureMoodSettings(boolean enabled, String scope, double strength, double indexMin, double indexMax) {
+public record FacilityMetricMoodSettings(boolean enabled, String scope, double strength, double indexMin,
+        double indexMax) {
 
-    static final String FOLDER = LeisureFamilies.FOLDER;
-    static final String CONFIG_ID = LeisureFamilies.MOOD_ID;
+    static final String FOLDER = FacilityMetricSettings.FOLDER;
+    static final String CONFIG_ID = "mood";
     static final int SCHEMA_VERSION = 1;
 
     static final String REGION_SCOPE = "region";
@@ -33,7 +36,8 @@ public record LeisureMoodSettings(boolean enabled, String scope, double strength
     static final double DEFAULT_INDEX_MIN = 0.0D;
     static final double DEFAULT_INDEX_MAX = 1.0D;
 
-    private static final Set<String> ROOT_KEYS = Set.of("schema_version", "enabled", "scope", "strength",
+    private static final Set<String> ROOT_KEYS = Set.of("schema_version", "leisure", "scenery");
+    private static final Set<String> METRIC_KEYS = Set.of("schema_version", "enabled", "scope", "strength",
         "index_min", "index_max");
 
     /** A file the last reload skipped. */
@@ -45,40 +49,54 @@ public record LeisureMoodSettings(boolean enabled, String scope, double strength
         }
     }
 
-    private static volatile LeisureMoodSettings current = defaults();
+    private static volatile Map<FacilityMetric, FacilityMetricMoodSettings> current = defaultsAll();
     private static volatile List<Diagnostic> diagnostics = List.of();
 
-    public LeisureMoodSettings {
+    public FacilityMetricMoodSettings {
         Objects.requireNonNull(scope, "scope");
         if (!REGION_SCOPE.equals(scope)) {
-            throw new IllegalArgumentException("leisure mood scope must be '" + REGION_SCOPE + "': " + scope);
+            throw new IllegalArgumentException("metric mood scope must be '" + REGION_SCOPE + "': " + scope);
         }
         if (!Double.isFinite(strength) || strength < 0.0D) {
-            throw new IllegalArgumentException("leisure mood strength must be a non-negative finite number: "
+            throw new IllegalArgumentException("metric mood strength must be a non-negative finite number: "
                 + strength);
         }
         if (!Double.isFinite(indexMin) || !Double.isFinite(indexMax) || indexMin < 0.0D || indexMax > 1.0D
                 || indexMin >= indexMax) {
-            throw new IllegalArgumentException("leisure mood index range must satisfy 0 <= index_min < index_max <= 1: "
+            throw new IllegalArgumentException("metric mood index range must satisfy 0 <= index_min < index_max <= 1: "
                 + indexMin + ".." + indexMax);
         }
     }
 
-    static LeisureMoodSettings defaults() {
-        return new LeisureMoodSettings(DEFAULT_ENABLED, DEFAULT_SCOPE, DEFAULT_STRENGTH, DEFAULT_INDEX_MIN,
+    static FacilityMetricMoodSettings defaults() {
+        return new FacilityMetricMoodSettings(DEFAULT_ENABLED, DEFAULT_SCOPE, DEFAULT_STRENGTH, DEFAULT_INDEX_MIN,
             DEFAULT_INDEX_MAX);
     }
 
-    static LeisureMoodSettings current() {
-        return current;
+    private static Map<FacilityMetric, FacilityMetricMoodSettings> defaultsAll() {
+        Map<FacilityMetric, FacilityMetricMoodSettings> found = new EnumMap<>(FacilityMetric.class);
+        for (FacilityMetric metric : FacilityMetric.values()) {
+            found.put(metric, defaults());
+        }
+        return Map.copyOf(found);
     }
 
-    static void set(LeisureMoodSettings settings) {
-        current = Objects.requireNonNull(settings, "settings");
+    static FacilityMetricMoodSettings current(FacilityMetric metric) {
+        Objects.requireNonNull(metric, "metric");
+        return current.get(metric);
+    }
+
+    static void set(FacilityMetric metric, FacilityMetricMoodSettings settings) {
+        Objects.requireNonNull(metric, "metric");
+        Objects.requireNonNull(settings, "settings");
+        Map<FacilityMetric, FacilityMetricMoodSettings> next = new EnumMap<>(FacilityMetric.class);
+        next.putAll(current);
+        next.put(metric, settings);
+        current = Map.copyOf(next);
     }
 
     static void reset() {
-        current = defaults();
+        current = defaultsAll();
         diagnostics = List.of();
     }
 
@@ -89,7 +107,7 @@ public record LeisureMoodSettings(boolean enabled, String scope, double strength
     /** Replaces the active tuning from the data packs; invalid files are skipped and reported in diagnostics. */
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
-        LeisureMoodSettings loaded = defaults();
+        Map<FacilityMetric, FacilityMetricMoodSettings> loaded = defaultsAll();
         List<Diagnostic> issues = new ArrayList<>();
         String suffix = "/" + CONFIG_ID + ".json";
         Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> files = new TreeMap<>();
@@ -99,25 +117,52 @@ public record LeisureMoodSettings(boolean enabled, String scope, double strength
             try (var reader = entry.getValue().openAsReader()) {
                 JsonElement root = JsonParser.parseReader(reader);
                 if (!root.isJsonObject()) {
-                    throw new IllegalArgumentException("leisure mood config must be a JSON object");
+                    throw new IllegalArgumentException("metric mood config must be a JSON object");
                 }
-                loaded = parse(entry.getKey().toString(), root.getAsJsonObject());
+                loaded = parseRoot(entry.getKey().toString(), root.getAsJsonObject());
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
-                issues.add(new Diagnostic(entry.getKey().toString(), "invalid_leisure_mood_config", message));
-                LogUtils.getLogger().warn("Invalid leisure mood config {}: {}", entry.getKey(), message);
+                issues.add(new Diagnostic(entry.getKey().toString(), "invalid_metric_mood_config", message));
+                LogUtils.getLogger().warn("Invalid metric mood config {}: {}", entry.getKey(), message);
             }
         }
-        current = loaded;
+        current = Map.copyOf(loaded);
         diagnostics = List.copyOf(issues);
     }
 
-    /** Parses one config object; omitted fields keep the conservative defaults (off, zero strength). */
-    static LeisureMoodSettings parse(String source, JsonObject json) {
+    private static Map<FacilityMetric, FacilityMetricMoodSettings> parseRoot(String source, JsonObject root) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(root, "root");
+        for (String key : root.keySet()) {
+            if (!ROOT_KEYS.contains(key)) {
+                throw new IllegalArgumentException(source + " has unknown key '" + key + "'");
+            }
+        }
+        if (root.has("schema_version") && integer(root.get("schema_version"), source + " schema_version")
+                != SCHEMA_VERSION) {
+            throw new IllegalArgumentException(source + " supports schema_version " + SCHEMA_VERSION + " only");
+        }
+        Map<FacilityMetric, FacilityMetricMoodSettings> parsed = new EnumMap<>(FacilityMetric.class);
+        parsed.putAll(defaultsAll());
+        for (FacilityMetric metric : FacilityMetric.values()) {
+            if (!root.has(metric.id())) {
+                continue;
+            }
+            JsonElement section = root.get(metric.id());
+            if (!section.isJsonObject()) {
+                throw new IllegalArgumentException(source + " " + metric.id() + " must be a JSON object");
+            }
+            parsed.put(metric, parse(source + "." + metric.id(), section.getAsJsonObject()));
+        }
+        return Map.copyOf(parsed);
+    }
+
+    /** Parses one metric tuning object; omitted fields keep the conservative defaults (off, zero strength). */
+    static FacilityMetricMoodSettings parse(String source, JsonObject json) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(json, "json");
         for (String key : json.keySet()) {
-            if (!ROOT_KEYS.contains(key)) {
+            if (!METRIC_KEYS.contains(key)) {
                 throw new IllegalArgumentException(source + " has unknown key '" + key + "'");
             }
         }
@@ -130,7 +175,7 @@ public record LeisureMoodSettings(boolean enabled, String scope, double strength
         double strength = number(json, "strength", DEFAULT_STRENGTH, source);
         double indexMin = number(json, "index_min", DEFAULT_INDEX_MIN, source);
         double indexMax = number(json, "index_max", DEFAULT_INDEX_MAX, source);
-        return new LeisureMoodSettings(enabled, scope, strength, indexMin, indexMax);
+        return new FacilityMetricMoodSettings(enabled, scope, strength, indexMin, indexMax);
     }
 
     private static double number(JsonObject json, String key, double fallback, String source) {

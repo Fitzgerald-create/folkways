@@ -25,10 +25,11 @@ import io.github.izakyl.folkways.core.machine.api.MachineRules;
 import io.github.izakyl.folkways.core.output.api.OutputProfile;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.processing.api.ProcessingProfiles;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
-import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
@@ -100,7 +101,7 @@ public final class DebugCommand {
             item -> item.source() + " (" + item.code() + "): " + item.message());
         add(lines, "machine", MachineRules.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
-        add(lines, "scenery", ScenerySettings.diagnostics(),
+        add(lines, "scenery", FacilityMetricSettings.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
         add(lines, "street_crowd", StreetCrowdSettings.diagnostics(),
             item -> item.source() + " (" + item.code() + "): " + item.message());
@@ -245,9 +246,9 @@ public final class DebugCommand {
         }
         ServerLevel level = player.serverLevel();
         BlockPos block = player.blockPosition();
-        SceneryValue local = SceneryField.local(level.dimension(), block);
-        SceneryValue region = SceneryField.region(level.dimension());
-        ScenerySettings settings = ScenerySettings.current();
+        FacilityMetricValue local = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), block);
+        FacilityMetricValue region = FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension());
+        FacilityMetricSettings settings = FacilityMetricSettings.current();
         source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.heading",
             block.getX() + ", " + block.getY() + ", " + block.getZ(),
             level.dimension().location().toString()), false);
@@ -257,16 +258,17 @@ public final class DebugCommand {
         source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.local", local.value(), local.display(),
             local.raw()), false);
         source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.region", region.value(), region.display(),
-            region.raw(), SceneryField.sourcesIn(level.dimension()).size()), false);
+            region.raw(), FacilityMetricField.sourcesIn(FacilityMetric.SCENERY, level.dimension()).size()), false);
         if (local.contributions().isEmpty()) {
             source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.none")
                 .withStyle(ChatFormatting.GRAY), false);
             return 1;
         }
-        for (SceneryValue.Contribution contribution : local.contributions()) {
-            ScenerySource item = contribution.source();
+        for (FacilityMetricValue.Contribution contribution : local.contributions()) {
+            FacilityMetricSource item = contribution.source();
             source.sendSuccess(() -> Component.translatable(TOKEN + ".scenery.source", item.id().toString(),
-                item.family().toString(), item.score(), contribution.weight(), contribution.effective()), false);
+                item.family().toString(), item.score(FacilityMetric.SCENERY), contribution.weight(),
+                contribution.effective()), false);
         }
         return 1;
     }

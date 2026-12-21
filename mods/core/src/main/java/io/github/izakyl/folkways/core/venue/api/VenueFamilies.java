@@ -5,7 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.trait.api.TraitCodec;
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import java.util.ArrayList;
@@ -75,7 +75,7 @@ public final class VenueFamilies {
         families = Map.copyOf(found);
         diagnostics = List.copyOf(issues);
         version++;
-        SceneryField.invalidate();
+        FacilityMetricField.invalidate();
     }
 
     public static Optional<VenueFamily> of(ResourceLocation id) {

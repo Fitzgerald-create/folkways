@@ -5,7 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.trait.api.TraitCodec;
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import io.github.izakyl.folkways.core.venue.api.VenueEvidenceRule;
@@ -55,8 +55,8 @@ public final class LeisureFamilies {
         Map<ResourceLocation, LeisureVenueFamily> found = new LinkedHashMap<>();
         List<Diagnostic> issues = new ArrayList<>();
         String suffix = ".json";
-        String configPath = FOLDER + "/" + LeisureSettings.CONFIG_ID + ".json";
-        String moodPath = FOLDER + "/" + MOOD_ID + ".json";
+        String configPath = FOLDER + "/config.json";
+        String moodPath = FOLDER + "/mood.json";
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
             && path.getPath().endsWith(suffix) && !path.getPath().equals(configPath)
             && !path.getPath().equals(moodPath))
@@ -82,8 +82,7 @@ public final class LeisureFamilies {
         families = Map.copyOf(found);
         diagnostics = List.copyOf(issues);
         version++;
-        LeisureField.invalidate();
-        SceneryField.invalidate();
+        FacilityMetricField.invalidate();
     }
 
     public static Optional<LeisureVenueFamily> of(ResourceLocation id) {

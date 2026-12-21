@@ -306,7 +306,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-统一风景值读取层的调参文件放在 `data/<ns>/folkways/scenery/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `ScenerySettings.diagnostics()` 中并跳过。所有字段均可省略，内置默认取最保守的中性值：`local_radius`（默认 0，只读取同一锚点上的来源）、`local_top_n`（整数，默认 1）、`distance_exponent`（默认 1）、`repeat_decay`（0–1，默认 0，同一来源家族只计最强一个）、`diversity_weight`（默认 0）与 `display_scale`（默认 100，0–1 的值按 ×100 展示）。读取值按需从设施通过 `folkways_core:scenery` 效果键显式发布的来源推导，在来源或配置变化前缓存，不写入存档。
+统一设施指标读取层的调参文件放在 `data/<ns>/folkways/metric/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityMetricSettings.diagnostics()`（诊断码 `invalid_metric_config`）中并跳过。引擎输出 `LEISURE` 与 `SCENERY` 两个互相独立的指标，共用同一套推导与同一份配置；共享字段均可省略，内置默认取最保守的中性值：`local_radius`（默认 0，只读取同一锚点上的来源）、`local_top_n`（整数，默认 1）、`distance_exponent`（默认 1）、`repeat_decay`（0–1，默认 0，同一来源家族只计最强一个）、`diversity_weight`（默认 0）与 `display_scale`（默认 100，0–1 的值按 ×100 展示）。可选 `ceilings` 按指标 id 配置正数上限：`leisure` 默认 100，`scenery` 未显式设置时继续跟随 W11 设施效果配置的风景上限。读取值按指标从显式发布的来源按需推导（生产设施来自 `folkways_core:scenery` 效果键；场馆证据与词条按指标分入），在来源或配置变化前按指标缓存，不写入存档。同一来源 id 可在两个指标表中各自独立存在，互不覆盖。
 
 ```json
 {
@@ -316,11 +316,14 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
   "distance_exponent": 1.0,
   "repeat_decay": 0.0,
   "diversity_weight": 0.0,
-  "display_scale": 100.0
+  "display_scale": 100.0,
+  "ceilings": {
+    "leisure": 100.0
+  }
 }
 ```
 
-街道人流调参文件放在 `data/<ns>/folkways/street_crowd/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `StreetCrowdSettings.diagnostics()` 中并跳过。该计划只读取既有 W37 路线几何、已建成道路自身的标记与街区图集街道，风景统一复用 W46 `SceneryField`；不修改居民寻路图、工作、产出或风景值。所有字段均可省略，内置默认取最保守的中性档：`base_density` 0、`min_density` 0、`max_density` 1、`scenery_weight` 0、`footfall_weight` 0、`width_bonus` 0、`tier_bonus` `{}`、`environment_enabled` false 且 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 均为 1、`scenery_samples` 1、`footfall_enabled` true 且 `footfall_radius` 0、`footfall_cap` 1、`segment_length` 16（8–16）、`reduced_ratio` 0.5、`max_segments` 256、`max_walkers` 128、`render_distance` 64。每段密度为 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P`，其中 `P` 对 NORMAL 为 1、REDUCED 为 `reduced_ratio`、NONE 为 0，`target = round(density × 该段长度 / 16)`。每条派生道路或街区都有卡片，其 `street_crowd` 选项把 NORMAL、REDUCED 或 NONE 存入殖民地稀疏策略袋；在路线几何出现前就已建成的旧道路仍会列出并标明不可解析原因，但不绘制行人。
+街道人流调参文件放在 `data/<ns>/folkways/street_crowd/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `StreetCrowdSettings.diagnostics()` 中并跳过。该计划只读取既有 W37 路线几何、已建成道路自身的标记与街区图集街道，风景只读取统一 W46 `FacilityMetricField` 的 `SCENERY` 指标；不修改居民寻路图、工作、产出或风景值。所有字段均可省略，内置默认取最保守的中性档：`base_density` 0、`min_density` 0、`max_density` 1、`scenery_weight` 0、`footfall_weight` 0、`width_bonus` 0、`tier_bonus` `{}`、`environment_enabled` false 且 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 均为 1、`scenery_samples` 1、`footfall_enabled` true 且 `footfall_radius` 0、`footfall_cap` 1、`segment_length` 16（8–16）、`reduced_ratio` 0.5、`max_segments` 256、`max_walkers` 128、`render_distance` 64。每段密度为 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P`，其中 `P` 对 NORMAL 为 1、REDUCED 为 `reduced_ratio`、NONE 为 0，`target = round(density × 该段长度 / 16)`。每条派生道路或街区都有卡片，其 `street_crowd` 选项把 NORMAL、REDUCED 或 NONE 存入殖民地稀疏策略袋；在路线几何出现前就已建成的旧道路仍会列出并标明不可解析原因，但不绘制行人。
 
 ```json
 {
@@ -359,17 +362,25 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-风景心情来源的调参文件放在 `data/<ns>/folkways/scenery/mood.json`，随数据包重载；校验失败的文件会记录日志、保留在 `SceneryMoodSettings.diagnostics()` 中并跳过。字段均可省略，内置默认取最保守档：`enabled`（默认 false，关闭）、`scope`（只能是 `region`，使用区域/聚落景致指数而非局部值）、`strength`（默认 0，最大心情加成点数，非负）、`index_min` 与 `index_max`（默认 0 到 1，将景致指数线性映射到 0..strength，并钳制在区间内）。来源只在既有心情刷新节奏读取已缓存的区域景致指数，不新增扫描器；心情贡献只取非负值（轻微正面，无默认惩罚），关闭或没有风景数据时返回 0 且不写入心情来源。只读的 `SceneryQualitySignal`（core 风景读取层 API）仅为未来居民素质系统预留，不落盘、不参与任何结算。
+指标心情来源的调参文件放在 `data/<ns>/folkways/metric/mood.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityMetricMoodSettings.diagnostics()`（诊断码 `invalid_metric_mood_config`）中并跳过。顶层 `leisure` 与 `scenery` 两个对象分别独立配置两个指标的心情原因，字段相同且均可省略，内置默认取最保守档：`enabled`（默认 false，关闭）、`scope`（只能是 `region`，使用区域/聚落指标指数而非局部值）、`strength`（默认 0，最大心情加成点数，非负）、`index_min` 与 `index_max`（默认 0 到 1，将指标指数线性映射到 0..strength，并钳制在区间内）。来源只在既有心情刷新节奏读取已缓存的区域指标指数，不新增扫描器；心情贡献只取非负值（轻微正面，无默认惩罚），关闭或没有数据时返回 0 且不触碰心情。两个原因保留为独立的 `scenery` 与 `leisure_venue`，不合并成一个数值；`leisure_venue` 不与居民个人 `leisure` 原因冲突。只读的 `SceneryQualitySignal`（core 风景读取层 API）只读取 `SCENERY` 指标，仅为未来居民素质系统预留，不落盘、不参与任何结算。`LeisureFamilies` 加载场馆家族时会跳过同目录的 `mood.json` 与 `config.json`。
 
-休闲心情来源的调参文件放在 `data/<ns>/folkways/leisure/mood.json`，随数据包重载；校验失败的文件会记录日志、保留在 `LeisureMoodSettings.diagnostics()` 中并跳过。它与风景心情来源同样保守：字段均可省略，内置默认关闭（`enabled` 默认 false、`scope` 只能是 `region`、`strength` 默认 0、`index_min` 与 `index_max` 默认 0 到 1），只在既有心情刷新节奏读取已缓存的区域/聚落休闲指数，不新增扫描器；心情贡献只取非负值（轻微正面，无默认惩罚），原因 ID 使用 `leisure_venue` 以免与居民个人 `leisure` 原因冲突，关闭或没有休闲数据时返回 0 且不触碰心情与休闲读取层。`LeisureFamilies` 加载场馆家族时会跳过同目录的 `mood.json` 与 `config.json`。
 ```json
 {
   "schema_version": 1,
-  "enabled": false,
-  "scope": "region",
-  "strength": 0.0,
-  "index_min": 0.0,
-  "index_max": 1.0
+  "leisure": {
+    "enabled": false,
+    "scope": "region",
+    "strength": 0.0,
+    "index_min": 0.0,
+    "index_max": 1.0
+  },
+  "scenery": {
+    "enabled": false,
+    "scope": "region",
+    "strength": 0.0,
+    "index_min": 0.0,
+    "index_max": 1.0
+  }
 }
 ```
 
@@ -387,9 +398,9 @@ Exclusive 专属社交挂钩（M26）的调参文件放在 `data/<ns>/folkways/s
 
 设施 activeTag 映射与预设文本库（W45）的映射文件放在 `data/<ns>/folkways/facility_memory/tags.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityTagSettings.diagnostics()` 中（诊断码 `invalid_facility_tag_config`）并跳过，当前回落为出厂默认。文件只含数据：可选 `schema_version`（1）、将记忆类别 ID（`busy`、`idle`、`incident`、`staff`、`custom`）映射到已有状态的 `kind_states`，以及将类型化细节或工作 doing ID 映射到已有状态的 `detail_states`；省略字段保留出厂映射。出厂映射先按事件 detail、再按事件类别取状态，并把真实工作 doing `folkways_vanilla:planting` 映射到 `planting`、`harvesting` 映射到 `harvest`、`replanting` 映射到 `replanting`、`logging` 映射到 `logging`，下方三个真实细节来源映射到同名状态。每座被跟踪设施同时只有一个 activeTag：新鲜的特定事件或当前真实工作活动优先于 busy/idle 兜底，正在工作的设施兜底为 busy，没有任何标签的设施保持空白且不被提起。activeTag 解析只读且按需，不写存档、不新增持久化字段，DataVersion 保持 28。真实上报来源为牧场每日饲料账本（`folkways_vanilla:pasture_feed`，结算日未吃饱时 detail 为 `feed_low`）、矿场周期真实高阶产出（`folkways_vanilla:mine_output`，detail 为 `rich_vein`）与带高阶单位的设施钓鱼渔获（`folkways_vanilla:fish_catch`，detail 为 `good_catch`，参与者带钓者）；农场播种/收获与林场补植/采伐来自当前居民真实工作 doing。`slow_catch`、`calf_boom`、`just_repaired`、`staff_change` 与 `incident` 保留出厂文案与映射，但本轮没有真实来源，永不触发；只有当未来有已注册来源上报对应记忆类别或 detail 时，`incident` 与 `staff_change` 才会触发。出厂文本库把预设文本库 v0.4 登记进既有 W42/W44 文本池通路：五座生产设施 × 六状态 × 三视角（设施卡中性、参与者第一人称、未参与者听说）× 三条 = 270 条，键为 `folkways.facility_text.<facility>.<state>.<card|participant|heard>.<1..3>`，另有六条通用听者回应，键为 `folkways.facility_text.reply.<1..6>`，四语言（en_us、zh_cn、zh_hk、zh_tw）齐备。设施卡使用中性 CARD 视角，按设施在内存中缓存，直到 activeTag 或配置版本变化才重抽，并避免同标签池连续重复；缺池时保持空白而不实时造句。闲聊文本池不混视角，听者回应从六条通用回应中随机选择，仅有界内存级避免连续重复，不产生 heard 状态、不记殖民话题、不写设施记忆。不新增方块、方块实体、容器、物品或实体注册，不接 M21，工作分配、居民行动、产出、精品率、工作速度、等级、风格、关系与心情均未改变；景观与娱乐场馆不扩写 W45 文案。
 
-景观设施家族配置放在 `data/<ns>/folkways/venue/<name>.json`（家族 ID 为 `<ns>:<name>`），随数据包重载；校验失败的文件会记录日志、保留在 `VenueFamilies.diagnostics()` 中并跳过。家族声明所持场馆区域要读取的只读世界证据，所有阈值、权重与扫描外扩都在文件内：`schema_version`（1）、`family`（必须与文件 ID 一致）、`implemented`（默认 false）、`name`（翻译键）、可选的场馆风景来源 `tags`、`scan_margin`（整数，默认 0，只扫描区域自身格）以及 `evidence` 规则（`id`、`name`、`kind` 为 `block` 或 `entity`、`match` 为方块或实体 ID、`at_least`、`weight`、`required` 默认 false）。已实现的家族至少需要一条必需规则；未实现的家族只是保留的数据位，不含证据规则、可以携带仅供数据展示的 `traits`，且永远不会被识别或求值。可选的 `traits` 是可叠加词条线数组：每条线含 `id`、`name`（翻译键）、`stack`（默认 false：同线只取最高已解锁层级生效；true 时该线所有已解锁层级叠加）与 `levels`；每级含 `tier`（整数 >= 1）、`name`、`condition` 以及可选的有限数值 `effects` 对象（场馆使用 `scenery` 键加入 M30 风景分值）。条件为纯数据条件树：阈值写作 `{"metric", "name", "at_least"}`，组合写作 `{"all": [...]}` 或 `{"any": [...]}`。所有阈值都在文件内，条件读取该家族已经统计的证据计数。所有词条线独立求值、可同时解锁（无互斥槽位、主风格、等级或升级轨道），只有生效层级（每条线最高已解锁层级，或 `stack` 为 true 时该线所有已解锁层级；不同线始终叠加）贡献效果。每一级（无论已解锁或未解锁）都保留达成条件、当前值、目标值与缺失项，供场馆卡悬停数据与正常界面展示。证据只在读取场馆卡时按需统计，并复用既有方块监听缓存；被识别的场馆以自身家族与来源 ID 在 M30 读取层显式登记一个来源，不与生产设施来源合并。当前仅实现 `folkways_vanilla:zoo` 与 `folkways_vanilla:aquarium`，`botanical_garden`、`museum`、`observation_tower`、`plaza` 为保留数据位。
+景观设施家族配置放在 `data/<ns>/folkways/venue/<name>.json`（家族 ID 为 `<ns>:<name>`），随数据包重载；校验失败的文件会记录日志、保留在 `VenueFamilies.diagnostics()` 中并跳过。家族声明所持场馆区域要读取的只读世界证据，所有阈值、权重与扫描外扩都在文件内：`schema_version`（1）、`family`（必须与文件 ID 一致）、`implemented`（默认 false）、`name`（翻译键）、发布到场馆指标来源的 `tags`、`scan_margin`（整数，默认 0，只扫描区域自身格）以及 `evidence` 规则（`id`、`name`、`kind` 为 `block` 或 `entity`、`match` 为方块或实体 ID、`at_least`、`weight`、`required` 默认 false）。已实现的家族至少需要一条必需规则；未实现的家族只是保留的数据位，不含证据规则、可以携带仅供数据展示的 `traits`，且永远不会被识别或求值。可选的 `traits` 是可叠加词条线数组：每条线含 `id`、`name`（翻译键）、`stack`（默认 false：同线只取最高已解锁层级生效；true 时该线所有已解锁层级叠加）与 `levels`；每级含 `tier`（整数 >= 1）、`name`、`condition` 以及可选的有限数值 `effects` 对象（场馆的 `scenery` 键加入 SCENERY，`leisure` 键加入 LEISURE）。条件为纯数据条件树：阈值写作 `{"metric", "name", "at_least"}`，组合写作 `{"all": [...]}` 或 `{"any": [...]}`。所有阈值都在文件内，条件读取该家族已经统计的证据计数。所有词条线独立求值、可同时解锁（无互斥槽位、主风格、等级或升级轨道），只有生效层级（每条线最高已解锁层级，或 `stack` 为 true 时该线所有已解锁层级；不同线始终叠加）贡献效果。每一级（无论已解锁或未解锁）都保留达成条件、当前值、目标值与缺失项，供场馆卡悬停数据与正常界面展示。证据只在读取场馆卡时按需统计，并复用既有方块监听缓存；被识别的场馆以自身家族与来源 ID 把满足的证据分与 `leisure` 词条效果发布到 `LEISURE`，把 `scenery` 词条效果发布到 `SCENERY`（仅按贴路可达比例缩放），不与生产设施来源合并。当前仅实现 `folkways_vanilla:zoo` 与 `folkways_vanilla:aquarium`，`botanical_garden`、`museum`、`observation_tower`、`plaza` 为保留数据位。
 
-娱乐休闲场馆家族配置放在 `data/<ns>/folkways/leisure/<name>.json`（家族 ID 为 `<ns>:<name>`），随数据包重载；同目录的 `config.json` 保存休闲值调参（`local_radius`、`local_top_n`、`distance_exponent`、`repeat_decay`、`diversity_weight`、`display_scale`、`ceiling`），默认与风景层同样保守（半径 0、取最强 1 项、重复递减 0、多样性 0、展示倍率 100、上限 100），校验失败记录在 `LeisureSettings.diagnostics()`。校验失败的家族文件会记录日志、保留在 `LeisureFamilies.diagnostics()` 中并跳过。家族声明 `schema_version`（1）、`family`（必须与文件 ID 一致）、`implemented`（默认 false）、`name`（翻译键）、可选 `tags`、`scenery_source`（布尔，默认 false）与 `scan_margin`（整数，默认 0），以及与景观场馆相同的严格 `evidence` 规则和可选 `traits` 可叠加词条线。休闲家族的词条效果键 `leisure` 加入该场馆休闲分；`scenery` 等其他景观效果键不会渗入休闲分，且只有被识别的场馆才计入词条效果。已实现的家族至少需要一条必需规则；保留家族不含证据规则且永远不会被识别。休闲读数与风景来源一样按需派生并缓存、不写入存档，且与 M30 风景值完全分开：被识别的休闲场馆只发布一个休闲来源，只有家族数据显式设置 `scenery_source` 为 true 时才额外以独立来源 ID 登记一个风景来源，重复读取不会双计。当前已实现 6 个家族：`folkways_vanilla:restaurant`、`folkways_vanilla:public_tavern`、`folkways_vanilla:tea_house`（茶馆 / 咖啡馆）、`folkways_vanilla:theatre`（剧场 / 音乐台）、`folkways_vanilla:bathhouse`（浴场 / 温泉）与 `folkways_vanilla:fairground`（集市 / 游乐场）；它们的 delegation 都在运营设施目录中登记为娱乐类别，并与 Kaleidoscope Tavern/Cookery 及住宅休闲房间保持区分。新增家族的条件、目标值与权重全部写在其数据文件中，出厂取最保守一档（没有证据时不识别、不加任何分、不激活任何词条），且 `scenery_source` 保持 false，休闲词条只计入休闲分、不自动双计风景。内置词条线为数据化示例（餐厅规模 I–III、花园餐厅、夜餐厅、展示厨房；酒馆规模 I–III、夜间酒馆、临水酒馆、音乐酒馆、酒桶展示；茶馆的庭院茶室、临水茶馆、书香茶室、静谧茶座；剧场的舞台演出、剧场坐席 I–III、夜间演出、音乐厅；浴场的浴池、温泉、休憩区、夜间浴场；集市的节庆集市、游乐设施、夜间集市、聚会空间），均 `stack` false、效果 1，在读取场馆卡或 W59 统一设施详情壳层时按需求值，无论已解锁或未解锁都会显示，并在悬停中给出达成条件、当前值、目标值与缺失项。休闲场馆只保留只读的 `LeisureField` 扩展点供未来 M23/W38 道路人流接入：未接入任何道路人流，不填占位假数据，不新增方块/方块实体/容器/物品/实体，也不新增持久化字段。未来的服务/餐饮接口以核心休闲 API 的只读预留形式提供（`LeisureService` / `LeisureServices`）：默认不注册任何提供方、不加载数据文件、不在启动或每 tick 运行，不实现消耗、库存、点单、菜单价格、货币、职员或顾客，注册表默认为空。
+娱乐休闲场馆家族配置放在 `data/<ns>/folkways/leisure/<name>.json`（家族 ID 为 `<ns>:<name>`），随数据包重载；共享的设施指标调参放在 `data/<ns>/folkways/metric/config.json`（`FacilityMetricSettings.diagnostics()`；其中 `ceilings.leisure` 默认 100）。校验失败的家族文件会记录日志、保留在 `LeisureFamilies.diagnostics()` 中并跳过。家族声明 `schema_version`（1）、`family`（必须与文件 ID 一致）、`implemented`（默认 false）、`name`（翻译键）、可选 `tags`、`scenery_source`（布尔，默认 false）与 `scan_margin`（整数，默认 0），以及与景观场馆相同的严格 `evidence` 规则和可选 `traits` 可叠加词条线。休闲家族的词条效果键 `leisure` 加入 LEISURE，`scenery` 加入 SCENERY，两个指标互不求和，且只有被识别的场馆才计入词条效果。已实现的家族至少需要一条必需规则；保留家族不含证据规则且永远不会被识别。被识别的休闲场馆把证据分与 `leisure` 词条发布到 LEISURE，把 `scenery` 词条发布到 SCENERY（贴路可达比例只缩放 SCENERY）；读数按需派生并缓存、不写入存档。`scenery_source` 字段仍可解析但不再控制风景发布，留待 W73 删除。当前已实现 6 个家族：`folkways_vanilla:restaurant`、`folkways_vanilla:public_tavern`、`folkways_vanilla:tea_house`（茶馆 / 咖啡馆）、`folkways_vanilla:theatre`（剧场 / 音乐台）、`folkways_vanilla:bathhouse`（浴场 / 温泉）与 `folkways_vanilla:fairground`（集市 / 游乐场）；它们的 delegation 都在运营设施目录中登记为娱乐类别，并与 Kaleidoscope Tavern/Cookery 及住宅休闲房间保持区分。新增家族的条件、目标值与权重全部写在其数据文件中，出厂取最保守一档（没有证据时不识别、不加任何分、不激活任何词条），且未配置 `scenery` 词条，休闲场馆默认不向风景指标加分。内置词条线为数据化示例（餐厅规模 I–III、花园餐厅、夜餐厅、展示厨房；酒馆规模 I–III、夜间酒馆、临水酒馆、音乐酒馆、酒桶展示；茶馆的庭院茶室、临水茶馆、书香茶室、静谧茶座；剧场的舞台演出、剧场坐席 I–III、夜间演出、音乐厅；浴场的浴池、温泉、休憩区、夜间浴场；集市的节庆集市、游乐设施、夜间集市、聚会空间），均 `stack` false、效果 1，在读取场馆卡或 W59 统一设施详情壳层时按需求值，无论已解锁或未解锁都会显示，并在悬停中给出达成条件、当前值、目标值与缺失项。休闲场馆只保留只读的 `FacilityMetricField` LEISURE 指标供未来 M23/W38 道路人流接入：未接入任何道路人流，不填占位假数据，不新增方块/方块实体/容器/物品/实体，也不新增持久化字段。未来的服务/餐饮接口以核心休闲 API 的只读预留形式提供（`LeisureService` / `LeisureServices`）：默认不注册任何提供方、不加载数据文件、不在启动或每 tick 运行，不实现消耗、库存、点单、菜单价格、货币、职员或顾客，注册表默认为空。
 
 ## 调试命令
 

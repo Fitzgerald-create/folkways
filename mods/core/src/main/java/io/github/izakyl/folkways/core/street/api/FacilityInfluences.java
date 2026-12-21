@@ -13,9 +13,9 @@ import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
-import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,8 +43,8 @@ import net.minecraft.world.phys.Vec3;
  * The one facility influence query around roads. A road is both a target and a source, on the same read layers
  * everything else already uses:
  * <ul>
- *   <li><b>Road as target</b>: the nearby scenery sources ({@link SceneryField}, read the same way as
- *   {@link StreetScenerySource#shared()}) and the nearby completed buildings counted by
+ *   <li><b>Road as target</b>: the nearby SCENERY metric sources ({@link FacilityMetricField}, read the same way
+ *   as {@link StreetScenerySource#shared()}) and the nearby completed buildings counted by
  *   {@link FootfallSource#nearbyBuildings()} enter its crowd formula;</li>
  *   <li><b>Road as source</b>: its marked or built surface enters the unified road judgement
  *   ({@link Districts#roads(Colony, ServerLevel)}), which the existing accessibility checks ({@code FieldFence},
@@ -128,7 +128,8 @@ public final class FacilityInfluences {
         }
         Key key = new Key(facilityId, level.dimension());
         Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
-            colony.keptRevision(RoadMarks.ID), SceneryField.revision(), StreetCrowdSettings.revision());
+            colony.keptRevision(RoadMarks.ID), FacilityMetricField.revision(FacilityMetric.SCENERY),
+            StreetCrowdSettings.revision());
         synchronized (FacilityInfluences.class) {
             Map<Key, Cached> kept = CACHE.computeIfAbsent(colony, ignored -> new HashMap<>());
             Cached cached = kept.get(key);
@@ -197,8 +198,8 @@ public final class FacilityInfluences {
         }
         Map<UUID, Influence> found = new HashMap<>();
         for (BlockPos sample : samples) {
-            SceneryValue value = SceneryField.local(level.dimension(), sample);
-            for (SceneryValue.Contribution contribution : value.contributions()) {
+            FacilityMetricValue value = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), sample);
+            for (FacilityMetricValue.Contribution contribution : value.contributions()) {
                 UUID source = facilityOf(contribution.source().id());
                 if (source == null || source.equals(road.id()) || contribution.effective() <= 0.0D) {
                     continue;
@@ -295,9 +296,9 @@ public final class FacilityInfluences {
             return List.of();
         }
         BlockPos site = operating.facility().site().cell();
-        SceneryValue value = SceneryField.local(level.dimension(), site);
+        FacilityMetricValue value = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), site);
         Map<UUID, Influence> found = new HashMap<>();
-        for (SceneryValue.Contribution contribution : value.contributions()) {
+        for (FacilityMetricValue.Contribution contribution : value.contributions()) {
             UUID source = facilityOf(contribution.source().id());
             if (source == null || source.equals(operating.id()) || contribution.effective() <= 0.0D) {
                 continue;

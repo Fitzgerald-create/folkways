@@ -434,13 +434,18 @@ and tilling for its drill, saw, harvester and plough on matching parcel roles.
 }
 ```
 
-Scenery tuning for the unified read layer lives at `data/<ns>/folkways/scenery/config.json` and reloads with data
-packs; invalid files are logged, reported in `ScenerySettings.diagnostics()` and skipped. Every field is optional and
-the shipped defaults are the most conservative neutral values: `local_radius` (default 0: only a source at the same
+Facility metric tuning for the unified read layer lives at `data/<ns>/folkways/metric/config.json` and reloads with
+data packs; invalid files are logged, reported in `FacilityMetricSettings.diagnostics()` (code
+`invalid_metric_config`) and skipped. The engine produces two independent metrics, `LEISURE` and `SCENERY`, with one
+shared derivation and one shared config; shared fields are `local_radius` (default 0: only a source at the same
 anchor), `local_top_n` (integer, default 1), `distance_exponent` (default 1), `repeat_decay` (0–1, default 0: only the
 strongest source of one family counts), `diversity_weight` (default 0) and `display_scale` (default 100: a 0–1 value
-is shown as value × 100). Readings are derived on demand from the explicit sources facilities publish through the
-`folkways_core:scenery` effect key, cached until a source or the config changes, and never saved to the world.
+is shown as value × 100). Optional `ceilings` maps a metric id to its positive ceiling: `leisure` defaults to 100
+and `scenery` keeps following the configured W11 facility scenery cap unless explicitly set. Readings are derived on
+demand for each metric from the explicit sources facilities publish (`folkways_core:scenery` for production
+facilities; venue evidence and traits per metric), cached per metric until its sources or the config change, and never
+saved to the world. The same source id may exist independently in both metric tables and never overwrites the other
+metric.
 
 ```json
 {
@@ -450,14 +455,17 @@ is shown as value × 100). Readings are derived on demand from the explicit sour
   "distance_exponent": 1.0,
   "repeat_decay": 0.0,
   "diversity_weight": 0.0,
-  "display_scale": 100.0
+  "display_scale": 100.0,
+  "ceilings": {
+    "leisure": 100.0
+  }
 }
 ```
 
 Street crowd tuning lives at `data/<ns>/folkways/street_crowd/config.json` and reloads with data packs; invalid files
 are logged, reported in `StreetCrowdSettings.diagnostics()` and skipped. The plan reads only the existing W37 route
-geometry, built roads' own marks and street districts' atlas streets, and reuses the unified W46 `SceneryField` for
-scenery; it never edits resident way graphs, jobs, production or scenery. Every field is optional and the shipped
+geometry, built roads' own marks and street districts' atlas streets, and reads only the unified
+`FacilityMetricField` `SCENERY` metric for scenery; it never edits resident way graphs, jobs, production or scenery. Every field is optional and the shipped
 defaults are the most conservative neutral tier: `base_density` 0, `min_density` 0, `max_density` 1,
 `scenery_weight` 0, `footfall_weight` 0, `width_bonus` 0, `tier_bonus` `{}`, `environment_enabled` false with
 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 1, `scenery_samples` 1, `footfall_enabled` true with
@@ -512,35 +520,39 @@ candidates further. Existing saved policies are kept when this setting changes.
 }
 ```
 
-Scenery mood source tuning lives at `data/<ns>/folkways/scenery/mood.json` and reloads with data packs; invalid
-files are logged, reported in `SceneryMoodSettings.diagnostics()` and skipped. Every field is optional and the shipped
-defaults are the most conservative tier: `enabled` (default false), `scope` (only `region`: the regional/colony
-scenery index, never a local value), `strength` (default 0: the maximum mood points, non-negative), and `index_min` /
-`index_max` (defaults 0 and 1: the index interval linearly mapped onto 0..strength and clamped to that interval). The
-source reads only the cached regional index at the existing mood refresh cadence, adds no scanner, contributes only
-non-negative (mild positive, no default penalty) points, and returns zero without touching mood when disabled or
-without scenery data. The read-only `SceneryQualitySignal` in the core scenery API is reserved for a future resident
-quality system: it is never saved and takes part in no settlement.
+Metric mood source tuning lives at `data/<ns>/folkways/metric/mood.json` and reloads with data packs; invalid files
+are logged, reported in `FacilityMetricMoodSettings.diagnostics()` (code `invalid_metric_mood_config`) and skipped.
+Top-level `leisure` and `scenery` objects independently configure the two metric mood reasons with the same fields;
+every field is optional and the shipped defaults are the most conservative tier: `enabled` (default false), `scope`
+(only `region`: the regional/colony metric index, never a local value), `strength` (default 0: the maximum mood
+points, non-negative), and `index_min` / `index_max` (defaults 0 and 1: the index interval linearly mapped onto
+0..strength and clamped to that interval). The source reads only the cached regional index at the existing mood
+refresh cadence, adds no scanner, contributes only non-negative (mild positive, no default penalty) points, and
+returns zero without touching mood when disabled or without data. The two reasons stay separate — `scenery` and
+`leisure_venue` — and are never merged into one value; `leisure_venue` never collides with the resident personal
+`leisure` reason. The read-only `SceneryQualitySignal` in the core scenery API reads only the `SCENERY` metric and
+is reserved for a future resident quality system: it is never saved and takes part in no settlement.
+`LeisureFamilies` skips `mood.json` (and `config.json`) when loading venue families.
 
 ```json
 {
   "schema_version": 1,
-  "enabled": false,
-  "scope": "region",
-  "strength": 0.0,
-  "index_min": 0.0,
-  "index_max": 1.0
+  "leisure": {
+    "enabled": false,
+    "scope": "region",
+    "strength": 0.0,
+    "index_min": 0.0,
+    "index_max": 1.0
+  },
+  "scenery": {
+    "enabled": false,
+    "scope": "region",
+    "strength": 0.0,
+    "index_min": 0.0,
+    "index_max": 1.0
+  }
 }
 ```
-
-Leisure mood source tuning lives at `data/<ns>/folkways/leisure/mood.json` and reloads with data packs; invalid
-files are logged, reported in `LeisureMoodSettings.diagnostics()` and skipped. It mirrors the scenery mood source:
-every field is optional with the same conservative disabled defaults (`enabled` false, `scope` only `region`,
-`strength` 0, `index_min` 0, `index_max` 1), reads only the cached regional/colony leisure index at the existing
-mood refresh cadence and adds no scanner. The contribution is non-negative (mild positive, no default penalty),
-carries the `leisure_venue` reason so it never collides with the resident personal `leisure` reason, and returns
-zero without touching mood or the leisure field when disabled or without leisure data. `LeisureFamilies` skips
-`mood.json` (and `config.json`) when loading venue families.
 
 Resident relationship tuning (M24) lives at `data/<ns>/folkways/social/relationships.json` and reloads with data
 packs; invalid files are logged, reported in `SocialSettings.diagnostics()` (code `invalid_social_settings_config`)
@@ -689,7 +701,7 @@ required rule; an unimplemented family is a reserved data slot with no evidence 
 `traits` and is never recognized or evaluated. Optional `traits` is an array of additive trait lines: each line
 has `id`, `name` (translation key), `stack` (default false: only the highest unlocked tier of the line contributes;
 true adds every unlocked tier) and `levels`; each level has `tier` (integer >= 1), `name`, a `condition` and an
-optional `effects` object of finite numbers (for venues the key `scenery` adds to the M30 scenery score).
+optional `effects` object of finite numbers (for venues `scenery` adds to SCENERY and `leisure` adds to LEISURE).
 Conditions are data-only trees: a threshold is `{"metric", "name", "at_least"}` and composites are
 `{"all": [...]}` or `{"any": [...]}`. Every threshold lives in the file; conditions read the evidence counts
 already gathered for the family. All lines evaluate independently and unlock together (no exclusive slot, primary
@@ -697,38 +709,38 @@ style, grade or upgrade track), and only active levels (highest unlocked tier pe
 `stack` is true; different lines always add) contribute effects. Every level, locked or unlocked, keeps its
 condition, current value, target and missing requirements for the venue card hover data.
 Evidence is counted on demand when a venue card is read and cached by the existing block watch; a recognized venue
-registers one source explicitly on the M30 read layer under its own family and source id, never merged with a
-production facility source. Only `folkways_vanilla:zoo` and `folkways_vanilla:aquarium` are implemented;
+publishes its satisfied evidence score and `leisure` trait effects to LEISURE and its `scenery` trait effects to
+SCENERY (scaled only by road access) under its own family and source id, never merged with a production facility
+source. Only `folkways_vanilla:zoo` and `folkways_vanilla:aquarium` are implemented;
 `botanical_garden`, `museum`, `observation_tower` and `plaza` are reserved slots.
 
 Leisure venue families live at `data/<ns>/folkways/leisure/<name>.json` (family id `<ns>:<name>`) and reload
-with data packs; `config.json` in the same folder holds the leisure tuning (`local_radius`, `local_top_n`,
-`distance_exponent`, `repeat_decay`, `diversity_weight`, `display_scale`, `ceiling`) with the same conservative
-defaults as scenery (radius 0, top 1, decay 0, diversity 0, display scale 100, ceiling 100); invalid entries are reported
-in `LeisureSettings.diagnostics()`. Invalid family files are logged, reported in `LeisureFamilies.diagnostics()` and
+with data packs; the shared facility metric tuning lives at `data/<ns>/folkways/metric/config.json`
+(`FacilityMetricSettings.diagnostics()`; its `ceilings.leisure` defaults to 100). Invalid family files are logged,
+reported in `LeisureFamilies.diagnostics()` and
 skipped. A family declares `schema_version` (1), `family` (must match the file id), `implemented` (default false),
 `name` (translation key), optional `tags`, `scenery_source` (boolean, default false) and `scan_margin` (integer,
 default 0), plus `evidence` rules in the same strict format as scenic venues and optional `traits` in the same
-additive trait-line format as scenic venues. For leisure families the trait effect key `leisure` adds to the venue's
-leisure score; scenic effects such as `scenery` never leak into leisure, and a trait only counts when the venue is
+additive trait-line format as scenic venues. For leisure families the trait effect key `leisure` adds to LEISURE and
+`scenery` adds to SCENERY; the two metrics never sum into each other, and a trait only counts when the venue is
 recognized. An implemented family needs at least one required rule; a reserved family has no evidence rules and is
-never recognized. Leisure readings are derived on demand and cached like scenery sources, never saved, and never merged
-with M30 scenery values: a recognized leisure venue publishes one leisure source, and counts as scenery only when its
-family data sets `scenery_source` true, which registers a separate scenery source with its own stable id and no double
-counting. Six families are implemented: `folkways_vanilla:restaurant`, `folkways_vanilla:public_tavern`,
+never recognized. A recognized leisure venue publishes its evidence score and `leisure` traits to LEISURE and its
+`scenery` traits to SCENERY (the road access share scales only SCENERY); readings are derived on demand and cached,
+never saved. `scenery_source` is still parsed but no longer gates scenery publication (scheduled for removal in W73).
+Six families are implemented: `folkways_vanilla:restaurant`, `folkways_vanilla:public_tavern`,
 `folkways_vanilla:tea_house` (tea house / cafe), `folkways_vanilla:theatre` (theatre / music stage),
 `folkways_vanilla:bathhouse` (bathhouse / hot spring) and `folkways_vanilla:fairground` (fairground / amusement
 fair); their delegations are registered in the Operations facility catalog as leisure facilities and stay distinct
 from Kaleidoscope Tavern/Cookery and residential leisure rooms. Every threshold, weight and condition of the new
 families lives in their data files with the conservative default (no evidence means unrecognized, zero score and no
-unlocked trait), and keeps `scenery_source` false so no leisure venue is double counted as scenery. Shipper trait
+unlocked trait), and ships no `scenery` traits so no leisure venue adds scenery by default. Shipper trait
 lines are data-only examples (restaurant scale I-III, garden restaurant, night restaurant, display kitchen; tavern
 scale I-III, night tavern, waterside tavern, music tavern, barrel display; tea house courtyard tea room, waterside tea
 house, book tea room, quiet tea seating; theatre stage performance, theatre seating I-III, night performance, concert
 hall; bathhouse bath pool, hot spring, rest area, night bath; fairground festival market, amusement rides, night fair,
 gathering space) with `stack` false and effect 1, evaluated on demand when the card or the unified W59 facility detail
 shell is read; every trait level, locked or unlocked, is shown there with condition/current/target/missing hover data.
-Leisure venues expose only the read-only `LeisureField` extension point for future M23/W38 road traffic: no
+Leisure venues expose only the read-only `FacilityMetricField` LEISURE metric for future M23/W38 road traffic: no
 road-flow integration, no placeholder data, no new block/block entity/container/item/entity and no new saved field.
 The read-only future service/dining interface is reserved as `LeisureService` / `LeisureServices` in the core
 leisure API: it ships no provider, loads no data file, runs nothing at startup or on a tick, implements no

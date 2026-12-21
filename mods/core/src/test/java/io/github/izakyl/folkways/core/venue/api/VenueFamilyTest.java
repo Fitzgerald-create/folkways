@@ -9,9 +9,10 @@ import static org.junit.Assert.assertTrue;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySettings;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -49,9 +50,9 @@ public final class VenueFamilyTest {
 
     @After
     public void reset() {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         VenueFamilies.reload(manager(Map.of()));
-        ScenerySettings.reload(manager(Map.of()));
+        FacilityMetricSettings.reload(manager(Map.of()));
     }
 
     private static String zooJson(ResourceLocation id) {
@@ -181,34 +182,51 @@ public final class VenueFamilyTest {
         VenueEvaluation recognized = VenueEvaluation.evaluate(zoo, Map.of("animals", 1, "plants", 1));
         UUID venue = UUID.randomUUID();
         ResourceLocation zooSourceId = VenueScenerySources.sourceId(ZOO_ID, venue);
-        assertTrue(SceneryField.source(zooSourceId).isEmpty());
+        assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, zooSourceId).isEmpty());
+        assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, zooSourceId).isEmpty());
 
-        ScenerySource first = VenueScenerySources.publish(zoo, venue, OVERWORLD, ANCHOR, recognized);
+        // Zoo evidence has no scenery traits: its base evidence score now goes only to LEISURE.
+        FacilityMetricSource first = VenueScenerySources.publish(zoo, venue, OVERWORLD, ANCHOR, recognized);
         assertNotNull(first);
         assertEquals(ZOO_ID, first.family());
         assertEquals(zoo.tags(), first.tags());
-        assertEquals(1, SceneryField.sources().size());
-        double cap = FacilityEffects.settings().sceneryCap();
-        double expectedDisplay = Math.min(3.0D, cap) / cap * ScenerySettings.current().displayScale();
-        assertEquals(expectedDisplay, SceneryField.local(OVERWORLD, ANCHOR).display(), 1.0E-9D);
+        assertEquals(3.0D, first.score(FacilityMetric.LEISURE), 1.0E-9D);
+        assertEquals(0.0D, first.score(FacilityMetric.SCENERY), 1.0E-9D);
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.LEISURE).size());
+        assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
+        double leisureCap = FacilityMetricSettings.current().ceiling(FacilityMetric.LEISURE);
+        double expectedLeisure = Math.min(3.0D, leisureCap) / leisureCap
+            * FacilityMetricSettings.current().displayScale();
+        assertEquals(expectedLeisure, FacilityMetricField.local(FacilityMetric.LEISURE, OVERWORLD, ANCHOR).display(),
+            1.0E-9D);
+        assertEquals(0.0D, FacilityMetricField.local(FacilityMetric.SCENERY, OVERWORLD, ANCHOR).display(), 1.0E-9D);
 
         // Republishing the same venue id replaces its source instead of adding a second contribution.
         VenueScenerySources.publish(zoo, venue, OVERWORLD, ANCHOR, recognized);
-        assertEquals(1, SceneryField.sources().size());
-        assertEquals(expectedDisplay, SceneryField.local(OVERWORLD, ANCHOR).display(), 1.0E-9D);
+        assertEquals(1, FacilityMetricField.sources(FacilityMetric.LEISURE).size());
+        assertEquals(expectedLeisure, FacilityMetricField.local(FacilityMetric.LEISURE, OVERWORLD, ANCHOR).display(),
+            1.0E-9D);
 
-        // A production facility source with its own family and id is a separate explicit source, never merged.
+        // A production facility source with its own family and id is a separate explicit SCENERY source.
         ResourceLocation farm = PRODUCTION.getFirst();
-        ResourceLocation productionId = ScenerySource.facilityId(farm, venue);
-        SceneryField.register(new ScenerySource(productionId, farm, Set.of(), 1.0D, OVERWORLD, ANCHOR));
-        assertEquals(2, SceneryField.sources().size());
-        assertTrue(SceneryField.source(zooSourceId).isPresent());
-        assertTrue(SceneryField.source(productionId).isPresent());
+        ResourceLocation productionId = FacilityMetricSource.facilityId(farm, venue);
+        FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(productionId, farm, Set.of(),
+            FacilityMetric.SCENERY, 1.0D, OVERWORLD, ANCHOR));
+        assertEquals(2, FacilityMetricField.sources(FacilityMetric.LEISURE).size()
+            + FacilityMetricField.sources(FacilityMetric.SCENERY).size());
+        assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, zooSourceId).isPresent());
+        assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, productionId).isPresent());
+        double sceneryCap = FacilityMetricSettings.current().ceiling(FacilityMetric.SCENERY);
+        double expectedScenery = Math.min(1.0D, sceneryCap) / sceneryCap
+            * FacilityMetricSettings.current().displayScale();
+        assertEquals(expectedScenery, FacilityMetricField.local(FacilityMetric.SCENERY, OVERWORLD, ANCHOR).display(),
+            1.0E-9D);
 
         VenueEvaluation unrecognized = VenueEvaluation.evaluate(zoo, Map.of("plants", 1));
         VenueScenerySources.publish(zoo, venue, OVERWORLD, ANCHOR, unrecognized);
-        assertTrue(SceneryField.source(zooSourceId).isEmpty());
-        assertTrue(SceneryField.source(productionId).isPresent());
+        assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, zooSourceId).isEmpty());
+        assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, zooSourceId).isEmpty());
+        assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, productionId).isPresent());
     }
 
     private static ResourceManager manager(Map<String, String> files) {

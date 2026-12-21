@@ -4,7 +4,8 @@ import io.github.izakyl.folkways.core.build.RoadGrades;
 import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.colony.api.Colony;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -52,7 +53,7 @@ public final class StreetCrowdPlans {
         int environment = settings.environmentEnabled()
             ? (level.isDay() ? 1 : 0) | (level.isRaining() ? 2 : 0) : 0;
         Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
-            colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), SceneryField.revision(),
+            colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), FacilityMetricField.revision(FacilityMetric.SCENERY),
             colony.keptRevision(RoadGrades.ID), RoadGrades.revision(), environment);
         Map<ResourceKey<Level>, Entry> byDimension = CACHE.computeIfAbsent(colony, ignored -> new HashMap<>());
         Entry cached = byDimension.get(level.dimension());

@@ -267,11 +267,10 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.processing.api.ProcessingProfiles::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.assignment.api.WorkAssignmentSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.house.api.HouseGeneratorSettings::reload);
-            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.scenery.api.ScenerySettings::reload);
+            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings::reload);
             event.addListener((ResourceManagerReloadListener) StreetCrowdSettings::reload);
             event.addListener((ResourceManagerReloadListener) RoadGrades::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.venue.api.VenueFamilies::reload);
-            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureSettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureFamilies::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.facility.api.memory.FacilityMemorySettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTalkSettings::reload);
@@ -411,7 +410,7 @@ public final class FolkwaysCoreMod {
         Cadence.forgetServer();
         ColonyFront.forgetAll();
         Shelves.forgetServer();
-        io.github.izakyl.folkways.core.scenery.api.SceneryField.clear();
+        io.github.izakyl.folkways.core.metric.api.FacilityMetricField.clear();
         StreetCrowdPlans.forget();
     }
 

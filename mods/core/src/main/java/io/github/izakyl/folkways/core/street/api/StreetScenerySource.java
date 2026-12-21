@@ -1,14 +1,15 @@
 package io.github.izakyl.folkways.core.street.api;
 
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The road corridor's scenery reading. The shared implementation reads the single W46 {@link SceneryField} layer at
- * evenly spaced points along the segment, so road scenery, adjacent facility scenery and distance decay all come
- * from the same unified scenery reader and nothing here edits any facility's scenery value.
+ * The road corridor's scenery reading. The shared implementation reads the unified facility metric field's SCENERY
+ * metric at evenly spaced points along the segment, so road scenery, adjacent facility scenery and distance decay all
+ * come from the same metric reader and nothing here edits any facility's scenery value or reads LEISURE.
  */
 @FunctionalInterface
 public interface StreetScenerySource {
@@ -24,7 +25,7 @@ public interface StreetScenerySource {
                 double t = (at + 0.5D) / count;
                 Vec3 point = from.lerp(to, t);
                 BlockPos block = BlockPos.containing(point.x, point.y, point.z);
-                total += SceneryField.localValue(level.dimension(), block);
+                total += FacilityMetricField.localValue(FacilityMetric.SCENERY, level.dimension(), block);
             }
             return total / count;
         };

@@ -44,8 +44,8 @@ import io.github.izakyl.folkways.core.resident.api.Doings;
 import io.github.izakyl.folkways.core.resident.api.KitCapabilities;
 import io.github.izakyl.folkways.core.resident.api.KitProviders;
 import io.github.izakyl.folkways.core.resident.api.Resident;
-import io.github.izakyl.folkways.core.leisure.api.LeisureField;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.api.Disposition;
 import io.github.izakyl.folkways.core.work.api.Urge;
@@ -648,7 +648,8 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                         traitWeight(level, resident.id(), "safety"), traitWeight(level, resident.id(), "comfort"),
                         traitWeight(level, resident.id(), "fine_meal"),
                         living instanceof ResidentEntity person ? (int) Math.round(person.traitOffset("mood")) : 0,
-                        SceneryMoodSource.amount(level), LeisureMoodSource.amount(level), preference, isolation);
+                        FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY),
+                        FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE), preference, isolation);
                     effectCache.remove(resident.id());
                     if (now - lastRemark.getOrDefault(resident.id(), -24000L) >= 1200) {
                         var notable = mood.experiences.stream().filter(part -> Math.abs(part.amount()) >= 6
@@ -1157,11 +1158,13 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
         }
         tag.putInt("mood", (int) mood.value);
         tag.putDouble("speed", Math.round(Mood.speed(mood.value) * 100) / 100.0);
-        if (SceneryMoodSettings.current().enabled()) {
-            tag.putDouble("scenery_display", SceneryField.regionDisplay(view.level().dimension()));
+        if (FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).enabled()) {
+            tag.putDouble("scenery_display",
+                FacilityMetricField.regionDisplay(FacilityMetric.SCENERY, view.level().dimension()));
         }
-        if (LeisureMoodSettings.current().enabled()) {
-            tag.putDouble("leisure_display", LeisureField.regionDisplay(view.level().dimension()));
+        if (FacilityMetricMoodSettings.current(FacilityMetric.LEISURE).enabled()) {
+            tag.putDouble("leisure_display",
+                FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, view.level().dimension()));
         }
         tag.putInt("alertness", alertnessOf(resident).orElse(Rest.SPENT));
         CompoundTag reasons = new CompoundTag();

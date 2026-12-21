@@ -13,9 +13,10 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
-import io.github.izakyl.folkways.core.scenery.api.SceneryValue;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
 import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
 import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import io.github.izakyl.folkways.core.venue.api.VenueFamily;
@@ -188,8 +189,8 @@ public final class VenueFamilyGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void venueZonesRecognizeFromWorldEvidenceAndPublishOneScenerySource(GameTestHelper helper) {
-        SceneryField.clear();
+    public static void venueZonesRecognizeFromWorldEvidenceAndPublishIndependentMetricSources(GameTestHelper helper) {
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -202,8 +203,9 @@ public final class VenueFamilyGameTests {
             Set<BlockPos> zooCells = placeZoo(level, zooCenter, cow);
             ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the zoo zone is added"));
-            helper.assertTrue(SceneryField.sources().isEmpty(),
-                "holding a zoo zone does not publish scenery before its card is read");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty()
+                    && FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty(),
+                "holding a zoo zone publishes nothing before its card is read");
             HeldFacilities.Held zooHeld = HeldFacilities.find(colony, zoo.id())
                 .orElseThrow(() -> new AssertionError("the zoo zone has a facility card"));
             List<Line> zooLines = zooHeld.lines(level, Map.of());
@@ -222,11 +224,20 @@ public final class VenueFamilyGameTests {
             ResourceLocation zooSource = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
             helper.assertTrue(zooKeys.contains("folkways.venue.card.unreachable"),
                 "a zoo with no road at all reports that no road reaches it: " + zooKeys);
-            helper.assertTrue(SceneryField.source(zooSource).isEmpty(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, zooSource).isEmpty(),
                 "the recognized zoo publishes no scenery source until a road reaches it");
-            SceneryValue zooLocal = SceneryField.local(level.dimension(),
+            FacilityMetricSource zooLeisure = FacilityMetricField.source(FacilityMetric.LEISURE, zooSource)
+                .orElseThrow(() -> new AssertionError("the recognized zoo publishes its evidence to LEISURE"));
+            assertClose(helper, 5.0D, zooLeisure.score(FacilityMetric.LEISURE),
+                "the zoo's five satisfied evidence rules go to LEISURE without road access");
+            assertClose(helper, 0.0D, zooLeisure.score(FacilityMetric.SCENERY),
+                "the zoo's scenery traits are not carried by the LEISURE entry");
+            FacilityMetricValue zooLocal = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
                 FacilityScenerySources.anchor(zooCells));
             assertClose(helper, 0.0D, zooLocal.display(), "a zoo with no road adds no local scenery");
+            assertClose(helper, 5.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE,
+                level.dimension(), FacilityScenerySources.anchor(zooCells)),
+                "a zoo with no road still adds its local leisure value");
             helper.assertTrue("0.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
                 "the zoo card shows zero scenery without a road: "
                     + argument(zooLines, "folkways.venue.card.scenery"));
@@ -238,32 +249,45 @@ public final class VenueFamilyGameTests {
                     Set.of(new Cell(zooRoad.getX(), zooRoad.getZ())), false).applied(),
                 "marking a road column beside the zoo applies");
             List<Line> roadZooLines = zooHeld.lines(level, Map.of());
-            ScenerySource publishedZoo = SceneryField.source(zooSource)
+            FacilityMetricSource publishedZoo = FacilityMetricField.source(FacilityMetric.SCENERY, zooSource)
                 .orElseThrow(() -> new AssertionError("the road-reachable zoo publishes a scenery source"));
             helper.assertTrue(publishedZoo.family().equals(VenueContent.ZOO),
                 "the zoo source keeps its own family");
-            assertClose(helper, 9.0D, publishedZoo.score(),
-                "the zoo counts each satisfied evidence rule and active trait once");
-            SceneryValue zooRoadLocal = SceneryField.local(level.dimension(),
+            assertClose(helper, 4.0D, publishedZoo.score(FacilityMetric.SCENERY),
+                "the zoo's four active scenery traits go to SCENERY once a road reaches it");
+            assertClose(helper, 5.0D, FacilityMetricField.source(FacilityMetric.LEISURE, zooSource)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "the zoo's five evidence weights stay in LEISURE after a road reaches it");
+            FacilityMetricValue zooRoadLocal = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
                 FacilityScenerySources.anchor(zooCells));
-            assertClose(helper, 9.0D, zooRoadLocal.display(), "the reached zoo local scenery display");
-            helper.assertTrue("9.0".equals(argument(roadZooLines, "folkways.venue.card.scenery")),
+            assertClose(helper, 4.0D, zooRoadLocal.display(), "the reached zoo local scenery display");
+            helper.assertTrue("4.0".equals(argument(roadZooLines, "folkways.venue.card.scenery")),
                 "the reached zoo card shows its local scenery: "
                     + argument(roadZooLines, "folkways.venue.card.scenery"));
 
             zooHeld.lines(level, Map.of());
-            helper.assertTrue(SceneryField.sources().size() == 1 && SceneryField.source(zooSource).isPresent(),
-                "reading the reached zoo card again keeps its one source");
-            assertClose(helper, 9.0D, SceneryField.source(zooSource).orElseThrow().score(),
-                "reading the reached zoo card again does not double count");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1
+                    && FacilityMetricField.source(FacilityMetric.SCENERY, zooSource).isPresent()
+                    && FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, zooSource).isPresent(),
+                "reading the reached zoo card again keeps one entry per metric");
+            assertClose(helper, 4.0D,
+                FacilityMetricField.source(FacilityMetric.SCENERY, zooSource).orElseThrow()
+                    .score(FacilityMetric.SCENERY),
+                "reading the reached zoo card again does not double count scenery");
+            assertClose(helper, 5.0D,
+                FacilityMetricField.source(FacilityMetric.LEISURE, zooSource).orElseThrow()
+                    .score(FacilityMetric.LEISURE),
+                "reading the reached zoo card again does not double count leisure");
 
             BlockPos aquariumOrigin = helper.absolutePos(new BlockPos(8, 3, 2));
             Set<BlockPos> aquariumCells = placeAquarium(level, aquariumOrigin, fish, true);
             ColonyZone aquarium = front.addZone(level, VenueContent.AQUARIUM, aquariumCells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the aquarium zone is added"));
             ResourceLocation aquariumSource = VenueScenerySources.sourceId(VenueContent.AQUARIUM, aquarium.id());
-            helper.assertTrue(SceneryField.source(aquariumSource).isEmpty(),
-                "holding an aquarium zone does not publish scenery before its card is read");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, aquariumSource).isEmpty()
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, aquariumSource).isEmpty(),
+                "holding an aquarium zone publishes nothing before its card is read");
             HeldFacilities.Held aquariumHeld = HeldFacilities.find(colony, aquarium.id())
                 .orElseThrow(() -> new AssertionError("the aquarium zone has a facility card"));
             List<Line> aquariumLines = aquariumHeld.lines(level, Map.of());
@@ -276,10 +300,13 @@ public final class VenueFamilyGameTests {
                 "the aquarium card lists the required water: " + aquariumKeys);
             helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.evidence.fish"),
                 "the aquarium card lists the fish: " + aquariumKeys);
-            helper.assertTrue(SceneryField.source(aquariumSource).isEmpty(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, aquariumSource).isEmpty(),
                 "the recognized aquarium publishes no scenery source until a road reaches it");
-            SceneryValue dryAquariumLocal = SceneryField.local(level.dimension(),
-                FacilityScenerySources.anchor(aquariumCells));
+            assertClose(helper, 2.0D, FacilityMetricField.source(FacilityMetric.LEISURE, aquariumSource)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "the aquarium's water and fish evidence go to LEISURE without road access");
+            FacilityMetricValue dryAquariumLocal = FacilityMetricField.local(FacilityMetric.SCENERY,
+                level.dimension(), FacilityScenerySources.anchor(aquariumCells));
             assertClose(helper, 0.0D, dryAquariumLocal.display(), "an unreached aquarium adds no scenery");
             helper.assertTrue("0.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
                 "the aquarium card shows zero scenery without a road: "
@@ -291,20 +318,32 @@ public final class VenueFamilyGameTests {
                     Set.of(new Cell(aquariumRoad.getX(), aquariumRoad.getZ())), false).applied(),
                 "marking a road column beside the aquarium applies");
             aquariumLines = aquariumHeld.lines(level, Map.of());
-            ScenerySource publishedAquarium = SceneryField.source(aquariumSource)
+            FacilityMetricSource publishedAquarium = FacilityMetricField
+                .source(FacilityMetric.SCENERY, aquariumSource)
                 .orElseThrow(() -> new AssertionError("the road-reachable aquarium publishes a scenery source"));
-            assertClose(helper, 4.0D, publishedAquarium.score(),
-                "water and fish weigh two and their active traits add two");
-            SceneryValue aquariumLocal = SceneryField.local(level.dimension(),
-                FacilityScenerySources.anchor(aquariumCells));
-            assertClose(helper, 4.0D, aquariumLocal.display(), "the aquarium local scenery display");
-            helper.assertTrue("4.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
+            assertClose(helper, 2.0D, publishedAquarium.score(FacilityMetric.SCENERY),
+                "the aquarium's two active scenery traits go to SCENERY once a road reaches it");
+            assertClose(helper, 2.0D, FacilityMetricField.source(FacilityMetric.LEISURE, aquariumSource)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "the aquarium's water and fish evidence stay in LEISURE");
+            FacilityMetricValue aquariumLocal = FacilityMetricField.local(FacilityMetric.SCENERY,
+                level.dimension(), FacilityScenerySources.anchor(aquariumCells));
+            assertClose(helper, 2.0D, aquariumLocal.display(), "the aquarium local scenery display");
+            helper.assertTrue("2.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
                 "the aquarium card shows its local scenery: "
                     + argument(aquariumLines, "folkways.venue.card.scenery"));
-            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
-                "the regional index counts both reached venues once");
-            assertClose(helper, 13.0D, SceneryField.region(level.dimension()).display(),
-                "the regional display adds both reached venues once");
+            helper.assertTrue(
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2,
+                "the SCENERY regional index counts both reached venues once");
+            assertClose(helper, 6.0D,
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
+                "the SCENERY regional display adds both reached venues once");
+            helper.assertTrue(
+                FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions().size() == 2,
+                "the LEISURE regional index counts both reached venues once");
+            assertClose(helper, 7.0D,
+                FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).display(),
+                "the LEISURE regional display adds both reached venues once");
 
             BlockPos dryAt = helper.absolutePos(new BlockPos(13, 3, 6));
             level.setBlockAndUpdate(dryAt.below(), Blocks.STONE.defaultBlockState());
@@ -318,10 +357,14 @@ public final class VenueFamilyGameTests {
                 "an aquarium without water is not recognized: " + dryKeys);
             helper.assertTrue(!dryKeys.contains("folkways.venue.card.recognized"),
                 "an unrecognized aquarium never shows recognized: " + dryKeys);
-            helper.assertTrue(SceneryField.source(drySource).isEmpty(),
-                "an unrecognized venue publishes no scenery source");
-            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
-                "an unrecognized venue adds nothing to the regional index");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, drySource).isEmpty()
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, drySource).isEmpty(),
+                "an unrecognized venue publishes neither metric source");
+            helper.assertTrue(
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2
+                    && FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions()
+                        .size() == 2,
+                "an unrecognized venue adds nothing to either regional index");
             helper.succeed();
         } finally {
             if (cow != null) {
@@ -334,13 +377,13 @@ public final class VenueFamilyGameTests {
             Roads.forget();
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void reservedAndProductionFamiliesNeverBecomeVenuesAndSourcesStayExplicit(GameTestHelper helper) {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -358,9 +401,11 @@ public final class VenueFamilyGameTests {
             List<String> fisheryKeys = keys(fisheryHeld.lines(level, Map.of()));
             helper.assertTrue(fisheryKeys.stream().noneMatch(key -> key.startsWith("folkways.venue.")),
                 "a fishery card never shows venue lines: " + fisheryKeys);
-            helper.assertTrue(SceneryField.sources().stream().noneMatch(source ->
-                    source.family().equals(VenueContent.ZOO) || source.family().equals(VenueContent.AQUARIUM)),
-                "a fishery zone never publishes a venue scenery source");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).stream().noneMatch(source ->
+                    source.family().equals(VenueContent.ZOO) || source.family().equals(VenueContent.AQUARIUM))
+                    && FacilityMetricField.sources(FacilityMetric.LEISURE).stream().noneMatch(source ->
+                        source.family().equals(VenueContent.ZOO) || source.family().equals(VenueContent.AQUARIUM)),
+                "a fishery zone never publishes a venue metric source");
 
             for (ResourceLocation production : List.of(FarmingContent.PLOT, PastureContent.PASTURE, MineContent.ID,
                     FishingContent.FISHERY, ForestryContent.FORESTRY)) {
@@ -391,42 +436,63 @@ public final class VenueFamilyGameTests {
             VenueFamily aquarium = VenueFamilies.required(VenueContent.AQUARIUM);
             helper.assertTrue(aquarium.implemented(), "the aquarium family is implemented");
 
-            SceneryField.register(new ScenerySource(ScenerySource.facilityId(FishingContent.FISHERY, productionId),
-                FishingContent.FISHERY, Set.of(), 1.0D, level.dimension(), productionOrigin));
+            FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(
+                FacilityMetricSource.facilityId(FishingContent.FISHERY, productionId), FishingContent.FISHERY,
+                Set.of(), FacilityMetric.SCENERY, 1.0D, level.dimension(), productionOrigin));
             VenueEvaluation recognized = VenueEvaluation.evaluate(zoo, Map.of("animals", 1, "plants", 1));
             assertClose(helper, 3.0D, recognized.score(), "two evidence weights plus species diversity I");
             ResourceLocation venueSourceId = VenueScenerySources.sourceId(VenueContent.ZOO, venueId);
-            helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,
-                    recognized) != null, "a recognized venue explicitly publishes to the scenery field");
-            helper.assertTrue(SceneryField.sources().size() == 2,
-                "the venue source sits beside the production source instead of replacing it");
-            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 2,
-                "each source contributes its own family once");
-            assertClose(helper, 4.0D, SceneryField.region(level.dimension()).display(),
+            FacilityMetricSource publishedVenue = VenueScenerySources.publish(zoo, venueId, level.dimension(),
+                venueOrigin, recognized);
+            helper.assertTrue(publishedVenue != null,
+                "a recognized venue explicitly publishes to the facility metric field");
+            assertClose(helper, 2.0D, publishedVenue.score(FacilityMetric.LEISURE),
+                "the venue evidence goes only to LEISURE");
+            assertClose(helper, 1.0D, publishedVenue.score(FacilityMetric.SCENERY),
+                "the venue scenery trait goes only to SCENERY");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 2,
+                "the venue SCENERY entry sits beside the production source instead of replacing it");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1,
+                "the venue LEISURE entry is its own source");
+            helper.assertTrue(
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2,
+                "each SCENERY source contributes its own family once");
+            assertClose(helper, 2.0D,
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
                 "production and venue scenery add once each");
+            assertClose(helper, 2.0D,
+                FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).display(),
+                "production scenery never counts towards the LEISURE regional index");
             VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin, recognized);
-            helper.assertTrue(SceneryField.sources().size() == 2,
-                "republishing the same venue keeps one source");
-            assertClose(helper, 4.0D, SceneryField.region(level.dimension()).display(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 2
+                    && FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1,
+                "republishing the same venue keeps one entry per metric");
+            assertClose(helper, 2.0D,
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
                 "republishing the same venue does not double count");
             VenueEvaluation missing = VenueEvaluation.evaluate(zoo, Map.of());
             helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,
                     missing) == null, "an unrecognized evaluation publishes nothing");
-            helper.assertTrue(SceneryField.source(venueSourceId).isEmpty(),
-                "an unrecognized evaluation removes the venue source");
-            helper.assertTrue(SceneryField.region(level.dimension()).contributions().size() == 1,
-                "the production source stays alone after the venue is removed");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, venueSourceId).isEmpty()
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, venueSourceId).isEmpty(),
+                "an unrecognized evaluation removes both metric entries of the venue");
+            helper.assertTrue(
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 1,
+                "the production source stays alone in SCENERY after the venue is removed");
+            assertClose(helper, 1.0D,
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
+                "the production scenery stays alone after the venue is removed");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void venueCardsCarryNoProductionProfileGradeOrW9Settings(GameTestHelper helper) {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -498,13 +564,13 @@ public final class VenueFamilyGameTests {
             }
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void zooEvidenceCountsBlocksStandingAboveTheZoneLayer(GameTestHelper helper) {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -559,13 +625,13 @@ public final class VenueFamilyGameTests {
             }
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void releasingVenueRemovesItsExplicitScenerySource(GameTestHelper helper) {
-        SceneryField.clear();
+    public static void releasingVenueRemovesItsMetricSources(GameTestHelper helper) {
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -579,8 +645,10 @@ public final class VenueFamilyGameTests {
             HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id()).orElseThrow();
             held.lines(level, Map.of());
             ResourceLocation sourceId = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
-            helper.assertTrue(SceneryField.source(sourceId).isEmpty(),
-                "the unreached zoo publishes no source when its card is read");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty(),
+                "the unreached zoo publishes no scenery source when its card is read");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).isPresent(),
+                "the unreached zoo still publishes its leisure source when its card is read");
             BlockPos road = center.offset(2, 0, 0);
             level.setBlockAndUpdate(road.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(road, Blocks.AIR.defaultBlockState());
@@ -588,17 +656,21 @@ public final class VenueFamilyGameTests {
                     Set.of(new Cell(road.getX(), road.getZ())), false).applied(),
                 "marking a road column beside the zoo applies");
             held.lines(level, Map.of());
-            helper.assertTrue(SceneryField.source(sourceId).isPresent(),
-                "the road-reached zoo publishes its source when its card is read");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isPresent(),
+                "the road-reached zoo publishes its scenery source when its card is read");
             helper.assertTrue(front.erase(zoo.id()), "the venue zone is released");
             helper.assertTrue(colony.claim(zoo.id()).isEmpty(),
                 "the released venue zone is no longer held");
             helper.assertTrue(HeldFacilities.find(colony, zoo.id()).isEmpty(),
                 "the released venue zone has no facility card");
-            helper.assertTrue(SceneryField.source(sourceId).isEmpty(),
-                "releasing the venue removes its scenery source");
-            helper.assertTrue(SceneryField.region(level.dimension()).contributions().isEmpty(),
-                "the released venue contributes nothing to the regional index");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty()
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).isEmpty(),
+                "releasing the venue removes both metric entries");
+            helper.assertTrue(
+                FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().isEmpty()
+                    && FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions()
+                        .isEmpty(),
+                "the released venue contributes nothing to either regional index");
             helper.succeed();
         } finally {
             if (cow != null) {
@@ -608,7 +680,7 @@ public final class VenueFamilyGameTests {
             Roads.forget();
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 }

@@ -18,8 +18,9 @@ import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.street.api.FacilityInfluences;
 import io.github.izakyl.folkways.core.street.api.FootfallSource;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
@@ -147,7 +148,7 @@ public final class RoadFacilityGameTests {
         ResourceLocation family = ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID,
             "road_facility_test_scenery");
         Cleanup.on(helper, () -> {
-            SceneryField.removeFamily(family);
+            FacilityMetricField.removeFamily(FacilityMetric.SCENERY, family);
             RoadMarks.forgetAll();
             Roads.forget();
             FacilityInfluences.forgetAll();
@@ -165,8 +166,9 @@ public final class RoadFacilityGameTests {
             "Nearby house", WorldPos.of(fixture.level, anchor), Direction.NORTH, List.of(anchor),
             new Marks(Map.of("part:surface", List.of(anchor))), fixture.level.getGameTime(), Optional.empty());
         Building recorded = Buildings.completed(fixture.colony, house);
-        ResourceLocation sourceId = ScenerySource.facilityId(family, recorded.id());
-        SceneryField.register(new ScenerySource(sourceId, family, Set.of(), 4.0D, fixture.level.dimension(), anchor));
+        ResourceLocation sourceId = FacilityMetricSource.facilityId(family, recorded.id());
+        FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(sourceId, family, Set.of(),
+            FacilityMetric.SCENERY, 4.0D, fixture.level.dimension(), anchor));
 
         FacilityInfluences.Report report = FacilityInfluences.of(fixture.level, fixture.colony, roadId);
         FacilityInfluences.Influence scenery = report
@@ -186,7 +188,7 @@ public final class RoadFacilityGameTests {
 
         helper.assertTrue(FacilityInfluences.of(fixture.level, fixture.colony, roadId) == report,
             "the influence report is cached while the revisions it reads stay the same");
-        SceneryField.remove(sourceId);
+        FacilityMetricField.remove(FacilityMetric.SCENERY, sourceId);
         FacilityInfluences.Report after = FacilityInfluences.of(fixture.level, fixture.colony, roadId);
         helper.assertTrue(after.incomingFrom(recorded.id(), FacilityInfluences.Mechanism.SCENERY).isEmpty(),
             "removing the scenery source refreshes the cached report");

@@ -23,8 +23,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
-import io.github.izakyl.folkways.core.leisure.api.LeisureField;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.street.api.FacilityInfluences;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
 import io.github.izakyl.folkways.core.testing.AsyncWait;
@@ -251,8 +250,7 @@ public final class PanelLeanGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 200)
     public static void leisurePanelShowsLeisureAndTraitsWithoutStateOrOutput(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
         var level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -297,8 +295,7 @@ public final class PanelLeanGameTests {
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            LeisureField.clear();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 

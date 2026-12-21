@@ -13,11 +13,11 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
-import io.github.izakyl.folkways.core.leisure.api.LeisureField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.leisure.api.LeisureServices;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import io.github.izakyl.folkways.core.trait.api.TraitLevel;
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
@@ -178,8 +178,8 @@ public final class LeisureMoreFamiliesGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void moreLeisureFamiliesLoadConservativelyAndStayDistinct(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
+        FacilityMetricField.clear();
         Set<String> names = new LinkedHashSet<>();
         for (ResourceLocation kind : LeisureContent.FAMILIES) {
             LeisureVenueFamily family = LeisureFamilies.required(kind);
@@ -225,7 +225,7 @@ public final class LeisureMoreFamiliesGameTests {
                 BlockPos.ZERO, empty) == null,
                 "new leisure family " + kind + " publishes no leisure source while unrecognized");
         }
-        helper.assertTrue(LeisureField.sources().isEmpty() && SceneryField.sources().isEmpty(),
+        helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty() && FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
             "unrecognized new leisure families publish neither leisure nor scenery sources");
         helper.succeed();
     }
@@ -264,8 +264,8 @@ public final class LeisureMoreFamiliesGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void newLeisureFamiliesPublishLeisureNotSceneryAndShowInDetail(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -307,11 +307,11 @@ public final class LeisureMoreFamiliesGameTests {
                     "each tea house trait is active: " + view.nameKey() + "/" + view.stateKey());
             }
             ResourceLocation teaSource = LeisureVenueSources.sourceId(LeisureContent.TEA_HOUSE, tea.id());
-            helper.assertTrue(LeisureField.source(teaSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, teaSource).isPresent(),
                 "the recognized tea house publishes a leisure source");
-            assertClose(helper, 9.0D, LeisureField.source(teaSource).orElseThrow().score(),
+            assertClose(helper, 9.0D, FacilityMetricField.source(FacilityMetric.LEISURE, teaSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "tea house evidence plus four active trait effects");
-            assertClose(helper, 9.0D, LeisureField.localDisplay(level.dimension(),
+            assertClose(helper, 9.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, level.dimension(),
                 FacilityScenerySources.anchor(teaCells)), "the tea house local leisure display");
             FacilityDetail teaDetail = detailOf(colony, level, tea.id(), LeisureContent.TEA_HOUSE);
             helper.assertTrue(teaDetail.leisure().isPresent(), "the W59 detail shell receives tea house leisure");
@@ -359,9 +359,9 @@ public final class LeisureMoreFamiliesGameTests {
             helper.assertTrue(theatreTraits.get("folkways.leisure.theatre.trait.theatre_seating_3").stateKey()
                     .equals("folkways.venue.card.trait_locked"), "theatre seating III stays locked at two seats");
             ResourceLocation theatreSource = LeisureVenueSources.sourceId(LeisureContent.THEATRE, theatre.id());
-            helper.assertTrue(LeisureField.source(theatreSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, theatreSource).isPresent(),
                 "the recognized theatre publishes a leisure source");
-            assertClose(helper, 8.0D, LeisureField.source(theatreSource).orElseThrow().score(),
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, theatreSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "theatre evidence plus event and active seating trait effects");
             FacilityDetail theatreDetail = detailOf(colony, level, theatre.id(), LeisureContent.THEATRE);
             helper.assertTrue(theatreDetail.leisure().isPresent(),
@@ -395,9 +395,9 @@ public final class LeisureMoreFamiliesGameTests {
             helper.assertTrue(traitLines(bathLines).size() == 4,
                 "the bathhouse card lists every trait level: " + traitLines(bathLines).size());
             ResourceLocation bathSource = LeisureVenueSources.sourceId(LeisureContent.BATHHOUSE, bath.id());
-            helper.assertTrue(LeisureField.source(bathSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, bathSource).isPresent(),
                 "the recognized bathhouse publishes a leisure source");
-            assertClose(helper, 8.0D, LeisureField.source(bathSource).orElseThrow().score(),
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, bathSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "bathhouse evidence plus four active trait effects");
             FacilityDetail bathDetail = detailOf(colony, level, bath.id(), LeisureContent.BATHHOUSE);
             helper.assertTrue(bathDetail.leisure().isPresent(),
@@ -431,9 +431,9 @@ public final class LeisureMoreFamiliesGameTests {
             helper.assertTrue(traitLines(fairLines).size() == 4,
                 "the fairground card lists every trait level: " + traitLines(fairLines).size());
             ResourceLocation fairSource = LeisureVenueSources.sourceId(LeisureContent.FAIRGROUND, fair.id());
-            helper.assertTrue(LeisureField.source(fairSource).isPresent(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, fairSource).isPresent(),
                 "the recognized fairground publishes a leisure source");
-            assertClose(helper, 8.0D, LeisureField.source(fairSource).orElseThrow().score(),
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, fairSource).orElseThrow().score(FacilityMetric.LEISURE),
                 "fairground evidence plus four active trait effects");
             FacilityDetail fairDetail = detailOf(colony, level, fair.id(), LeisureContent.FAIRGROUND);
             helper.assertTrue(fairDetail.leisure().isPresent(),
@@ -444,28 +444,28 @@ public final class LeisureMoreFamiliesGameTests {
             helper.assertTrue(fairDetail.traits().size() == 4,
                 "the W59 detail shell receives fairground trait levels: " + fairDetail.traits().size());
 
-            assertClose(helper, 33.0D, LeisureField.regionDisplay(level.dimension()),
+            assertClose(helper, 33.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "the regional leisure index adds all four new leisure families once");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "none of the new leisure venues counts as scenery automatically");
-            assertClose(helper, 0.0D, SceneryField.localDisplay(level.dimension(),
+            assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
                 FacilityScenerySources.anchor(teaCells)), "new leisure traits never flow into scenery");
 
             for (ColonyZone zone : List.of(tea, theatre, bath, fair)) {
                 helper.assertTrue(front.erase(zone.id()), "the zone is released: " + zone.id());
             }
-            helper.assertTrue(LeisureField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty(),
                 "releasing the new leisure zones removes all their leisure sources");
-            assertClose(helper, 0.0D, LeisureField.regionDisplay(level.dimension()),
+            assertClose(helper, 0.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "released new leisure zones contribute nothing to the regional index");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "releasing new leisure zones never leaves or creates scenery sources");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            LeisureField.clear();
-            SceneryField.clear();
+            FacilityMetricField.clear();
+            FacilityMetricField.clear();
         }
     }
 }

@@ -4,6 +4,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -34,8 +38,8 @@ public final class SceneryQualitySignalTest {
 
     @After
     public void reset() {
-        SceneryField.clear();
-        ScenerySettings.reload(manager(Map.of()));
+        FacilityMetricField.clear();
+        FacilityMetricSettings.reload(manager(Map.of()));
     }
 
     private static ResourceLocation id(String path) {
@@ -44,32 +48,36 @@ public final class SceneryQualitySignalTest {
 
     @Test
     public void qualitySignalIsADerivedReadOnlySnapshot() {
-        ScenerySource farm = new ScenerySource(id("farm/a"), FARM, Set.of(id("theme.night"), id("theme.water")), 4.0D,
-            OVERWORLD, ANCHOR);
-        ScenerySource pasture = new ScenerySource(id("pasture/b"), PASTURE, Set.of(id("theme.water"), id("theme.plants")),
-            2.0D, OVERWORLD, ANCHOR.east());
-        ScenerySource empty = new ScenerySource(id("farm/empty"), FARM, Set.of(id("theme.unused")), 0.0D, OVERWORLD,
-            ANCHOR.west());
-        SceneryField.register(farm);
-        SceneryField.register(pasture);
-        SceneryField.register(empty);
-        List<ScenerySource> before = SceneryField.sources();
+        FacilityMetricSource farm = new FacilityMetricSource(id("farm/a"), FARM,
+            Set.of(id("theme.night"), id("theme.water")), FacilityMetric.SCENERY, 4.0D, OVERWORLD, ANCHOR);
+        FacilityMetricSource pasture = new FacilityMetricSource(id("pasture/b"), PASTURE,
+            Set.of(id("theme.water"), id("theme.plants")), FacilityMetric.SCENERY, 2.0D, OVERWORLD, ANCHOR.east());
+        FacilityMetricSource empty = new FacilityMetricSource(id("farm/empty"), FARM, Set.of(id("theme.unused")),
+            FacilityMetric.SCENERY, 0.0D, OVERWORLD, ANCHOR.west());
+        FacilityMetricField.register(FacilityMetric.SCENERY, farm);
+        FacilityMetricField.register(FacilityMetric.SCENERY, pasture);
+        FacilityMetricField.register(FacilityMetric.SCENERY, empty);
+        // A LEISURE-only source with the same family and tags never leaks into the SCENERY signal.
+        FacilityMetricField.register(FacilityMetric.LEISURE, new FacilityMetricSource(id("leisure/a"), FARM,
+            Set.of(id("theme.leisure")), FacilityMetric.LEISURE, 80.0D, OVERWORLD, ANCHOR));
+        List<FacilityMetricSource> before = FacilityMetricField.sources(FacilityMetric.SCENERY);
 
         SceneryQualitySignal signal = SceneryQualitySignal.read(OVERWORLD, ANCHOR);
         assertEquals(OVERWORLD, signal.dimension());
         assertEquals(0.04D, signal.localValue(), 1E-9D);
         assertEquals(0.06D, signal.regionIndex(), 1E-9D);
         assertEquals(List.of(id("theme.night"), id("theme.plants"), id("theme.water")), signal.themes());
-        assertEquals(SceneryField.localValue(OVERWORLD, ANCHOR), signal.localValue(), 0.0D);
-        assertEquals(SceneryField.regionValue(OVERWORLD), signal.regionIndex(), 0.0D);
-        assertEquals(before, SceneryField.sources());
+        assertEquals(FacilityMetricField.localValue(FacilityMetric.SCENERY, OVERWORLD, ANCHOR), signal.localValue(),
+            0.0D);
+        assertEquals(FacilityMetricField.regionValue(FacilityMetric.SCENERY, OVERWORLD), signal.regionIndex(), 0.0D);
+        assertEquals(before, FacilityMetricField.sources(FacilityMetric.SCENERY));
 
         SceneryQualitySignal region = SceneryQualitySignal.region(OVERWORLD);
         assertEquals(0.0D, region.localValue(), 0.0D);
         assertEquals(0.06D, region.regionIndex(), 1E-9D);
         assertEquals(signal.themes(), region.themes());
         assertEquals(0.0D, SceneryQualitySignal.region(Level.NETHER).regionIndex(), 0.0D);
-        assertEquals(before, SceneryField.sources());
+        assertEquals(before, FacilityMetricField.sources(FacilityMetric.SCENERY));
     }
 
     @Test

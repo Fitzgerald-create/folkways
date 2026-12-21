@@ -13,8 +13,9 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
-import io.github.izakyl.folkways.core.scenery.api.ScenerySource;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
@@ -174,7 +175,7 @@ public final class VenueTraitGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void venueTraitsUnlockTogetherAndTieredLineTakesHighestUnlocked(GameTestHelper helper) {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -228,8 +229,11 @@ public final class VenueTraitGameTests {
                     .equals("folkways.venue.card.trait_active"),
                 "the visiting route unlocks alongside the other lines");
             ResourceLocation sourceId = VenueScenerySources.sourceId(ZOO, zoo.id());
-            helper.assertTrue(SceneryField.source(sourceId).isEmpty(),
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty(),
                 "a zoo with no road reaches no scenery source yet");
+            assertClose(helper, 6.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "the zoo evidence still publishes to LEISURE without a road");
             BlockPos road = center.offset(2, 0, 0);
             level.setBlockAndUpdate(road.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(road, Blocks.AIR.defaultBlockState());
@@ -237,10 +241,14 @@ public final class VenueTraitGameTests {
                     Set.of(new Cell(road.getX(), road.getZ())), false).applied(),
                 "marking a road column beside the zoo applies");
             held.lines(level, Map.of());
-            ScenerySource published = SceneryField.source(sourceId).orElseThrow();
-            // six satisfied evidence weights + five active zoo trait weights = 11.
-            assertClose(helper, 11.0D, published.score(),
-                "venue scenery includes all active trait effects once a road reaches it");
+            FacilityMetricSource published = FacilityMetricField.source(FacilityMetric.SCENERY, sourceId)
+                .orElseThrow();
+            // five active zoo scenery traits go to SCENERY; six evidence weights stay in LEISURE.
+            assertClose(helper, 5.0D, published.score(FacilityMetric.SCENERY),
+                "venue scenery includes all active scenery trait effects once a road reaches it");
+            assertClose(helper, 6.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "venue evidence stays in LEISURE once a road reaches it");
             helper.succeed();
         } finally {
             if (cow != null) {
@@ -250,13 +258,13 @@ public final class VenueTraitGameTests {
             Roads.forget();
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void lockedVenueTraitsStayReadableOnCardWithHoverData(GameTestHelper helper) {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -321,13 +329,13 @@ public final class VenueTraitGameTests {
             }
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void venueTraitsAvoidW9SlotsGradesAndReservedDataStaysInert(GameTestHelper helper) {
-        SceneryField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         Mob cow = EntityType.COW.create(level);
@@ -399,7 +407,7 @@ public final class VenueTraitGameTests {
             }
             ColonyFront.forget(colony.id());
             colony.raze();
-            SceneryField.clear();
+            FacilityMetricField.clear();
         }
     }
 }

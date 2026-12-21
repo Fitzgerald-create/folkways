@@ -14,11 +14,11 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
-import io.github.izakyl.folkways.core.leisure.api.LeisureField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
 import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
-import io.github.izakyl.folkways.core.scenery.api.SceneryField;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import io.github.izakyl.folkways.core.trait.api.TraitLevel;
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
@@ -194,8 +194,8 @@ public final class LeisureTraitGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void restaurantTraitsUnlockTogetherAndShowLockedTiersOnCardAndDetail(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -254,11 +254,11 @@ public final class LeisureTraitGameTests {
                 "unlocked restaurant trait hover shows no missing requirements: " + activeKeys);
 
             ResourceLocation sourceId = LeisureVenueSources.sourceId(LeisureContent.RESTAURANT, restaurant.id());
-            assertClose(helper, 8.0D, LeisureField.source(sourceId).orElseThrow().score(),
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).orElseThrow().score(FacilityMetric.LEISURE),
                 "restaurant leisure source includes evidence and active trait effects");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "restaurant traits never publish an M30 scenery source automatically");
-            assertClose(helper, 0.0D, SceneryField.localDisplay(level.dimension(),
+            assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
                 io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources.anchor(cells)),
                 "restaurant traits never flow into scenery");
 
@@ -299,15 +299,15 @@ public final class LeisureTraitGameTests {
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            LeisureField.clear();
-            SceneryField.clear();
+            FacilityMetricField.clear();
+            FacilityMetricField.clear();
         }
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void publicTavernWatersideAndMusicTraitsStayLockedUntilPresent(GameTestHelper helper) {
-        LeisureField.clear();
-        SceneryField.clear();
+        FacilityMetricField.clear();
+        FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
         try {
@@ -359,7 +359,7 @@ public final class LeisureTraitGameTests {
                 "W59 detail shell receives all tavern trait statuses: " + detail.traits().size());
             helper.assertTrue(detail.traits().stream().filter(status -> !status.unlocked()).count() == 4,
                 "detail shell shows tavern scale II/III, waterside and music locked");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "tavern traits never publish an M30 scenery source automatically");
 
             // Adding water and music blocks unlocks both remaining traits and adds their evidence and trait points.
@@ -378,16 +378,16 @@ public final class LeisureTraitGameTests {
                 "unlocked tavern traits add their leisure effects once: "
                     + argument(unlocked, "folkways.leisure.card.leisure"));
             ResourceLocation sourceId = LeisureVenueSources.sourceId(LeisureContent.PUBLIC_TAVERN, tavern.id());
-            assertClose(helper, 10.0D, LeisureField.source(sourceId).orElseThrow().score(),
+            assertClose(helper, 10.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).orElseThrow().score(FacilityMetric.LEISURE),
                 "tavern leisure source reflects unlocked water and music evidence and traits");
-            helper.assertTrue(SceneryField.sources().isEmpty(),
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "unlocked tavern traits still publish no M30 scenery source");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
-            LeisureField.clear();
-            SceneryField.clear();
+            FacilityMetricField.clear();
+            FacilityMetricField.clear();
         }
     }
 
