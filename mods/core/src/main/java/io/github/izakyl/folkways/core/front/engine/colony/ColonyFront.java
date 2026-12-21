@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelCodec;
+import io.github.izakyl.folkways.core.parcel.api.SubareaOwner;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.api.ToolPolicy;
@@ -26,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,7 +55,8 @@ public final class ColonyFront implements FrontView {
     private static final String TAG_HOLDINGS = "holdings";
     private static final String TAG_COLONY = "colony";
     private static final String TAG_PARCELS = "parcels";
-    private static final String TAG_ZONE = "zone";
+    private static final String TAG_OWNER = "owner";
+    private static final String TAG_OWNER_ID = "owner_id";
     private static final String TAG_DIMENSION = "dimension";
     private long keptRevision;
 
@@ -62,6 +65,9 @@ public final class ColonyFront implements FrontView {
     private volatile ToolPolicy toolRules;
 
     private record ZoneKey(UUID id, ResourceKey<Level> dimension) {
+    }
+
+    private record SubareaKey(SubareaOwner owner, ResourceKey<Level> dimension) {
     }
 
     private record CachedZone(Claim holding, ColonySettings settings, List<Parcel> parcels,
@@ -86,7 +92,7 @@ public final class ColonyFront implements FrontView {
     private final Colony colony;
     private final Map<UUID, ColonySettings> drawn = new LinkedHashMap<>();
     private final Map<ResourceLocation, ColonySettings> settings = new LinkedHashMap<>();
-    private final Map<ZoneKey, List<Parcel>> parcels = new LinkedHashMap<>();
+    private final Map<SubareaKey, List<Parcel>> parcels = new LinkedHashMap<>();
 
     private ColonyFront(Colony colony) {
         this.colony = colony;
@@ -157,12 +163,13 @@ public final class ColonyFront implements FrontView {
     // Storage coordinates change when the holding or its frame changes, not on every colony tick.
     private Optional<ColonyZone> zoneIn(Claim holding, ServerLevel level) {
         ColonySettings chosen = settingsOf(holding);
-        ZoneKey key = new ZoneKey(holding.id(), level.dimension());
+        ZoneKey cacheKey = new ZoneKey(holding.id(), level.dimension());
+        SubareaKey key = new SubareaKey(SubareaOwner.heldZone(holding.id()), level.dimension());
         List<Parcel> stored = parcels.getOrDefault(key, List.of());
-        CachedZone cached = zoneCache.get(key);
+        CachedZone cached = zoneCache.get(cacheKey);
         if (cached == null || !cached.matches(holding, chosen, stored, level)) {
             cached = CachedZone.of(holding, chosen, stored, level);
-            zoneCache.put(key, cached);
+            zoneCache.put(cacheKey, cached);
         }
         return cached.zone();
     }
@@ -202,14 +209,50 @@ public final class ColonyFront implements FrontView {
             return Optional.empty();
         }
         ZoneParts next = edit.apply(zone.get().parts());
-        ZoneKey key = new ZoneKey(zoneId, level.dimension());
+        SubareaKey key = new SubareaKey(SubareaOwner.heldZone(zoneId), level.dimension());
         if (next.explicitParcels().isEmpty()) {
             parcels.remove(key);
         } else {
             parcels.put(key, next.explicitParcels());
         }
+        zoneCache.remove(new ZoneKey(zoneId, level.dimension()));
         write();
         return colony.claim(zoneId).flatMap(holding -> zoneIn(holding, level)).map(ColonyZone::parts);
+    }
+
+    /** The explicit subareas stored for an owner (a held zone or a district) in one level. */
+    public List<Parcel> subareas(ServerLevel level, SubareaOwner owner) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(owner, "owner");
+        return parcels.getOrDefault(new SubareaKey(owner, level.dimension()), List.of());
+    }
+
+    /** Replaces the explicit subareas of any owner; the same store backs held zones and zone-less districts. */
+    public void setSubareas(ServerLevel level, SubareaOwner owner, List<Parcel> explicit) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(owner, "owner");
+        SubareaKey key = new SubareaKey(owner, level.dimension());
+        if (explicit == null || explicit.isEmpty()) {
+            parcels.remove(key);
+        } else {
+            parcels.put(key, List.copyOf(explicit));
+        }
+        if (owner.heldZone()) {
+            zoneCache.remove(new ZoneKey(owner.id(), level.dimension()));
+        }
+        write();
+    }
+
+    /** Drops every stored subarea of an owner id across held-zone and district ownership, in every level. */
+    public void clearSubareas(UUID id) {
+        if (id == null) {
+            return;
+        }
+        boolean removed = parcels.keySet().removeIf(key -> key.owner().id().equals(id));
+        removed |= zoneCache.keySet().removeIf(key -> key.id().equals(id));
+        if (removed) {
+            write();
+        }
     }
 
     public Optional<ColonyZone> addZone(ServerLevel level, ResourceLocation delegation, Set<BlockPos> cells,
@@ -230,7 +273,7 @@ public final class ColonyFront implements FrontView {
         cells.forEach(cell -> covered.add(WorldPos.of(level, cell)));
         colony.putArea(id, delegation, new Claimed.Area(covered));
         drawn.put(id, ColonySchemas.conformDelegation(delegation, chosen));
-        ZoneKey key = new ZoneKey(id, level.dimension());
+        SubareaKey key = new SubareaKey(SubareaOwner.heldZone(id), level.dimension());
         List<Parcel> stored = parcels.get(key);
         if (stored != null) {
             Set<BlockPos> kept = colony.claim(id)
@@ -308,7 +351,7 @@ public final class ColonyFront implements FrontView {
         }
         colony.release(id, ClaimRelease.LET_GO);
         drawn.remove(id);
-        parcels.keySet().removeIf(key -> key.id().equals(id));
+        parcels.keySet().removeIf(key -> key.owner().id().equals(id));
         write();
         return true;
     }
@@ -368,8 +411,8 @@ public final class ColonyFront implements FrontView {
     private void write() {
         toolRules = null;
         drawn.keySet().removeIf(id -> colony.claim(id).isEmpty());
-        parcels.keySet().removeIf(key -> colony.claim(key.id())
-            .filter(held -> held.what() instanceof Claimed.Area).isEmpty());
+        parcels.keySet().removeIf(key -> key.owner().heldZone()
+            && colony.claim(key.owner().id()).filter(held -> held.what() instanceof Claimed.Area).isEmpty());
         colony.keep(KEEP, save());
         keptRevision = colony.keptRevision(KEEP);
         ColonyOverviews.forget(colony.id());
@@ -390,7 +433,8 @@ public final class ColonyFront implements FrontView {
                 return;
             }
             Writer entry = Writer.of();
-            entry.uuid(TAG_ZONE, key.id());
+            entry.string(TAG_OWNER, key.owner().kind().tag());
+            entry.uuid(TAG_OWNER_ID, key.owner().id());
             entry.id(TAG_DIMENSION, key.dimension().location());
             entry.children(TAG_PARCELS, held, ParcelCodec::encode);
             parcelEntries.add(entry.tag());
@@ -429,21 +473,30 @@ public final class ColonyFront implements FrontView {
         }
         loaded.forEach((scope, held) -> front.settings.put(scope, ColonySchemas.conform(scope, held)));
         for (Reader entry : reader.children(TAG_PARCELS)) {
-            UUID zoneId = entry.uuid(TAG_ZONE).orElseThrow(
-                () -> new IllegalArgumentException("malformed parcel entry: missing zone"));
+            String ownerKind = entry.string(TAG_OWNER).orElseThrow(
+                () -> new IllegalArgumentException("malformed parcel entry: missing owner"));
+            UUID ownerId = entry.uuid(TAG_OWNER_ID).orElseThrow(
+                () -> new IllegalArgumentException("malformed parcel entry: missing owner id"));
+            SubareaOwner.Kind kind;
+            try {
+                kind = SubareaOwner.Kind.parse(ownerKind);
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException("malformed parcel entry: unknown owner " + ownerKind);
+            }
+            SubareaOwner owner = new SubareaOwner(kind, ownerId);
             ResourceLocation dimension = entry.id(TAG_DIMENSION).orElseThrow(
                 () -> new IllegalArgumentException("malformed parcel entry: missing dimension"));
-            ZoneKey key = new ZoneKey(zoneId, ResourceKey.create(Registries.DIMENSION, dimension));
+            SubareaKey key = new SubareaKey(owner, ResourceKey.create(Registries.DIMENSION, dimension));
             List<Parcel> decoded = new ArrayList<>();
             for (Reader part : entry.children(TAG_PARCELS)) {
                 decoded.add(ParcelCodec.decode(part));
             }
             if (!decoded.isEmpty() && front.parcels.putIfAbsent(key, List.copyOf(decoded)) != null) {
-                throw new IllegalArgumentException("duplicate parcels for zone " + zoneId);
+                throw new IllegalArgumentException("duplicate parcels for owner " + ownerId);
             }
         }
-        front.parcels.keySet().removeIf(key -> colony.claim(key.id())
-            .filter(held -> held.what() instanceof Claimed.Area).isEmpty());
+        front.parcels.keySet().removeIf(key -> key.owner().heldZone()
+            && colony.claim(key.owner().id()).filter(held -> held.what() instanceof Claimed.Area).isEmpty());
         return front;
     }
 

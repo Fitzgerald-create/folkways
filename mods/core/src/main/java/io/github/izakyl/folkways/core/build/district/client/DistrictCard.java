@@ -111,7 +111,7 @@ final class DistrictCard implements Dock.Content {
         }
         Object signature = List.of(plan.kind(), plan.realize(), plan.progress(), plan.cells().size(),
             plan.lots().stream().map(lot -> lot.role() + "/" + lot.state()).toList(),
-            plan.subdistricts().stream().map(sub -> sub.group() + "/" + sub.area()).toList(),
+            plan.subareas().stream().map(sub -> sub.id() + "/" + sub.area()).toList(),
             ClientDistricts.acts(), creative(), plan.maintenance(), plan.lotGap());
         if (!signature.equals(drawn)) {
             drawn = signature;
@@ -147,10 +147,10 @@ final class DistrictCard implements Dock.Content {
                 rule.minWidth(), rule.minDepth(), rule.streetWidth())));
             rows++;
         }
-        if (!plan.subdistricts().isEmpty()) {
+        if (!plan.subareas().isEmpty()) {
             stack.addChildren(Rows.figure(Component.translatable(KEY + "subdistrict.card"),
-                Component.translatable(KEY + "subdistrict.card.value", plan.subdistricts().size(),
-                    areas(plan.subdistricts()))));
+                Component.translatable(KEY + "subdistrict.card.value", plan.subareas().size(),
+                    areas(plan.subareas()))));
             rows++;
         }
         if (!plan.realize().isEmpty()) {
@@ -244,8 +244,8 @@ final class DistrictCard implements Dock.Content {
         return page;
     }
 
-    /** Each subdistrict's ground area in order, the first twelve, the rest counted. */
-    private static String areas(List<DistrictData.Subdistrict> parts) {
+    /** Each subarea's ground area in order, the first twelve, the rest counted. */
+    private static String areas(List<DistrictData.Subarea> parts) {
         String listed = parts.stream().limit(12).map(part -> Integer.toString(part.area()))
             .collect(java.util.stream.Collectors.joining(" / "));
         return parts.size() > 12 ? listed + " / +" + (parts.size() - 12) : listed;

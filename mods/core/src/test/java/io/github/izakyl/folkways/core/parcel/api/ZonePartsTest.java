@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.Test;
 
@@ -198,6 +199,27 @@ public final class ZonePartsTest {
         ZoneParts full = ZoneParts.of(ZONE, FARM, exact, ParcelSettings.empty(), ParcelRoles.CROP_PLOT, covering);
         assertEquals(64, full.parcels().size());
         assertTrue(full.defaultParcel().isEmpty());
+    }
+
+    @Test
+    public void zoneParcelsKeepHeightsFacesAndTheirHeldZoneOwner() {
+        BlockPos floor = new BlockPos(0, 64, 0);
+        BlockPos high = new BlockPos(0, 67, 0);
+        BlockPos other = new BlockPos(1, 64, 0);
+        Set<SubareaCell> cells = new LinkedHashSet<>(List.of(SubareaCell.of(floor, Direction.NORTH),
+            SubareaCell.of(high)));
+        Parcel shelf = new Parcel("shelf", ParcelRoles.CROP_PLOT, cells, ParcelSettings.empty(),
+            Optional.empty(), Optional.empty(), Optional.of(SubareaKinds.STORAGE), Optional.empty());
+        ZoneParts parts = ZoneParts.of(ZONE, FARM, Set.of(floor, high, other), ParcelSettings.empty(),
+            ParcelRoles.defaultRole(FARM), List.of(shelf));
+        Parcel stored = parts.parcel("shelf").orElseThrow();
+        assertEquals(Set.of(floor, high), stored.cells());
+        assertEquals(cells, stored.subareaCells());
+        assertEquals(Optional.of(SubareaOwner.heldZone(ZONE)), stored.owner());
+        assertEquals(Optional.of(SubareaKinds.STORAGE), stored.kind());
+        assertEquals(Optional.of(stored), parts.parcelAt(high));
+        assertEquals(ZoneParts.DEFAULT_ID, parts.parcelAt(other).orElseThrow().id());
+        assertEquals(Set.of(other), parts.unassignedCells());
     }
 
     @Test

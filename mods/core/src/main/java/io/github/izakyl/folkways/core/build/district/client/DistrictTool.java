@@ -85,19 +85,19 @@ final class DistrictTool implements OverheadTools.Handler {
         }
     }
 
-    /** Manual subdistrict marks being dragged inside one district: its cells and the mark group continued, if any. */
+    /** Manual subareas being dragged inside one district: its cells and the subarea id continued, if any. */
     private static final class Mark {
         final UUID district;
         final boolean erase;
-        final int group;
+        final String subarea;
         final int button;
         final Set<SurfaceCell> cells = new LinkedHashSet<>();
         SurfaceCell last;
 
-        Mark(UUID district, boolean erase, int group, int button, SurfaceCell first) {
+        Mark(UUID district, boolean erase, String subarea, int button, SurfaceCell first) {
             this.district = district;
             this.erase = erase;
-            this.group = group;
+            this.subarea = subarea;
             this.button = button;
             this.last = first;
         }
@@ -546,14 +546,14 @@ final class DistrictTool implements OverheadTools.Handler {
             }
             DistrictData.Plan target = under.get();
             boolean erase = erasing || Screen.hasShiftDown();
-            int group = -1;
+            String subarea = null;
             if (!erase) {
                 long column = Cells.of(x, z);
-                group = target.subdistricts().stream().filter(DistrictData.Subdistrict::manual)
+                subarea = target.subareas().stream().filter(DistrictData.Subarea::explicit)
                     .filter(sub -> sub.cells().contains(column))
-                    .mapToInt(DistrictData.Subdistrict::group).findFirst().orElse(-1);
+                    .map(DistrictData.Subarea::id).findFirst().orElse(null);
             }
-            mark = new Mark(target.id().orElseThrow(), erase, group, button, cell);
+            mark = new Mark(target.id().orElseThrow(), erase, subarea, button, cell);
             mark.lay(cell, brush);
             revision++;
             return true;
@@ -715,10 +715,10 @@ final class DistrictTool implements OverheadTools.Handler {
             args.addProperty("id", done.district.toString());
             args.addProperty("cells", marksWritten(done.cells));
             args.addProperty("erase", done.erase);
-            if (!done.erase && done.group >= 0) {
-                args.addProperty("group", done.group);
+            if (!done.erase && done.subarea != null && !done.subarea.isBlank()) {
+                args.addProperty("subarea", done.subarea);
             }
-            if (!ClientDistricts.ask("subdistrict", args, reply -> marked(done.district, reply))) {
+            if (!ClientDistricts.ask("subarea", args, reply -> marked(done.district, reply))) {
                 dropDrawing();
             }
             return true;

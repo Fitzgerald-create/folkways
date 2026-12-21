@@ -185,7 +185,7 @@ public final class FolkwaysConfig {
         SUBDISTRICT_MIN_CELLS = BUILDER
             .comment("Smallest ground area, in cells, an automatically split subdistrict keeps on its own.",
                 "Smaller pieces fold into the neighbouring subdistrict they share the longest edge with, or are",
-                "dropped when they touch none. Manual subdistrict marks are never folded or dropped.")
+                "dropped when they touch none. Explicit subareas are never folded or dropped.")
             .defineInRange("subdistrictMinCells", 4, 1, 4096);
         BUILDER.pop();
 

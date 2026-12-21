@@ -1100,8 +1100,7 @@ public final class ForestryPresence implements HoldingKind {
                     for (Parcel parcel : parcels) {
                         ResourceLocation role = ParcelRoles.PLANT_NURSERY.equals(parcel.role())
                             ? ParcelRoles.FOREST_NURSERY : ParcelRoles.FOREST_STAND;
-                        front.addParcel(level, zone.id(), new Parcel(parcel.id(), role, parcel.cells(),
-                            parcel.settings(), parcel.name(), parcel.parentParcel()));
+                        front.addParcel(level, zone.id(), parcel.withRole(role));
                     }
                     moved.add(new ForestryPlans.Migrated(zone.id(), level.dimension().location(),
                         ForestryTrees.canonical(crop), cells.size(), parcels.size()));

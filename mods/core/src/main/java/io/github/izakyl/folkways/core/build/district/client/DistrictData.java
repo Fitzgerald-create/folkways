@@ -120,12 +120,9 @@ final class DistrictData {
     record Maintenance(String name, String reason) {
     }
 
-    /** One part of a district: its ground cells and, for a manual part, the mark group it belongs to. */
-    record Subdistrict(int group, boolean manual, Set<Long> cells, Set<SurfaceCell> surfaces) {
-
-        int area() {
-            return cells.size();
-        }
+    /** One unified subarea of a district: identity, metadata, ground columns and the surfaces it keeps. */
+    record Subarea(String id, boolean explicit, ResourceLocation role, Optional<ResourceLocation> kind,
+            int area, Set<Long> cells, Set<SurfaceCell> surfaces) {
     }
 
     /** The least lot a kind that plans lots asks of its ground, and the street width it lays. */
@@ -135,7 +132,7 @@ final class DistrictData {
     /** A district's plan as drawn: its cells when told, the lots and the roads through and out of it. */
     record Plan(Optional<UUID> id, ResourceLocation kind, Layer layer, CompoundTag knobs, Set<Long> cells,
             Set<SurfaceCell> surfaces, Set<SurfaceCell> excluded, List<Lot> lots, Set<Long> streets,
-            Set<Long> connections, Set<Long> crossings, List<Subdistrict> subdistricts, String realize,
+            Set<Long> connections, Set<Long> crossings, List<Subarea> subareas, String realize,
             Optional<Progress> progress, List<Maintenance> maintenance, Optional<LotRule> lotRule, String lotGap) {
 
         boolean covers(int x, int z) {
@@ -273,22 +270,43 @@ final class DistrictData {
                 floorAt.putIfAbsent(Cells.of(cell.x(), cell.z()), cell);
             }
         }
-        List<Subdistrict> subdistricts = new ArrayList<>();
-        for (JsonElement elementOf : array(view, "subdistricts")) {
+        List<Subarea> subareas = new ArrayList<>();
+        for (JsonElement elementOf : array(view, "subareas")) {
             if (!elementOf.isJsonObject()) {
                 continue;
             }
             JsonObject entry = elementOf.getAsJsonObject();
             Set<Long> cells = cells(entry.get("cells"));
-            Set<SurfaceCell> covers = new HashSet<>();
-            for (long cell : cells) {
-                SurfaceCell at = floorAt.get(cell);
-                if (at != null) {
-                    covers.add(at);
+            Set<SurfaceCell> covers = new HashSet<>(surfaces(entry.get("surfaces")));
+            if (entry.has("blocks") && entry.get("blocks").isJsonArray()) {
+                JsonArray points = entry.getAsJsonArray("blocks");
+                for (int at = 0; at + 2 < points.size(); at += 3) {
+                    BlockPos pos = new BlockPos(points.get(at).getAsInt(), points.get(at + 1).getAsInt(),
+                        points.get(at + 2).getAsInt());
+                    SurfaceCell match = surfaceCells.stream()
+                        .filter(cell -> cell.block().equals(pos)).findFirst().orElse(null);
+                    if (match == null) {
+                        match = floorAt.get(Cells.of(pos.getX(), pos.getZ()));
+                    }
+                    covers.add(match != null ? match : new SurfaceCell(pos, Direction.UP));
                 }
             }
-            subdistricts.add(new Subdistrict(integer(entry, "group", -1),
-                entry.has("manual") && entry.get("manual").getAsBoolean(), cells, Set.copyOf(covers)));
+            if (covers.isEmpty()) {
+                for (long cell : cells) {
+                    SurfaceCell at = floorAt.get(cell);
+                    if (at != null) {
+                        covers.add(at);
+                    }
+                }
+            }
+            String subareaId = string(entry, "id", "");
+            boolean explicit = entry.has("explicit") && entry.get("explicit").getAsBoolean();
+            ResourceLocation role = ResourceLocation.tryParse(string(entry, "role", ""));
+            String kindText = string(entry, "kind", "");
+            Optional<ResourceLocation> subareaKind = Optional.ofNullable(kindText.isEmpty() ? null
+                : ResourceLocation.tryParse(kindText));
+            subareas.add(new Subarea(subareaId, explicit, role, subareaKind, integer(entry, "area", cells.size()),
+                cells, Set.copyOf(covers)));
         }
         Optional<LotRule> lotRule = Optional.empty();
         if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {
@@ -300,7 +318,7 @@ final class DistrictData {
         return Optional.of(new Plan(id, kind, layer, knobs, cells(view.get("cells")),
             surfaceCells, surfaces(view.get("excluded")), List.copyOf(lots),
             cells(view.get("streets")), cells(view.get("connections")), cells(view.get("crossings")),
-            List.copyOf(subdistricts), string(view, "realize", ""), progress(view.get("progress")),
+            List.copyOf(subareas), string(view, "realize", ""), progress(view.get("progress")),
             List.copyOf(maintenance), lotRule, string(view, "lotGap", "")));
     }
 

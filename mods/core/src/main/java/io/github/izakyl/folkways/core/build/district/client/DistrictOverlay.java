@@ -100,8 +100,8 @@ final class DistrictOverlay {
         };
     }
 
-    /** The colour a subdistrict is drawn in, here and in the card's summary, in the order the server lists them. */
-    static int subdistrictColor(int index) {
+    /** The colour a subarea is drawn in, here and in the card's summary, in the order the server lists them. */
+    static int subareaColor(int index) {
         return SUBDISTRICTS[Math.floorMod(index, SUBDISTRICTS.length)];
     }
 
@@ -176,11 +176,11 @@ final class DistrictOverlay {
                 }
                 boolean picked = plan.id().equals(selected);
                 // Each part of a district is tinted in its own colour, so the parts read apart from each other.
-                if (plan.subdistricts().size() > 1) {
-                    for (int i = 0; i < plan.subdistricts().size(); i++) {
-                        float[] tint = rgb(subdistrictColor(i));
+                if (plan.subareas().size() > 1) {
+                    for (int i = 0; i < plan.subareas().size(); i++) {
+                        float[] tint = rgb(subareaColor(i));
                         float alpha = picked ? SUBDISTRICT_PICKED_TINT : SUBDISTRICT_TINT;
-                        for (SurfaceCell cell : plan.subdistricts().get(i).surfaces()) {
+                        for (SurfaceCell cell : plan.subareas().get(i).surfaces()) {
                             surfaceFill(pose, fills, cell, tint, alpha);
                         }
                     }
@@ -247,10 +247,10 @@ final class DistrictOverlay {
                 boolean picked = plan.id().equals(selected);
                 outline(pose, lines, plan.surfaces(), true, picked ? WHITE : edge(layerColor(plan.layer())),
                     picked ? 1.0F : 0.9F);
-                if (plan.subdistricts().size() > 1) {
-                    for (int i = 0; i < plan.subdistricts().size(); i++) {
-                        outline(pose, lines, plan.subdistricts().get(i).surfaces(), true,
-                            rgb(subdistrictColor(i)), picked ? 1.0F : SUBDISTRICT_LINE);
+                if (plan.subareas().size() > 1) {
+                    for (int i = 0; i < plan.subareas().size(); i++) {
+                        outline(pose, lines, plan.subareas().get(i).surfaces(), true,
+                            rgb(subareaColor(i)), picked ? 1.0F : SUBDISTRICT_LINE);
                     }
                 }
                 outline(pose, lines, plan.excluded(), true, RED, 0.8F);

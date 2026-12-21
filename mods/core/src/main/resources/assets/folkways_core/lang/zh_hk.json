@@ -1605,6 +1605,7 @@
   "folkways.district.reason.raise_failed": "建造失敗",
   "folkways.district.reason.not_filed": "未能下單",
   "folkways.district.reason.not_in_district": "不在區劃內",
+  "folkways.district.reason.too_many_subareas": "子區數量超過上限（最多 64 個）",
   "folkways.district.tool": "區劃",
   "folkways.district.tool.hint.paint": "塗抹",
   "folkways.district.tool.hint.erase": "擦除",

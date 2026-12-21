@@ -20,6 +20,7 @@ import io.github.izakyl.folkways.core.facility.api.control.Reading;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.List;
@@ -362,23 +363,23 @@ public final class DistrictFacilities {
             return List.copyOf(lines);
         }
 
-        /** One quiet chip with the subdistrict count and each subdistrict's ground area, on the card and detail. */
+        /** One quiet chip with the subarea count and each subarea's ground area, on the card and detail. */
         private Optional<Line> subdistrictLine(ServerLevel level) {
-            Subdistricts.Partition partition = Subdistricts.of(level, colony, district);
-            if (!partition.divided()) {
+            Subareas.Listing listing = Subareas.of(level, colony, district);
+            if (!listing.divided()) {
                 return Optional.empty();
             }
-            List<Subdistricts.Part> parts = partition.parts();
+            List<Parcel> parts = listing.subareas();
             String areas = areas(parts);
-            Component source = Component.translatable(partition.manual()
+            Component source = Component.translatable(listing.explicit()
                 ? "folkways.district.subdistrict.source.manual" : "folkways.district.subdistrict.source.auto");
             return Optional.of(Line.chip(Component.translatable("folkways.district.subdistrict.chip", parts.size(), areas),
                 Component.translatable("folkways.district.subdistrict.chip.detail", source, areas),
                 Line.Tone.NEUTRAL));
         }
 
-        private static String areas(List<Subdistricts.Part> parts) {
-            String listed = parts.stream().limit(12).map(part -> Integer.toString(part.area()))
+        private static String areas(List<Parcel> parts) {
+            String listed = parts.stream().limit(12).map(part -> Integer.toString(Subareas.area(part)))
                 .collect(java.util.stream.Collectors.joining(" / "));
             return parts.size() > 12 ? listed + " / +" + (parts.size() - 12) : listed;
         }

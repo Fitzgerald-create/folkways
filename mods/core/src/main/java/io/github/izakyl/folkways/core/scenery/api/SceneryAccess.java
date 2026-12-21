@@ -4,9 +4,10 @@ import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.Districts;
-import io.github.izakyl.folkways.core.build.district.Subdistricts;
+import io.github.izakyl.folkways.core.build.district.Subareas;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -73,10 +74,14 @@ public final class SceneryAccess {
     private static List<Set<Cell>> parts(ServerLevel level, Colony colony, District district, Set<BlockPos> cells) {
         List<Set<Cell>> parts = new ArrayList<>();
         if (district != null) {
-            Subdistricts.Partition partition = Subdistricts.of(level, colony, district);
-            for (Subdistricts.Part part : partition.parts()) {
-                if (!part.cells().isEmpty()) {
-                    parts.add(part.cells());
+            Subareas.Listing listing = Subareas.of(level, colony, district);
+            for (Parcel subarea : listing.subareas()) {
+                Set<Cell> columns = new HashSet<>();
+                for (BlockPos pos : subarea.cells()) {
+                    columns.add(new Cell(pos.getX(), pos.getZ()));
+                }
+                if (!columns.isEmpty()) {
+                    parts.add(columns);
                 }
             }
         }

@@ -1605,6 +1605,7 @@
   "folkways.district.reason.raise_failed": "Raise failed",
   "folkways.district.reason.not_filed": "Not filed",
   "folkways.district.reason.not_in_district": "Not inside a district",
+  "folkways.district.reason.too_many_subareas": "Too many subareas (limit 64)",
   "folkways.district.tool": "Districts",
   "folkways.district.tool.hint.paint": "Paint",
   "folkways.district.tool.hint.erase": "Erase",

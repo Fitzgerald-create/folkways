@@ -12,6 +12,10 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.api.Books;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRefused;
+import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
+import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.state.api.OperationRegistry;
 import io.github.izakyl.folkways.core.state.api.StateContext;
 import io.github.izakyl.folkways.core.state.api.StateRegistry;
@@ -24,6 +28,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -69,7 +74,7 @@ final class DistrictDesk {
             case "ground" -> answer(player, ask, ground(player.serverLevel(), colony.get(), body));
             case "paint" -> paint(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
             case "act" -> act(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
-            case "subdistrict" -> answer(player, ask, subdistrict(player, colony.get(), body));
+            case "subarea" -> answer(player, ask, subarea(player, colony.get(), body));
             case "roads" -> answer(player, ask, roads(player, colony.get(), body));
             default -> answer(player, ask, refusal("invalid_arguments"));
         }
@@ -262,9 +267,9 @@ final class DistrictDesk {
         return reply.has("applied") && reply.get("applied").getAsBoolean();
     }
 
-    // --------------------------------------------------------------------------------------------- subdistricts
+    // ------------------------------------------------------------------------------------------------ subareas
 
-    private static JsonObject subdistrict(ServerPlayer player, Colony colony, JsonObject body) {
+    private static JsonObject subarea(ServerPlayer player, Colony colony, JsonObject body) {
         if (!body.has("id") || !body.has("cells")) {
             return refusal("invalid_arguments");
         }
@@ -301,15 +306,19 @@ final class DistrictDesk {
             }
         }
         boolean erase = body.has("erase") && body.get("erase").getAsBoolean();
-        Integer group = null;
-        if (body.has("group") && body.get("group").isJsonPrimitive()) {
-            try {
-                group = body.get("group").getAsInt();
-            } catch (RuntimeException unreadable) {
-                return refusal("invalid_arguments");
-            }
+        String subarea = null;
+        if (body.has("subarea") && body.get("subarea").isJsonPrimitive()) {
+            subarea = body.get("subarea").getAsString();
         }
-        boolean applied = Subdistricts.paint(level, colony, district, cells, erase, group);
+        boolean applied;
+        try {
+            applied = Subareas.paint(level, colony, district, cells, erase, subarea);
+        } catch (ParcelRefused refused) {
+            if (refused.reason() == ParcelRefused.Reason.TOO_MANY) {
+                return refusal("too_many_subareas");
+            }
+            return refusal("refused");
+        }
         JsonObject reply = new JsonObject();
         reply.addProperty("applied", applied);
         if (!applied) {
@@ -444,18 +453,41 @@ final class DistrictDesk {
                 crossings.add(cell.z());
             });
             view.add("crossings", crossings);
-            Subdistricts.Partition partition = Subdistricts.of(player.serverLevel(), colony, district);
-            JsonArray subdistricts = new JsonArray();
-            if (partition.divided()) {
-                for (Subdistricts.Part part : partition.parts()) {
+            Subareas.Listing listing = Subareas.of(player.serverLevel(), colony, district);
+            JsonArray subareas = new JsonArray();
+            if (listing.divided()) {
+                for (Parcel subarea : listing.subareas()) {
                     JsonObject entry = new JsonObject();
-                    entry.addProperty("group", part.group());
-                    entry.addProperty("manual", partition.manual());
-                    entry.add("cells", packed(part.cells()));
-                    subdistricts.add(entry);
+                    entry.addProperty("id", subarea.id());
+                    entry.addProperty("explicit", listing.explicit()
+                        && !subarea.id().equals(ZoneParts.DEFAULT_ID));
+                    entry.addProperty("area", Subareas.area(subarea));
+                    entry.addProperty("role", subarea.role().toString());
+                    subarea.kind().ifPresent(kind -> entry.addProperty("kind", kind.toString()));
+                    Set<Cell> columns = new TreeSet<>();
+                    JsonArray subareaSurfaces = new JsonArray();
+                    JsonArray blocks = new JsonArray();
+                    for (SubareaCell cell : subarea.subareaCells()) {
+                        BlockPos at = cell.block();
+                        columns.add(new Cell(at.getX(), at.getZ()));
+                        if (cell.face().isPresent()) {
+                            subareaSurfaces.add(at.getX());
+                            subareaSurfaces.add(at.getY());
+                            subareaSurfaces.add(at.getZ());
+                            subareaSurfaces.add(cell.face().get().get3DDataValue());
+                        } else {
+                            blocks.add(at.getX());
+                            blocks.add(at.getY());
+                            blocks.add(at.getZ());
+                        }
+                    }
+                    entry.add("cells", packed(columns));
+                    entry.add("surfaces", subareaSurfaces);
+                    entry.add("blocks", blocks);
+                    subareas.add(entry);
                 }
             }
-            view.add("subdistricts", subdistricts);
+            view.add("subareas", subareas);
             var status = DistrictStats.status(colony, district, player.serverLevel());
             JsonArray lots = new JsonArray();
             for (int index = 0; index < district.plan().lots().size(); index++) {

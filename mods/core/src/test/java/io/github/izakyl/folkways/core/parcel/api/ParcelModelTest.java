@@ -25,8 +25,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -152,6 +154,59 @@ public final class ParcelModelTest {
         repeatedCell.putIntArray("cells", new int[] {1, 2, 3, 1, 2, 3});
         assertEquals(ParcelRefused.Reason.MALFORMED,
             assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(repeatedCell)).reason());
+    }
+
+    @Test
+    public void unifiedParcelCarriesKindOwnerAndSurfacesThroughTheCodec() {
+        BlockPos surface = new BlockPos(4, 70, -3);
+        BlockPos cliff = new BlockPos(4, 66, -3);
+        UUID id = UUID.fromString("00000000-0000-0000-0000-0000000000c8");
+        SubareaOwner owner = SubareaOwner.district(id);
+        Set<SubareaCell> cells = new LinkedHashSet<>(List.of(SubareaCell.of(surface, Direction.UP),
+            SubareaCell.of(surface, Direction.NORTH), SubareaCell.of(cliff)));
+        Parcel parcel = new Parcel("garden-east", ParcelRoles.CROP_PLOT, cells, ParcelSettings.empty(),
+            Optional.of("East"), Optional.empty(), Optional.of(SubareaKinds.GARDEN), Optional.of(owner));
+        CompoundTag saved = ParcelCodec.encode(parcel);
+        assertEquals(ParcelCodec.FORMAT, saved.getInt("format"));
+        Parcel back = ParcelCodec.decode(saved);
+        assertEquals(parcel, back);
+        assertEquals(Optional.of(owner), back.owner());
+        assertEquals(Optional.of(SubareaKinds.GARDEN), back.kind());
+        assertTrue(back.subareaCells().contains(SubareaCell.of(surface, Direction.NORTH)));
+        assertTrue(back.subareaCells().contains(SubareaCell.of(cliff)));
+        assertEquals(cliff.getY(), back.subareaCells().stream()
+            .filter(cell -> cell.block().equals(cliff)).findFirst().orElseThrow().block().getY());
+
+        CompoundTag oldFormat = saved.copy();
+        oldFormat.putInt("format", 1);
+        assertEquals(ParcelRefused.Reason.INVALID_FORMAT,
+            assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(oldFormat)).reason());
+        CompoundTag badSurfaces = saved.copy();
+        badSurfaces.putIntArray("surfaces", new int[] {4, 70, -3});
+        assertEquals(ParcelRefused.Reason.MALFORMED,
+            assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(badSurfaces)).reason());
+        CompoundTag unknownFace = saved.copy();
+        unknownFace.putIntArray("surfaces", new int[] {4, 70, -3, 99});
+        assertEquals(ParcelRefused.Reason.MALFORMED,
+            assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(unknownFace)).reason());
+        CompoundTag faceOutside = saved.copy();
+        faceOutside.putIntArray("surfaces", new int[] {9, 70, 9, Direction.UP.get3DDataValue()});
+        assertEquals(ParcelRefused.Reason.MALFORMED,
+            assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(faceOutside)).reason());
+        CompoundTag partialOwner = saved.copy();
+        partialOwner.remove("owner_id");
+        assertEquals(ParcelRefused.Reason.MALFORMED,
+            assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(partialOwner)).reason());
+        CompoundTag unknownOwner = saved.copy();
+        unknownOwner.putString("owner", "realm");
+        assertEquals(ParcelRefused.Reason.MALFORMED,
+            assertThrows(ParcelRefused.class, () -> ParcelCodec.decode(unknownOwner)).reason());
+
+        Parcel replayed = parcel.withRole(ParcelRoles.FALLOW);
+        assertEquals(ParcelRoles.FALLOW, replayed.role());
+        assertEquals(cells, replayed.subareaCells());
+        assertEquals(parcel.kind(), replayed.kind());
+        assertEquals(parcel.owner(), replayed.owner());
     }
 
     @Test
