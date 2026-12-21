@@ -32,7 +32,7 @@ import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.mine.MineContent;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -511,8 +511,11 @@ public final class LeisureFamilyGameTests {
                 "a recognized leisure facility explicitly publishes to the facility metric field");
             assertClose(helper, 2.0D, publishedVenue.score(FacilityMetric.LEISURE),
                 "the leisure evidence goes only to LEISURE");
-            assertClose(helper, 1.0D, publishedVenue.score(FacilityMetric.SCENERY),
-                "the scenery trait goes only to SCENERY");
+            assertClose(helper, 0.0D, publishedVenue.score(FacilityMetric.SCENERY),
+                "the leisure source carries no scenery score");
+            assertClose(helper, 1.0D, FacilityMetricField.source(FacilityMetric.SCENERY, venueSourceId)
+                .orElseThrow().score(FacilityMetric.SCENERY),
+                "the scenery trait goes to its own unified SCENERY source");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 2,
                 "the leisure SCENERY entry sits beside the production source instead of replacing it");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1,
@@ -828,9 +831,14 @@ public final class LeisureFamilyGameTests {
             helper.assertTrue("0.0".equals(argument(lines, "folkways.venue.card.scenery")),
                 "a leisure-only restaurant shows zero scenery: "
                     + argument(lines, "folkways.venue.card.scenery"));
-            helper.assertTrue(!keys(lines).contains("folkways.venue.card.unreachable"),
-                "a leisure-only restaurant has no scenery contribution and never reports unreachable roads: "
+            helper.assertTrue(keys(lines).contains("folkways.venue.card.unreachable"),
+                "a restaurant's active scenery traits report unreachable roads without a road: "
                     + keys(lines));
+            LeisureEvaluation restaurantEvaluation = LeisureEvaluation.evaluate(
+                LeisureFamilies.required(LeisureContent.RESTAURANT),
+                Map.of("seats", 1, "kitchen", 1, "lights", 1, "greenery", 1));
+            assertClose(helper, 4.0D, restaurantEvaluation.ownScenery(),
+                "the restaurant's four active trait levels each carry scenery 1");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());
@@ -878,8 +886,9 @@ public final class LeisureFamilyGameTests {
             helper.assertTrue("0.0".equals(argument(restaurantLines, "folkways.venue.card.scenery")),
                 "the restaurant card shows zero scenery: "
                     + argument(restaurantLines, "folkways.venue.card.scenery"));
-            helper.assertTrue(!restaurantKeys.contains("folkways.venue.card.unreachable"),
-                "a leisure-only venue never reports unreachable roads: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.venue.card.unreachable"),
+                "the restaurant's active scenery traits report unreachable roads without a road: "
+                    + restaurantKeys);
             helper.assertTrue(restaurantKeys.contains("folkways.venue.card.trait_active")
                     && restaurantKeys.contains("folkways.venue.card.trait_locked"),
                 "the restaurant card lists active and locked trait levels: " + restaurantKeys);
@@ -897,9 +906,10 @@ public final class LeisureFamilyGameTests {
             assertClose(helper, 8.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, level.dimension(),
                 FacilityScenerySources.anchor(restaurantCells)), "the restaurant local leisure display");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "a leisure-only facility never publishes an M30 scenery source automatically");
+                "without road access the restaurant's own scenery stays unpublished");
             assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
-                FacilityScenerySources.anchor(restaurantCells)), "leisure does not flow into scenery");
+                FacilityScenerySources.anchor(restaurantCells)),
+                "without road access the restaurant adds no local scenery");
 
             restaurantHeld.lines(level, Map.of());
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1
@@ -920,7 +930,7 @@ public final class LeisureFamilyGameTests {
                     && detail.traits().stream().anyMatch(status -> !status.unlocked()),
                 "the detail shell shows unlocked and locked trait levels together");
             assertClose(helper, 0.0D, detail.scenery().orElseThrow(),
-                "the detail scenery value is independent and zero without scenery traits");
+                "the detail scenery value stays zero while no road access publishes it");
             helper.assertTrue(!detail.exhibits().isEmpty(),
                 "the detail shell receives the furnishing/evidence summary");
             helper.assertTrue(BuildingProfiles.of(LeisureContent.RESTAURANT).isEmpty()
@@ -965,7 +975,7 @@ public final class LeisureFamilyGameTests {
             assertClose(helper, 14.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "the regional leisure index adds both leisure families once");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "neither leisure venue automatically counts as scenery");
+                "without road access neither leisure venue publishes its own scenery");
 
             helper.assertTrue(front.erase(restaurant.id()), "the restaurant zone is released");
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isEmpty(),
@@ -980,6 +990,79 @@ public final class LeisureFamilyGameTests {
                 "released leisure venues leave no regional contribution");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
                 "releasing leisure venues never leaves or creates scenery sources");
+            helper.succeed();
+        } finally {
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            FacilityMetricField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void roadReachableSixFamilyLeisurePublishesOwnSceneryThroughUnifiedSource(GameTestHelper helper) {
+        FacilityMetricField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+            BlockPos center = helper.absolutePos(new BlockPos(2, 3, 2));
+            Set<BlockPos> cells = flatCells(level, center);
+            level.setBlockAndUpdate(center.offset(-1, 0, -1), Blocks.OAK_STAIRS.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(0, 0, -1), Blocks.SMOKER.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(1, 0, -1), Blocks.TORCH.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 0, 0).below(), Blocks.GRASS_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 0, 0), Blocks.DANDELION.defaultBlockState());
+            ColonyZone restaurant = front.addZone(level, LeisureContent.RESTAURANT, cells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the restaurant zone is added"));
+            HeldFacilities.Held held = HeldFacilities.find(colony, restaurant.id()).orElseThrow();
+            ResourceLocation sourceId = LeisureSources.sourceId(LeisureContent.RESTAURANT, restaurant.id());
+            helper.assertTrue(sourceId.equals(FacilityMetricSource.facilityId(LeisureContent.RESTAURANT,
+                    restaurant.id())),
+                "the leisure facility shares the one facility-id source key production uses");
+
+            List<Line> dry = held.lines(level, Map.of());
+            helper.assertTrue(keys(dry).contains("folkways.venue.card.unreachable"),
+                "without a road the restaurant reports its own scenery as unreachable: " + keys(dry));
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty(),
+                "without a road the restaurant's own scenery is not published");
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId)
+                .orElseThrow().score(FacilityMetric.LEISURE), "restaurant leisure stays 8 without a road");
+            LeisureEvaluation evaluation = LeisureEvaluation.evaluate(
+                LeisureFamilies.required(LeisureContent.RESTAURANT),
+                Map.of("seats", 1, "kitchen", 1, "lights", 1, "greenery", 1));
+            assertClose(helper, 4.0D, evaluation.ownScenery(),
+                "the restaurant's own scenery is the sum of its four active trait levels");
+
+            BlockPos road = center.offset(2, 0, 0);
+            level.setBlockAndUpdate(road.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(road, Blocks.AIR.defaultBlockState());
+            helper.assertTrue(RoadMarks.paint(level, colony, Set.of(new Cell(road.getX(), road.getZ())), false)
+                    .applied(), "marking a road beside the restaurant applies");
+            List<Line> reached = held.lines(level, Map.of());
+            FacilityMetricSource scenery = FacilityMetricField.source(FacilityMetric.SCENERY, sourceId)
+                .orElseThrow(() -> new AssertionError("the reached restaurant publishes a scenery source"));
+            helper.assertTrue(scenery.family().equals(LeisureContent.RESTAURANT),
+                "the scenery source keeps the leisure family");
+            helper.assertTrue(scenery.tags().equals(LeisureFamilies.required(LeisureContent.RESTAURANT).tags()),
+                "the unified scenery source keeps the family tags");
+            assertClose(helper, evaluation.ownScenery(), scenery.score(FacilityMetric.SCENERY),
+                "the published SCENERY score equals the restaurant's own scenery value");
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "the restaurant leisure value is unchanged by the road");
+            helper.assertTrue("4.0".equals(argument(reached, "folkways.venue.card.scenery")),
+                "the reached restaurant card shows its local scenery: "
+                    + argument(reached, "folkways.venue.card.scenery"));
+            helper.assertTrue(!keys(reached).contains("folkways.venue.card.unreachable"),
+                "the reached restaurant no longer reports unreachable: " + keys(reached));
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1
+                    && FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1,
+                "one SCENERY source and one LEISURE source share the facility id");
+
+            helper.assertTrue(front.erase(restaurant.id()), "the restaurant zone is released");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty()
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).isEmpty(),
+                "releasing a six-family leisure facility removes both unified metric sources");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());

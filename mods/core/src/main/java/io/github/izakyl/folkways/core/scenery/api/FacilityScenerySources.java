@@ -1,8 +1,9 @@
-package io.github.izakyl.folkways.vanilla.scenery;
+package io.github.izakyl.folkways.core.scenery.api;
 
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import java.util.Collection;
 import java.util.Objects;
@@ -14,9 +15,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
 /**
- * Publishes each of the five production facilities as one aggregated {@link FacilityMetricSource} on the unified read
- * layer's SCENERY metric whenever its existing building evaluation updates. It does not scan blocks or run on a tick
- * of its own.
+ * The one publish/remove path every production and leisure facility uses for its own scenery value on the unified
+ * read layer's SCENERY metric. Each facility instance contributes at most one SCENERY source keyed by its facility id;
+ * a non-positive own scenery value removes that source instead of registering an empty one. It never scans blocks or
+ * runs on a tick of its own.
  */
 public final class FacilityScenerySources {
 
@@ -28,21 +30,53 @@ public final class FacilityScenerySources {
         return FacilityMetricSource.facilityId(family, facility);
     }
 
-    /** Publishes or clears one facility's aggregated scenery source from its current evaluation. */
+    /**
+     * The clamped own scenery value a facility publishes: non-finite or non-positive values are 0, and a positive
+     * value never exceeds the configured SCENERY ceiling.
+     */
+    public static double ownScenery(double raw) {
+        double cap = FacilityMetricSettings.current().ceiling(FacilityMetric.SCENERY);
+        if (!Double.isFinite(raw) || raw <= 0.0D || !Double.isFinite(cap) || cap <= 0.0D) {
+            return 0.0D;
+        }
+        return Math.min(raw, cap);
+    }
+
+    /**
+     * The own scenery value of one production facility evaluation, kept on the W11/W9 rule:
+     * {@link FacilityMetricSource#scoreOf(BuildingEvaluation)} already sums the authoritative
+     * {@code folkways_core:scenery} effect key once and falls back to the W9 beauty property only when no key exists.
+     */
+    public static double ownScenery(BuildingEvaluation evaluation) {
+        Objects.requireNonNull(evaluation, "evaluation");
+        return ownScenery(FacilityMetricSource.scoreOf(evaluation));
+    }
+
+    /** Publishes or clears one production facility's SCENERY source from its current evaluation. */
     public static FacilityMetricSource publish(ResourceLocation family, UUID facility, ResourceKey<Level> dimension,
             BlockPos anchor, BuildingEvaluation evaluation) {
+        Objects.requireNonNull(evaluation, "evaluation");
+        return publish(family, Set.of(), facility, dimension, anchor, ownScenery(evaluation));
+    }
+
+    /**
+     * Publishes or clears one facility's single SCENERY source from an already computed own scenery value. Non-positive
+     * values remove the facility's SCENERY source and return null; positive values are clamped to the SCENERY ceiling.
+     */
+    public static FacilityMetricSource publish(ResourceLocation family, Set<ResourceLocation> tags, UUID facility,
+            ResourceKey<Level> dimension, BlockPos anchor, double rawScenery) {
         Objects.requireNonNull(family, "family");
+        Objects.requireNonNull(tags, "tags");
         Objects.requireNonNull(facility, "facility");
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(anchor, "anchor");
-        Objects.requireNonNull(evaluation, "evaluation");
-        double score = FacilityMetricSource.scoreOf(evaluation);
+        double score = ownScenery(rawScenery);
         ResourceLocation id = sourceId(family, facility);
         if (score <= 0.0D) {
             FacilityMetricField.remove(FacilityMetric.SCENERY, id);
             return null;
         }
-        FacilityMetricSource source = new FacilityMetricSource(id, family, Set.of(), FacilityMetric.SCENERY, score,
+        FacilityMetricSource source = new FacilityMetricSource(id, family, tags, FacilityMetric.SCENERY, score,
             dimension, anchor);
         FacilityMetricField.register(FacilityMetric.SCENERY, source);
         return source;

@@ -20,7 +20,7 @@ import io.github.izakyl.folkways.vanilla.farming.Felling;
 import io.github.izakyl.folkways.vanilla.forestry.stand.StandPlan;
 import io.github.izakyl.folkways.vanilla.forestry.stand.TreeSpecies;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;

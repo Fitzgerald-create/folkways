@@ -306,10 +306,15 @@ public final class LeisureTraitTest {
         assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
 
         LeisureEvaluation recognized = LeisureEvaluation.evaluate(family, Map.of("seats", 2, "kitchen", 2));
+        ResourceLocation sourceId = LeisureSources.sourceId(RESTAURANT_ID, venue);
         FacilityMetricSource published = LeisureSources.publish(family, venue, OVERWORLD, ANCHOR, recognized);
         assertNotNull(published);
         assertEquals(8.0D, published.score(FacilityMetric.LEISURE), 0.0D);
-        assertEquals(5.0D, published.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(0.0D, published.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(5.0D, recognized.ownScenery(), 0.0D);
+        // SCENERY is its own unified source, separate from the LEISURE source with the same facility id.
+        assertEquals(5.0D, FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).orElseThrow()
+            .score(FacilityMetric.SCENERY), 0.0D);
         double cap = FacilityMetricSettings.current().ceiling(FacilityMetric.SCENERY);
         double expectedScenery = Math.min(5.0D, cap) / cap * FacilityMetricSettings.current().displayScale();
         assertEquals(expectedScenery, FacilityMetricField.local(FacilityMetric.SCENERY, OVERWORLD, ANCHOR).display(),
@@ -319,7 +324,9 @@ public final class LeisureTraitTest {
         FacilityMetricSource shared = LeisureSources.publish(family, venue, OVERWORLD, ANCHOR, recognized, 0.5D);
         assertNotNull(shared);
         assertEquals(8.0D, shared.score(FacilityMetric.LEISURE), 0.0D);
-        assertEquals(2.5D, shared.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(0.0D, shared.score(FacilityMetric.SCENERY), 0.0D);
+        assertEquals(2.5D, FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).orElseThrow()
+            .score(FacilityMetric.SCENERY), 0.0D);
         assertEquals(8.0D, FacilityMetricField.local(FacilityMetric.LEISURE, OVERWORLD, ANCHOR).display(), 1.0E-9D);
         double expectedHalf = Math.min(2.5D, cap) / cap * FacilityMetricSettings.current().displayScale();
         assertEquals(expectedHalf, FacilityMetricField.local(FacilityMetric.SCENERY, OVERWORLD, ANCHOR).display(),

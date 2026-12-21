@@ -30,7 +30,7 @@ import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -276,8 +276,8 @@ public final class LeisureTraitGameTests {
                     + argument(lines, "folkways.leisure.card.leisure"));
             helper.assertTrue("0.0".equals(argument(lines, "folkways.venue.card.scenery")),
                 "restaurant card shows zero scenery: " + argument(lines, "folkways.venue.card.scenery"));
-            helper.assertTrue(!keys(lines).contains("folkways.venue.card.unreachable"),
-                "leisure-only traits never trigger the unreachable road notice: " + keys(lines));
+            helper.assertTrue(keys(lines).contains("folkways.venue.card.unreachable"),
+                "restaurant scenery traits report the unreachable road notice without a road: " + keys(lines));
             Map<String, TraitLineView> traits = traitLines(lines);
             helper.assertTrue(traits.size() == 6, "the restaurant card lists every trait level: " + traits.size());
             helper.assertTrue(traits.get("folkways.leisure.restaurant.trait.restaurant_scale_1").stateKey()
@@ -318,10 +318,15 @@ public final class LeisureTraitGameTests {
                 .orElseThrow().score(FacilityMetric.LEISURE),
                 "restaurant leisure source includes evidence and active trait effects");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "restaurant traits never publish an M30 scenery source automatically");
+                "without road access the restaurant's own scenery stays unpublished");
             assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
                 FacilityScenerySources.anchor(cells)),
-                "restaurant traits never flow into scenery");
+                "without road access the restaurant adds no local scenery");
+            LeisureEvaluation restaurantEvaluation = LeisureEvaluation.evaluate(
+                LeisureFamilies.required(LeisureContent.RESTAURANT),
+                Map.of("seats", 2, "kitchen", 1, "lights", 1, "greenery", 1));
+            assertClose(helper, 4.0D, restaurantEvaluation.ownScenery(),
+                "the restaurant's four active trait levels each carry scenery 1");
 
             FacilityDetail detail = FacilityDetail.EMPTY;
             for (HoldingKind kind : Enrollments.kinds(colony, LeisureContent.RESTAURANT)) {
@@ -710,11 +715,14 @@ public final class LeisureTraitGameTests {
             for (TraitLine line : family.traits()) {
                 helper.assertTrue(!line.stack(), "shipped leisure trait line keeps stack false: " + line.id());
                 for (TraitLevel level : line.levels()) {
-                    helper.assertTrue(level.effects().keySet().equals(Set.of(TraitEffects.LEISURE)),
-                        "shipped leisure trait level only carries the leisure effect: " + line.id() + "/" + level.tier());
-                    helper.assertTrue(level.effect(TraitEffects.LEISURE) == 1.0D,
-                        "shipped leisure trait level uses the conservative effect 1: " + line.id() + "/"
+                    helper.assertTrue(level.effects().keySet().equals(Set.of(TraitEffects.LEISURE,
+                            TraitEffects.SCENERY)),
+                        "shipped leisure trait level carries leisure and scenery effects: " + line.id() + "/"
                             + level.tier());
+                    helper.assertTrue(level.effect(TraitEffects.LEISURE) == 1.0D
+                            && level.effect(TraitEffects.SCENERY) == 1.0D,
+                        "shipped leisure trait level uses the conservative effect 1 for each metric: " + line.id()
+                            + "/" + level.tier());
                 }
             }
         }
@@ -737,8 +745,8 @@ public final class LeisureTraitGameTests {
         LeisureFamily restaurant = LeisureFamilies.required(LeisureContent.RESTAURANT);
         LeisureEvaluation cheap = LeisureEvaluation.evaluate(restaurant, Map.of("seats", 1));
         helper.assertTrue(cheap.recognized() && cheap.score(FacilityMetric.LEISURE) == 2.0D
-                && cheap.score(FacilityMetric.SCENERY) == 0.0D,
-            "a minimal recognized restaurant is evidence 1 plus its one unlocked scale trait and no scenery");
+                && cheap.score(FacilityMetric.SCENERY) == 1.0D && cheap.ownScenery() == 1.0D,
+            "a minimal recognized restaurant is evidence 1 plus its scale trait's leisure 1 and scenery 1");
         helper.succeed();
     }
 }

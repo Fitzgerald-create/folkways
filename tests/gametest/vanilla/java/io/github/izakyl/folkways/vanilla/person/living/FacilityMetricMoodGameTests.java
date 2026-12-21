@@ -73,6 +73,10 @@ public final class FacilityMetricMoodGameTests {
             throw new AssertionError("test restaurant expected score 8.0, got "
                 + evaluation.score(FacilityMetric.LEISURE));
         }
+        if (evaluation.ownScenery() != 4.0D) {
+            throw new AssertionError("test restaurant expected own scenery 4.0, got "
+                + evaluation.ownScenery());
+        }
         LeisureSources.publish(family, UUID.randomUUID(), level.dimension(), anchor, evaluation);
     }
 
@@ -90,8 +94,10 @@ public final class FacilityMetricMoodGameTests {
             publishRestaurant(level, anchor);
             helper.assertTrue(FacilityMetricField.regionValue(FacilityMetric.LEISURE, level.dimension()) > 0.0D,
                 "leisure data present");
-            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "leisure publication never adds a scenery source");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1
+                    && FacilityMetricField.sources(FacilityMetric.SCENERY).getFirst()
+                        .score(FacilityMetric.SCENERY) == 4.0D,
+                "restaurant scenery traits publish the own scenery value as one SCENERY source");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE), 0,
                 "disabled leisure mood contributes zero");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0,
@@ -220,8 +226,10 @@ public final class FacilityMetricMoodGameTests {
             publishRestaurant(level, anchor);
             double region = FacilityMetricField.regionValue(FacilityMetric.LEISURE, level.dimension());
             helper.assertTrue(region > 0.0D && region <= 1.0D, "region leisure index present and normalized");
-            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "leisure setup never publishes scenery");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1
+                    && FacilityMetricField.sources(FacilityMetric.SCENERY).getFirst()
+                        .score(FacilityMetric.SCENERY) == 4.0D,
+                "restaurant scenery traits publish one SCENERY source beside the leisure source");
 
             FacilityMetricMoodSettings strong = new FacilityMetricMoodSettings(true, "region", 100.0D, 0.0D, 1.0D);
             FacilityMetricMoodSettings weak = new FacilityMetricMoodSettings(true, "region", 50.0D, 0.0D, 1.0D);
@@ -462,10 +470,19 @@ public final class FacilityMetricMoodGameTests {
                 == regionBefore, "reading the signal leaves the cached index unchanged");
 
             publishRestaurant(level, at);
-            helper.assertTrue(scenerySignalUnchanged(level, at, localBefore, regionBefore),
-                "a leisure-only source at the same anchor never changes the scenery signal");
-            helper.assertTrue(signal.themes().equals(List.of(THEME_WATER)),
-                "a leisure-only source never adds scenery themes");
+            SceneryQualitySignal afterLeisure = SceneryQualitySignal.read(level.dimension(), at);
+            helper.assertTrue(afterLeisure.localValue() == localBefore,
+                "with local_top_n 1 the stronger source keeps the default local signal unchanged");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 2
+                    && FacilityMetricField.sources(FacilityMetric.SCENERY).stream()
+                        .anyMatch(source -> source.family().equals(LeisureContent.RESTAURANT)
+                            && source.score(FacilityMetric.SCENERY) == 4.0D),
+                "the restaurant's own scenery joins the SCENERY sources at the same anchor");
+            helper.assertTrue(afterLeisure.regionIndex() > regionBefore,
+                "a leisure facility's own scenery raises the regional scenery index");
+            helper.assertTrue(afterLeisure.themes().equals(List.of(THEME_WATER,
+                    ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "dining"))),
+                "a leisure scenery source carries its family tag as a theme: " + afterLeisure.themes());
 
             FacilityMetricMoodSettings.set(FacilityMetric.SCENERY,
                 new FacilityMetricMoodSettings(true, "region", 4.0D, 0.0D, 1.0D));
@@ -492,13 +509,6 @@ public final class FacilityMetricMoodGameTests {
         helper.succeed();
     }
 
-    private static boolean scenerySignalUnchanged(ServerLevel level, BlockPos at, double localBefore,
-            double regionBefore) {
-        SceneryQualitySignal after = SceneryQualitySignal.read(level.dimension(), at);
-        return after.localValue() == localBefore && after.regionIndex() == regionBefore
-            && after.themes().equals(List.of(THEME_WATER));
-    }
-
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void metricMoodAddsNoPersistenceFieldAndKeepsSourceOwnership(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -521,9 +531,12 @@ public final class FacilityMetricMoodGameTests {
             CompoundTag saved = mood.save();
             helper.assertTrue(saved.getAllKeys().size() == 6,
                 "mood save keeps the existing persistence shape: " + saved.getAllKeys());
-            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty()
-                    && FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(), anchor) == 0.0D,
-                "leisure venue publication never contributes to the scenery metric");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1
+                    && FacilityMetricField.sources(FacilityMetric.SCENERY).getFirst()
+                        .score(FacilityMetric.SCENERY) == 4.0D
+                    && Math.abs(FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(), anchor)
+                        - 4.0D) < 1.0E-9D,
+                "leisure venue publication contributes its own scenery value to the SCENERY metric");
             helper.assertTrue(FacilityMetricField.localDisplay(FacilityMetric.LEISURE, level.dimension(), anchor)
                 > 0.0D, "leisure venue publication contributes to the leisure metric");
             helper.assertTrue(mood.value == value && mood.reasons.getOrDefault("leisure_venue", 0) == reason,
