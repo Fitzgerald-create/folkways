@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.izakyl.folkways.core.build.RoadMarks;
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.draft.Face;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -545,20 +546,7 @@ final class DistrictDesk {
     }
 
     private static boolean roadFrontage(ServerLevel level, Colony colony, Set<Cell> ground) {
-        Set<Cell> roads = Districts.roads(colony, level);
-        if (roads.isEmpty() || ground.isEmpty()) {
-            return false;
-        }
-        for (Cell cell : ground) {
-            if (roads.contains(cell)
-                    || roads.contains(new Cell(cell.x() + 1, cell.z()))
-                    || roads.contains(new Cell(cell.x() - 1, cell.z()))
-                    || roads.contains(new Cell(cell.x(), cell.z() + 1))
-                    || roads.contains(new Cell(cell.x(), cell.z() - 1))) {
-                return true;
-            }
-        }
-        return false;
+        return Roads.touchesAny(Districts.roads(colony, level), ground);
     }
 
     /** Whether an axis-aligned rectangle of this width and depth lies wholly on the ground. */

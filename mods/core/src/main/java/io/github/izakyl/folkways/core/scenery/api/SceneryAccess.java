@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.scenery.api;
 
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.Districts;
@@ -115,25 +116,14 @@ public final class SceneryAccess {
         return apron;
     }
 
-    private static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-
     private static boolean touchesRoad(Set<Cell> part, Set<Cell> apron, Set<Cell> roads) {
         for (Cell cell : part) {
-            if (roads.contains(cell)) {
+            if (Roads.touches(roads, cell)) {
                 return true;
             }
-            for (int[] step : STEPS) {
-                Cell near = new Cell(cell.x() + step[0], cell.z() + step[1]);
-                if (roads.contains(near)) {
+            for (Cell near : Roads.neighbours(cell)) {
+                if (apron.contains(near) && Roads.touches(roads, near)) {
                     return true;
-                }
-                if (!apron.contains(near)) {
-                    continue;
-                }
-                for (int[] beyond : STEPS) {
-                    if (roads.contains(new Cell(near.x() + beyond[0], near.z() + beyond[1]))) {
-                        return true;
-                    }
                 }
             }
         }

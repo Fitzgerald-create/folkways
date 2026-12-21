@@ -11,17 +11,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * Derives each street's crowd density and walker targets from the street graph on demand, caching per colony and
  * dimension against the revisions of everything it read (buildings, districts, policies, settings and the scenery
  * layer). Nothing here runs per tick or on load; a cached plan is only rebuilt after one of those inputs changed.
+ * The along-road scenery, footfall, environment and grade readings come from {@link RoadEnvironment}.
  */
 public final class StreetCrowdPlans {
 
@@ -96,8 +95,7 @@ public final class StreetCrowdPlans {
                 case REDUCED -> settings.reducedRatio();
                 case NONE -> 0.0D;
             };
-            RoadGrades.Grade grade = RoadGrades.Grade.parse(street.grade()).orElse(RoadGrades.Grade.BRANCH);
-            double gradeFactor = 1.0D + RoadGrades.current().mainDensityBonus() * (grade == RoadGrades.Grade.MAIN ? 1.0D : 0.0D);
+            double gradeFactor = RoadEnvironment.gradeFactor(street.grade());
             double effectiveBase = settings.baseDensity() * widthFactor * gradeFactor;
             List<StreetCrowdPlan.SegmentPlan> segmentPlans = new ArrayList<>();
             double totalLength = 0.0D;
@@ -110,16 +108,13 @@ public final class StreetCrowdPlans {
                 double footfallValue = 0.0D;
                 if (effectiveBase > 0.0D && policyFactor > 0.0D) {
                     if (settings.sceneryWeight() > 0.0D) {
-                        sceneryValue = clamp01(scenery.value(level, segment.start(), segment.end(),
-                            settings.scenerySamples()));
+                        sceneryValue = RoadEnvironment.scenery(level, segment, settings, scenery);
                     }
                     if (settings.footfallEnabled() && settings.footfallWeight() > 0.0D) {
-                        Vec3 middle = segment.start().add(segment.end()).scale(0.5D);
-                        footfallValue = clamp01(footfall.value(level, colony,
-                            BlockPos.containing(middle.x, middle.y, middle.z), settings));
+                        footfallValue = RoadEnvironment.footfall(level, colony, segment, settings, footfall);
                     }
                 }
-                double environment = environment(level, segment, settings);
+                double environment = RoadEnvironment.environment(level, segment, settings);
                 double raw = effectiveBase
                     * (1.0D + settings.sceneryWeight() * sceneryValue + settings.footfallWeight() * footfallValue);
                 double clamped = Math.max(settings.minDensity(), Math.min(settings.maxDensity(), raw));
@@ -135,26 +130,5 @@ public final class StreetCrowdPlans {
                 policy, totalLength, segmentPlans));
         }
         return new Computed(plans, truncated);
-    }
-
-    private static double environment(ServerLevel level, Roads.Segment segment, StreetCrowdSettings settings) {
-        if (!settings.environmentEnabled()) {
-            return 1.0D;
-        }
-        double ratio = level.isDay() ? settings.dayRatio() : settings.nightRatio();
-        if (level.isRaining()) {
-            Vec3 middle = segment.start().add(segment.end()).scale(0.5D);
-            BlockPos at = BlockPos.containing(middle.x, middle.y, middle.z);
-            boolean snow = level.getBiome(at).value().getBaseTemperature() < 0.15F;
-            ratio *= snow ? settings.snowRatio() : settings.rainRatio();
-        }
-        return Math.max(0.0D, ratio);
-    }
-
-    private static double clamp01(double value) {
-        if (!Double.isFinite(value)) {
-            return 0.0D;
-        }
-        return Math.max(0.0D, Math.min(1.0D, value));
     }
 }

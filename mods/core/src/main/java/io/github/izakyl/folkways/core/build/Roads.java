@@ -12,6 +12,7 @@ import io.github.izakyl.folkways.core.world.api.Realm;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,7 +26,9 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -129,11 +132,57 @@ public final class Roads {
     public static Set<DistrictPlan.Cell> cells(Colony colony, ResourceKey<Level> dimension) {
         Set<DistrictPlan.Cell> cells = new HashSet<>();
         for (Road road : in(colony, dimension)) {
-            for (BlockPos at : road.surface()) {
-                cells.add(new DistrictPlan.Cell(at.getX(), at.getZ()));
-            }
+            cells.addAll(columns(road));
         }
         return cells;
+    }
+
+    /** The horizontal columns one road's surface covers. */
+    public static Set<DistrictPlan.Cell> columns(Road road) {
+        Set<DistrictPlan.Cell> columns = new HashSet<>();
+        for (BlockPos at : road.surface()) {
+            columns.add(new DistrictPlan.Cell(at.getX(), at.getZ()));
+        }
+        return columns;
+    }
+
+    /** The four horizontal neighbours of one column. */
+    public static List<DistrictPlan.Cell> neighbours(DistrictPlan.Cell cell) {
+        List<DistrictPlan.Cell> neighbours = new ArrayList<>(4);
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            neighbours.add(new DistrictPlan.Cell(cell.x() + side.getStepX(), cell.z() + side.getStepZ()));
+        }
+        return neighbours;
+    }
+
+    /** Whether a cell is a road column or touches one of its four horizontal neighbours. */
+    public static boolean touches(Set<DistrictPlan.Cell> roadColumns, DistrictPlan.Cell cell) {
+        if (roadColumns.contains(cell)) {
+            return true;
+        }
+        for (DistrictPlan.Cell near : neighbours(cell)) {
+            if (roadColumns.contains(near)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether any of the cells is a road column or touches one. */
+    public static boolean touchesAny(Set<DistrictPlan.Cell> roadColumns, Collection<DistrictPlan.Cell> cells) {
+        for (DistrictPlan.Cell cell : cells) {
+            if (touches(roadColumns, cell)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The nearest accepted cell to a centre, nearest first and then natural order. */
+    public static Optional<DistrictPlan.Cell> nearest(Collection<DistrictPlan.Cell> cells, DistrictPlan.Cell centre,
+            Predicate<DistrictPlan.Cell> accept) {
+        return cells.stream().filter(accept).min(Comparator.comparingInt(centre::distance)
+            .thenComparing(Comparator.naturalOrder()));
     }
 
     /** The stable id under which a district's mounted surface street network is registered. */

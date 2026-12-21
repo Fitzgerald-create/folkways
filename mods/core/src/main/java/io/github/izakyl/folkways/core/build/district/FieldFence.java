@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.district;
 
+import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -205,8 +206,7 @@ public final class FieldFence {
         int cz = (int) Math.round(floor.stream().mapToInt(Cell::z).average().orElse(0));
         Cell centre = new Cell(cx, cz);
         Predicate<Cell> near = cell -> !floor.contains(cell) && cell.distance(centre) <= REACH * 2;
-        Optional<Cell> found = roads.stream().filter(near).min(Comparator.comparingInt(centre::distance)
-            .thenComparing(Comparator.naturalOrder()));
+        Optional<Cell> found = Roads.nearest(roads, centre, near);
         if (found.isPresent()) {
             return found;
         }
@@ -223,8 +223,7 @@ public final class FieldFence {
             claim.what().singleCell().filter(at -> at.realm().equals(here.realm()))
                 .ifPresent(at -> settled.add(new Cell(at.cell().getX(), at.cell().getZ())));
         }
-        return settled.stream().filter(near).min(Comparator.comparingInt(centre::distance)
-            .thenComparing(Comparator.naturalOrder()));
+        return Roads.nearest(settled, centre, near);
     }
 
     /**

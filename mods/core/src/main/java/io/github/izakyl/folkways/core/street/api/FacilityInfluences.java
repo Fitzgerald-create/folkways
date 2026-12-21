@@ -22,7 +22,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,13 +30,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * The one facility influence query around roads. A road is both a target and a source, on the same read layers
@@ -181,24 +178,15 @@ public final class FacilityInfluences {
 
     // ------------------------------------------------------------------------------------------- road as target
 
-    /** Scenery sources at the road's centreline, read through the same local scenery layer as its crowd plan. */
+    /**
+     * Scenery sources along the road's sampled points, read through the same shared road environment as its crowd
+     * plan.
+     */
     private static List<Influence> roadScenery(ServerLevel level, Colony colony, Roads.Road road) {
         StreetCrowdSettings settings = StreetCrowdSettings.current();
-        Set<BlockPos> samples = new LinkedHashSet<>();
-        int perSegment = Math.max(1, settings.scenerySamples());
-        for (Roads.Segment segment : road.segments()) {
-            for (int at = 0; at < perSegment && samples.size() < 512; at++) {
-                double t = (at + 0.5D) / perSegment;
-                Vec3 point = segment.start().lerp(segment.end(), t);
-                samples.add(BlockPos.containing(point.x, point.y, point.z));
-            }
-        }
-        if (samples.isEmpty()) {
-            samples.add(road.site());
-        }
         Map<UUID, Influence> found = new HashMap<>();
-        for (BlockPos sample : samples) {
-            FacilityMetricValue value = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), sample);
+        for (BlockPos sample : RoadEnvironment.scenerySamples(road, settings)) {
+            FacilityMetricValue value = RoadEnvironment.scenery(level, sample);
             for (FacilityMetricValue.Contribution contribution : value.contributions()) {
                 UUID source = facilityOf(contribution.source().id());
                 if (source == null || source.equals(road.id()) || contribution.effective() <= 0.0D) {
@@ -214,43 +202,20 @@ public final class FacilityInfluences {
         return new ArrayList<>(found.values());
     }
 
-    /** Completed buildings near the road's segments, with the same radius test as the footfall source. */
+    /** Completed buildings near the road's sampled points, read from the same shared footfall source. */
     private static List<Influence> roadFootfall(ServerLevel level, Colony colony, Roads.Road road) {
         StreetCrowdSettings settings = StreetCrowdSettings.current();
-        if (!settings.footfallEnabled()) {
+        List<Building> buildings = RoadEnvironment.roadFootfallBuildings(level, colony, road, settings);
+        if (buildings.isEmpty()) {
             return List.of();
         }
-        double radius = settings.footfallRadius();
-        double radiusSqr = radius * radius;
-        Set<BlockPos> samples = new LinkedHashSet<>();
-        for (Roads.Segment segment : road.segments()) {
-            Vec3 middle = segment.start().add(segment.end()).scale(0.5D);
-            samples.add(BlockPos.containing(middle.x, middle.y, middle.z));
-            if (samples.size() >= 512) {
-                break;
-            }
-        }
-        if (samples.isEmpty()) {
-            samples.add(road.site());
-        }
-        double cap = settings.footfallCap();
-        double strength = Double.isFinite(cap) && cap > 0.0D ? Math.min(1.0D, 1.0D / cap) : 1.0D;
+        double strength = RoadEnvironment.footfallStrength(settings);
         Map<UUID, Influence> found = new HashMap<>();
-        for (Building building : Buildings.all(colony)) {
-            if (!building.anchor().in(level)) {
+        for (Building building : buildings) {
+            if (building.id().equals(road.id())) {
                 continue;
             }
             BlockPos anchor = building.anchor().block(level);
-            boolean near = false;
-            for (BlockPos sample : samples) {
-                if (radius <= 0.0D ? anchor.equals(sample) : anchor.distSqr(sample) <= radiusSqr) {
-                    near = true;
-                    break;
-                }
-            }
-            if (!near || building.id().equals(road.id())) {
-                continue;
-            }
             ResourceLocation buildingKind = Operations.find(colony, building.id())
                 .map(Operating::kind).orElse(BuildContent.ID);
             Influence influence = new Influence(building.id(), buildingKind, Mechanism.FOOTFALL, strength, anchor);
@@ -267,7 +232,7 @@ public final class FacilityInfluences {
      * lot checks read are what the road gives access to.
      */
     private static List<Influence> roadAccessOutgoing(ServerLevel level, Colony colony, Roads.Road road) {
-        Set<Cell> own = columns(road);
+        Set<Cell> own = Roads.columns(road);
         if (own.isEmpty()) {
             return List.of();
         }
@@ -318,7 +283,7 @@ public final class FacilityInfluences {
             if (!road.dimension().equals(level.dimension())) {
                 continue;
             }
-            Set<Cell> own = columns(road);
+            Set<Cell> own = Roads.columns(road);
             if (own.isEmpty() || !facesRoad(level, operating, own)) {
                 continue;
             }
@@ -345,33 +310,14 @@ public final class FacilityInfluences {
                     ground.add(new Cell(cell.x(), cell.z()));
                 }
             }
-            for (Cell road : roadColumns) {
-                if (ground.contains(road)) {
-                    return true;
-                }
-                for (Direction side : Direction.Plane.HORIZONTAL) {
-                    if (ground.contains(new Cell(road.x() + side.getStepX(), road.z() + side.getStepZ()))) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return Roads.touchesAny(roadColumns, ground);
         }
         WorldPos site = operating.facility().site();
         if (!site.in(level)) {
             return false;
         }
         BlockPos at = site.cell();
-        Cell own = new Cell(at.getX(), at.getZ());
-        if (roadColumns.contains(own)) {
-            return true;
-        }
-        for (Direction side : Direction.Plane.HORIZONTAL) {
-            if (roadColumns.contains(new Cell(own.x() + side.getStepX(), own.z() + side.getStepZ()))) {
-                return true;
-            }
-        }
-        return false;
+        return Roads.touches(roadColumns, new Cell(at.getX(), at.getZ()));
     }
 
     private static BlockPos safeSite(ServerLevel level, Operating operating) {
@@ -381,14 +327,6 @@ public final class FacilityInfluences {
         } catch (RuntimeException unreadable) {
             return BlockPos.ZERO;
         }
-    }
-
-    private static Set<Cell> columns(Roads.Road road) {
-        Set<Cell> columns = new HashSet<>();
-        for (BlockPos at : road.surface()) {
-            columns.add(new Cell(at.getX(), at.getZ()));
-        }
-        return columns;
     }
 
     private static UUID facilityOf(ResourceLocation source) {
