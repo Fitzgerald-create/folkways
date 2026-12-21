@@ -10,7 +10,6 @@ import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.street.api.FacilityInfluences;
-import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +36,7 @@ public final class FacilityPanel {
         if (BuildContent.ID.equals(kind)) {
             return Operating.Role.ROAD;
         }
-        if (VenueFamilies.of(kind).isPresent() || LeisureFamilies.of(kind).isPresent()) {
+        if (LeisureFamilies.of(kind).isPresent()) {
             return Operating.Role.LEISURE;
         }
         return Operating.Role.PRODUCTION;

@@ -2,7 +2,8 @@ package io.github.izakyl.folkways.vanilla.leisure;
 
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import java.util.ArrayList;
@@ -13,16 +14,20 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 
 /**
- * The leisure venue card data: family, recognized state, each evidence count against its data-pack threshold, every
- * trait level (unlocked or locked) with its condition/current/target/missing hover data and local leisure. It never
- * shows an M30 scenery score as leisure; scenery stays in the separate scenery section.
+ * The leisure facility card data: family, recognized state, each evidence count against its data-pack threshold,
+ * every trait level (unlocked or locked) with its condition/current/target/missing hover data, the local leisure
+ * value, the local scenery value and a generic road-access notice. Leisure and scenery are separate metrics and
+ * never add to each other; a facility may show both. The "unreachable" line is not a scenery-family special case:
+ * it appears only when the facility contributes to SCENERY but has no road access, so that its scenery contributes
+ * nothing.
  */
 final class LeisureCardLines {
 
     private LeisureCardLines() {
     }
 
-    static List<Line> lines(LeisureVenueFamily family, LeisureEvaluation evaluation, double localDisplay) {
+    static List<Line> lines(LeisureFamily family, LeisureEvaluation evaluation, double localLeisure,
+            double localScenery, double roadShare) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.text(Component.translatable(family.name())));
         lines.addAll(exhibits(evaluation));
@@ -30,7 +35,12 @@ final class LeisureCardLines {
             lines.add(Line.text(traitLabel(status)));
         }
         lines.add(Line.text(Component.translatable("folkways.leisure.card.leisure",
-            String.format(Locale.ROOT, "%.1f", localDisplay))));
+            String.format(Locale.ROOT, "%.1f", localLeisure))));
+        lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
+            String.format(Locale.ROOT, "%.1f", localScenery))));
+        if (evaluation.score(FacilityMetric.SCENERY) > 0.0D && roadShare <= 0.0D) {
+            lines.add(Line.text(Component.translatable("folkways.venue.card.unreachable")));
+        }
         return List.copyOf(lines);
     }
 
@@ -38,24 +48,24 @@ final class LeisureCardLines {
     static List<Line> exhibits(LeisureEvaluation evaluation) {
         List<Line> lines = new ArrayList<>();
         if (evaluation.recognized()) {
-            lines.add(Line.text(Component.translatable("folkways.leisure.card.recognized")));
+            lines.add(Line.text(Component.translatable("folkways.venue.card.recognized")));
         } else {
             List<Component> missing = evaluation.missingRequired().stream()
                 .<Component>map(evidence -> Component.translatable(evidence.rule().name())).toList();
-            lines.add(Line.text(Component.translatable("folkways.leisure.card.unrecognized", join(missing))));
+            lines.add(Line.text(Component.translatable("folkways.venue.card.unrecognized", join(missing))));
         }
-        for (var evidence : evaluation.evidence()) {
-            String key = evidence.required() ? "folkways.leisure.card.evidence_required"
-                : "folkways.leisure.card.evidence";
+        for (LeisureEvaluation.Evidence evidence : evaluation.evidence()) {
+            String key = evidence.required() ? "folkways.venue.card.evidence_required"
+                : "folkways.venue.card.evidence";
             lines.add(Line.text(Component.translatable(key, Component.translatable(evidence.rule().name()),
                 evidence.count(), evidence.rule().atLeast())));
         }
         return List.copyOf(lines);
     }
 
-    static List<Line> unloaded(LeisureVenueFamily family) {
+    static List<Line> unloaded(LeisureFamily family) {
         return List.of(Line.text(Component.translatable(family.name())),
-            Line.text(Component.translatable("folkways.leisure.card.unloaded")));
+            Line.text(Component.translatable("folkways.venue.card.unloaded")));
     }
 
     private static Component traitLabel(TraitStatus status) {

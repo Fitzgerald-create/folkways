@@ -1,4 +1,4 @@
-package io.github.izakyl.folkways.vanilla.venue;
+package io.github.izakyl.folkways.vanilla.leisure;
 
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.card.api.Card;
@@ -8,19 +8,23 @@ import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
+import io.github.izakyl.folkways.core.front.api.HoldingKind;
+import io.github.izakyl.folkways.core.front.engine.Enrollments;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
-import io.github.izakyl.folkways.core.output.api.OutputProfiles;
+import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
+import io.github.izakyl.folkways.core.leisure.api.LeisureSources;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
-import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
-import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
-import io.github.izakyl.folkways.core.venue.api.VenueFamily;
-import io.github.izakyl.folkways.core.venue.api.VenueScenerySources;
+import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
@@ -51,10 +55,17 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/**
+ * W73: every leisure facility family — zoo, aquarium, restaurant, public tavern, tea house, theatre, bathhouse and
+ * fairground — is loaded from the single {@code folkways/leisure/} folder and evaluated by the same evidence,
+ * trait and metric-source model. One recognized facility may carry both a leisure value and a scenery value, and a
+ * facility with scenery contribution but no road access reports the generic unreachable notice. The reserved
+ * data-only families stay inert.
+ */
 @EventBusSubscriber(modid = FolkwaysVanillaMod.ID, bus = EventBusSubscriber.Bus.MOD)
 @GameTestHolder("folkways_vanilla")
 @PrefixGameTestTemplate(false)
-public final class VenueFamilyGameTests {
+public final class LeisureFamilyGameTests {
 
     private static final List<ResourceLocation> RESERVED = List.of(
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "botanical_garden"),
@@ -64,7 +75,7 @@ public final class VenueFamilyGameTests {
 
     @SubscribeEvent
     public static void register(RegisterGameTestsEvent event) {
-        event.register(VenueFamilyGameTests.class);
+        event.register(LeisureFamilyGameTests.class);
     }
 
     private static void walk(Component component, List<String> keys) {
@@ -188,8 +199,34 @@ public final class VenueFamilyGameTests {
         return cells;
     }
 
+    private static Set<BlockPos> flatCells(ServerLevel level, BlockPos center) {
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockPos cell = center.offset(dx, 0, dz);
+                level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+                cells.add(cell);
+            }
+        }
+        return cells;
+    }
+
+    private static FacilityDetail detailOf(Colony colony, ServerLevel level, UUID zoneId, ResourceLocation family) {
+        HeldFacilities.Held held = HeldFacilities.find(colony, zoneId)
+            .orElseThrow(() -> new AssertionError("the leisure zone has a facility card: " + zoneId));
+        FacilityDetail detail = FacilityDetail.EMPTY;
+        for (HoldingKind kind : Enrollments.kinds(colony, family)) {
+            FacilityDetail part = kind.detail(held.view(), colony.view(level));
+            if (part.leisure().isPresent()) {
+                detail = part;
+            }
+        }
+        return detail;
+    }
+
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void venueZonesRecognizeFromWorldEvidenceAndPublishIndependentMetricSources(GameTestHelper helper) {
+    public static void leisureZonesRecognizeFromWorldEvidenceAndPublishIndependentMetricSources(GameTestHelper helper) {
         FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
@@ -201,7 +238,7 @@ public final class VenueFamilyGameTests {
 
             BlockPos zooCenter = helper.absolutePos(new BlockPos(2, 3, 2));
             Set<BlockPos> zooCells = placeZoo(level, zooCenter, cow);
-            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
+            ColonyZone zoo = front.addZone(level, LeisureContent.ZOO, zooCells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the zoo zone is added"));
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty()
                     && FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty(),
@@ -221,13 +258,15 @@ public final class VenueFamilyGameTests {
             helper.assertTrue(!zooKeys.contains("folkways.venue.card.unrecognized"),
                 "the zoo card is not marked unrecognized: " + zooKeys);
 
-            ResourceLocation zooSource = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
+            ResourceLocation zooSource = LeisureSources.sourceId(LeisureContent.ZOO, zoo.id());
             helper.assertTrue(zooKeys.contains("folkways.venue.card.unreachable"),
-                "a zoo with no road at all reports that no road reaches it: " + zooKeys);
+                "a zoo with scenery traits and no road at all reports that no road reaches it: " + zooKeys);
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, zooSource).isEmpty(),
                 "the recognized zoo publishes no scenery source until a road reaches it");
             FacilityMetricSource zooLeisure = FacilityMetricField.source(FacilityMetric.LEISURE, zooSource)
                 .orElseThrow(() -> new AssertionError("the recognized zoo publishes its evidence to LEISURE"));
+            helper.assertTrue(zooLeisure.family().equals(LeisureContent.ZOO),
+                "the zoo source keeps its own leisure family");
             assertClose(helper, 5.0D, zooLeisure.score(FacilityMetric.LEISURE),
                 "the zoo's five satisfied evidence rules go to LEISURE without road access");
             assertClose(helper, 0.0D, zooLeisure.score(FacilityMetric.SCENERY),
@@ -241,6 +280,15 @@ public final class VenueFamilyGameTests {
             helper.assertTrue("0.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
                 "the zoo card shows zero scenery without a road: "
                     + argument(zooLines, "folkways.venue.card.scenery"));
+            helper.assertTrue("5.0".equals(argument(zooLines, "folkways.leisure.card.leisure")),
+                "the zoo card shows its local leisure without a road: "
+                    + argument(zooLines, "folkways.leisure.card.leisure"));
+            FacilityDetail zooDetail = detailOf(colony, level, zoo.id(), LeisureContent.ZOO);
+            assertClose(helper, 5.0D, zooDetail.leisure().orElseThrow(),
+                "the unified detail carries the unreached zoo leisure value");
+            assertClose(helper, 0.0D, zooDetail.scenery().orElseThrow(),
+                "the unified detail carries the unreached zoo scenery value");
+            helper.assertTrue(!zooDetail.exhibits().isEmpty(), "the zoo detail lists its evidence");
 
             BlockPos zooRoad = zooCenter.offset(2, 0, 0);
             level.setBlockAndUpdate(zooRoad.below(), Blocks.STONE.defaultBlockState());
@@ -251,7 +299,7 @@ public final class VenueFamilyGameTests {
             List<Line> roadZooLines = zooHeld.lines(level, Map.of());
             FacilityMetricSource publishedZoo = FacilityMetricField.source(FacilityMetric.SCENERY, zooSource)
                 .orElseThrow(() -> new AssertionError("the road-reachable zoo publishes a scenery source"));
-            helper.assertTrue(publishedZoo.family().equals(VenueContent.ZOO),
+            helper.assertTrue(publishedZoo.family().equals(LeisureContent.ZOO),
                 "the zoo source keeps its own family");
             assertClose(helper, 4.0D, publishedZoo.score(FacilityMetric.SCENERY),
                 "the zoo's four active scenery traits go to SCENERY once a road reaches it");
@@ -264,6 +312,13 @@ public final class VenueFamilyGameTests {
             helper.assertTrue("4.0".equals(argument(roadZooLines, "folkways.venue.card.scenery")),
                 "the reached zoo card shows its local scenery: "
                     + argument(roadZooLines, "folkways.venue.card.scenery"));
+            helper.assertTrue(!keys(roadZooLines).contains("folkways.venue.card.unreachable"),
+                "the reached zoo no longer reports an unreachable road: " + keys(roadZooLines));
+            FacilityDetail zooRoadDetail = detailOf(colony, level, zoo.id(), LeisureContent.ZOO);
+            assertClose(helper, 4.0D, zooRoadDetail.scenery().orElseThrow(),
+                "the reached zoo detail shows its scenery value");
+            assertClose(helper, 5.0D, zooRoadDetail.leisure().orElseThrow(),
+                "the reached zoo detail keeps its leisure value");
 
             zooHeld.lines(level, Map.of());
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1
@@ -282,9 +337,9 @@ public final class VenueFamilyGameTests {
 
             BlockPos aquariumOrigin = helper.absolutePos(new BlockPos(8, 3, 2));
             Set<BlockPos> aquariumCells = placeAquarium(level, aquariumOrigin, fish, true);
-            ColonyZone aquarium = front.addZone(level, VenueContent.AQUARIUM, aquariumCells, ColonySettings.empty())
+            ColonyZone aquarium = front.addZone(level, LeisureContent.AQUARIUM, aquariumCells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the aquarium zone is added"));
-            ResourceLocation aquariumSource = VenueScenerySources.sourceId(VenueContent.AQUARIUM, aquarium.id());
+            ResourceLocation aquariumSource = LeisureSources.sourceId(LeisureContent.AQUARIUM, aquarium.id());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, aquariumSource).isEmpty()
                     && FacilityMetricField.source(FacilityMetric.LEISURE, aquariumSource).isEmpty(),
                 "holding an aquarium zone publishes nothing before its card is read");
@@ -334,23 +389,23 @@ public final class VenueFamilyGameTests {
                     + argument(aquariumLines, "folkways.venue.card.scenery"));
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2,
-                "the SCENERY regional index counts both reached venues once");
+                "the SCENERY regional index counts both reached leisure facilities once");
             assertClose(helper, 6.0D,
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
-                "the SCENERY regional display adds both reached venues once");
+                "the SCENERY regional display adds both reached leisure facilities once");
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions().size() == 2,
-                "the LEISURE regional index counts both reached venues once");
+                "the LEISURE regional index counts both reached leisure facilities once");
             assertClose(helper, 7.0D,
                 FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).display(),
-                "the LEISURE regional display adds both reached venues once");
+                "the LEISURE regional display adds both reached leisure facilities once");
 
             BlockPos dryAt = helper.absolutePos(new BlockPos(13, 3, 6));
             level.setBlockAndUpdate(dryAt.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(dryAt, Blocks.STONE.defaultBlockState());
-            ColonyZone dry = front.addZone(level, VenueContent.AQUARIUM, Set.of(dryAt), ColonySettings.empty())
+            ColonyZone dry = front.addZone(level, LeisureContent.AQUARIUM, Set.of(dryAt), ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the dry aquarium zone is added"));
-            ResourceLocation drySource = VenueScenerySources.sourceId(VenueContent.AQUARIUM, dry.id());
+            ResourceLocation drySource = LeisureSources.sourceId(LeisureContent.AQUARIUM, dry.id());
             HeldFacilities.Held dryHeld = HeldFacilities.find(colony, dry.id()).orElseThrow();
             List<String> dryKeys = keys(dryHeld.lines(level, Map.of()));
             helper.assertTrue(dryKeys.contains("folkways.venue.card.unrecognized"),
@@ -359,12 +414,12 @@ public final class VenueFamilyGameTests {
                 "an unrecognized aquarium never shows recognized: " + dryKeys);
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, drySource).isEmpty()
                     && FacilityMetricField.source(FacilityMetric.LEISURE, drySource).isEmpty(),
-                "an unrecognized venue publishes neither metric source");
+                "an unrecognized leisure facility publishes neither metric source");
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2
                     && FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions()
                         .size() == 2,
-                "an unrecognized venue adds nothing to either regional index");
+                "an unrecognized leisure facility adds nothing to either regional index");
             helper.succeed();
         } finally {
             if (cow != null) {
@@ -382,7 +437,7 @@ public final class VenueFamilyGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void reservedAndProductionFamiliesNeverBecomeVenuesAndSourcesStayExplicit(GameTestHelper helper) {
+    public static void reservedAndProductionFamiliesNeverBecomeLeisureAndSourcesStayExplicit(GameTestHelper helper) {
         FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
@@ -399,89 +454,97 @@ public final class VenueFamilyGameTests {
             HeldFacilities.Held fisheryHeld = HeldFacilities.find(colony, fishery.id())
                 .orElseThrow(() -> new AssertionError("the fishery zone has a facility card"));
             List<String> fisheryKeys = keys(fisheryHeld.lines(level, Map.of()));
-            helper.assertTrue(fisheryKeys.stream().noneMatch(key -> key.startsWith("folkways.venue.")),
-                "a fishery card never shows venue lines: " + fisheryKeys);
+            helper.assertTrue(fisheryKeys.stream().noneMatch(key -> key.startsWith("folkways.venue.")
+                    || key.startsWith("folkways.leisure.")),
+                "a fishery card never shows leisure facility lines: " + fisheryKeys);
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).stream().noneMatch(source ->
-                    source.family().equals(VenueContent.ZOO) || source.family().equals(VenueContent.AQUARIUM))
+                    source.family().equals(LeisureContent.ZOO) || source.family().equals(LeisureContent.AQUARIUM))
                     && FacilityMetricField.sources(FacilityMetric.LEISURE).stream().noneMatch(source ->
-                        source.family().equals(VenueContent.ZOO) || source.family().equals(VenueContent.AQUARIUM)),
-                "a fishery zone never publishes a venue metric source");
+                        source.family().equals(LeisureContent.ZOO)
+                            || source.family().equals(LeisureContent.AQUARIUM)),
+                "a fishery zone never publishes a leisure family metric source");
 
             for (ResourceLocation production : List.of(FarmingContent.PLOT, PastureContent.PASTURE, MineContent.ID,
                     FishingContent.FISHERY, ForestryContent.FORESTRY)) {
-                helper.assertTrue(VenueFamilies.of(production).isEmpty(),
-                    "production facility " + production + " is not a venue family");
+                helper.assertTrue(LeisureFamilies.of(production).isEmpty(),
+                    "production facility " + production + " is not a leisure family");
             }
             for (ResourceLocation reserved : RESERVED) {
-                VenueFamily family = VenueFamilies.of(reserved)
+                LeisureFamily family = LeisureFamilies.of(reserved)
                     .orElseThrow(() -> new AssertionError("reserved family " + reserved + " is registered"));
                 helper.assertTrue(!family.implemented(),
                     "reserved family " + reserved + " is a data slot only");
                 helper.assertTrue(family.evidence().isEmpty(),
                     "reserved family " + reserved + " declares no evidence rules");
-                VenueEvaluation evaluation = VenueEvaluation.evaluate(family, Map.of());
+                LeisureEvaluation evaluation = LeisureEvaluation.evaluate(family, Map.of());
                 helper.assertTrue(!evaluation.recognized(),
                     "reserved family " + reserved + " can never be recognized");
-                helper.assertTrue(VenueScenerySources.publish(family, new UUID(0L, reserved.hashCode()),
+                helper.assertTrue(evaluation.score(FacilityMetric.LEISURE) == 0.0D
+                        && evaluation.score(FacilityMetric.SCENERY) == 0.0D,
+                    "reserved family " + reserved + " never scores");
+                helper.assertTrue(LeisureSources.publish(family, new UUID(0L, reserved.hashCode()),
                         level.dimension(), origin, evaluation) == null,
-                    "reserved family " + reserved + " cannot publish scenery");
+                    "reserved family " + reserved + " cannot publish leisure or scenery");
             }
 
             UUID productionId = new UUID(0L, 0xA11L);
             UUID venueId = new UUID(0L, 0xB22L);
             BlockPos venueOrigin = helper.absolutePos(new BlockPos(6, 3, 2));
             BlockPos productionOrigin = venueOrigin.offset(4, 0, 0);
-            VenueFamily zoo = VenueFamilies.required(VenueContent.ZOO);
+            LeisureFamily zoo = LeisureFamilies.required(LeisureContent.ZOO);
             helper.assertTrue(zoo.implemented(), "the zoo family is implemented");
-            VenueFamily aquarium = VenueFamilies.required(VenueContent.AQUARIUM);
+            LeisureFamily aquarium = LeisureFamilies.required(LeisureContent.AQUARIUM);
             helper.assertTrue(aquarium.implemented(), "the aquarium family is implemented");
 
             FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(
                 FacilityMetricSource.facilityId(FishingContent.FISHERY, productionId), FishingContent.FISHERY,
                 Set.of(), FacilityMetric.SCENERY, 1.0D, level.dimension(), productionOrigin));
-            VenueEvaluation recognized = VenueEvaluation.evaluate(zoo, Map.of("animals", 1, "plants", 1));
-            assertClose(helper, 3.0D, recognized.score(), "two evidence weights plus species diversity I");
-            ResourceLocation venueSourceId = VenueScenerySources.sourceId(VenueContent.ZOO, venueId);
-            FacilityMetricSource publishedVenue = VenueScenerySources.publish(zoo, venueId, level.dimension(),
+            LeisureEvaluation recognized = LeisureEvaluation.evaluate(zoo, Map.of("animals", 1, "plants", 1));
+            assertClose(helper, 2.0D, recognized.score(FacilityMetric.LEISURE),
+                "two evidence weights go to LEISURE");
+            assertClose(helper, 1.0D, recognized.score(FacilityMetric.SCENERY),
+                "species diversity I goes to SCENERY");
+            ResourceLocation venueSourceId = LeisureSources.sourceId(LeisureContent.ZOO, venueId);
+            FacilityMetricSource publishedVenue = LeisureSources.publish(zoo, venueId, level.dimension(),
                 venueOrigin, recognized);
             helper.assertTrue(publishedVenue != null,
-                "a recognized venue explicitly publishes to the facility metric field");
+                "a recognized leisure facility explicitly publishes to the facility metric field");
             assertClose(helper, 2.0D, publishedVenue.score(FacilityMetric.LEISURE),
-                "the venue evidence goes only to LEISURE");
+                "the leisure evidence goes only to LEISURE");
             assertClose(helper, 1.0D, publishedVenue.score(FacilityMetric.SCENERY),
-                "the venue scenery trait goes only to SCENERY");
+                "the scenery trait goes only to SCENERY");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 2,
-                "the venue SCENERY entry sits beside the production source instead of replacing it");
+                "the leisure SCENERY entry sits beside the production source instead of replacing it");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1,
-                "the venue LEISURE entry is its own source");
+                "the leisure LEISURE entry is its own source");
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2,
                 "each SCENERY source contributes its own family once");
             assertClose(helper, 2.0D,
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
-                "production and venue scenery add once each");
+                "production and leisure scenery add once each");
             assertClose(helper, 2.0D,
                 FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).display(),
                 "production scenery never counts towards the LEISURE regional index");
-            VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin, recognized);
+            LeisureSources.publish(zoo, venueId, level.dimension(), venueOrigin, recognized);
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 2
                     && FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1,
-                "republishing the same venue keeps one entry per metric");
+                "republishing the same leisure facility keeps one entry per metric");
             assertClose(helper, 2.0D,
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
-                "republishing the same venue does not double count");
-            VenueEvaluation missing = VenueEvaluation.evaluate(zoo, Map.of());
-            helper.assertTrue(VenueScenerySources.publish(zoo, venueId, level.dimension(), venueOrigin,
+                "republishing the same leisure facility does not double count");
+            LeisureEvaluation missing = LeisureEvaluation.evaluate(zoo, Map.of());
+            helper.assertTrue(LeisureSources.publish(zoo, venueId, level.dimension(), venueOrigin,
                     missing) == null, "an unrecognized evaluation publishes nothing");
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, venueSourceId).isEmpty()
                     && FacilityMetricField.source(FacilityMetric.LEISURE, venueSourceId).isEmpty(),
-                "an unrecognized evaluation removes both metric entries of the venue");
+                "an unrecognized evaluation removes both metric entries of the leisure facility");
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 1,
-                "the production source stays alone in SCENERY after the venue is removed");
+                "the production source stays alone in SCENERY after the leisure facility is removed");
             assertClose(helper, 1.0D,
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).display(),
-                "the production scenery stays alone after the venue is removed");
+                "the production scenery stays alone after the leisure facility is removed");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());
@@ -491,7 +554,7 @@ public final class VenueFamilyGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void venueCardsCarryNoProductionProfileGradeOrW9Settings(GameTestHelper helper) {
+    public static void leisureCardsCarryNoProductionProfileGradeOrW9Settings(GameTestHelper helper) {
         FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
@@ -501,60 +564,60 @@ public final class VenueFamilyGameTests {
             ColonyFront front = ColonyFront.of(colony);
             BlockPos center = helper.absolutePos(new BlockPos(2, 3, 2));
             Set<BlockPos> zooCells = placeZoo(level, center, cow);
-            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
+            ColonyZone zoo = front.addZone(level, LeisureContent.ZOO, zooCells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the zoo zone is added"));
             HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id())
                 .orElseThrow(() -> new AssertionError("the zoo zone has a facility card"));
-            helper.assertTrue(held.kind().equals(VenueContent.ZOO),
+            helper.assertTrue(held.kind().equals(LeisureContent.ZOO),
                 "the zoo zone is held under the zoo delegation");
             helper.assertTrue(held.invalidReason(level).isEmpty(),
-                "a venue card carries no invalid state");
+                "a leisure card carries no invalid state");
             helper.assertTrue(held.projections(level, Map.of()).isEmpty(),
-                "a venue has no production projections");
-            helper.assertTrue(held.routines().isEmpty(), "a venue offers no production routines");
-            helper.assertTrue(held.readings(level).isEmpty(), "a venue has no production readings");
-            helper.assertTrue(held.switches().isEmpty(), "a venue has no production switches");
+                "a leisure facility has no production projections");
+            helper.assertTrue(held.routines().isEmpty(), "a leisure facility offers no production routines");
+            helper.assertTrue(held.readings(level).isEmpty(), "a leisure facility has no production readings");
+            helper.assertTrue(held.switches().isEmpty(), "a leisure facility has no production switches");
             helper.assertTrue(held.parameters().isEmpty(),
-                "a venue has no style, craft or beauty parameters: " + held.parameters());
+                "a leisure facility has no style, craft or beauty parameters: " + held.parameters());
             helper.assertTrue(held.card().parameters().isEmpty(),
-                "the venue card adds no parameter elements");
+                "the leisure card adds no parameter elements");
             helper.assertTrue(held.card().elements().stream().noneMatch(element ->
                     element instanceof Card.Element.Toggle || element instanceof Card.Element.Rows
                         || element instanceof Card.Element.Readout),
-                "the venue card adds no production elements");
-            helper.assertTrue(BuildingProfiles.of(VenueContent.ZOO).isEmpty(),
+                "the leisure card adds no production elements");
+            helper.assertTrue(BuildingProfiles.of(LeisureContent.ZOO).isEmpty(),
                 "the zoo has no building profile or facility grade");
-            helper.assertTrue(OutputProfiles.of(VenueContent.ZOO).isEmpty(),
+            helper.assertTrue(OutputProfiles.of(LeisureContent.ZOO).isEmpty(),
                 "the zoo has no production output profile");
-            helper.assertTrue(HousingRooms.facilityLevel(level, center, VenueContent.ZOO) == 0,
+            helper.assertTrue(HousingRooms.facilityLevel(level, center, LeisureContent.ZOO) == 0,
                 "the zoo earns no W12 housing facility level");
             List<String> zooKeys = keys(held.lines(level, Map.of()));
             helper.assertTrue(zooKeys.contains("folkways.venue.card.evidence_required"),
-                "the venue card marks the required evidence: " + zooKeys);
+                "the leisure card marks the required evidence: " + zooKeys);
 
             BlockPos aquariumAt = helper.absolutePos(new BlockPos(8, 3, 2));
             level.setBlockAndUpdate(aquariumAt.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(aquariumAt, Blocks.WATER.defaultBlockState());
-            ColonyZone aquarium = front.addZone(level, VenueContent.AQUARIUM, Set.of(aquariumAt),
+            ColonyZone aquarium = front.addZone(level, LeisureContent.AQUARIUM, Set.of(aquariumAt),
                 ColonySettings.empty()).orElseThrow(() -> new AssertionError("the aquarium zone is added"));
             HeldFacilities.Held aquariumHeld = HeldFacilities.find(colony, aquarium.id())
                 .orElseThrow(() -> new AssertionError("the aquarium zone has a facility card"));
-            helper.assertTrue(aquariumHeld.kind().equals(VenueContent.AQUARIUM),
+            helper.assertTrue(aquariumHeld.kind().equals(LeisureContent.AQUARIUM),
                 "the aquarium zone is held under the aquarium delegation");
             helper.assertTrue(!aquariumHeld.kind().equals(FishingContent.FISHERY),
                 "an aquarium is never held as a fishery");
-            helper.assertTrue(BuildingProfiles.of(VenueContent.AQUARIUM).isEmpty(),
+            helper.assertTrue(BuildingProfiles.of(LeisureContent.AQUARIUM).isEmpty(),
                 "the aquarium has no building profile or facility grade");
-            helper.assertTrue(OutputProfiles.of(VenueContent.AQUARIUM).isEmpty(),
+            helper.assertTrue(OutputProfiles.of(LeisureContent.AQUARIUM).isEmpty(),
                 "the aquarium has no production output profile");
-            helper.assertTrue(HousingRooms.facilityLevel(level, aquariumAt, VenueContent.AQUARIUM) == 0,
+            helper.assertTrue(HousingRooms.facilityLevel(level, aquariumAt, LeisureContent.AQUARIUM) == 0,
                 "the aquarium earns no W12 housing facility level");
-            helper.assertTrue(VenueFamilies.of(FishingContent.FISHERY).isEmpty(),
+            helper.assertTrue(LeisureFamilies.of(FishingContent.FISHERY).isEmpty(),
                 "the fishery delegation is not an aquarium family");
             List<String> aquariumKeys = keys(aquariumHeld.lines(level, Map.of()));
             helper.assertTrue(aquariumKeys.contains("folkways.venue.aquarium.name")
                 && aquariumKeys.contains("folkways.venue.card.recognized"),
-                "the aquarium card reads its own venue family: " + aquariumKeys);
+                "the aquarium card reads its own leisure family: " + aquariumKeys);
             helper.assertTrue(aquariumKeys.stream().noneMatch(key -> key.startsWith("folkways.fishing.")),
                 "the aquarium card shows no fishery lines: " + aquariumKeys);
             helper.succeed();
@@ -600,7 +663,7 @@ public final class VenueFamilyGameTests {
             cow.setNoAi(true);
             cow.moveTo(center.getX() + 0.5D, center.getY() + 1.0D, center.getZ() + 0.5D, 0.0F, 0.0F);
             level.addFreshEntity(cow);
-            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, cells, ColonySettings.empty())
+            ColonyZone zoo = front.addZone(level, LeisureContent.ZOO, cells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the zoo zone is added"));
             HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id()).orElseThrow();
             List<Line> lines = held.lines(level, Map.of());
@@ -630,7 +693,7 @@ public final class VenueFamilyGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void releasingVenueRemovesItsMetricSources(GameTestHelper helper) {
+    public static void releasingLeisureRemovesItsMetricSources(GameTestHelper helper) {
         FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
         Colony colony = Colonies.mint(level.getServer());
@@ -640,11 +703,11 @@ public final class VenueFamilyGameTests {
             ColonyFront front = ColonyFront.of(colony);
             BlockPos center = helper.absolutePos(new BlockPos(2, 3, 2));
             Set<BlockPos> zooCells = placeZoo(level, center, cow);
-            ColonyZone zoo = front.addZone(level, VenueContent.ZOO, zooCells, ColonySettings.empty())
+            ColonyZone zoo = front.addZone(level, LeisureContent.ZOO, zooCells, ColonySettings.empty())
                 .orElseThrow(() -> new AssertionError("the zoo zone is added"));
             HeldFacilities.Held held = HeldFacilities.find(colony, zoo.id()).orElseThrow();
             held.lines(level, Map.of());
-            ResourceLocation sourceId = VenueScenerySources.sourceId(VenueContent.ZOO, zoo.id());
+            ResourceLocation sourceId = LeisureSources.sourceId(LeisureContent.ZOO, zoo.id());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty(),
                 "the unreached zoo publishes no scenery source when its card is read");
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).isPresent(),
@@ -658,19 +721,19 @@ public final class VenueFamilyGameTests {
             held.lines(level, Map.of());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isPresent(),
                 "the road-reached zoo publishes its scenery source when its card is read");
-            helper.assertTrue(front.erase(zoo.id()), "the venue zone is released");
+            helper.assertTrue(front.erase(zoo.id()), "the leisure zone is released");
             helper.assertTrue(colony.claim(zoo.id()).isEmpty(),
-                "the released venue zone is no longer held");
+                "the released leisure zone is no longer held");
             helper.assertTrue(HeldFacilities.find(colony, zoo.id()).isEmpty(),
-                "the released venue zone has no facility card");
+                "the released leisure zone has no facility card");
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.SCENERY, sourceId).isEmpty()
                     && FacilityMetricField.source(FacilityMetric.LEISURE, sourceId).isEmpty(),
-                "releasing the venue removes both metric entries");
+                "releasing the leisure facility removes both metric entries");
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().isEmpty()
                     && FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension()).contributions()
                         .isEmpty(),
-                "the released venue contributes nothing to either regional index");
+                "the released leisure facility contributes nothing to either regional index");
             helper.succeed();
         } finally {
             if (cow != null) {
@@ -678,6 +741,247 @@ public final class VenueFamilyGameTests {
             }
             RoadMarks.forgetAll();
             Roads.forget();
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            FacilityMetricField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void leisureFamiliesLoadAsLeisureAndStayDistinctFromExistingFacilities(GameTestHelper helper) {
+        LeisureFamily restaurant = LeisureFamilies.of(LeisureContent.RESTAURANT)
+            .orElseThrow(() -> new AssertionError("the restaurant leisure family is loaded"));
+        LeisureFamily tavern = LeisureFamilies.of(LeisureContent.PUBLIC_TAVERN)
+            .orElseThrow(() -> new AssertionError("the public tavern leisure family is loaded"));
+        helper.assertTrue(restaurant.implemented() && tavern.implemented(),
+            "both first leisure families are implemented");
+        helper.assertTrue(!restaurant.name().equals(LeisureFamilies.required(LeisureContent.PUBLIC_TAVERN).name()),
+            "public tavern and restaurant keep distinct display names");
+        helper.assertTrue(!tavern.name().equals(LeisureFamilies.required(LeisureContent.RESTAURANT).name()),
+            "restaurant and public tavern keep distinct display names");
+
+        for (ResourceLocation kind : LeisureContent.FAMILIES) {
+            var categories = FacilityCatalog.categories(kind);
+            helper.assertTrue(categories.contains(FacilityCatalog.Category.LEISURE),
+                "leisure family " + kind + " is listed in the leisure category: " + categories);
+            helper.assertTrue(!categories.contains(FacilityCatalog.Category.PRODUCTION),
+                "leisure family " + kind + " is not registered as production: " + categories);
+        }
+        for (ResourceLocation production : List.of(FarmingContent.PLOT, PastureContent.PASTURE, MineContent.ID,
+                FishingContent.FISHERY, ForestryContent.FORESTRY)) {
+            helper.assertTrue(LeisureFamilies.of(production).isEmpty(),
+                "production facility " + production + " is not a leisure family");
+        }
+        for (ResourceLocation kind : List.of(LeisureContent.ZOO, LeisureContent.AQUARIUM)) {
+            LeisureFamily family = LeisureFamilies.required(kind);
+            helper.assertTrue(family.implemented(),
+                "zoo and aquarium are implemented leisure families after the merge: " + kind);
+            helper.assertTrue(FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.LEISURE),
+                "zoo and aquarium stay in the leisure category: " + kind);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void restaurantEvidenceCountsFurnitureStandingAboveTheZoneLayer(GameTestHelper helper) {
+        FacilityMetricField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+            BlockPos center = helper.absolutePos(new BlockPos(4, 3, 4));
+            Set<BlockPos> cells = new LinkedHashSet<>();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos cell = center.offset(dx, 0, dz);
+                    level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(cell.above(), Blocks.AIR.defaultBlockState());
+                    cells.add(cell);
+                }
+            }
+            // Seats, kitchen, torch and plant stand one layer above the zone cells; the layer itself holds
+            // only inert support blocks (stone under the torch, grass under the flower).
+            level.setBlockAndUpdate(center.offset(1, 0, -1), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 0, 0), Blocks.GRASS_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 1, -1), Blocks.OAK_STAIRS.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(0, 1, -1), Blocks.SMOKER.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(1, 1, -1), Blocks.TORCH.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 1, 0), Blocks.DANDELION.defaultBlockState());
+            ColonyZone restaurant = front.addZone(level, LeisureContent.RESTAURANT, cells, ColonySettings.empty())
+                .orElseThrow(() -> new AssertionError("the restaurant zone is added"));
+            HeldFacilities.Held held = HeldFacilities.find(colony, restaurant.id()).orElseThrow();
+            List<Line> lines = held.lines(level, Map.of());
+            helper.assertTrue(keys(lines).contains("folkways.venue.card.recognized"),
+                "the restaurant recognizes furniture standing above the zone layer: " + keys(lines));
+            helper.assertValueEqual(evidenceCount(lines, "folkways.leisure.restaurant.evidence.seats"), 1,
+                "the stairs one layer above the zone count as seats");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.leisure.restaurant.evidence.kitchen"), 1,
+                "the smoker one layer above the zone counts as a kitchen");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.leisure.restaurant.evidence.lights"), 1,
+                "the torch one layer above the zone counts as a light");
+            helper.assertValueEqual(evidenceCount(lines, "folkways.leisure.restaurant.evidence.greenery"), 1,
+                "the dandelion one layer above the zone counts as greenery");
+            helper.assertTrue("8.0".equals(argument(lines, "folkways.leisure.card.leisure")),
+                "the restaurant leisure counts its furniture above the zone layer: "
+                    + argument(lines, "folkways.leisure.card.leisure"));
+            helper.assertTrue("0.0".equals(argument(lines, "folkways.venue.card.scenery")),
+                "a leisure-only restaurant shows zero scenery: "
+                    + argument(lines, "folkways.venue.card.scenery"));
+            helper.assertTrue(!keys(lines).contains("folkways.venue.card.unreachable"),
+                "a leisure-only restaurant has no scenery contribution and never reports unreachable roads: "
+                    + keys(lines));
+            helper.succeed();
+        } finally {
+            ColonyFront.forget(colony.id());
+            colony.raze();
+            FacilityMetricField.clear();
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void restaurantAndPublicTavernPublishLeisureAndShowInDetail(GameTestHelper helper) {
+        FacilityMetricField.clear();
+        ServerLevel level = helper.getLevel();
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+
+            BlockPos center = helper.absolutePos(new BlockPos(2, 3, 2));
+            Set<BlockPos> restaurantCells = flatCells(level, center);
+            level.setBlockAndUpdate(center.offset(-1, 0, -1), Blocks.OAK_STAIRS.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(0, 0, -1), Blocks.SMOKER.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(1, 0, -1), Blocks.TORCH.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 0, 0).below(), Blocks.GRASS_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(center.offset(-1, 0, 0), Blocks.DANDELION.defaultBlockState());
+            ColonyZone restaurant = front.addZone(level, LeisureContent.RESTAURANT, restaurantCells,
+                ColonySettings.empty()).orElseThrow(() -> new AssertionError("the restaurant zone is added"));
+            HeldFacilities.Held restaurantHeld = HeldFacilities.find(colony, restaurant.id())
+                .orElseThrow(() -> new AssertionError("the restaurant zone has a facility card"));
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty()
+                    && FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
+                "holding a leisure facility publishes nothing before its card is read");
+
+            List<Line> restaurantLines = restaurantHeld.lines(level, Map.of());
+            List<String> restaurantKeys = keys(restaurantLines);
+            helper.assertTrue(restaurantKeys.contains("folkways.leisure.restaurant.name"),
+                "the restaurant card names its family: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.venue.card.recognized"),
+                "the restaurant card is recognized: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.venue.card.evidence_required"),
+                "the restaurant card marks required seating: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.leisure.card.leisure"),
+                "the restaurant card shows the shared leisure line: " + restaurantKeys);
+            helper.assertTrue("8.0".equals(argument(restaurantLines, "folkways.leisure.card.leisure")),
+                "the restaurant card shows its local leisure including active traits: "
+                    + argument(restaurantLines, "folkways.leisure.card.leisure"));
+            helper.assertTrue("0.0".equals(argument(restaurantLines, "folkways.venue.card.scenery")),
+                "the restaurant card shows zero scenery: "
+                    + argument(restaurantLines, "folkways.venue.card.scenery"));
+            helper.assertTrue(!restaurantKeys.contains("folkways.venue.card.unreachable"),
+                "a leisure-only venue never reports unreachable roads: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.venue.card.trait_active")
+                    && restaurantKeys.contains("folkways.venue.card.trait_locked"),
+                "the restaurant card lists active and locked trait levels: " + restaurantKeys);
+            helper.assertTrue(restaurantKeys.contains("folkways.leisure.restaurant.trait.restaurant_scale_1")
+                    && restaurantKeys.contains("folkways.leisure.restaurant.trait.garden_restaurant"),
+                "the restaurant card names its trait levels: " + restaurantKeys);
+
+            ResourceLocation restaurantSource =
+                LeisureSources.sourceId(LeisureContent.RESTAURANT, restaurant.id());
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isPresent(),
+                "the recognized restaurant publishes a leisure source");
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "seats, kitchen, lights and greenery plus four active trait effects");
+            assertClose(helper, 8.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, level.dimension(),
+                FacilityScenerySources.anchor(restaurantCells)), "the restaurant local leisure display");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
+                "a leisure-only facility never publishes an M30 scenery source automatically");
+            assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
+                FacilityScenerySources.anchor(restaurantCells)), "leisure does not flow into scenery");
+
+            restaurantHeld.lines(level, Map.of());
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).size() == 1
+                    && FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isPresent(),
+                "reading the restaurant card again keeps its one leisure source");
+            assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "reading the restaurant card again does not double count");
+
+            FacilityDetail detail = detailOf(colony, level, restaurant.id(), LeisureContent.RESTAURANT);
+            helper.assertTrue(detail.leisure().isPresent(),
+                "the W59 facility detail shell receives the leisure value");
+            assertClose(helper, 8.0D, detail.leisure().orElseThrow(),
+                "the detail leisure value matches the leisure read layer");
+            helper.assertTrue(detail.traits().size() == 6,
+                "the W59 detail shell receives every restaurant trait level: " + detail.traits().size());
+            helper.assertTrue(detail.traits().stream().anyMatch(status -> status.active())
+                    && detail.traits().stream().anyMatch(status -> !status.unlocked()),
+                "the detail shell shows unlocked and locked trait levels together");
+            assertClose(helper, 0.0D, detail.scenery().orElseThrow(),
+                "the detail scenery value is independent and zero without scenery traits");
+            helper.assertTrue(!detail.exhibits().isEmpty(),
+                "the detail shell receives the furnishing/evidence summary");
+            helper.assertTrue(BuildingProfiles.of(LeisureContent.RESTAURANT).isEmpty()
+                    && OutputProfiles.of(LeisureContent.RESTAURANT).isEmpty(),
+                "a leisure facility carries no building or production profile");
+            helper.assertTrue(HousingRooms.facilityLevel(level, center, LeisureContent.RESTAURANT) == 0,
+                "a leisure facility earns no W12 facility grade");
+            helper.assertTrue(restaurantHeld.routines().isEmpty() && restaurantHeld.readings(level).isEmpty(),
+                "a leisure facility has no production routines or readings");
+
+            BlockPos tavernCenter = helper.absolutePos(new BlockPos(8, 3, 2));
+            Set<BlockPos> tavernCells = flatCells(level, tavernCenter);
+            level.setBlockAndUpdate(tavernCenter.offset(-1, 0, -1), Blocks.OAK_STAIRS.defaultBlockState());
+            level.setBlockAndUpdate(tavernCenter.offset(0, 0, -1), Blocks.BARREL.defaultBlockState());
+            level.setBlockAndUpdate(tavernCenter.offset(1, 0, -1), Blocks.LANTERN.defaultBlockState());
+            ColonyZone tavern = front.addZone(level, LeisureContent.PUBLIC_TAVERN, tavernCells,
+                ColonySettings.empty()).orElseThrow(() -> new AssertionError("the public tavern zone is added"));
+            HeldFacilities.Held tavernHeld = HeldFacilities.find(colony, tavern.id())
+                .orElseThrow(() -> new AssertionError("the public tavern zone has a facility card"));
+            List<Line> tavernLines = tavernHeld.lines(level, Map.of());
+            List<String> tavernKeys = keys(tavernLines);
+            helper.assertTrue(tavernKeys.contains("folkways.leisure.public_tavern.name"),
+                "the public tavern card names its own family: " + tavernKeys);
+            helper.assertTrue(!tavernKeys.contains("folkways.leisure.restaurant.name"),
+                "the public tavern card is distinguishable from a restaurant: " + tavernKeys);
+            helper.assertTrue(tavernKeys.contains("folkways.venue.card.recognized"),
+                "the public tavern card is recognized: " + tavernKeys);
+            helper.assertTrue("6.0".equals(argument(tavernLines, "folkways.leisure.card.leisure")),
+                "the public tavern card shows its local leisure including active traits: "
+                    + argument(tavernLines, "folkways.leisure.card.leisure"));
+            helper.assertTrue(tavernKeys.contains("folkways.leisure.public_tavern.trait.waterside_tavern")
+                    && tavernKeys.contains("folkways.leisure.public_tavern.trait.music_tavern"),
+                "the public tavern card names its waterside and music trait levels even when locked: "
+                    + tavernKeys);
+
+            ResourceLocation tavernSource = LeisureSources.sourceId(LeisureContent.PUBLIC_TAVERN, tavern.id());
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, tavernSource).isPresent(),
+                "the recognized public tavern publishes a leisure source");
+            assertClose(helper, 6.0D, FacilityMetricField.source(FacilityMetric.LEISURE, tavernSource)
+                .orElseThrow().score(FacilityMetric.LEISURE),
+                "seats, bar and lights plus three active trait effects");
+            assertClose(helper, 14.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
+                "the regional leisure index adds both leisure families once");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
+                "neither leisure venue automatically counts as scenery");
+
+            helper.assertTrue(front.erase(restaurant.id()), "the restaurant zone is released");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, restaurantSource).isEmpty(),
+                "releasing the restaurant removes its leisure source");
+            assertClose(helper, 6.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
+                "the released restaurant contributes nothing to the regional leisure index");
+            helper.assertTrue(front.erase(tavern.id()), "the public tavern zone is released");
+            helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, tavernSource).isEmpty(),
+                "releasing the public tavern removes its leisure source");
+            helper.assertTrue(FacilityMetricField.region(FacilityMetric.LEISURE, level.dimension())
+                    .contributions().isEmpty(),
+                "released leisure venues leave no regional contribution");
+            helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
+                "releasing leisure venues never leaves or creates scenery sources");
+            helper.succeed();
+        } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
             FacilityMetricField.clear();

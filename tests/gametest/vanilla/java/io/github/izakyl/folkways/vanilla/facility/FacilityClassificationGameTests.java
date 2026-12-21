@@ -7,15 +7,15 @@ import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
-import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
-import io.github.izakyl.folkways.core.venue.api.VenueFamily;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.mine.MineContent;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
-import io.github.izakyl.folkways.vanilla.venue.VenueContent;
+import io.github.izakyl.folkways.vanilla.leisure.LeisureContent;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -68,7 +68,7 @@ public final class FacilityClassificationGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void zooAndAquariumAreLeisureFacilitiesWithSceneryTraits(GameTestHelper helper) {
-        for (ResourceLocation kind : List.of(VenueContent.ZOO, VenueContent.AQUARIUM)) {
+        for (ResourceLocation kind : List.of(LeisureContent.ZOO, LeisureContent.AQUARIUM)) {
             var categories = FacilityCatalog.categories(kind);
             helper.assertTrue(categories.contains(FacilityCatalog.Category.LEISURE),
                 "zoo/aquarium " + kind + " is listed as leisure: " + categories);
@@ -78,7 +78,7 @@ public final class FacilityClassificationGameTests {
                 "zoo/aquarium " + kind + " has the leisure role");
             helper.assertTrue(FacilityCatalog.kinds(FacilityCatalog.Category.LEISURE).contains(kind),
                 "zoo/aquarium " + kind + " is queryable under the leisure category");
-            VenueFamily family = VenueFamilies.required(kind);
+            LeisureFamily family = LeisureFamilies.required(kind);
             helper.assertTrue(family.implemented(), "zoo/aquarium " + kind + " stays implemented");
             long sceneryLevels = family.traits().stream()
                 .flatMap(line -> line.levels().stream())
@@ -104,7 +104,7 @@ public final class FacilityClassificationGameTests {
         List<ResourceLocation> workKinds = FacilityCatalog.kinds(FacilityCatalog.Category.PRODUCTION);
         helper.assertTrue(workKinds.containsAll(PRODUCTION_KINDS),
             "work assignment and preferences still see every production kind: " + workKinds);
-        helper.assertTrue(!workKinds.contains(VenueContent.ZOO) && !workKinds.contains(VenueContent.AQUARIUM),
+        helper.assertTrue(!workKinds.contains(LeisureContent.ZOO) && !workKinds.contains(LeisureContent.AQUARIUM),
             "zoo/aquarium are no longer production for work assignment: " + workKinds);
         helper.assertValueEqual(FacilityPanel.roleOf(BuildContent.ID), Operating.Role.ROAD,
             "the road kind keeps its road role");

@@ -1,4 +1,4 @@
-package io.github.izakyl.folkways.core.venue.api;
+package io.github.izakyl.folkways.core.leisure.api;
 
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import java.util.HashSet;
@@ -9,28 +9,32 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * One venue family registered by the data-pack venue config. It names the world evidence the family reads,
- * the score weight each satisfied rule carries, the tags its scenery sources publish and its additive trait lines.
- * An unimplemented family is an explicit data slot only: it has no evidence rules, carries data-only traits and can
+ * One leisure facility family registered by the data-pack leisure config. Every leisure facility family — zoo,
+ * aquarium, restaurant, public tavern, tea house, theatre, bathhouse and fairground — uses this one model. It names
+ * the world evidence the family reads, the score weight each satisfied rule carries, the tags its metric sources
+ * publish and its additive trait lines. It carries no exclusive style, no facility grade and no production profile,
+ * and there is no separate "scenery venue" type: scenery comes from the family's {@code scenery} trait effects. An
+ * unimplemented family is an explicit data slot only: it has no evidence rules, carries data-only traits and can
  * never be recognized or evaluated.
  */
-public record VenueFamily(ResourceLocation id, String name, boolean implemented, Set<ResourceLocation> tags,
+public record LeisureFamily(ResourceLocation id, String name, boolean implemented, Set<ResourceLocation> tags,
         int scanMargin, List<VenueEvidenceRule> evidence, List<TraitLine> traits) {
 
-    public VenueFamily(ResourceLocation id, String name, boolean implemented, Set<ResourceLocation> tags,
+    public LeisureFamily(ResourceLocation id, String name, boolean implemented, Set<ResourceLocation> tags,
             int scanMargin, List<VenueEvidenceRule> evidence) {
         this(id, name, implemented, tags, scanMargin, evidence, List.of());
     }
 
-    public VenueFamily {
+    public LeisureFamily {
         Objects.requireNonNull(id, "id");
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("venue family " + id + " needs a name");
+            throw new IllegalArgumentException("leisure family " + id + " needs a name");
         }
         Objects.requireNonNull(tags, "tags");
         tags = Set.copyOf(tags);
         if (scanMargin < 0) {
-            throw new IllegalArgumentException("venue family " + id + " scan_margin must not be negative: " + scanMargin);
+            throw new IllegalArgumentException("leisure family " + id
+                + " scan_margin must not be negative: " + scanMargin);
         }
         Objects.requireNonNull(evidence, "evidence");
         evidence = List.copyOf(evidence);
@@ -38,7 +42,7 @@ public record VenueFamily(ResourceLocation id, String name, boolean implemented,
         for (VenueEvidenceRule rule : evidence) {
             Objects.requireNonNull(rule, "rule");
             if (!ids.add(rule.id())) {
-                throw new IllegalArgumentException("venue family " + id + " repeats evidence id " + rule.id());
+                throw new IllegalArgumentException("leisure family " + id + " repeats evidence id " + rule.id());
             }
         }
         Objects.requireNonNull(traits, "traits");
@@ -47,7 +51,7 @@ public record VenueFamily(ResourceLocation id, String name, boolean implemented,
         for (TraitLine line : traits) {
             Objects.requireNonNull(line, "line");
             if (!traitIds.add(line.id())) {
-                throw new IllegalArgumentException("venue family " + id + " repeats trait line " + line.id());
+                throw new IllegalArgumentException("leisure family " + id + " repeats trait line " + line.id());
             }
         }
     }

@@ -16,17 +16,22 @@ import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Registers the shipped leisure venue families (restaurant, public tavern, tea house/cafe, theatre/music stage,
- * bathhouse/hot spring and fairground/amusement fair) on the same colony holding, zone and card model the production
- * facilities and venue families use. Leisure venues add no block, item, entity or container, carry no production
- * profile and no facility grade, and are registered in W59's Operations catalog as leisure facilities. Their IDs and
- * names stay distinct from Kaleidoscope Tavern/Cookery and from residential leisure rooms. Every threshold stays in
- * the family's data file; no service, dining, stock or tick behaviour is registered here.
+ * Registers every shipped leisure facility family — zoo, aquarium, restaurant, public tavern, tea house/cafe,
+ * theatre/music stage, bathhouse/hot spring and fairground/amusement fair — on the same colony holding, zone and
+ * card model the production facilities use. All of them are leisure facilities in the operations catalog: there is no
+ * separate scenery venue kind. They add no block, item, entity or container, carry no production profile and no
+ * facility grade. Their IDs and names stay distinct from Kaleidoscope Tavern/Cookery and from residential leisure
+ * rooms. Every threshold stays in the family's data file under {@code folkways/leisure/}; no service, dining, stock
+ * or tick behaviour is registered here.
  */
 public final class LeisureContent {
 
-    public static final ResourceLocation ID =
-        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "leisure_venue");
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "leisure");
+
+    public static final ResourceLocation ZOO = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "zoo");
+
+    public static final ResourceLocation AQUARIUM =
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "aquarium");
 
     public static final ResourceLocation RESTAURANT =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "restaurant");
@@ -46,35 +51,34 @@ public final class LeisureContent {
     public static final ResourceLocation FAIRGROUND =
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "fairground");
 
-    public static final List<ResourceLocation> FAMILIES =
-        List.of(RESTAURANT, PUBLIC_TAVERN, TEA_HOUSE, THEATRE, BATHHOUSE, FAIRGROUND);
+    public static final List<ResourceLocation> FAMILIES = List.of(ZOO, AQUARIUM, RESTAURANT, PUBLIC_TAVERN,
+        TEA_HOUSE, THEATRE, BATHHOUSE, FAIRGROUND);
 
     private LeisureContent() {
     }
 
     public static void declare(Declaring declaring) {
         declaring.colony(ID, scope -> {
-            scope.activeWhileHeld(RESTAURANT, PUBLIC_TAVERN, TEA_HOUSE, THEATRE, BATHHOUSE, FAIRGROUND);
+            scope.activeWhileHeld(ZOO, AQUARIUM, RESTAURANT, PUBLIC_TAVERN, TEA_HOUSE, THEATRE, BATHHOUSE,
+                FAIRGROUND);
             LeisurePresence state = new LeisurePresence();
             scope.share(state);
-            scope.watch(RESTAURANT, state);
-            scope.watch(PUBLIC_TAVERN, state);
-            scope.watch(TEA_HOUSE, state);
-            scope.watch(THEATRE, state);
-            scope.watch(BATHHOUSE, state);
-            scope.watch(FAIRGROUND, state);
+            for (ResourceLocation family : FAMILIES) {
+                scope.watch(family, state);
+            }
             scope.closed(state::closed);
         });
     }
 
     public static void enroll(Registering registering) {
-        registering.holding(RESTAURANT, colony -> kind(colony));
-        registering.holding(PUBLIC_TAVERN, colony -> kind(colony));
-        registering.holding(TEA_HOUSE, colony -> kind(colony));
-        registering.holding(THEATRE, colony -> kind(colony));
-        registering.holding(BATHHOUSE, colony -> kind(colony));
-        registering.holding(FAIRGROUND, colony -> kind(colony));
+        for (ResourceLocation family : FAMILIES) {
+            registering.holding(family, colony -> kind(colony));
+        }
         registering.enrollment(ID, new Enrollment(List.of(
+            new Delegation(ZOO, new Shape.Volume(cap()), ResourceLocation.withDefaultNamespace("cow_spawn_egg"))
+                .in(Category.CONSTRUCTION),
+            new Delegation(AQUARIUM, new Shape.Volume(cap()),
+                ResourceLocation.withDefaultNamespace("tropical_fish_bucket")).in(Category.CONSTRUCTION),
             new Delegation(RESTAURANT, new Shape.Volume(cap()), ResourceLocation.withDefaultNamespace("cake"))
                 .in(Category.CONSTRUCTION),
             new Delegation(PUBLIC_TAVERN, new Shape.Volume(cap()),

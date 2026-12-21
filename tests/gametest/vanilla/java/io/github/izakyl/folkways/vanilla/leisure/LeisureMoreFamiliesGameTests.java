@@ -15,15 +15,14 @@ import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
 import io.github.izakyl.folkways.core.leisure.api.LeisureServices;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
+import io.github.izakyl.folkways.core.leisure.api.LeisureSources;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import io.github.izakyl.folkways.core.trait.api.TraitLevel;
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
-import io.github.izakyl.folkways.core.venue.api.VenueEvidenceRule;
-import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
+import io.github.izakyl.folkways.core.leisure.api.VenueEvidenceRule;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
 import java.util.ArrayList;
@@ -54,6 +53,10 @@ public final class LeisureMoreFamiliesGameTests {
 
     private static final List<ResourceLocation> ADDED = List.of(LeisureContent.TEA_HOUSE, LeisureContent.THEATRE,
         LeisureContent.BATHHOUSE, LeisureContent.FAIRGROUND);
+
+    private static final List<ResourceLocation> LEISURE_ONLY = List.of(LeisureContent.RESTAURANT,
+        LeisureContent.PUBLIC_TAVERN, LeisureContent.TEA_HOUSE, LeisureContent.THEATRE, LeisureContent.BATHHOUSE,
+        LeisureContent.FAIRGROUND);
 
     @SubscribeEvent
     public static void register(RegisterGameTestsEvent event) {
@@ -182,19 +185,19 @@ public final class LeisureMoreFamiliesGameTests {
         FacilityMetricField.clear();
         Set<String> names = new LinkedHashSet<>();
         for (ResourceLocation kind : LeisureContent.FAMILIES) {
-            LeisureVenueFamily family = LeisureFamilies.required(kind);
+            LeisureFamily family = LeisureFamilies.required(kind);
             helper.assertTrue(family.implemented(), "leisure family " + kind + " is implemented");
-            helper.assertTrue(!family.scenerySource(),
-                "leisure family " + kind + " stays non-scenery by default");
             helper.assertTrue(names.add(family.name()),
                 "leisure family " + kind + " has its own display name: " + family.name());
             helper.assertTrue(FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.LEISURE),
                 "leisure family " + kind + " is listed as leisure: " + FacilityCatalog.categories(kind));
             helper.assertTrue(!FacilityCatalog.categories(kind).contains(FacilityCatalog.Category.PRODUCTION),
-                "leisure family " + kind + " is neither scenery nor production: "
-                    + FacilityCatalog.categories(kind));
+                "leisure family " + kind + " is not production: " + FacilityCatalog.categories(kind));
             helper.assertTrue(LeisureServices.all().isEmpty() && LeisureServices.of(kind).isEmpty(),
                 "no future service or dining provider ships for " + kind);
+        }
+        for (ResourceLocation kind : LEISURE_ONLY) {
+            LeisureFamily family = LeisureFamilies.required(kind);
             for (TraitLine line : family.traits()) {
                 helper.assertTrue(!line.stack(), "shipped leisure trait line keeps stack false: " + kind + "/"
                     + line.id());
@@ -209,20 +212,19 @@ public final class LeisureMoreFamiliesGameTests {
             }
         }
         for (ResourceLocation kind : ADDED) {
-            LeisureVenueFamily family = LeisureFamilies.required(kind);
-            helper.assertTrue(VenueFamilies.of(kind).isEmpty(),
-                "leisure family " + kind + " is not a venue family");
+            LeisureFamily family = LeisureFamilies.required(kind);
             helper.assertTrue(family.evidence().stream().anyMatch(VenueEvidenceRule::required),
                 "new leisure family " + kind + " declares a required evidence rule in data");
             helper.assertTrue(!family.evidence().isEmpty(),
                 "new leisure family " + kind + " declares its evidence in data");
             LeisureEvaluation empty = LeisureEvaluation.evaluate(family, Map.of());
-            helper.assertTrue(!empty.recognized() && empty.score() == 0.0D,
+            helper.assertTrue(!empty.recognized() && empty.score(FacilityMetric.LEISURE) == 0.0D
+                    && empty.score(FacilityMetric.SCENERY) == 0.0D,
                 "new leisure family " + kind + " is unrecognized and scores zero without evidence");
             helper.assertTrue(empty.traits().statuses().stream().noneMatch(TraitStatus::unlocked),
                 "new leisure family " + kind + " unlocks no trait without evidence");
-            helper.assertTrue(LeisureVenueSources.publish(family, UUID.randomUUID(), net.minecraft.world.level.Level.OVERWORLD,
-                BlockPos.ZERO, empty) == null,
+            helper.assertTrue(LeisureSources.publish(family, UUID.randomUUID(),
+                    net.minecraft.world.level.Level.OVERWORLD, BlockPos.ZERO, empty) == null,
                 "new leisure family " + kind + " publishes no leisure source while unrecognized");
         }
         helper.assertTrue(FacilityMetricField.sources(FacilityMetric.LEISURE).isEmpty() && FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
@@ -232,31 +234,35 @@ public final class LeisureMoreFamiliesGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void moreLeisureFamiliesLeaveExistingFacilityValuesAlone(GameTestHelper helper) {
-        LeisureVenueFamily restaurant = LeisureFamilies.required(LeisureContent.RESTAURANT);
+        LeisureFamily restaurant = LeisureFamilies.required(LeisureContent.RESTAURANT);
         LeisureEvaluation restaurantScore = LeisureEvaluation.evaluate(restaurant,
             Map.of("seats", 1, "kitchen", 1, "lights", 1, "greenery", 1));
         helper.assertTrue(restaurantScore.recognized(), "the restaurant stays recognized with its evidence");
-        assertClose(helper, 8.0D, restaurantScore.score(),
+        assertClose(helper, 8.0D, restaurantScore.score(FacilityMetric.LEISURE),
             "the new families leave the shipped restaurant leisure score unchanged");
+        assertClose(helper, 0.0D, restaurantScore.score(FacilityMetric.SCENERY),
+            "the restaurant carries no scenery score");
         LeisureEvaluation minimalRestaurant = LeisureEvaluation.evaluate(restaurant, Map.of("seats", 1));
         helper.assertTrue(minimalRestaurant.recognized(), "a minimal restaurant stays recognized");
-        assertClose(helper, 2.0D, minimalRestaurant.score(),
+        assertClose(helper, 2.0D, minimalRestaurant.score(FacilityMetric.LEISURE),
             "the restaurant minimum evidence plus scale I trait stays unchanged");
 
-        LeisureVenueFamily tavern = LeisureFamilies.required(LeisureContent.PUBLIC_TAVERN);
+        LeisureFamily tavern = LeisureFamilies.required(LeisureContent.PUBLIC_TAVERN);
         LeisureEvaluation tavernScore = LeisureEvaluation.evaluate(tavern,
             Map.of("seats", 1, "bar", 1, "lights", 1));
         helper.assertTrue(tavernScore.recognized(), "the public tavern stays recognized with its evidence");
-        assertClose(helper, 6.0D, tavernScore.score(),
+        assertClose(helper, 6.0D, tavernScore.score(FacilityMetric.LEISURE),
             "the new families leave the shipped public tavern leisure score unchanged");
         assertClose(helper, 0.0D, tavernScore.traits().effect(TraitEffects.SCENERY),
             "neither old nor new leisure trait lines add scenery effects");
 
         for (ResourceLocation kind : ADDED) {
-            LeisureVenueFamily family = LeisureFamilies.required(kind);
+            LeisureFamily family = LeisureFamilies.required(kind);
             LeisureEvaluation empty = LeisureEvaluation.evaluate(family, Map.of());
-            assertClose(helper, 0.0D, empty.score(),
+            assertClose(helper, 0.0D, empty.score(FacilityMetric.LEISURE),
                 "new leisure family " + kind + " still adds nothing without evidence");
+            assertClose(helper, 0.0D, empty.score(FacilityMetric.SCENERY),
+                "new leisure family " + kind + " adds no scenery without evidence");
             helper.assertTrue(!empty.recognized(), "new leisure family " + kind + " stays unrecognized by default");
         }
         helper.succeed();
@@ -287,7 +293,7 @@ public final class LeisureMoreFamiliesGameTests {
             List<String> teaKeys = keys(teaLines);
             helper.assertTrue(teaKeys.contains("folkways.leisure.tea_house.name"),
                 "the tea house card names its own family: " + teaKeys);
-            helper.assertTrue(teaKeys.contains("folkways.leisure.card.recognized"),
+            helper.assertTrue(teaKeys.contains("folkways.venue.card.recognized"),
                 "the tea house card is recognized: " + teaKeys);
             helper.assertTrue(teaKeys.contains("folkways.leisure.tea_house.evidence.books"),
                 "the tea house card lists its reading evidence: " + teaKeys);
@@ -306,7 +312,7 @@ public final class LeisureMoreFamiliesGameTests {
                 helper.assertTrue(view.stateKey().equals("folkways.venue.card.trait_active"),
                     "each tea house trait is active: " + view.nameKey() + "/" + view.stateKey());
             }
-            ResourceLocation teaSource = LeisureVenueSources.sourceId(LeisureContent.TEA_HOUSE, tea.id());
+            ResourceLocation teaSource = LeisureSources.sourceId(LeisureContent.TEA_HOUSE, tea.id());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, teaSource).isPresent(),
                 "the recognized tea house publishes a leisure source");
             assertClose(helper, 9.0D, FacilityMetricField.source(FacilityMetric.LEISURE, teaSource).orElseThrow().score(FacilityMetric.LEISURE),
@@ -338,7 +344,7 @@ public final class LeisureMoreFamiliesGameTests {
             List<String> theatreKeys = keys(theatreLines);
             helper.assertTrue(theatreKeys.contains("folkways.leisure.theatre.name"),
                 "the theatre card names its own family: " + theatreKeys);
-            helper.assertTrue(theatreKeys.contains("folkways.leisure.card.recognized"),
+            helper.assertTrue(theatreKeys.contains("folkways.venue.card.recognized"),
                 "the theatre card is recognized: " + theatreKeys);
             helper.assertTrue(theatreKeys.contains("folkways.leisure.theatre.trait.theatre_seating_1")
                     && theatreKeys.contains("folkways.leisure.theatre.trait.theatre_seating_2")
@@ -358,7 +364,7 @@ public final class LeisureMoreFamiliesGameTests {
                     .equals("folkways.venue.card.trait_active"), "theatre seating II is the active tier");
             helper.assertTrue(theatreTraits.get("folkways.leisure.theatre.trait.theatre_seating_3").stateKey()
                     .equals("folkways.venue.card.trait_locked"), "theatre seating III stays locked at two seats");
-            ResourceLocation theatreSource = LeisureVenueSources.sourceId(LeisureContent.THEATRE, theatre.id());
+            ResourceLocation theatreSource = LeisureSources.sourceId(LeisureContent.THEATRE, theatre.id());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, theatreSource).isPresent(),
                 "the recognized theatre publishes a leisure source");
             assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, theatreSource).orElseThrow().score(FacilityMetric.LEISURE),
@@ -387,14 +393,14 @@ public final class LeisureMoreFamiliesGameTests {
             List<String> bathKeys = keys(bathLines);
             helper.assertTrue(bathKeys.contains("folkways.leisure.bathhouse.name"),
                 "the bathhouse card names its own family: " + bathKeys);
-            helper.assertTrue(bathKeys.contains("folkways.leisure.card.recognized"),
+            helper.assertTrue(bathKeys.contains("folkways.venue.card.recognized"),
                 "the bathhouse card is recognized: " + bathKeys);
             helper.assertTrue("8.0".equals(argument(bathLines, "folkways.leisure.card.leisure")),
                 "the bathhouse card shows its local leisure including active traits: "
                     + argument(bathLines, "folkways.leisure.card.leisure"));
             helper.assertTrue(traitLines(bathLines).size() == 4,
                 "the bathhouse card lists every trait level: " + traitLines(bathLines).size());
-            ResourceLocation bathSource = LeisureVenueSources.sourceId(LeisureContent.BATHHOUSE, bath.id());
+            ResourceLocation bathSource = LeisureSources.sourceId(LeisureContent.BATHHOUSE, bath.id());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, bathSource).isPresent(),
                 "the recognized bathhouse publishes a leisure source");
             assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, bathSource).orElseThrow().score(FacilityMetric.LEISURE),
@@ -423,14 +429,14 @@ public final class LeisureMoreFamiliesGameTests {
             List<String> fairKeys = keys(fairLines);
             helper.assertTrue(fairKeys.contains("folkways.leisure.fairground.name"),
                 "the fairground card names its own family: " + fairKeys);
-            helper.assertTrue(fairKeys.contains("folkways.leisure.card.recognized"),
+            helper.assertTrue(fairKeys.contains("folkways.venue.card.recognized"),
                 "the fairground card is recognized: " + fairKeys);
             helper.assertTrue("8.0".equals(argument(fairLines, "folkways.leisure.card.leisure")),
                 "the fairground card shows its local leisure including active traits: "
                     + argument(fairLines, "folkways.leisure.card.leisure"));
             helper.assertTrue(traitLines(fairLines).size() == 4,
                 "the fairground card lists every trait level: " + traitLines(fairLines).size());
-            ResourceLocation fairSource = LeisureVenueSources.sourceId(LeisureContent.FAIRGROUND, fair.id());
+            ResourceLocation fairSource = LeisureSources.sourceId(LeisureContent.FAIRGROUND, fair.id());
             helper.assertTrue(FacilityMetricField.source(FacilityMetric.LEISURE, fairSource).isPresent(),
                 "the recognized fairground publishes a leisure source");
             assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, fairSource).orElseThrow().score(FacilityMetric.LEISURE),

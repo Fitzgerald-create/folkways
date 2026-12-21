@@ -11,8 +11,8 @@ import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
+import io.github.izakyl.folkways.core.leisure.api.LeisureSources;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.scenery.api.SceneryAccess;
@@ -27,10 +27,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * The colony state of the leisure venues. It turns each held leisure venue zone into one card whose lines carry the
- * family's evidence and local leisure value, and explicitly publishes a recognized venue's per-metric scores on the
- * unified facility metric field (base evidence and leisure traits to LEISURE, scenery traits to SCENERY with access
- * scaling only SCENERY). No production output, facility grade, exclusive building style or tick scan is involved.
+ * The colony state of every leisure facility family (zoo, aquarium, restaurant, public tavern, tea house, theatre,
+ * bathhouse and fairground). It turns each held leisure zone into one card whose lines carry the family's evidence,
+ * local leisure value and local scenery value, and explicitly publishes a recognized facility's per-metric scores on
+ * the unified facility metric field (base evidence and leisure traits to LEISURE; scenery traits to SCENERY with
+ * access scaling only SCENERY). No production output, facility grade, exclusive building style or tick scan is
+ * involved.
  */
 final class LeisurePresence implements HoldingKind, Claim.Watch {
 
@@ -46,8 +48,8 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
 
     @Override
     public void released(Claim holding, ClaimRelease why) {
-        ResourceLocation sourceId = LeisureVenueSources.sourceId(holding.owner(), holding.id());
-        LeisureVenueSources.remove(holding.owner(), holding.id());
+        ResourceLocation sourceId = LeisureSources.sourceId(holding.owner(), holding.id());
+        LeisureSources.remove(holding.owner(), holding.id());
         published.remove(sourceId);
         surveys.remove(holding.id());
     }
@@ -58,7 +60,7 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
     }
 
     private List<Line> linesOf(ServerLevel level, Colony colony, ZoneView zone) {
-        LeisureVenueFamily family = LeisureFamilies.of(zone.delegation()).orElse(null);
+        LeisureFamily family = LeisureFamilies.of(zone.delegation()).orElse(null);
         if (family == null || zone.cells().isEmpty()) {
             return List.of();
         }
@@ -67,7 +69,7 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
             return LeisureCardLines.unloaded(family);
         }
         LeisureRead got = read.get();
-        return LeisureCardLines.lines(family, got.evaluation(), got.leisure());
+        return LeisureCardLines.lines(family, got.evaluation(), got.leisure(), got.scenery(), got.share());
     }
 
     @Override
@@ -76,41 +78,40 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
     }
 
     private FacilityDetail detailOf(ServerLevel level, Colony colony, ZoneView zone) {
-        LeisureVenueFamily family = LeisureFamilies.of(zone.delegation()).orElse(null);
+        LeisureFamily family = LeisureFamilies.of(zone.delegation()).orElse(null);
         if (family == null || zone.cells().isEmpty()) {
             return FacilityDetail.EMPTY;
         }
         Optional<LeisureRead> read = read(level, colony, zone, family);
         if (read.isEmpty()) {
             return new FacilityDetail(Optional.empty(), Optional.empty(),
-                List.of(Line.text(Component.translatable("folkways.leisure.card.unloaded"))), List.of());
+                List.of(Line.text(Component.translatable("folkways.venue.card.unloaded"))), List.of());
         }
         LeisureRead got = read.get();
         return new FacilityDetail(Optional.of(got.scenery()), Optional.of(got.leisure()),
             LeisureCardLines.exhibits(got.evaluation()), got.evaluation().traits().statuses());
     }
 
-    private record LeisureRead(LeisureEvaluation evaluation, double leisure, double scenery) {
+    private record LeisureRead(LeisureEvaluation evaluation, double leisure, double scenery, double share) {
     }
 
-    private Optional<LeisureRead> read(ServerLevel level, Colony colony, ZoneView zone,
-            LeisureVenueFamily family) {
+    private Optional<LeisureRead> read(ServerLevel level, Colony colony, ZoneView zone, LeisureFamily family) {
         Optional<LeisureEvaluation> evaluated = surveys.evaluate(level, zone, family);
         if (evaluated.isEmpty()) {
             return Optional.empty();
         }
         LeisureEvaluation evaluation = evaluated.get();
         BlockPos anchor = FacilityScenerySources.anchor(zone.cells());
-        ResourceLocation sourceId = LeisureVenueSources.sourceId(family.id(), zone.id());
+        ResourceLocation sourceId = LeisureSources.sourceId(family.id(), zone.id());
         double share = SceneryAccess.share(level, colony, zone.id(), zone.cells());
-        if (LeisureVenueSources.publish(family, zone.id(), level.dimension(), anchor, evaluation, share) == null) {
+        if (LeisureSources.publish(family, zone.id(), level.dimension(), anchor, evaluation, share) == null) {
             published.remove(sourceId);
         } else {
             published.add(sourceId);
         }
         double leisure = FacilityMetricField.local(FacilityMetric.LEISURE, level.dimension(), anchor).display();
         double scenery = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(), anchor).display();
-        return Optional.of(new LeisureRead(evaluation, leisure, scenery));
+        return Optional.of(new LeisureRead(evaluation, leisure, scenery, share));
     }
 
     void closed(Closing why) {

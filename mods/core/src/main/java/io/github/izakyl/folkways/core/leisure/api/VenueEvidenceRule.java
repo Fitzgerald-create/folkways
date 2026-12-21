@@ -1,4 +1,4 @@
-package io.github.izakyl.folkways.core.venue.api;
+package io.github.izakyl.folkways.core.leisure.api;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -9,7 +9,7 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * One read-only world evidence rule of a venue family, loaded from the data-pack venue or leisure config. The world
+ * One read-only world evidence rule of a venue family, loaded from the data-pack leisure family config. The world
  * scanner counts matching blocks or entities and satisfies the rule once the configured threshold is reached.
  */
 public record VenueEvidenceRule(String id, String name, Kind kind, List<ResourceLocation> matches, int atLeast,
@@ -46,7 +46,7 @@ public record VenueEvidenceRule(String id, String name, Kind kind, List<Resource
         }
     }
 
-    /** Strictly parses one evidence rule object from a venue or leisure family config. */
+    /** Strictly parses one evidence rule object from a leisure family config. */
     public static VenueEvidenceRule parse(String source, JsonObject json) {
         for (String key : json.keySet()) {
             if (!KEYS.contains(key)) {

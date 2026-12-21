@@ -32,7 +32,6 @@ import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryPresence;
 import io.github.izakyl.folkways.vanilla.leisure.LeisureContent;
-import io.github.izakyl.folkways.vanilla.venue.VenueContent;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -282,7 +281,7 @@ public final class PanelLeanGameTests {
             List<Line> panel = held.panelLines(level, Map.of());
             helper.assertTrue(keys(panel).contains("folkways.leisure.card.leisure"),
                 "the leisure panel keeps its leisure value: " + keys(panel));
-            helper.assertTrue(keys(panel).contains("folkways.leisure.card.recognized"),
+            helper.assertTrue(keys(panel).contains("folkways.venue.card.recognized"),
                 "the leisure panel keeps its evidence: " + keys(panel));
             helper.assertTrue(panel.equals(raw), "a leisure venue's raw lines are already free of production detail");
             helper.assertTrue(keys(panel).stream().noneMatch(key ->

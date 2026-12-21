@@ -4,8 +4,8 @@ import com.google.gson.JsonParser;
 import io.github.izakyl.folkways.core.effect.Effects;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueFamily;
-import io.github.izakyl.folkways.core.leisure.api.LeisureVenueSources;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
+import io.github.izakyl.folkways.core.leisure.api.LeisureSources;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
@@ -65,14 +65,15 @@ public final class FacilityMetricMoodGameTests {
     }
 
     private static void publishRestaurant(ServerLevel level, BlockPos anchor) {
-        LeisureVenueFamily family = LeisureFamilies.required(LeisureContent.RESTAURANT);
+        LeisureFamily family = LeisureFamilies.required(LeisureContent.RESTAURANT);
         // evidence 4 + traits 4 = 8 raw leisure points.
         LeisureEvaluation evaluation = LeisureEvaluation.evaluate(family,
             Map.of("seats", 3, "kitchen", 1, "lights", 1, "greenery", 1));
-        if (evaluation.score() != 8.0D) {
-            throw new AssertionError("test restaurant expected score 8.0, got " + evaluation.score());
+        if (evaluation.score(FacilityMetric.LEISURE) != 8.0D) {
+            throw new AssertionError("test restaurant expected score 8.0, got "
+                + evaluation.score(FacilityMetric.LEISURE));
         }
-        LeisureVenueSources.publish(family, UUID.randomUUID(), level.dimension(), anchor, evaluation);
+        LeisureSources.publish(family, UUID.randomUUID(), level.dimension(), anchor, evaluation);
     }
 
     private static int stepMood(Mood mood, long now, int scenery, int leisureVenue) {

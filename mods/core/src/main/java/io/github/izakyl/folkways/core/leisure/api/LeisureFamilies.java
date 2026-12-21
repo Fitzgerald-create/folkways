@@ -8,7 +8,6 @@ import com.mojang.logging.LogUtils;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.trait.api.TraitCodec;
 import io.github.izakyl.folkways.core.trait.api.TraitLine;
-import io.github.izakyl.folkways.core.venue.api.VenueEvidenceRule;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,19 +20,21 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * Loads the reloadable leisure venue families from {@code data/<namespace>/folkways/leisure/<name>.json}. Every
- * threshold, evidence list, tag and weight lives in the data file; the code only supplies neutral parsing defaults
- * (no scan margin, no tags, no evidence, not a scenery source). Invalid files are skipped and reported as
- * diagnostics. Reloading drops both leisure and scenery caches so explicit scenery bridges are re-read on demand.
+ * Loads the reloadable leisure facility families from {@code data/<namespace>/folkways/leisure/<name>.json}. This
+ * is the only leisure family folder: zoo, aquarium, restaurant, public tavern, tea house, theatre, bathhouse,
+ * fairground and the data-only reserved families all live here. Every threshold, evidence list, tag and score weight
+ * lives in the data file; the code only supplies neutral parsing defaults (no scan margin, no tags, no evidence).
+ * Invalid files are skipped and reported as diagnostics. There is no {@code scenery_source} switch: scenery comes
+ * from the family's {@code scenery} trait effects, so an unknown root key is rejected. Reloading drops the unified
+ * metric caches so sources are re-read on demand.
  */
 public final class LeisureFamilies {
 
     public static final String FOLDER = "folkways/leisure";
-    public static final String MOOD_ID = "mood";
     public static final int SCHEMA_VERSION = 1;
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "family", "implemented", "name", "tags",
-        "scenery_source", "scan_margin", "evidence", "traits");
+        "scan_margin", "evidence", "traits");
 
     public record Diagnostic(String source, String code, String message) {
         public Diagnostic {
@@ -43,7 +44,7 @@ public final class LeisureFamilies {
         }
     }
 
-    private static volatile Map<ResourceLocation, LeisureVenueFamily> families = Map.of();
+    private static volatile Map<ResourceLocation, LeisureFamily> families = Map.of();
     private static volatile List<Diagnostic> diagnostics = List.of();
     private static volatile long version;
 
@@ -52,14 +53,11 @@ public final class LeisureFamilies {
 
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
-        Map<ResourceLocation, LeisureVenueFamily> found = new LinkedHashMap<>();
+        Map<ResourceLocation, LeisureFamily> found = new LinkedHashMap<>();
         List<Diagnostic> issues = new ArrayList<>();
         String suffix = ".json";
-        String configPath = FOLDER + "/config.json";
-        String moodPath = FOLDER + "/mood.json";
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
-            && path.getPath().endsWith(suffix) && !path.getPath().equals(configPath)
-            && !path.getPath().equals(moodPath))
+            && path.getPath().endsWith(suffix))
             .forEach((file, resource) -> {
                 try {
                     ResourceLocation id = idOf(file);
@@ -68,7 +66,7 @@ public final class LeisureFamilies {
                         if (!root.isJsonObject()) {
                             throw new IllegalArgumentException("leisure family must be a JSON object");
                         }
-                        LeisureVenueFamily family = parse(id, root.getAsJsonObject());
+                        LeisureFamily family = parse(id, root.getAsJsonObject());
                         if (found.putIfAbsent(id, family) != null) {
                             throw new IllegalArgumentException("duplicate leisure family " + id);
                         }
@@ -85,16 +83,16 @@ public final class LeisureFamilies {
         FacilityMetricField.invalidate();
     }
 
-    public static Optional<LeisureVenueFamily> of(ResourceLocation id) {
+    public static Optional<LeisureFamily> of(ResourceLocation id) {
         Objects.requireNonNull(id, "id");
         return Optional.ofNullable(families.get(id));
     }
 
-    public static LeisureVenueFamily required(ResourceLocation id) {
+    public static LeisureFamily required(ResourceLocation id) {
         return of(id).orElseThrow(() -> new IllegalArgumentException("unknown leisure family " + id));
     }
 
-    public static Map<ResourceLocation, LeisureVenueFamily> all() {
+    public static Map<ResourceLocation, LeisureFamily> all() {
         return families;
     }
 
@@ -119,7 +117,7 @@ public final class LeisureFamilies {
         return ResourceLocation.fromNamespaceAndPath(file.getNamespace(), name);
     }
 
-    public static LeisureVenueFamily parse(ResourceLocation id, JsonObject json) {
+    public static LeisureFamily parse(ResourceLocation id, JsonObject json) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(json, "json");
         String source = id.toString();
@@ -150,8 +148,6 @@ public final class LeisureFamilies {
                 tags.add(ResourceLocation.parse(string(tag, source + " tags")));
             }
         }
-        boolean scenerySource = json.has("scenery_source")
-            && bool(json.get("scenery_source"), source + " scenery_source");
         int scanMargin = json.has("scan_margin") ? integer(json.get("scan_margin"), source + " scan_margin") : 0;
         List<VenueEvidenceRule> evidence = new ArrayList<>();
         if (json.has("evidence")) {
@@ -169,20 +165,20 @@ public final class LeisureFamilies {
         }
         if (implemented) {
             if (evidence.isEmpty()) {
-                throw new IllegalArgumentException(source + " implemented leisure venue needs evidence rules");
+                throw new IllegalArgumentException(source + " implemented leisure family needs evidence rules");
             }
             if (evidence.stream().noneMatch(VenueEvidenceRule::required)) {
                 throw new IllegalArgumentException(source
-                    + " implemented leisure venue needs a required evidence rule");
+                    + " implemented leisure family needs a required evidence rule");
             }
         } else if (!evidence.isEmpty()) {
-            throw new IllegalArgumentException(source + " unimplemented leisure venue must not declare evidence rules");
+            throw new IllegalArgumentException(source + " unimplemented leisure family must not declare evidence rules");
         }
         List<TraitLine> traits = List.of();
         if (json.has("traits")) {
             traits = TraitCodec.parseLines(json.get("traits"), source + " traits");
         }
-        return new LeisureVenueFamily(id, name, implemented, tags, scenerySource, scanMargin, evidence, traits);
+        return new LeisureFamily(id, name, implemented, tags, scanMargin, evidence, traits);
     }
 
     private static String string(JsonElement element, String label) {

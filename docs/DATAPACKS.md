@@ -443,7 +443,7 @@ strongest source of one family counts), `diversity_weight` (default 0) and `disp
 is shown as value × 100). Optional `ceilings` maps a metric id to its positive ceiling: `leisure` defaults to 100
 and `scenery` keeps following the configured W11 facility scenery cap unless explicitly set. Readings are derived on
 demand for each metric from the explicit sources facilities publish (`folkways_core:scenery` for production
-facilities; venue evidence and traits per metric), cached per metric until its sources or the config change, and never
+facilities; leisure facility evidence and traits per metric), cached per metric until its sources or the config change, and never
 saved to the world. The same source id may exist independently in both metric tables and never overwrites the other
 metric.
 
@@ -532,7 +532,7 @@ returns zero without touching mood when disabled or without data. The two reason
 `leisure_venue` — and are never merged into one value; `leisure_venue` never collides with the resident personal
 `leisure` reason. The read-only `SceneryQualitySignal` in the core scenery API reads only the `SCENERY` metric and
 is reserved for a future resident quality system: it is never saved and takes part in no settlement.
-`LeisureFamilies` skips `mood.json` (and `config.json`) when loading venue families.
+`LeisureFamilies` loads only the `folkways/leisure/` folder; the mood config lives apart at `folkways/metric/mood.json` and is never parsed as a leisure family.
 
 ```json
 {
@@ -636,7 +636,7 @@ source and generates nothing; output stays unwired from M21 and reports that it 
 reports that it has no reliable source; `FacilityMemoryStatus` explains every kind's source and reason. Only the
 five tracked production facilities add one recent-status line to their card, chosen on demand from the shipped
 neutral card preset pool by the facility's single W45 activeTag (see below); a facility with no activeTag, an
-untracked kind and scenery/leisure venues stay blank without inventing a state. The optional kept-bag entry is the
+untracked kind and leisure facilities stay blank without inventing a state. The optional kept-bag entry is the
 only added persisted data: the save format rises to version 28 with an empty migration step and saves without the
 entry read as an empty memory.
 
@@ -688,63 +688,52 @@ immediately previous line of the same tag pool; missing pools render blank inste
 never mix views, and a listener's reply is a transient six-entry random choice with bounded in-memory anti-repeat
 that creates no heard state, no colony topic and no facility memory write. No blocks, block entities, containers,
 items or entities are registered, M21 stays unwired, and work assignment, resident actions, output, premium chance,
-work speed, grades, styles, relationships and mood are unchanged; venues keep no W45 text.
+work speed, grades, styles, relationships and mood are unchanged; leisure facilities keep no W45 text.
 
-Scenic venue families live at `data/<ns>/folkways/venue/<name>.json` (family id `<ns>:<name>`) and reload with
-data packs; invalid files are logged, reported in `VenueFamilies.diagnostics()` and skipped. A family declares the
-read-only world evidence its held venue zone is evaluated against. Every threshold, weight and margin lives in the
-file: `schema_version` (1), `family` (must match the file id), `implemented` (default false), `name`
-(translation key), optional `tags` published on the venue scenery source, `scan_margin` (integer, default 0: only
-the zone's own cells) and `evidence` rules with `id`, `name`, `kind` (`block` or `entity`), `match` (block
-or entity ids), `at_least`, `weight` and `required` (default false). An implemented family needs at least one
-required rule; an unimplemented family is a reserved data slot with no evidence rules, may declare data-only
-`traits` and is never recognized or evaluated. Optional `traits` is an array of additive trait lines: each line
-has `id`, `name` (translation key), `stack` (default false: only the highest unlocked tier of the line contributes;
-true adds every unlocked tier) and `levels`; each level has `tier` (integer >= 1), `name`, a `condition` and an
-optional `effects` object of finite numbers (for venues `scenery` adds to SCENERY and `leisure` adds to LEISURE).
-Conditions are data-only trees: a threshold is `{"metric", "name", "at_least"}` and composites are
-`{"all": [...]}` or `{"any": [...]}`. Every threshold lives in the file; conditions read the evidence counts
-already gathered for the family. All lines evaluate independently and unlock together (no exclusive slot, primary
-style, grade or upgrade track), and only active levels (highest unlocked tier per line, or every unlocked tier when
-`stack` is true; different lines always add) contribute effects. Every level, locked or unlocked, keeps its
-condition, current value, target and missing requirements for the venue card hover data.
-Evidence is counted on demand when a venue card is read and cached by the existing block watch; a recognized venue
-publishes its satisfied evidence score and `leisure` trait effects to LEISURE and its `scenery` trait effects to
-SCENERY (scaled only by road access) under its own family and source id, never merged with a production facility
-source. Only `folkways_vanilla:zoo` and `folkways_vanilla:aquarium` are implemented;
-`botanical_garden`, `museum`, `observation_tower` and `plaza` are reserved slots.
-
-Leisure venue families live at `data/<ns>/folkways/leisure/<name>.json` (family id `<ns>:<name>`) and reload
-with data packs; the shared facility metric tuning lives at `data/<ns>/folkways/metric/config.json`
-(`FacilityMetricSettings.diagnostics()`; its `ceilings.leisure` defaults to 100). Invalid family files are logged,
-reported in `LeisureFamilies.diagnostics()` and
-skipped. A family declares `schema_version` (1), `family` (must match the file id), `implemented` (default false),
-`name` (translation key), optional `tags`, `scenery_source` (boolean, default false) and `scan_margin` (integer,
-default 0), plus `evidence` rules in the same strict format as scenic venues and optional `traits` in the same
-additive trait-line format as scenic venues. For leisure families the trait effect key `leisure` adds to LEISURE and
-`scenery` adds to SCENERY; the two metrics never sum into each other, and a trait only counts when the venue is
-recognized. An implemented family needs at least one required rule; a reserved family has no evidence rules and is
-never recognized. A recognized leisure venue publishes its evidence score and `leisure` traits to LEISURE and its
-`scenery` traits to SCENERY (the road access share scales only SCENERY); readings are derived on demand and cached,
-never saved. `scenery_source` is still parsed but no longer gates scenery publication (scheduled for removal in W73).
-Six families are implemented: `folkways_vanilla:restaurant`, `folkways_vanilla:public_tavern`,
-`folkways_vanilla:tea_house` (tea house / cafe), `folkways_vanilla:theatre` (theatre / music stage),
-`folkways_vanilla:bathhouse` (bathhouse / hot spring) and `folkways_vanilla:fairground` (fairground / amusement
-fair); their delegations are registered in the Operations facility catalog as leisure facilities and stay distinct
-from Kaleidoscope Tavern/Cookery and residential leisure rooms. Every threshold, weight and condition of the new
-families lives in their data files with the conservative default (no evidence means unrecognized, zero score and no
-unlocked trait), and ships no `scenery` traits so no leisure venue adds scenery by default. Shipper trait
-lines are data-only examples (restaurant scale I-III, garden restaurant, night restaurant, display kitchen; tavern
-scale I-III, night tavern, waterside tavern, music tavern, barrel display; tea house courtyard tea room, waterside tea
-house, book tea room, quiet tea seating; theatre stage performance, theatre seating I-III, night performance, concert
-hall; bathhouse bath pool, hot spring, rest area, night bath; fairground festival market, amusement rides, night fair,
-gathering space) with `stack` false and effect 1, evaluated on demand when the card or the unified W59 facility detail
-shell is read; every trait level, locked or unlocked, is shown there with condition/current/target/missing hover data.
-Leisure venues expose only the read-only `FacilityMetricField` LEISURE metric for future M23/W38 road traffic: no
-road-flow integration, no placeholder data, no new block/block entity/container/item/entity and no new saved field.
-The read-only future service/dining interface is reserved as `LeisureService` / `LeisureServices` in the core
-leisure API: it ships no provider, loads no data file, runs nothing at startup or on a tick, implements no
-consumption, stock, ordering, menu price, currency, staff or customer, and its registry stays empty by default.
+Leisure facility families live at `data/<ns>/folkways/leisure/<name>.json` (family id `<ns>:<name>`) and reload with
+data packs; the shared facility metric tuning lives at `data/<ns>/folkways/metric/config.json`
+(`FacilityMetricSettings.diagnostics()`; its `ceilings.leisure` defaults to 100). Every leisure facility family —
+zoo, aquarium, restaurant, public tavern, tea house, theatre, bathhouse and fairground — uses this one model and
+this one folder; there is no separate scenery venue folder or family type. Invalid family files are logged,
+reported in `LeisureFamilies.diagnostics()` (code `invalid_leisure_family`) and skipped. A family declares
+`schema_version` (1), `family` (must match the file id), `implemented` (default false), `name` (translation key),
+optional `tags`, `scan_margin` (integer, default 0) and `evidence` rules with `id`, `name`, `kind` (`block` or
+`entity`), `match` (block or entity ids), `at_least`, `weight` and `required` (default false), plus optional
+`traits`. There is no `scenery_source` switch: unknown root keys are rejected, and scenery comes only from the
+family's `scenery` trait effects. Optional `traits` is an array of additive trait lines: each line has `id`, `name`
+(translation key), `stack` (default false: only the highest unlocked tier of the line contributes; true adds every
+unlocked tier) and `levels`; each level has `tier` (integer >= 1), `name`, a `condition` and an optional `effects`
+object of finite numbers (`leisure` adds to LEISURE and `scenery` adds to SCENERY). Conditions are data-only trees:
+a threshold is `{"metric", "name", "at_least"}` and composites are `{"all": [...]}` or `{"any": [...]}`. Every
+threshold lives in the file; conditions read the evidence counts already gathered for the family. All lines
+evaluate independently and unlock together (no exclusive slot, primary style, grade or upgrade track), and only
+active levels (highest unlocked tier per line, or every unlocked tier when `stack` is true; different lines always
+add) contribute effects. Every level, locked or unlocked, keeps its condition, current value, target and missing
+requirements for the card hover data and the unified facility detail shell. Evidence is counted on demand when a
+leisure card or detail is read and cached by the existing block watch. A recognized facility publishes its
+satisfied evidence score and `leisure` trait effects to LEISURE and its `scenery` trait effects to SCENERY (scaled
+only by road access) under its own family and source id, never merged with a production facility source; the two
+metrics never sum into each other, and one facility may show both a leisure value and a scenery value. The
+`unreachable` card line is a generic rule: it appears only when the facility contributes to SCENERY but has no
+road access. An implemented family needs at least one required rule; a reserved family has no evidence rules and
+is never recognized or evaluated. The shipped folder holds twelve families. Eight are implemented and registered
+in the Operations facility catalog as leisure facilities (all in the `folkways_vanilla:leisure` colony
+enrollment), staying distinct from Kaleidoscope Tavern/Cookery and residential leisure rooms:
+`folkways_vanilla:zoo` and `folkways_vanilla:aquarium` (carrying scenery trait effects), and
+`folkways_vanilla:restaurant`, `folkways_vanilla:public_tavern`, `folkways_vanilla:tea_house` (tea house / cafe),
+`folkways_vanilla:theatre` (theatre / music stage), `folkways_vanilla:bathhouse` (bathhouse / hot spring) and
+`folkways_vanilla:fairground` (fairground / amusement fair), which carry conservatively `stack` false trait lines
+with effect 1 and no scenery traits. `folkways_vanilla:botanical_garden`, `folkways_vanilla:museum`,
+`folkways_vanilla:observation_tower` and `folkways_vanilla:plaza` are reserved data-only families with data-only
+traits. Every threshold, weight and condition lives in the data files with the conservative default (no evidence
+means unrecognized, zero score and no unlocked trait); readings are derived on demand and cached, never saved. A
+leisure facility exposes only the read-only `FacilityMetricField` LEISURE and SCENERY metrics for future M23/W38
+road traffic: no road-flow integration, no placeholder data, no new block/block entity/container/item/entity and no
+new saved field. The read-only future service/dining interface is reserved as `LeisureService` / `LeisureServices`
+in the core leisure API: it ships no provider, loads no data file, runs nothing at startup or on a tick, implements
+no consumption, stock, ordering, menu price, currency, staff or customer, and its registry stays empty by default.
+The core API is `LeisureFamily`, `LeisureFamilies`, `LeisureEvaluation`, `LeisureSources` and `VenueEvidenceRule`,
+all in `core.leisure.api`.
 
 ## Debug commands
 

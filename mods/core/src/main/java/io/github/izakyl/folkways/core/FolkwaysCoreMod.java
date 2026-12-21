@@ -270,7 +270,6 @@ public final class FolkwaysCoreMod {
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings::reload);
             event.addListener((ResourceManagerReloadListener) StreetCrowdSettings::reload);
             event.addListener((ResourceManagerReloadListener) RoadGrades::reload);
-            event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.venue.api.VenueFamilies::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.leisure.api.LeisureFamilies::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.facility.api.memory.FacilityMemorySettings::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTalkSettings::reload);

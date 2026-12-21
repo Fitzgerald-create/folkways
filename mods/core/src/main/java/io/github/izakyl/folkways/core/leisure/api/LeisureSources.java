@@ -1,10 +1,9 @@
-package io.github.izakyl.folkways.core.venue.api;
+package io.github.izakyl.folkways.core.leisure.api;
 
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
-import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -16,58 +15,43 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
 /**
- * Explicitly publishes a recognized venue family on the unified facility metric field. The family's base evidence
- * score goes to the LEISURE metric, its active {@code leisure} trait effects to LEISURE and its active
- * {@code scenery} trait effects to SCENERY; the road-access share only scales the SCENERY contribution. A venue is
- * never merged automatically with a production facility source: it uses its own family and stable source id, and
- * publishing the same venue again replaces its one source instead of adding a second contribution.
+ * Explicitly publishes a recognized leisure facility on the unified facility metric field. The family's base
+ * evidence score and active {@code leisure} trait effects go to the LEISURE metric; active {@code scenery} trait
+ * effects go to SCENERY, scaled only by the road-access share, so LEISURE never depends on road access. A leisure
+ * facility is never merged automatically with a production facility source: it uses its own family and stable
+ * source id, and publishing the same facility again replaces its one source instead of adding a second
+ * contribution.
  */
-public final class VenueScenerySources {
+public final class LeisureSources {
 
-    private VenueScenerySources() {
+    private LeisureSources() {
     }
 
     public static ResourceLocation sourceId(ResourceLocation family, UUID venue) {
         return FacilityMetricSource.facilityId(family, venue);
     }
 
-    public static FacilityMetricSource publish(VenueFamily family, UUID venue, ResourceKey<Level> dimension,
-            BlockPos anchor, VenueEvaluation evaluation) {
+    public static FacilityMetricSource publish(LeisureFamily family, UUID venue, ResourceKey<Level> dimension,
+            BlockPos anchor, LeisureEvaluation evaluation) {
         return publish(family, venue, dimension, anchor, evaluation, 1.0D);
     }
 
     /**
-     * Publishes one venue family's per-metric scores; the access share scales only SCENERY, never LEISURE.
+     * Publishes one leisure family's per-metric scores; the access share scales only SCENERY, never LEISURE.
      */
-    public static FacilityMetricSource publish(VenueFamily family, UUID venue, ResourceKey<Level> dimension,
-            BlockPos anchor, VenueEvaluation evaluation, double sceneryShare) {
+    public static FacilityMetricSource publish(LeisureFamily family, UUID venue, ResourceKey<Level> dimension,
+            BlockPos anchor, LeisureEvaluation evaluation, double sceneryShare) {
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(evaluation, "evaluation");
-        double leisure = 0.0D;
-        double scenery = 0.0D;
-        if (evaluation.recognized()) {
-            leisure = evidenceScore(evaluation) + evaluation.traits().effect(TraitEffects.LEISURE);
-            scenery = evaluation.traits().effect(TraitEffects.SCENERY) * share(sceneryShare);
-        }
         Map<FacilityMetric, Double> scores = new EnumMap<>(FacilityMetric.class);
-        scores.put(FacilityMetric.LEISURE, leisure);
-        scores.put(FacilityMetric.SCENERY, scenery);
+        scores.put(FacilityMetric.LEISURE, evaluation.score(FacilityMetric.LEISURE));
+        scores.put(FacilityMetric.SCENERY, evaluation.score(FacilityMetric.SCENERY) * share(sceneryShare));
         return publish(family.id(), family.tags(), venue, dimension, anchor, scores);
     }
 
-    private static double evidenceScore(VenueEvaluation evaluation) {
-        double total = 0.0D;
-        for (VenueEvaluation.Evidence evidence : evaluation.evidence()) {
-            if (evidence.satisfied()) {
-                total += evidence.rule().weight();
-            }
-        }
-        return total;
-    }
-
     /**
-     * Explicitly registers one venue of any family with per-metric scores and its own id and tags. A metric with a
-     * non-positive score removes that metric's entry for the same id and leaves the other metric untouched.
+     * Explicitly registers one leisure facility of any family with per-metric scores and its own id and tags. A metric
+     * with a non-positive score removes that metric's entry for the same id and leaves the other metric untouched.
      */
     public static FacilityMetricSource publish(ResourceLocation family, Set<ResourceLocation> tags, UUID venue,
             ResourceKey<Level> dimension, BlockPos anchor, Map<FacilityMetric, Double> rawScores) {

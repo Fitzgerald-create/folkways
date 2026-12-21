@@ -23,7 +23,6 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonyScopes;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.front.engine.colony.PanelFacilities;
-import io.github.izakyl.folkways.core.venue.api.VenueFamilies;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -189,10 +188,6 @@ final class BookFacilities {
     /** How a facility names its kind in lists and in the unified detail shell. */
     static Component kindName(Operating operating) {
         ResourceLocation kind = operating.kind();
-        var venue = VenueFamilies.of(kind);
-        if (venue.isPresent()) {
-            return Component.translatable(venue.get().name());
-        }
         var leisure = LeisureFamilies.of(kind);
         if (leisure.isPresent()) {
             return Component.translatable(leisure.get().name());

@@ -1,9 +1,8 @@
 package io.github.izakyl.folkways.core.leisure.api;
 
+import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import io.github.izakyl.folkways.core.trait.api.TraitEvaluation;
-import io.github.izakyl.folkways.core.venue.api.VenueEvaluation;
-import io.github.izakyl.folkways.core.venue.api.VenueEvidenceRule;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,16 +12,28 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * The pure result of checking one leisure family's evidence rules and additive trait lines against counted world
- * evidence. A venue is recognized only when the family is implemented and every required rule is satisfied; only a
- * recognized venue carries a leisure score. The score uses only this family's leisure rules and active leisure trait
- * effects, and never adds any M30 scenery value or scenery trait effect.
+ * evidence. A facility is recognized only when the family is implemented and every required rule is satisfied; only
+ * a recognized facility carries a score, so missing exhibits can never publish anything on their own. The base
+ * evidence score goes to LEISURE together with active {@code leisure} trait effects; active {@code scenery} trait
+ * effects go to SCENERY. The two metrics never add to each other. Unimplemented families are never recognized.
  */
-public record LeisureEvaluation(ResourceLocation family, boolean recognized, double score,
-        List<VenueEvaluation.Evidence> evidence, TraitEvaluation traits) {
+public record LeisureEvaluation(ResourceLocation family, boolean recognized, double evidenceScore,
+        List<Evidence> evidence, TraitEvaluation traits) {
 
-    public LeisureEvaluation(ResourceLocation family, boolean recognized, double score,
-            List<VenueEvaluation.Evidence> evidence) {
-        this(family, recognized, score, evidence, TraitEvaluation.EMPTY);
+    public record Evidence(VenueEvidenceRule rule, int count, boolean satisfied) {
+        public Evidence {
+            Objects.requireNonNull(rule, "rule");
+            count = Math.max(0, count);
+        }
+
+        public boolean required() {
+            return rule.required();
+        }
+    }
+
+    public LeisureEvaluation(ResourceLocation family, boolean recognized, double evidenceScore,
+            List<Evidence> evidence) {
+        this(family, recognized, evidenceScore, evidence, TraitEvaluation.EMPTY);
     }
 
     public LeisureEvaluation {
@@ -31,21 +42,33 @@ public record LeisureEvaluation(ResourceLocation family, boolean recognized, dou
         Objects.requireNonNull(traits, "traits");
     }
 
-    public List<VenueEvaluation.Evidence> missingRequired() {
+    public List<Evidence> missingRequired() {
         return evidence.stream().filter(evidence -> evidence.required() && !evidence.satisfied()).toList();
     }
 
-    public static LeisureEvaluation evaluate(LeisureVenueFamily family, Map<String, Integer> counts) {
+    /** The contribution this recognized facility makes to one metric; an unrecognized facility contributes 0. */
+    public double score(FacilityMetric metric) {
+        Objects.requireNonNull(metric, "metric");
+        if (!recognized) {
+            return 0.0D;
+        }
+        return switch (metric) {
+            case LEISURE -> evidenceScore + traits.effect(TraitEffects.LEISURE);
+            case SCENERY -> traits.effect(TraitEffects.SCENERY);
+        };
+    }
+
+    public static LeisureEvaluation evaluate(LeisureFamily family, Map<String, Integer> counts) {
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(counts, "counts");
-        List<VenueEvaluation.Evidence> states = new ArrayList<>(family.evidence().size());
+        List<Evidence> states = new ArrayList<>(family.evidence().size());
         boolean hasRequired = false;
         boolean allRequired = true;
         double total = 0.0D;
         for (VenueEvidenceRule rule : family.evidence()) {
             int count = Math.max(0, counts.getOrDefault(rule.id(), 0));
             boolean satisfied = count >= rule.atLeast();
-            states.add(new VenueEvaluation.Evidence(rule, count, satisfied));
+            states.add(new Evidence(rule, count, satisfied));
             if (rule.required()) {
                 hasRequired = true;
                 allRequired &= satisfied;
@@ -63,7 +86,6 @@ public record LeisureEvaluation(ResourceLocation family, boolean recognized, dou
         TraitEvaluation traits = family.implemented() ? TraitEvaluation.evaluate(family.traits(), metrics)
             : TraitEvaluation.EMPTY;
         boolean recognized = family.implemented() && hasRequired && allRequired;
-        double score = recognized ? total + traits.effect(TraitEffects.LEISURE) : 0.0D;
-        return new LeisureEvaluation(family.id(), recognized, score, states, traits);
+        return new LeisureEvaluation(family.id(), recognized, total, states, traits);
     }
 }
