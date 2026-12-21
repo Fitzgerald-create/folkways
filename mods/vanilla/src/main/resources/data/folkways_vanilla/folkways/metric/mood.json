@@ -8,10 +8,10 @@
     "index_max": 1.0
   },
   "scenery": {
-    "enabled": false,
+    "enabled": true,
     "scope": "region",
-    "strength": 0.0,
+    "strength": 5.0,
     "index_min": 0.0,
-    "index_max": 1.0
+    "index_max": 0.1
   }
 }

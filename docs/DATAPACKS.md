@@ -437,8 +437,8 @@ and tilling for its drill, saw, harvester and plough on matching parcel roles.
 Facility metric tuning for the unified read layer lives at `data/<ns>/folkways/metric/config.json` and reloads with
 data packs; invalid files are logged, reported in `FacilityMetricSettings.diagnostics()` (code
 `invalid_metric_config`) and skipped. The engine produces two independent metrics, `LEISURE` and `SCENERY`, with one
-shared derivation and one shared config; shared fields are `local_radius` (default 0: only a source at the same
-anchor), `local_top_n` (integer, default 1), `distance_exponent` (default 1), `repeat_decay` (0–1, default 0: only the
+shared derivation and one shared config; shared fields are `local_radius` (default 16: one road segment, so a facility beside a road reaches that segment's sample points; 0
+returns to the quiet tier where only a source at the same anchor counts), `local_top_n` (integer, default 1), `distance_exponent` (default 1), `repeat_decay` (0–1, default 0: only the
 strongest source of one family counts), `diversity_weight` (default 0) and `display_scale` (default 100: a 0–1 value
 is shown as value × 100). Optional `ceilings` maps a metric id to its positive ceiling: `leisure` defaults to 100
 and `scenery` keeps following the configured W11 facility scenery cap unless explicitly set. Readings are derived on
@@ -450,7 +450,7 @@ metric.
 ```json
 {
   "schema_version": 1,
-  "local_radius": 0.0,
+  "local_radius": 16.0,
   "local_top_n": 1,
   "distance_exponent": 1.0,
   "repeat_decay": 0.0,
@@ -466,11 +466,13 @@ Street crowd tuning lives at `data/<ns>/folkways/street_crowd/config.json` and r
 are logged, reported in `StreetCrowdSettings.diagnostics()` and skipped. The plan reads only the existing W37 route
 geometry, built roads' own marks and street districts' atlas streets, and reads only the unified
 `FacilityMetricField` `SCENERY` metric for scenery; it never edits resident way graphs, jobs, production or scenery. Every field is optional and the shipped
-defaults are the most conservative neutral tier: `base_density` 0, `min_density` 0, `max_density` 1,
-`scenery_weight` 0, `footfall_weight` 0, `width_bonus` 0, `tier_bonus` `{}`, `environment_enabled` false with
+defaults are the shipped low tier: `base_density` 0.4 (below the 0.5 a 16 block segment needs for one walker, so a
+bare street stays quiet), `min_density` 0, `max_density` 1, `scenery_weight` 100 (turns the local scenery reading of
+a segment into the walkers it carries), `footfall_weight` 0, `width_bonus` 0, `tier_bonus` `{}`, `environment_enabled` false with
 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 1, `scenery_samples` 1, `footfall_enabled` true with
 `footfall_radius` 0 and `footfall_cap` 1, `segment_length` 16 (8–16), `reduced_ratio` 0.5, `max_segments` 256,
-`max_walkers` 128 and `render_distance` 64. Per segment the density is
+`max_walkers` 128 and `render_distance` 64. Setting `base_density` and `scenery_weight` back to 0 returns the layer
+to its quiet tier, where no tuning produces no walkers at all. Per segment the density is
 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P` where `P` is
 1 for NORMAL, `reduced_ratio` for REDUCED and 0 for NONE, and `target = round(density × segment_length_of_segment / 16)`.
 Every derived road or street district gets a card whose `street_crowd` choice stores NORMAL, REDUCED or NONE in the
@@ -480,10 +482,10 @@ no walkers.
 ```json
 {
   "schema_version": 1,
-  "base_density": 0.0,
+  "base_density": 0.4,
   "min_density": 0.0,
   "max_density": 1.0,
-  "scenery_weight": 0.0,
+  "scenery_weight": 100.0,
   "footfall_weight": 0.0,
   "segment_length": 16,
   "reduced_ratio": 0.5,
@@ -523,10 +525,13 @@ candidates further. Existing saved policies are kept when this setting changes.
 Metric mood source tuning lives at `data/<ns>/folkways/metric/mood.json` and reloads with data packs; invalid files
 are logged, reported in `FacilityMetricMoodSettings.diagnostics()` (code `invalid_metric_mood_config`) and skipped.
 Top-level `leisure` and `scenery` objects independently configure the two metric mood reasons with the same fields;
-every field is optional and the shipped defaults are the most conservative tier: `enabled` (default false), `scope`
-(only `region`: the regional/colony metric index, never a local value), `strength` (default 0: the maximum mood
-points, non-negative), and `index_min` / `index_max` (defaults 0 and 1: the index interval linearly mapped onto
-0..strength and clamped to that interval). The source reads only the cached regional index at the existing mood
+every field is optional and each metric keeps its own shipped tier: `scope` (only `region`: the regional/colony
+metric index, never a local value), `enabled`, `strength` (the maximum mood points, non-negative) and `index_min` /
+`index_max` (the index interval linearly mapped onto 0..strength and clamped to that interval). The shipped scenery
+tier is on at a low strength (`enabled` true, `strength` 5.0, `index_min` 0.0, `index_max` 0.1), so a change in the
+regional scenery index changes resident mood; the shipped leisure tier stays quiet (`enabled` false, `strength` 0.0,
+`index_min` 0.0, `index_max` 1.0). Setting a metric's `enabled` to false or its `strength` to 0 turns that reason off
+completely. The source reads only the cached regional index at the existing mood
 refresh cadence, adds no scanner, contributes only non-negative (mild positive, no default penalty) points, and
 returns zero without touching mood when disabled or without data. The two reasons stay separate — `scenery` and
 `leisure_venue` — and are never merged into one value; `leisure_venue` never collides with the resident personal
@@ -545,11 +550,11 @@ is reserved for a future resident quality system: it is never saved and takes pa
     "index_max": 1.0
   },
   "scenery": {
-    "enabled": false,
+    "enabled": true,
     "scope": "region",
-    "strength": 0.0,
+    "strength": 5.0,
     "index_min": 0.0,
-    "index_max": 1.0
+    "index_max": 0.1
   }
 }
 ```

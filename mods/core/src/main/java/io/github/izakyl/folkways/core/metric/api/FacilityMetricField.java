@@ -188,6 +188,28 @@ public final class FacilityMetricField {
         return reading;
     }
 
+    /**
+     * The reading one registered source produces on its own, with the same ceiling and display scale a local reading
+     * uses. A neighbour inside the configured local radius never leaks into it, so what a facility publishes stays
+     * that facility's own value whatever the radius is. An unknown id or a non-positive score reads as zero.
+     */
+    public static synchronized FacilityMetricValue own(FacilityMetric metric, ResourceLocation id) {
+        Objects.requireNonNull(metric, "metric");
+        Objects.requireNonNull(id, "id");
+        FacilityMetricSettings settings = FacilityMetricSettings.current();
+        double cap = settings.ceiling(metric);
+        FacilityMetricSource source = SOURCES.get(metric).get(id);
+        if (source == null || source.score(metric) <= 0.0D) {
+            return reading(metric, List.of(), settings, cap);
+        }
+        return reading(metric, List.of(new Candidate(source, 1.0D, source.score(metric))), settings, cap);
+    }
+
+    /** The 0-100 display value one registered source produces on its own. */
+    public static synchronized double ownDisplay(FacilityMetric metric, ResourceLocation id) {
+        return own(metric, id).display();
+    }
+
     public static synchronized double localValue(FacilityMetric metric, ResourceKey<Level> dimension, BlockPos at) {
         return local(metric, dimension, at).value();
     }

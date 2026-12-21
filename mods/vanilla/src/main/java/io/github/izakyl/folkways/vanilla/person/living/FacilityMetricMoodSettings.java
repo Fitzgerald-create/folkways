@@ -19,8 +19,10 @@ import net.minecraft.server.packs.resources.ResourceManager;
 /**
  * Reloadable tuning for the generic regional mood read, loaded once from
  * {@code data/<namespace>/folkways/metric/mood.json}. Each metric keeps its own independent block with its own master
- * switch, scope, strength and index range; the shipped defaults are the most conservative tier (off, zero strength).
- * The only supported scope is the regional / colony metric index, never a local value.
+ * switch, scope, strength and index range. The shipped scenery tier is on at a low strength over the low part of the
+ * regional index range, so the scenery a colony builds really moves resident mood; every other metric ships quiet
+ * (off, zero strength). Any config file can put a metric back to the quiet tier with {@code enabled: false} or
+ * {@code strength: 0}. The only supported scope is the regional / colony metric index, never a local value.
  */
 public record FacilityMetricMoodSettings(boolean enabled, String scope, double strength, double indexMin,
         double indexMax) {
@@ -30,11 +32,23 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
     static final int SCHEMA_VERSION = 1;
 
     static final String REGION_SCOPE = "region";
-    static final boolean DEFAULT_ENABLED = false;
     static final String DEFAULT_SCOPE = REGION_SCOPE;
-    static final double DEFAULT_STRENGTH = 0.0D;
-    static final double DEFAULT_INDEX_MIN = 0.0D;
-    static final double DEFAULT_INDEX_MAX = 1.0D;
+
+    /** The quiet tier: switched off at zero strength over the whole 0-1 index range. */
+    static final boolean QUIET_ENABLED = false;
+    static final double QUIET_STRENGTH = 0.0D;
+    static final double QUIET_INDEX_MIN = 0.0D;
+    static final double QUIET_INDEX_MAX = 1.0D;
+
+    /**
+     * The shipped scenery tier: the regional scenery index feeds resident mood at a low strength, read over the low
+     * part of the index range. A regional index of 0.01 (one scenery point in the whole dimension) already adds one
+     * mood point, and the contribution is full at {@link #DEFAULT_SCENERY_INDEX_MAX} and above.
+     */
+    static final boolean DEFAULT_SCENERY_ENABLED = true;
+    static final double DEFAULT_SCENERY_STRENGTH = 5.0D;
+    static final double DEFAULT_SCENERY_INDEX_MIN = 0.0D;
+    static final double DEFAULT_SCENERY_INDEX_MAX = 0.1D;
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "leisure", "scenery");
     private static final Set<String> METRIC_KEYS = Set.of("schema_version", "enabled", "scope", "strength",
@@ -68,15 +82,25 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
         }
     }
 
-    static FacilityMetricMoodSettings defaults() {
-        return new FacilityMetricMoodSettings(DEFAULT_ENABLED, DEFAULT_SCOPE, DEFAULT_STRENGTH, DEFAULT_INDEX_MIN,
-            DEFAULT_INDEX_MAX);
+    /** The shipped tuning of one metric: scenery is on at its low tier, every other metric stays quiet. */
+    static FacilityMetricMoodSettings defaults(FacilityMetric metric) {
+        Objects.requireNonNull(metric, "metric");
+        return metric == FacilityMetric.SCENERY
+            ? new FacilityMetricMoodSettings(DEFAULT_SCENERY_ENABLED, DEFAULT_SCOPE, DEFAULT_SCENERY_STRENGTH,
+                DEFAULT_SCENERY_INDEX_MIN, DEFAULT_SCENERY_INDEX_MAX)
+            : quiet();
+    }
+
+    /** The quiet tier of one metric, which a config file can always fall back to. */
+    static FacilityMetricMoodSettings quiet() {
+        return new FacilityMetricMoodSettings(QUIET_ENABLED, DEFAULT_SCOPE, QUIET_STRENGTH, QUIET_INDEX_MIN,
+            QUIET_INDEX_MAX);
     }
 
     private static Map<FacilityMetric, FacilityMetricMoodSettings> defaultsAll() {
         Map<FacilityMetric, FacilityMetricMoodSettings> found = new EnumMap<>(FacilityMetric.class);
         for (FacilityMetric metric : FacilityMetric.values()) {
-            found.put(metric, defaults());
+            found.put(metric, defaults(metric));
         }
         return Map.copyOf(found);
     }
@@ -152,15 +176,17 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
             if (!section.isJsonObject()) {
                 throw new IllegalArgumentException(source + " " + metric.id() + " must be a JSON object");
             }
-            parsed.put(metric, parse(source + "." + metric.id(), section.getAsJsonObject()));
+            parsed.put(metric, parse(source + "." + metric.id(), section.getAsJsonObject(), metric));
         }
         return Map.copyOf(parsed);
     }
 
-    /** Parses one metric tuning object; omitted fields keep the conservative defaults (off, zero strength). */
-    static FacilityMetricMoodSettings parse(String source, JsonObject json) {
+    /** Parses one metric tuning object; omitted fields keep that metric's shipped tier. */
+    static FacilityMetricMoodSettings parse(String source, JsonObject json, FacilityMetric metric) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(json, "json");
+        Objects.requireNonNull(metric, "metric");
+        FacilityMetricMoodSettings shipped = defaults(metric);
         for (String key : json.keySet()) {
             if (!METRIC_KEYS.contains(key)) {
                 throw new IllegalArgumentException(source + " has unknown key '" + key + "'");
@@ -170,11 +196,11 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
                 != SCHEMA_VERSION) {
             throw new IllegalArgumentException(source + " supports schema_version " + SCHEMA_VERSION + " only");
         }
-        boolean enabled = json.has("enabled") ? bool(json.get("enabled"), source + " enabled") : DEFAULT_ENABLED;
-        String scope = json.has("scope") ? string(json.get("scope"), source + " scope") : DEFAULT_SCOPE;
-        double strength = number(json, "strength", DEFAULT_STRENGTH, source);
-        double indexMin = number(json, "index_min", DEFAULT_INDEX_MIN, source);
-        double indexMax = number(json, "index_max", DEFAULT_INDEX_MAX, source);
+        boolean enabled = json.has("enabled") ? bool(json.get("enabled"), source + " enabled") : shipped.enabled();
+        String scope = json.has("scope") ? string(json.get("scope"), source + " scope") : shipped.scope();
+        double strength = number(json, "strength", shipped.strength(), source);
+        double indexMin = number(json, "index_min", shipped.indexMin(), source);
+        double indexMax = number(json, "index_max", shipped.indexMax(), source);
         return new FacilityMetricMoodSettings(enabled, scope, strength, indexMin, indexMax);
     }
 

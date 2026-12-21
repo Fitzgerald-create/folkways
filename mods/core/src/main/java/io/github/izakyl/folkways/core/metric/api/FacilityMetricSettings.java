@@ -18,9 +18,11 @@ import net.minecraft.server.packs.resources.ResourceManager;
 /**
  * Loads the single reloadable metric tuning file {@code data/<namespace>/folkways/metric/config.json}. The shared
  * thresholds, radius, weights and display scale live here once, with optional per-metric ceilings under
- * {@code ceilings}. The shipped defaults are the most conservative neutral values (no assumed influence radius, one
- * local source, no diversity bonus, only the strongest source per family, and the existing 0-100 display and leisure
- * ceiling conventions). When no scenery ceiling is configured the scenery metric keeps following the configured W11
+ * {@code ceilings}. The shipped tier keeps one local source, no diversity bonus and only the strongest source per
+ * family, and the existing 0-100 display and leisure ceiling conventions; its local radius is one road segment, so
+ * a facility's scenery reaches the sample points of a road beside it instead of only its own anchor block. A
+ * {@code local_radius} of 0 returns the read layer to its quiet tier, where a local reading counts a source only at
+ * its own anchor. When no scenery ceiling is configured the scenery metric keeps following the configured W11
  * facility effect scenery cap, so production scenery values are unchanged.
  */
 public record FacilityMetricSettings(double localRadius, int localTopN, double distanceExponent, double repeatDecay,
@@ -30,7 +32,8 @@ public record FacilityMetricSettings(double localRadius, int localTopN, double d
     public static final String CONFIG_ID = "config";
     public static final int SCHEMA_VERSION = 1;
 
-    public static final double DEFAULT_LOCAL_RADIUS = 0.0D;
+    /** One road segment: far enough for a facility beside a road to reach its sample points, no further. */
+    public static final double DEFAULT_LOCAL_RADIUS = 16.0D;
     public static final int DEFAULT_LOCAL_TOP_N = 1;
     public static final double DEFAULT_DISTANCE_EXPONENT = 1.0D;
     public static final double DEFAULT_REPEAT_DECAY = 0.0D;

@@ -236,7 +236,7 @@ final class FacilityDetails {
             tag.putString("operationsMode", "leisure");
         } else {
             tag.putString("operationsMode", "lines");
-            tag.putByteArray("operations", encode(lines, access));
+            tag.putByteArray("operations", encode(withoutCompactScenery(lines), access));
         }
 
         // The own value is never the local reading: the shell keeps the three apart and never adds them.
@@ -275,6 +275,22 @@ final class FacilityDetails {
             tag.put("workers", workers(colony, server, access, operating));
         }
         return tag;
+    }
+
+    /**
+     * The window shows this facility's own scenery value in its own scenery section, so the compact panel line the
+     * same panel lines carry is dropped here: the value appears once in the detail window and once on the panel.
+     */
+    private static List<Line> withoutCompactScenery(List<Line> lines) {
+        List<Line> kept = new ArrayList<>();
+        for (Line line : lines) {
+            if (line instanceof Line.Text text
+                    && FacilityPanel.key(text.component()).filter(FacilitySceneryLine.KEY::equals).isPresent()) {
+                continue;
+            }
+            kept.add(line);
+        }
+        return List.copyOf(kept);
     }
 
     private static FacilityDetail merge(FacilityDetail first, FacilityDetail part) {

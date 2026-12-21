@@ -12,12 +12,12 @@ import org.junit.Test;
 public final class StreetCrowdSettingsTest {
 
     @Test
-    public void defaultsAreTheMostConservativeNeutralTier() {
+    public void defaultsAreTheShippedLowTier() {
         StreetCrowdSettings settings = StreetCrowdSettings.defaults();
-        assertEquals(0.0D, settings.baseDensity(), 0.0D);
+        assertEquals(0.4D, settings.baseDensity(), 0.0D);
         assertEquals(0.0D, settings.minDensity(), 0.0D);
         assertEquals(1.0D, settings.maxDensity(), 0.0D);
-        assertEquals(0.0D, settings.sceneryWeight(), 0.0D);
+        assertEquals(100.0D, settings.sceneryWeight(), 0.0D);
         assertEquals(0.0D, settings.footfallWeight(), 0.0D);
         assertEquals(16, settings.segmentLength());
         assertEquals(0.5D, settings.reducedRatio(), 0.0D);

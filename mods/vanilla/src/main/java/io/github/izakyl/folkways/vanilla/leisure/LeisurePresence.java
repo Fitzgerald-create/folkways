@@ -118,7 +118,8 @@ final class LeisurePresence implements HoldingKind, Claim.Watch {
         } else {
             published.add(sourceId);
         }
-        double leisure = FacilityMetricField.local(FacilityMetric.LEISURE, level.dimension(), anchor).display();
+        // This venue's own leisure value: a neighbouring venue inside the local radius never replaces it.
+        double leisure = FacilityMetricField.ownDisplay(FacilityMetric.LEISURE, sourceId);
         return Optional.of(new LeisureRead(evaluation, leisure, sceneryOf(evaluation, share, level, anchor), share));
     }
 

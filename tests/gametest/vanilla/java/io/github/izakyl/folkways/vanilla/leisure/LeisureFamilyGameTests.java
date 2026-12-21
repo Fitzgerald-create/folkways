@@ -360,9 +360,14 @@ public final class LeisureFamilyGameTests {
             assertClose(helper, 2.0D, FacilityMetricField.source(FacilityMetric.LEISURE, aquariumSource)
                 .orElseThrow().score(FacilityMetric.LEISURE),
                 "the aquarium's water and fish evidence go to LEISURE without road access");
+            assertClose(helper, 0.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, aquariumSource),
+                "an unreached aquarium adds no scenery of its own");
             FacilityMetricValue dryAquariumLocal = FacilityMetricField.local(FacilityMetric.SCENERY,
                 level.dimension(), FacilityScenerySources.anchor(aquariumCells));
-            assertClose(helper, 0.0D, dryAquariumLocal.display(), "an unreached aquarium adds no scenery");
+            helper.assertTrue(dryAquariumLocal.contributions().size() == 1
+                    && dryAquariumLocal.contributions().getFirst().source().id().equals(zooSource),
+                "the reading beside an unreached aquarium carries only the reached zoo inside the local radius: "
+                    + dryAquariumLocal.contributions());
             helper.assertTrue("0.0".equals(argument(aquariumLines, "folkways.card.scenery")),
                 "the aquarium card shows zero scenery without a road: "
                     + argument(aquariumLines, "folkways.card.scenery"));
@@ -381,9 +386,15 @@ public final class LeisureFamilyGameTests {
             assertClose(helper, 2.0D, FacilityMetricField.source(FacilityMetric.LEISURE, aquariumSource)
                 .orElseThrow().score(FacilityMetric.LEISURE),
                 "the aquarium's water and fish evidence stay in LEISURE");
+            assertClose(helper, 2.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, aquariumSource),
+                "the reached aquarium's own scenery display");
             FacilityMetricValue aquariumLocal = FacilityMetricField.local(FacilityMetric.SCENERY,
                 level.dimension(), FacilityScenerySources.anchor(aquariumCells));
-            assertClose(helper, 2.0D, aquariumLocal.display(), "the aquarium local scenery display");
+            helper.assertTrue(aquariumLocal.contributions().size() == 1
+                    && aquariumLocal.contributions().getFirst().source().id().equals(zooSource)
+                    && aquariumLocal.display() > 2.0D,
+                "the surrounding reading beside the aquarium keeps the stronger zoo with local_top_n 1: "
+                    + aquariumLocal.contributions());
             helper.assertTrue("2.0".equals(argument(aquariumLines, "folkways.card.scenery")),
                 "the aquarium card shows its local scenery: "
                     + argument(aquariumLines, "folkways.card.scenery"));

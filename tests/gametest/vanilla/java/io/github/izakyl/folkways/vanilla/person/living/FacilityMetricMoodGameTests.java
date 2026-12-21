@@ -89,6 +89,9 @@ public final class FacilityMetricMoodGameTests {
         ServerLevel level = helper.getLevel();
         FacilityMetricField.clear();
         FacilityMetricMoodSettings.reset();
+        // The shipped scenery tier is on, so the disabled path is taken explicitly here.
+        FacilityMetricMoodSettings.set(FacilityMetric.SCENERY, FacilityMetricMoodSettings.quiet());
+        FacilityMetricMoodSettings.set(FacilityMetric.LEISURE, FacilityMetricMoodSettings.quiet());
         BlockPos anchor = helper.absolutePos(new BlockPos(2, 2, 2));
         try {
             publishRestaurant(level, anchor);
@@ -152,8 +155,10 @@ public final class FacilityMetricMoodGameTests {
             FacilityMetricField.register(scenerySource("source", 20.0D, level, anchor, Set.of()));
             double region = FacilityMetricField.regionValue(FacilityMetric.SCENERY, level.dimension());
             helper.assertTrue(region > 0.0D && region <= 1.0D, "region index present and normalized");
-            helper.assertTrue(FacilityMetricField.localValue(FacilityMetric.SCENERY, level.dimension(), elsewhere)
-                == 0.0D, "resident position has no local scenery value");
+            double nearby = FacilityMetricField.localValue(FacilityMetric.SCENERY, level.dimension(), elsewhere);
+            helper.assertTrue(nearby > 0.0D && nearby < region,
+                "the shipped local radius reaches a resident position nearby without ever being the mood input: "
+                    + nearby + " vs " + region);
 
             FacilityMetricMoodSettings strong = new FacilityMetricMoodSettings(true, "region", 10.0D, 0.0D, 1.0D);
             FacilityMetricMoodSettings weak = new FacilityMetricMoodSettings(true, "region", 5.0D, 0.0D, 1.0D);
@@ -162,8 +167,15 @@ public final class FacilityMetricMoodGameTests {
             helper.assertTrue(strongAmount > 0, "enabled scenery source is positive with scenery data");
             helper.assertTrue(strongAmount <= 10, "scenery source is bounded by configured strength");
             helper.assertTrue(weakAmount < strongAmount, "weaker strength lowers the scenery contribution");
-            helper.assertValueEqual(FacilityMetricMoodSource.amount(region, FacilityMetricMoodSettings.defaults()), 0,
-                "default off yields zero");
+            helper.assertValueEqual(FacilityMetricMoodSource.amount(region, FacilityMetricMoodSettings.quiet()), 0,
+                "the quiet tier yields zero");
+            FacilityMetricMoodSettings shipped = FacilityMetricMoodSettings.defaults(FacilityMetric.SCENERY);
+            helper.assertTrue(shipped.enabled() && shipped.strength() > 0.0D,
+                "the shipped scenery tier is enabled at a non-zero strength: " + shipped);
+            helper.assertTrue(FacilityMetricMoodSource.amount(region, shipped) > 0,
+                "the shipped scenery tier already turns this region index into mood points");
+            helper.assertValueEqual(FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                FacilityMetricMoodSettings.quiet(), "leisure still ships quiet");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(region,
                 new FacilityMetricMoodSettings(true, "region", 0.0D, 0.0D, 1.0D)), 0, "zero strength yields zero");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(0.0D, strong), 0, "zero index yields zero");
@@ -221,6 +233,8 @@ public final class FacilityMetricMoodGameTests {
         ServerLevel level = helper.getLevel();
         FacilityMetricField.clear();
         FacilityMetricMoodSettings.reset();
+        // Only the leisure mood is under test here, so the shipped scenery tier is switched off explicitly.
+        FacilityMetricMoodSettings.set(FacilityMetric.SCENERY, FacilityMetricMoodSettings.quiet());
         BlockPos anchor = helper.absolutePos(new BlockPos(2, 2, 2));
         try {
             publishRestaurant(level, anchor);
@@ -238,8 +252,10 @@ public final class FacilityMetricMoodGameTests {
             helper.assertValueEqual(strongAmount, 8, "strong leisure mood scales the 0.08 region index");
             helper.assertTrue(weakAmount > 0 && weakAmount < strongAmount,
                 "weaker strength lowers the leisure mood contribution: " + weakAmount + " vs " + strongAmount);
-            helper.assertValueEqual(FacilityMetricMoodSource.amount(region, FacilityMetricMoodSettings.defaults()), 0,
-                "default off yields zero");
+            helper.assertValueEqual(FacilityMetricMoodSource.amount(region, FacilityMetricMoodSettings.quiet()), 0,
+                "the quiet tier yields zero");
+            helper.assertValueEqual(FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                FacilityMetricMoodSettings.quiet(), "leisure ships quiet");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(region,
                 new FacilityMetricMoodSettings(true, "region", 0.0D, 0.0D, 1.0D)), 0, "zero strength yields zero");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(0.0D, strong), 0, "zero index yields zero");
@@ -348,12 +364,12 @@ public final class FacilityMetricMoodGameTests {
                 && !onlyLeisure.reasons.containsKey("scenery"),
                 "leisure-only step adds no scenery reason");
 
-            FacilityMetricMoodSettings.set(FacilityMetric.LEISURE, FacilityMetricMoodSettings.defaults());
+            FacilityMetricMoodSettings.set(FacilityMetric.LEISURE, FacilityMetricMoodSettings.quiet());
             helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE), 0,
                 "disabling leisure leaves only leisure at zero");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), sceneryAmount,
                 "disabling leisure leaves scenery amount unchanged");
-            FacilityMetricMoodSettings.set(FacilityMetric.SCENERY, FacilityMetricMoodSettings.defaults());
+            FacilityMetricMoodSettings.set(FacilityMetric.SCENERY, FacilityMetricMoodSettings.quiet());
             helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0,
                 "disabling scenery leaves scenery at zero");
         } finally {
@@ -367,13 +383,18 @@ public final class FacilityMetricMoodGameTests {
     public static void configurationIsReloadableAndRejectsInvalidValues(GameTestHelper helper) {
         FacilityMetricMoodSettings.reset();
         try {
-            FacilityMetricMoodSettings defaults = FacilityMetricMoodSettings.parse("test",
-                JsonParser.parseString("{}").getAsJsonObject());
-            helper.assertValueEqual(defaults, FacilityMetricMoodSettings.defaults(),
-                "omitted fields keep the conservative defaults");
+            FacilityMetricMoodSettings sceneryDefaults = FacilityMetricMoodSettings.parse("test",
+                JsonParser.parseString("{}").getAsJsonObject(), FacilityMetric.SCENERY);
+            helper.assertValueEqual(sceneryDefaults, FacilityMetricMoodSettings.defaults(FacilityMetric.SCENERY),
+                "omitted fields keep the shipped scenery tier");
+            helper.assertTrue(sceneryDefaults.enabled() && sceneryDefaults.strength() == 5.0D,
+                "the shipped scenery tier is enabled at the low strength: " + sceneryDefaults);
+            helper.assertValueEqual(FacilityMetricMoodSettings.parse("test",
+                JsonParser.parseString("{}").getAsJsonObject(), FacilityMetric.LEISURE),
+                FacilityMetricMoodSettings.quiet(), "omitted fields keep leisure quiet");
             FacilityMetricMoodSettings parsed = FacilityMetricMoodSettings.parse("test", JsonParser.parseString(
                 "{\"schema_version\":1,\"enabled\":true,\"scope\":\"region\",\"strength\":4.0,"
-                    + "\"index_min\":0.25,\"index_max\":0.75}").getAsJsonObject());
+                    + "\"index_min\":0.25,\"index_max\":0.75}").getAsJsonObject(), FacilityMetric.SCENERY);
             helper.assertTrue(parsed.enabled() && parsed.strength() == 4.0D && parsed.indexMin() == 0.25D
                 && parsed.indexMax() == 0.75D && parsed.scope().equals("region"), "valid metric mood config parsed");
             for (String invalid : List.of(
@@ -386,7 +407,8 @@ public final class FacilityMetricMoodGameTests {
                     "{\"enabled\":\"yes\"}")) {
                 boolean rejected = false;
                 try {
-                    FacilityMetricMoodSettings.parse("test", JsonParser.parseString(invalid).getAsJsonObject());
+                    FacilityMetricMoodSettings.parse("test", JsonParser.parseString(invalid).getAsJsonObject(),
+                        FacilityMetric.SCENERY);
                 } catch (IllegalArgumentException expected) {
                     rejected = true;
                 }
@@ -416,8 +438,10 @@ public final class FacilityMetricMoodGameTests {
             helper.assertTrue(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).enabled(),
                 "partial root enables the present metric");
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.defaults(),
-                "an omitted metric section stays at the disabled defaults");
+                FacilityMetricMoodSettings.quiet(),
+                "an omitted leisure section stays quiet");
+            helper.assertTrue(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).strength() == 3.0D,
+                "a partial scenery section keeps the strength it names");
 
             FacilityMetricMoodSettings.reload(manager(Map.of(
                 "folkways_test:folkways/metric/mood.json",
@@ -425,22 +449,28 @@ public final class FacilityMetricMoodGameTests {
             helper.assertValueEqual(FacilityMetricMoodSettings.diagnostics().getFirst().code(),
                 "invalid_metric_mood_config", "invalid metric section is reported and skipped");
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.defaults(), "invalid root leaves defaults active");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                "invalid root leaves the shipped tiers active");
 
             FacilityMetricMoodSettings.reload(manager(Map.of()));
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.defaults(), "reload without a file returns leisure to defaults");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                "reload without a file returns leisure to its shipped tier");
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY),
-                FacilityMetricMoodSettings.defaults(), "reload without a file returns scenery to defaults");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.SCENERY),
+                "reload without a file returns scenery to its shipped tier");
             helper.assertTrue(FacilityMetricMoodSettings.diagnostics().isEmpty(),
                 "no diagnostics after clean metric mood reload");
             FacilityMetricMoodSettings.reload(helper.getLevel().getServer().getResourceManager());
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.defaults(),
-                "bundled metric mood config keeps leisure disabled by default");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                "bundled metric mood config keeps leisure quiet");
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY),
-                FacilityMetricMoodSettings.defaults(),
-                "bundled metric mood config keeps scenery disabled by default");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.SCENERY),
+                "bundled metric mood config ships the low scenery tier");
+            helper.assertTrue(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).enabled()
+                    && FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).strength() > 0.0D,
+                "the bundled config enables the scenery mood source at a non-zero strength");
             helper.assertTrue(FacilityMetricMoodSettings.diagnostics().isEmpty(),
                 "bundled metric mood config reloads cleanly");
         } finally {
@@ -541,6 +571,45 @@ public final class FacilityMetricMoodGameTests {
                 > 0.0D, "leisure venue publication contributes to the leisure metric");
             helper.assertTrue(mood.value == value && mood.reasons.getOrDefault("leisure_venue", 0) == reason,
                 "reading mood state does not change it");
+        } finally {
+            FacilityMetricField.clear();
+            FacilityMetricMoodSettings.reset();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void shippedSceneryTierMovesMoodWithTheRegionIndexAndTurnsOffCleanly(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        FacilityMetricField.clear();
+        FacilityMetricMoodSettings.reset();
+        BlockPos anchor = helper.absolutePos(new BlockPos(2, 2, 2));
+        try {
+            helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0,
+                "no scenery source means the shipped tier contributes nothing");
+
+            FacilityMetricField.register(scenerySource("source", 4.0D, level, anchor, Set.of()));
+            helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 2,
+                "one 4 point source moves the shipped tier by two mood points");
+            FacilityMetricField.register(scenerySource("source", 8.0D, level, anchor, Set.of()));
+            int doubled = FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY);
+            helper.assertValueEqual(doubled, 4, "doubling the regional scenery doubles the shipped contribution");
+            FacilityMetricField.register(scenerySource("source", 40.0D, level, anchor, Set.of()));
+            helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 5,
+                "the shipped tier stays bounded by its own strength");
+
+            Mood lifted = new Mood();
+            stepMood(lifted, 1000L, doubled, 0);
+            helper.assertValueEqual(lifted.reasons.getOrDefault("scenery", 0), doubled,
+                "the shipped tier adds its own scenery reason");
+
+            FacilityMetricMoodSettings.set(FacilityMetric.SCENERY, FacilityMetricMoodSettings.quiet());
+            helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0,
+                "turning the shipped tier off returns it to zero");
+            Mood quiet = new Mood();
+            stepMood(quiet, 1000L, FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0);
+            helper.assertFalse(quiet.reasons.containsKey("scenery"),
+                "the turned off tier leaves no scenery reason behind");
         } finally {
             FacilityMetricField.clear();
             FacilityMetricMoodSettings.reset();

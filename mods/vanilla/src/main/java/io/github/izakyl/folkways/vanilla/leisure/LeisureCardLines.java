@@ -15,8 +15,8 @@ import net.minecraft.network.chat.MutableComponent;
 
 /**
  * The leisure facility card data: family, recognized state, each evidence count against its data-pack threshold,
- * every trait level (unlocked or locked) with its condition/current/target/missing hover data, the local leisure
- * value, the one compact scenery line of this venue's own value and a generic road-access notice. Leisure and
+ * every trait level (unlocked or locked) with its condition/current/target/missing hover data, this venue's own
+ * leisure value, the one compact scenery line of this venue's own value and a generic road-access notice. Leisure and
  * scenery are separate metrics and never add to each other; a facility may show both. The "unreachable" line is
  * not a scenery-family special case: it appears only when the facility would contribute to SCENERY but has no road
  * access, so that its scenery contributes nothing.

@@ -32,6 +32,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.front.engine.net.StreetCrowdPacket;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
+import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
 import io.github.izakyl.folkways.core.street.api.FootfallSource;
@@ -234,6 +235,8 @@ public final class StreetCrowdGameTests {
         Map<BlockPos, BlockState> before = snapshot(level, base, -6, 20, -6, 18, 4);
         int buildingsBefore = Buildings.all(colony).size();
 
+        // A bare street: no source of another test may leak into the reading of this road.
+        FacilityMetricField.clear();
         StreetCrowdSettings defaults = StreetCrowdSettings.defaults();
         var conservative = StreetCrowdPlans.plan(level, colony, defaults, StreetScenerySource.shared(),
             FootfallSource.nearbyBuildings());
@@ -243,8 +246,10 @@ public final class StreetCrowdGameTests {
         for (StreetCrowdPlan.SegmentPlan segment : conservativeRoad.segments()) {
             helper.assertTrue(Math.abs(segment.length() - 12.0D) < 1.0E-6D,
                 "the segment keeps the sampled route length");
-            helper.assertTrue(segment.density() == 0.0D && segment.target() == 0,
-                "the conservative defaults produce no walkers");
+            helper.assertTrue(Math.abs(segment.density() - StreetCrowdSettings.DEFAULT_BASE_DENSITY) < 1.0E-6D,
+                "the shipped low tier keeps a bare street at its base density");
+            helper.assertValueEqual(segment.target(), 0,
+                "the shipped low tier alone carries no walker on a bare street");
         }
 
         StreetCrowdSettings configured = parse("""
@@ -522,6 +527,65 @@ public final class StreetCrowdGameTests {
         int walkers = plan.segments().stream().mapToInt(StreetCrowdPlan.SegmentPlan::target).sum();
         helper.assertTrue(walkers > 0, "the derived centreline keeps the walkers: " + walkers);
         helper.assertValueEqual(plan.policy(), StreetCrowdPolicy.NORMAL, "the derived district road keeps normal");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 300)
+    public static void shippedStreetTierCarriesWalkersOnlyBesideScenery(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(8, 2, 8)).atY(120);
+        Colony colony = Colonies.mint(level.getServer());
+        FacilityMetricField.clear();
+        Cleanup.on(helper, () -> {
+            FacilityMetricField.clear();
+            FacilityMetricSettings.reload(level.getServer().getResourceManager());
+            StreetCrowdPlans.forget();
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        });
+        CompoundTag settings = new CompoundTag();
+        settings.putString("district:id", UUID.randomUUID().toString());
+        List<BlockPos> surface = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            surface.add(base.east(i));
+        }
+        Building road = new Building(UUID.randomUUID(), "pattern:folkways_vanilla:road", settings,
+            "Low tier street", WorldPos.of(level, base), Direction.NORTH, List.of(base),
+            new Marks(Map.of("part:surface", surface)), level.getGameTime());
+        Building recorded = Buildings.completed(colony, road);
+
+        StreetCrowdPlan bare = planOf(helper, StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+            StreetScenerySource.shared(), FootfallSource.nearbyBuildings()), recorded.id());
+        helper.assertTrue(bare.resolvable(), "the derived centreline is resolvable");
+        helper.assertFalse(bare.segments().isEmpty(), "the derived centreline has segments");
+        helper.assertTrue(bare.segments().stream().allMatch(segment -> segment.scenery() == 0.0D
+                && segment.target() == 0),
+            "a bare street under the shipped low tier carries no walker: "
+                + bare.segments().stream().map(StreetCrowdPlan.SegmentPlan::target).toList());
+
+        // A decorated facility three blocks beside the road, never on one of its sample points.
+        ResourceLocation family =
+            ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "street_crowd_low_tier_family");
+        FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(SCENERY, family, Set.of(),
+            FacilityMetric.SCENERY, 8.0D, level.dimension(), base.east(11).south(3)));
+        StreetCrowdPlan decorated = planOf(helper, StreetCrowdPlans.plan(level, colony,
+            StreetCrowdSettings.defaults(), StreetScenerySource.shared(), FootfallSource.nearbyBuildings()),
+            recorded.id());
+        helper.assertTrue(decorated.segments().stream().allMatch(segment -> segment.scenery() > 0.0D),
+            "the scenery beside the road reaches every segment sample: "
+                + decorated.segments().stream().map(StreetCrowdPlan.SegmentPlan::scenery).toList());
+        helper.assertTrue(decorated.segments().stream().allMatch(segment -> segment.target() >= 1),
+            "every span beside the scenery carries at least one walker: "
+                + decorated.segments().stream().map(StreetCrowdPlan.SegmentPlan::target).toList());
+
+        FacilityMetricSettings.reload(manager(Map.of("folkways_test:folkways/metric/config.json",
+            "{\"schema_version\": 1, \"local_radius\": 0.0}")));
+        StreetCrowdPlan quiet = planOf(helper, StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+            StreetScenerySource.shared(), FootfallSource.nearbyBuildings()), recorded.id());
+        helper.assertTrue(quiet.segments().stream().allMatch(segment -> segment.scenery() == 0.0D
+                && segment.target() == 0),
+            "with the local radius back at zero the same street is quiet again: "
+                + quiet.segments().stream().map(StreetCrowdPlan.SegmentPlan::target).toList());
         helper.succeed();
     }
 

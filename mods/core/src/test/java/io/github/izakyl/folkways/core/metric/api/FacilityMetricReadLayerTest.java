@@ -192,7 +192,7 @@ public final class FacilityMetricReadLayerTest {
     }
 
     @Test
-    public void readingsUseExplicitSourcesAndDefaultToTheMostConservativeTier() {
+    public void readingsUseExplicitSourcesAndFollowTheShippedRadius() {
         FacilityMetricField.register(FacilityMetric.SCENERY, source("farm/a", FARM, FacilityMetric.SCENERY, 3.0D,
             ANCHOR));
         FacilityMetricField.register(FacilityMetric.SCENERY, source("pasture/b", PASTURE, FacilityMetric.SCENERY,
@@ -201,7 +201,8 @@ public final class FacilityMetricReadLayerTest {
         assertEquals(0.03D, local.value(), 1E-9D);
         assertEquals(3.0D, local.display(), 1E-9D);
         assertEquals(1, local.contributions().size());
-        assertEquals(0.0D, FacilityMetricField.localValue(FacilityMetric.SCENERY, OVERWORLD,
+        // One block away the shipped radius keeps the strongest source at its distance weight 1 - 1/16.
+        assertEquals(0.028125D, FacilityMetricField.localValue(FacilityMetric.SCENERY, OVERWORLD,
             ANCHOR.offset(1, 0, 0)), 1E-9D);
         assertEquals(0.0D, FacilityMetricField.localValue(FacilityMetric.SCENERY, NETHER, ANCHOR), 1E-9D);
         FacilityMetricValue region = FacilityMetricField.region(FacilityMetric.SCENERY, OVERWORLD);
@@ -209,6 +210,35 @@ public final class FacilityMetricReadLayerTest {
         assertEquals(5.0D, region.display(), 1E-9D);
         assertEquals(2, region.contributions().size());
         assertEquals(0.0D, FacilityMetricField.regionValue(FacilityMetric.SCENERY, NETHER), 1E-9D);
+
+        // A config file can always put the read layer back to its quiet tier.
+        FacilityMetricSettings.reload(manager(Map.of("folkways_test:folkways/metric/config.json",
+            "{\"local_radius\": 0.0}")));
+        assertEquals(0.0D, FacilityMetricField.localValue(FacilityMetric.SCENERY, OVERWORLD,
+            ANCHOR.offset(1, 0, 0)), 1E-9D);
+        assertEquals(0.03D, FacilityMetricField.localValue(FacilityMetric.SCENERY, OVERWORLD, ANCHOR), 1E-9D);
+    }
+
+    @Test
+    public void ownReadingNeverTakesANeighbourInsideTheLocalRadius() {
+        FacilityMetricField.register(FacilityMetric.SCENERY, source("farm/a", FARM, FacilityMetric.SCENERY, 2.0D,
+            ANCHOR));
+        FacilityMetricField.register(FacilityMetric.SCENERY, source("pasture/b", PASTURE, FacilityMetric.SCENERY,
+            9.0D, ANCHOR.offset(2, 0, 0)));
+        ResourceLocation own = ResourceLocation.fromNamespaceAndPath("folkways_test", "farm/a");
+        ResourceLocation neighbour = ResourceLocation.fromNamespaceAndPath("folkways_test", "pasture/b");
+        ResourceLocation unknown = ResourceLocation.fromNamespaceAndPath("folkways_test", "farm/missing");
+
+        // The local reading at the anchor now follows the stronger neighbour inside the radius ...
+        assertEquals(9.0D * (1.0D - 2.0D / 16.0D),
+            FacilityMetricField.localValue(FacilityMetric.SCENERY, OVERWORLD, ANCHOR) * 100.0D, 1E-9D);
+        // ... while a facility's own reading stays exactly what it published.
+        assertEquals(2.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, own), 1E-9D);
+        assertEquals(9.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, neighbour), 1E-9D);
+        assertEquals(0.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, unknown), 1E-9D);
+        assertEquals(1, FacilityMetricField.own(FacilityMetric.SCENERY, own).contributions().size());
+        assertTrue(FacilityMetricField.own(FacilityMetric.SCENERY, unknown).contributions().isEmpty());
+        assertEquals(0.0D, FacilityMetricField.ownDisplay(FacilityMetric.LEISURE, own), 1E-9D);
     }
 
     @Test
@@ -412,15 +442,18 @@ public final class FacilityMetricReadLayerTest {
     }
 
     @Test
-    public void localRadiusOnlyCountsTheSameAnchorByDefaultAndConfigReloads() {
+    public void shippedRadiusSpreadsToNearbyBlocksAndZeroRadiusReturnsToTheQuietTier() {
         FacilityMetricField.register(FacilityMetric.LEISURE, source("restaurant/a", DINING, FacilityMetric.LEISURE,
             2.0D, ANCHOR));
         assertEquals(2.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
-        assertEquals(0.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD,
+        // One block away at the shipped radius 16 the same source keeps 1 - 1/16 of its value.
+        assertEquals(1.875D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD,
             ANCHOR.offset(1, 0, 0)), 1.0E-9D);
+        assertEquals(0.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD,
+            ANCHOR.offset(16, 0, 0)), 1.0E-9D);
 
         FacilityMetricSettings defaults = FacilityMetricSettings.defaults();
-        assertEquals(0.0D, defaults.localRadius(), 0.0D);
+        assertEquals(16.0D, defaults.localRadius(), 0.0D);
         assertEquals(1, defaults.localTopN());
         assertEquals(0.0D, defaults.repeatDecay(), 0.0D);
         assertEquals(0.0D, defaults.diversityWeight(), 0.0D);
@@ -446,6 +479,14 @@ public final class FacilityMetricReadLayerTest {
         assertEquals(1, FacilityMetricSettings.diagnostics().size());
         assertEquals("invalid_metric_config", FacilityMetricSettings.diagnostics().getFirst().code());
         assertEquals(defaults, FacilityMetricSettings.current());
+
+        // A zero radius is valid and is the quiet tier: only the anchor block itself counts.
+        FacilityMetricSettings.reload(manager(Map.of("folkways_test:folkways/metric/config.json",
+            "{\"schema_version\": 1, \"local_radius\": 0.0}")));
+        assertTrue(FacilityMetricSettings.diagnostics().isEmpty());
+        assertEquals(2.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD, ANCHOR), 1.0E-9D);
+        assertEquals(0.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD,
+            ANCHOR.offset(1, 0, 0)), 1.0E-9D);
     }
 
     @Test

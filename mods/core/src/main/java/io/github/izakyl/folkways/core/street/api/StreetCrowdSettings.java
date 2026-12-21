@@ -15,10 +15,12 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
  * Reloadable tuning of the street crowd layer: {@code data/<namespace>/folkways/street_crowd/config.json}. Every
- * weight, bound and budget the plan uses lives here. The shipped defaults are the most conservative neutral tier:
- * no base density, no scenery or footfall weight, no width or tier bonus, environment off (ratio 1), only the
- * documented reduced ratio 0.5 and the documented 8-16 block segment length are non-zero, so a world with no tuning
- * produces no walkers at all and behaves as before.
+ * weight, bound and budget the plan uses lives here. The shipped tier is deliberately low: a small base density that
+ * rounds to no walker on its own, and a scenery weight that turns the local scenery reading of a road segment into
+ * the walkers it carries, so a street beside a decorated facility shows people while a bare street stays quiet.
+ * Footfall, width and tier bonuses stay at zero and the environment stays off (ratio 1). Setting
+ * {@code base_density} and {@code scenery_weight} back to 0 returns the layer to its quiet tier, where no tuning
+ * produces no walkers at all.
  */
 public record StreetCrowdSettings(double baseDensity, double minDensity, double maxDensity, double sceneryWeight,
         double footfallWeight, int segmentLength, double reducedRatio, int scenerySamples, boolean footfallEnabled,
@@ -30,10 +32,15 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
     public static final String CONFIG_ID = "config";
     public static final int SCHEMA_VERSION = 1;
 
-    public static final double DEFAULT_BASE_DENSITY = 0.0D;
+    /** Below the 0.5 a 16 block segment needs for one walker, so a bare street stays quiet by default. */
+    public static final double DEFAULT_BASE_DENSITY = 0.4D;
     public static final double DEFAULT_MIN_DENSITY = 0.0D;
     public static final double DEFAULT_MAX_DENSITY = 1.0D;
-    public static final double DEFAULT_SCENERY_WEIGHT = 0.0D;
+    /**
+     * Multiplies the 0-1 local scenery reading of a segment into its density: every 0.01 of reading (one scenery
+     * point at the sample point of a 100 point ceiling) doubles the base density.
+     */
+    public static final double DEFAULT_SCENERY_WEIGHT = 100.0D;
     public static final double DEFAULT_FOOTFALL_WEIGHT = 0.0D;
     public static final int DEFAULT_SEGMENT_LENGTH = 16;
     public static final double DEFAULT_REDUCED_RATIO = 0.5D;

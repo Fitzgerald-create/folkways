@@ -179,8 +179,9 @@ public final class FacilityMetricReadLayerGameTests {
 
             FacilityMetricValue atFarm = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
                 farmAnchor);
-            assertClose(helper, 0.01D, atFarm.value(), "farm local 0-1 value");
-            assertClose(helper, 1.0D, atFarm.display(), "farm local 0-100 display value");
+            assertClose(helper, 0.0225D, atFarm.value(),
+                "the farm anchor reads the strongest source inside the shipped radius");
+            assertClose(helper, 2.25D, atFarm.display(), "the farm anchor local 0-100 display value");
             helper.assertTrue(atFarm.metric() == FacilityMetric.SCENERY, "local reading names its metric");
             FacilityMetricValue atForestry = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
                 forestryAnchor);
@@ -188,11 +189,19 @@ public final class FacilityMetricReadLayerGameTests {
             assertClose(helper, 3.0D, atForestry.display(), "forestry local 0-100 display value");
             FacilityMetricValue atFish = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
                 fishAnchor);
-            assertClose(helper, 0.02D, atFish.value(), "fish local 0-1 value includes the work scope");
-            assertClose(helper, 2.0D, atFish.display(), "fish local 0-100 display value");
-            assertClose(helper, 0.0D,
+            assertClose(helper, 0.0225D, atFish.value(),
+                "the fish anchor reads the stronger forestry source beside it");
+            assertClose(helper, 2.25D, atFish.display(), "the fish anchor local 0-100 display value");
+            assertClose(helper, 0.024375D,
                 FacilityMetricField.localValue(FacilityMetric.SCENERY, level.dimension(), origin.offset(1, 0, 0)),
-                "default local radius only matches the same anchor");
+                "the shipped local radius reaches a block between two anchors");
+            // What a facility publishes stays its own value whatever the radius is.
+            assertClose(helper, 1.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, farmSource.id()),
+                "the farm own scenery value");
+            assertClose(helper, 3.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, forestrySource.id()),
+                "the forestry own scenery value");
+            assertClose(helper, 2.0D, FacilityMetricField.ownDisplay(FacilityMetric.SCENERY, fishSource.id()),
+                "the fish own scenery value counts the work scope once");
 
             FacilityMetricValue region = FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension());
             helper.assertTrue(region.contributions().size() == 5,
