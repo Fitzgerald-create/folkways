@@ -3,7 +3,6 @@ package io.github.izakyl.folkways.vanilla.leisure;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
-import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import java.util.ArrayList;
@@ -38,7 +37,7 @@ final class LeisureCardLines {
             String.format(Locale.ROOT, "%.1f", localLeisure))));
         lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
             String.format(Locale.ROOT, "%.1f", localScenery))));
-        if (evaluation.score(FacilityMetric.SCENERY) > 0.0D && roadShare <= 0.0D) {
+        if (evaluation.ownScenery() > 0.0D && roadShare <= 0.0D) {
             lines.add(Line.text(Component.translatable("folkways.venue.card.unreachable")));
         }
         return List.copyOf(lines);

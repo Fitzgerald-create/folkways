@@ -1,11 +1,13 @@
 package io.github.izakyl.folkways.vanilla.output;
 
+import io.github.izakyl.folkways.core.building.api.BuildingEffect;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectLedger;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.ArrayList;
 import net.minecraft.resources.ResourceLocation;
 import java.util.List;
@@ -27,16 +29,18 @@ public final class FacilityCardSummary {
     /** Appends the scenery breakdown and facility effect totals to a card's lines. */
     public static void append(List<Line> lines, BuildingProfile profile, BuildingEvaluation evaluation) {
         List<Component> sources = new ArrayList<>();
+        boolean keyed = hasSceneryKey(evaluation);
         for (String id : evaluation.activeBeauty()) {
             BuildingEvaluation.EntryResult entry = evaluation.entry(id).orElse(null);
             if (entry == null || entry.status() != BuildingEvaluation.EntryStatus.ACTIVE) {
                 continue;
             }
+            double points = keyed ? keyedScenery(evaluation, id) : entry.scenery();
             sources.add(Component.translatable("folkways.card.scenery_source", label(profile, id),
-                formatPoints(entry.scenery(), true)));
+                formatPoints(points, true)));
         }
         lines.add(Line.text(Component.translatable("folkways.card.scenery",
-            formatPoints(evaluation.scenery(), false))));
+            formatPoints(FacilityScenerySources.ownScenery(evaluation), false))));
         if (!sources.isEmpty()) {
             lines.add(Line.text(Component.translatable("folkways.card.scenery_sources", join(sources))));
         }
@@ -52,6 +56,26 @@ public final class FacilityCardSummary {
             Component.translatable("folkways.card.effect_scenery",
                 value(ledger, FacilityEffectKeys.SCENERY, false)));
         lines.add(Line.text(effects));
+    }
+
+    private static boolean hasSceneryKey(BuildingEvaluation evaluation) {
+        for (BuildingEvaluation.Contribution contribution : evaluation.contributions()) {
+            if (FacilityEffectKeys.SCENERY.equals(contribution.effect().stat())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static double keyedScenery(BuildingEvaluation evaluation, String sourceId) {
+        double total = 0.0D;
+        for (BuildingEvaluation.Contribution contribution : evaluation.contributions()) {
+            if (sourceId.equals(contribution.sourceId()) && FacilityEffectKeys.SCENERY.equals(contribution.effect().stat())
+                    && contribution.effect().operation() == BuildingEffect.Operation.ADD) {
+                total += contribution.effect().value();
+            }
+        }
+        return total;
     }
 
     private static Component value(FacilityEffectLedger ledger, ResourceLocation key, boolean percent) {

@@ -12,6 +12,7 @@ import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricValue;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.scenery.api.SceneryQualitySignal;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;

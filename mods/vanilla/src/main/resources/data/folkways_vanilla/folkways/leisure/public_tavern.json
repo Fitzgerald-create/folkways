@@ -138,7 +138,8 @@
             "at_least": 1
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         },
         {
@@ -150,7 +151,8 @@
             "at_least": 2
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         },
         {
@@ -162,7 +164,8 @@
             "at_least": 3
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         }
       ]
@@ -181,7 +184,8 @@
             "at_least": 1
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         }
       ]
@@ -200,7 +204,8 @@
             "at_least": 1
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         }
       ]
@@ -219,7 +224,8 @@
             "at_least": 1
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         }
       ]
@@ -247,7 +253,8 @@
             ]
           },
           "effects": {
-            "leisure": 1
+            "leisure": 1,
+            "scenery": 1
           }
         }
       ]

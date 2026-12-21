@@ -16,7 +16,7 @@ import io.github.izakyl.folkways.core.leisure.api.LeisureSources;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.scenery.api.SceneryAccess;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;

@@ -4,7 +4,7 @@ import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricField;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSource;
-import java.util.EnumMap;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -15,12 +15,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
 /**
- * Explicitly publishes a recognized leisure facility on the unified facility metric field. The family's base
- * evidence score and active {@code leisure} trait effects go to the LEISURE metric; active {@code scenery} trait
- * effects go to SCENERY, scaled only by the road-access share, so LEISURE never depends on road access. A leisure
- * facility is never merged automatically with a production facility source: it uses its own family and stable
- * source id, and publishing the same facility again replaces its one source instead of adding a second
- * contribution.
+ * Publishes a recognized leisure facility on the unified facility metric field. The family's base evidence score
+ * and active {@code leisure} trait effects go to LEISURE; the facility's own scenery value goes to SCENERY through
+ * the same {@link FacilityScenerySources} publish/remove path every production facility uses, scaled only by the
+ * road-access share, so LEISURE never depends on road access. A leisure facility is never merged automatically with
+ * a production facility source: it uses its own family and stable source id, and publishing the same facility again
+ * replaces its one source instead of adding a second contribution.
  */
 public final class LeisureSources {
 
@@ -43,15 +43,17 @@ public final class LeisureSources {
             BlockPos anchor, LeisureEvaluation evaluation, double sceneryShare) {
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(evaluation, "evaluation");
-        Map<FacilityMetric, Double> scores = new EnumMap<>(FacilityMetric.class);
-        scores.put(FacilityMetric.LEISURE, evaluation.score(FacilityMetric.LEISURE));
-        scores.put(FacilityMetric.SCENERY, evaluation.score(FacilityMetric.SCENERY) * share(sceneryShare));
-        return publish(family.id(), family.tags(), venue, dimension, anchor, scores);
+        double leisure = evaluation.score(FacilityMetric.LEISURE);
+        double scenery = evaluation.ownScenery() * share(sceneryShare);
+        return publishScores(family.id(), family.tags(), venue, dimension, anchor, leisure, scenery);
     }
 
     /**
-     * Explicitly registers one leisure facility of any family with per-metric scores and its own id and tags. A metric
-     * with a non-positive score removes that metric's entry for the same id and leaves the other metric untouched.
+     * Explicitly registers one leisure facility of any family with per-metric scores and its own id and tags.
+     * SCENERY always goes through {@link FacilityScenerySources}; LEISURE is registered beside it as its own source.
+     * A metric with a non-positive score removes that metric's entry for the same id and leaves the other metric
+     * untouched. Returns the registered LEISURE source when present, otherwise the registered SCENERY source, or null
+     * when neither metric has a positive score.
      */
     public static FacilityMetricSource publish(ResourceLocation family, Set<ResourceLocation> tags, UUID venue,
             ResourceKey<Level> dimension, BlockPos anchor, Map<FacilityMetric, Double> rawScores) {
@@ -61,29 +63,48 @@ public final class LeisureSources {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(rawScores, "rawScores");
-        ResourceLocation id = sourceId(family, venue);
-        Map<FacilityMetric, Double> scores = new EnumMap<>(FacilityMetric.class);
+        FacilityMetricSource leisureSource = null;
+        FacilityMetricSource scenerySource = null;
         for (Map.Entry<FacilityMetric, Double> entry : rawScores.entrySet()) {
             FacilityMetric metric = Objects.requireNonNull(entry.getKey(), "metric");
             double raw = entry.getValue() == null ? 0.0D : entry.getValue();
-            double cap = FacilityMetricSettings.current().ceiling(metric);
-            double clamped = Double.isFinite(raw) && raw > 0.0D && cap > 0.0D ? Math.min(raw, cap) : 0.0D;
-            if (clamped <= 0.0D) {
-                FacilityMetricField.remove(metric, id);
+            if (metric == FacilityMetric.SCENERY) {
+                scenerySource = FacilityScenerySources.publish(family, tags, venue, dimension, anchor, raw);
             } else {
-                scores.put(metric, clamped);
+                leisureSource = publishLeisure(family, tags, venue, dimension, anchor, raw);
             }
         }
-        if (scores.isEmpty()) {
-            return null;
-        }
-        FacilityMetricSource source = new FacilityMetricSource(id, family, tags, scores, dimension, anchor);
-        FacilityMetricField.register(source);
-        return source;
+        return leisureSource != null ? leisureSource : scenerySource;
     }
 
     public static void remove(ResourceLocation family, UUID venue) {
-        FacilityMetricField.remove(sourceId(family, venue));
+        Objects.requireNonNull(family, "family");
+        Objects.requireNonNull(venue, "venue");
+        FacilityScenerySources.remove(family, venue);
+        FacilityMetricField.remove(FacilityMetric.LEISURE, sourceId(family, venue));
+    }
+
+    private static FacilityMetricSource publishScores(ResourceLocation family, Set<ResourceLocation> tags, UUID venue,
+            ResourceKey<Level> dimension, BlockPos anchor, double leisure, double scenery) {
+        FacilityMetricSource leisureSource = publishLeisure(family, tags, venue, dimension, anchor, leisure);
+        FacilityMetricSource scenerySource = FacilityScenerySources.publish(family, tags, venue, dimension, anchor,
+            scenery);
+        return leisureSource != null ? leisureSource : scenerySource;
+    }
+
+    private static FacilityMetricSource publishLeisure(ResourceLocation family, Set<ResourceLocation> tags,
+            UUID venue, ResourceKey<Level> dimension, BlockPos anchor, double raw) {
+        ResourceLocation id = sourceId(family, venue);
+        double cap = FacilityMetricSettings.current().ceiling(FacilityMetric.LEISURE);
+        double clamped = Double.isFinite(raw) && raw > 0.0D && cap > 0.0D ? Math.min(raw, cap) : 0.0D;
+        if (clamped <= 0.0D) {
+            FacilityMetricField.remove(FacilityMetric.LEISURE, id);
+            return null;
+        }
+        FacilityMetricSource source = new FacilityMetricSource(id, family, tags, FacilityMetric.LEISURE, clamped,
+            dimension, anchor);
+        FacilityMetricField.register(FacilityMetric.LEISURE, source);
+        return source;
     }
 
     private static double share(double value) {

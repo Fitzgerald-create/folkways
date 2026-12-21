@@ -24,7 +24,7 @@ import io.github.izakyl.folkways.core.trait.api.TraitLine;
 import io.github.izakyl.folkways.core.trait.api.TraitStatus;
 import io.github.izakyl.folkways.core.leisure.api.VenueEvidenceRule;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -202,12 +202,14 @@ public final class LeisureMoreFamiliesGameTests {
                 helper.assertTrue(!line.stack(), "shipped leisure trait line keeps stack false: " + kind + "/"
                     + line.id());
                 for (TraitLevel level : line.levels()) {
-                    helper.assertTrue(level.effects().keySet().equals(Set.of(TraitEffects.LEISURE)),
-                        "new leisure trait level only carries leisure: " + kind + "/" + line.id() + "/"
-                            + level.tier());
-                    helper.assertTrue(level.effect(TraitEffects.LEISURE) == 1.0D,
-                        "new leisure trait level uses the conservative effect 1: " + kind + "/" + line.id()
+                    helper.assertTrue(level.effects().keySet().equals(Set.of(TraitEffects.LEISURE,
+                            TraitEffects.SCENERY)),
+                        "shipped leisure trait level carries leisure and scenery effects: " + kind + "/" + line.id()
                             + "/" + level.tier());
+                    helper.assertTrue(level.effect(TraitEffects.LEISURE) == 1.0D
+                            && level.effect(TraitEffects.SCENERY) == 1.0D,
+                        "shipped leisure trait level uses the conservative effect 1 for each metric: " + kind + "/"
+                            + line.id() + "/" + level.tier());
                 }
             }
         }
@@ -240,12 +242,16 @@ public final class LeisureMoreFamiliesGameTests {
         helper.assertTrue(restaurantScore.recognized(), "the restaurant stays recognized with its evidence");
         assertClose(helper, 8.0D, restaurantScore.score(FacilityMetric.LEISURE),
             "the new families leave the shipped restaurant leisure score unchanged");
-        assertClose(helper, 0.0D, restaurantScore.score(FacilityMetric.SCENERY),
-            "the restaurant carries no scenery score");
+        assertClose(helper, 4.0D, restaurantScore.score(FacilityMetric.SCENERY),
+            "the restaurant's four active trait levels carry scenery 1 each");
+        assertClose(helper, 4.0D, restaurantScore.ownScenery(),
+            "the restaurant own scenery equals its active scenery trait effects");
         LeisureEvaluation minimalRestaurant = LeisureEvaluation.evaluate(restaurant, Map.of("seats", 1));
         helper.assertTrue(minimalRestaurant.recognized(), "a minimal restaurant stays recognized");
         assertClose(helper, 2.0D, minimalRestaurant.score(FacilityMetric.LEISURE),
-            "the restaurant minimum evidence plus scale I trait stays unchanged");
+            "the restaurant minimum evidence plus scale I trait leisure stays unchanged");
+        assertClose(helper, 1.0D, minimalRestaurant.ownScenery(),
+            "the restaurant minimum activates scale I with scenery 1");
 
         LeisureFamily tavern = LeisureFamilies.required(LeisureContent.PUBLIC_TAVERN);
         LeisureEvaluation tavernScore = LeisureEvaluation.evaluate(tavern,
@@ -253,8 +259,10 @@ public final class LeisureMoreFamiliesGameTests {
         helper.assertTrue(tavernScore.recognized(), "the public tavern stays recognized with its evidence");
         assertClose(helper, 6.0D, tavernScore.score(FacilityMetric.LEISURE),
             "the new families leave the shipped public tavern leisure score unchanged");
-        assertClose(helper, 0.0D, tavernScore.traits().effect(TraitEffects.SCENERY),
-            "neither old nor new leisure trait lines add scenery effects");
+        assertClose(helper, 3.0D, tavernScore.traits().effect(TraitEffects.SCENERY),
+            "the public tavern's three active trait levels carry scenery 1 each");
+        assertClose(helper, 3.0D, tavernScore.ownScenery(),
+            "the public tavern own scenery equals its active scenery trait effects");
 
         for (ResourceLocation kind : ADDED) {
             LeisureFamily family = LeisureFamilies.required(kind);
@@ -269,7 +277,7 @@ public final class LeisureMoreFamiliesGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
-    public static void newLeisureFamiliesPublishLeisureNotSceneryAndShowInDetail(GameTestHelper helper) {
+    public static void newLeisureFamiliesPublishLeisureAndGateOwnSceneryByRoad(GameTestHelper helper) {
         FacilityMetricField.clear();
         FacilityMetricField.clear();
         ServerLevel level = helper.getLevel();
@@ -323,7 +331,7 @@ public final class LeisureMoreFamiliesGameTests {
             helper.assertTrue(teaDetail.leisure().isPresent(), "the W59 detail shell receives tea house leisure");
             assertClose(helper, 9.0D, teaDetail.leisure().orElseThrow(), "the tea house detail leisure value");
             assertClose(helper, 0.0D, teaDetail.scenery().orElseThrow(),
-                "the tea house detail scenery value stays zero without explicit scenery registration");
+                "the tea house detail scenery value stays zero without road access");
             helper.assertTrue(teaDetail.traits().size() == 4,
                 "the W59 detail shell receives tea house trait levels: " + teaDetail.traits().size());
 
@@ -374,7 +382,7 @@ public final class LeisureMoreFamiliesGameTests {
                 "the W59 detail shell receives theatre leisure");
             assertClose(helper, 8.0D, theatreDetail.leisure().orElseThrow(), "the theatre detail leisure value");
             assertClose(helper, 0.0D, theatreDetail.scenery().orElseThrow(),
-                "the theatre detail scenery value stays zero");
+                "the theatre detail scenery value stays zero without road access");
             helper.assertTrue(theatreDetail.traits().size() == 6,
                 "the W59 detail shell receives theatre trait levels: " + theatreDetail.traits().size());
 
@@ -410,7 +418,7 @@ public final class LeisureMoreFamiliesGameTests {
                 "the W59 detail shell receives bathhouse leisure");
             assertClose(helper, 8.0D, bathDetail.leisure().orElseThrow(), "the bathhouse detail leisure value");
             assertClose(helper, 0.0D, bathDetail.scenery().orElseThrow(),
-                "the bathhouse detail scenery value stays zero");
+                "the bathhouse detail scenery value stays zero without road access");
             helper.assertTrue(bathDetail.traits().size() == 4,
                 "the W59 detail shell receives bathhouse trait levels: " + bathDetail.traits().size());
 
@@ -446,16 +454,17 @@ public final class LeisureMoreFamiliesGameTests {
                 "the W59 detail shell receives fairground leisure");
             assertClose(helper, 8.0D, fairDetail.leisure().orElseThrow(), "the fairground detail leisure value");
             assertClose(helper, 0.0D, fairDetail.scenery().orElseThrow(),
-                "the fairground detail scenery value stays zero");
+                "the fairground detail scenery value stays zero without road access");
             helper.assertTrue(fairDetail.traits().size() == 4,
                 "the W59 detail shell receives fairground trait levels: " + fairDetail.traits().size());
 
             assertClose(helper, 33.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "the regional leisure index adds all four new leisure families once");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "none of the new leisure venues counts as scenery automatically");
+                "none of the new leisure venues publishes scenery without road access");
             assertClose(helper, 0.0D, FacilityMetricField.localDisplay(FacilityMetric.SCENERY, level.dimension(),
-                FacilityScenerySources.anchor(teaCells)), "new leisure traits never flow into scenery");
+                FacilityScenerySources.anchor(teaCells)),
+                "own scenery traits stay unpublished without road access");
 
             for (ColonyZone zone : List.of(tea, theatre, bath, fair)) {
                 helper.assertTrue(front.erase(zone.id()), "the zone is released: " + zone.id());
@@ -465,7 +474,7 @@ public final class LeisureMoreFamiliesGameTests {
             assertClose(helper, 0.0D, FacilityMetricField.regionDisplay(FacilityMetric.LEISURE, level.dimension()),
                 "released new leisure zones contribute nothing to the regional index");
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty(),
-                "releasing new leisure zones never leaves or creates scenery sources");
+                "releasing new leisure zones never leaves scenery sources behind");
             helper.succeed();
         } finally {
             ColonyFront.forget(colony.id());

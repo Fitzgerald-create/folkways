@@ -711,9 +711,11 @@ active levels (highest unlocked tier per line, or every unlocked tier when `stac
 add) contribute effects. Every level, locked or unlocked, keeps its condition, current value, target and missing
 requirements for the card hover data and the unified facility detail shell. Evidence is counted on demand when a
 leisure card or detail is read and cached by the existing block watch. A recognized facility publishes its
-satisfied evidence score and `leisure` trait effects to LEISURE and its `scenery` trait effects to SCENERY (scaled
-only by road access) under its own family and source id, never merged with a production facility source; the two
-metrics never sum into each other, and one facility may show both a leisure value and a scenery value. The
+satisfied evidence score and `leisure` trait effects to LEISURE under its own family and source id, never merged
+with a production facility source; its own scenery value (the active `scenery` trait effects, zero without an active
+scenery trait) goes through the one facility scenery source publish/remove path every production facility uses,
+scaled only by road access, and a non-positive value registers no SCENERY source. The two metrics never sum into
+each other, and one facility may show both a leisure value and a scenery value. The
 `unreachable` card line is a generic rule: it appears only when the facility contributes to SCENERY but has no
 road access. An implemented family needs at least one required rule; a reserved family has no evidence rules and
 is never recognized or evaluated. The shipped folder holds twelve families. Eight are implemented and registered
@@ -723,7 +725,7 @@ enrollment), staying distinct from Kaleidoscope Tavern/Cookery and residential l
 `folkways_vanilla:restaurant`, `folkways_vanilla:public_tavern`, `folkways_vanilla:tea_house` (tea house / cafe),
 `folkways_vanilla:theatre` (theatre / music stage), `folkways_vanilla:bathhouse` (bathhouse / hot spring) and
 `folkways_vanilla:fairground` (fairground / amusement fair), which carry conservatively `stack` false trait lines
-with effect 1 and no scenery traits. `folkways_vanilla:botanical_garden`, `folkways_vanilla:museum`,
+whose every level declares `leisure` +1 and `scenery` +1. `folkways_vanilla:botanical_garden`, `folkways_vanilla:museum`,
 `folkways_vanilla:observation_tower` and `folkways_vanilla:plaza` are reserved data-only families with data-only
 traits. Every threshold, weight and condition lives in the data files with the conservative default (no evidence
 means unrecognized, zero score and no unlocked trait); readings are derived on demand and cached, never saved. A

@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.leisure.api;
 
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.trait.api.TraitEffects;
 import io.github.izakyl.folkways.core.trait.api.TraitEvaluation;
 import java.util.ArrayList;
@@ -56,6 +57,15 @@ public record LeisureEvaluation(ResourceLocation family, boolean recognized, dou
             case LEISURE -> evidenceScore + traits.effect(TraitEffects.LEISURE);
             case SCENERY -> traits.effect(TraitEffects.SCENERY);
         };
+    }
+
+    /**
+     * The facility's own scenery value: the active {@code scenery} trait effects clamped to the SCENERY ceiling,
+     * zero when the facility is unrecognized or has no active scenery trait. Panels, details and the unified SCENERY
+     * publish read this one value.
+     */
+    public double ownScenery() {
+        return FacilityScenerySources.ownScenery(score(FacilityMetric.SCENERY));
     }
 
     public static LeisureEvaluation evaluate(LeisureFamily family, Map<String, Integer> counts) {

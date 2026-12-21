@@ -19,7 +19,7 @@ import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;

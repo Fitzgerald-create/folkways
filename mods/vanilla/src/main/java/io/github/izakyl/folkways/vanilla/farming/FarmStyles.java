@@ -9,7 +9,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.building.api.BuildingStability;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSource;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
-import io.github.izakyl.folkways.vanilla.scenery.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
