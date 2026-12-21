@@ -26,6 +26,7 @@ import io.github.izakyl.folkways.core.feed.api.FeedProfiles;
 import io.github.izakyl.folkways.core.feed.api.GrazingStock;
 import io.github.izakyl.folkways.core.front.api.FrontView;
 import io.github.izakyl.folkways.core.front.api.Fronts;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
@@ -268,7 +269,19 @@ final class PasturePresence implements HoldingKind {
         lines.addAll(handlingLines(zone));
         lines.addAll(FacilityPanel.keep(styles.lines(view.level(), zone, this::feedQualityRule, neighborhood),
             key -> FacilityPanel.cardKey("folkways.pasture", key)));
+        // Exactly one scenery line: this pasture's own value; the surrounding and regional readings stay in its
+        // hover and in the detail shell.
+        lines.add(styles.scenery(view.level(), zone, this::feedQualityRule, neighborhood));
         return List.copyOf(lines);
+    }
+
+    @Override
+    public FacilityDetail detail(Held held, ColonyView view) {
+        ZoneView zone = held.zone().orElse(null);
+        if (zone == null || !zone.delegation().equals(PastureContent.PASTURE)) {
+            return FacilityDetail.EMPTY;
+        }
+        return styles.sceneryDetail(view.level(), zone, this::feedQualityRule, neighborhood);
     }
 
     private List<Line> penLines(ZoneView zone, ColonyView view) {

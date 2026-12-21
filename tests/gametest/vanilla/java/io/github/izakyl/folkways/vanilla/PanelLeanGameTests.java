@@ -182,8 +182,11 @@ public final class PanelLeanGameTests {
         List<String> panelKeys = keys(panel);
         helper.assertTrue(panelKeys.contains("folkways.farm.card.grade"),
             "the farm panel keeps its grade: " + panelKeys);
-        helper.assertTrue(panelKeys.stream().noneMatch(key -> key.startsWith("folkways.card.")),
-            "the farm panel drops output, scenery and past-day ledgers: " + panelKeys);
+        helper.assertTrue(panelKeys.stream().filter(key -> key.equals("folkways.card.scenery")).count() == 1,
+            "the farm panel shows exactly one compact scenery line: " + panelKeys);
+        helper.assertTrue(panelKeys.stream().noneMatch(key -> key.startsWith("folkways.card.")
+                && !key.equals("folkways.card.scenery")),
+            "the farm panel drops output ledgers and the scenery breakdown: " + panelKeys);
         helper.assertTrue(panelKeys.stream().anyMatch(key -> key.startsWith("folkways.farm.card.entry_")
                 || key.startsWith("folkways.farm.card.root_")),
             "the farm panel keeps its entries and gaps: " + panelKeys);
@@ -238,8 +241,11 @@ public final class PanelLeanGameTests {
             "the leisure zoo panel keeps its family and evidence lines: " + panelKeys);
         helper.assertFalse(panelKeys.contains("folkways.district.tool.status.lots"),
             "the leisure zoo panel drops the lot count: " + panelKeys);
+        helper.assertTrue(panelKeys.stream().filter(key -> key.equals("folkways.card.scenery")).count() == 1,
+            "the leisure zoo panel shows exactly one compact scenery line: " + panelKeys);
         helper.assertTrue(panelKeys.stream().noneMatch(key ->
-                key.startsWith("folkways.card.") || key.startsWith("folkways.district.card.no_lots")),
+                (key.startsWith("folkways.card.") && !key.equals("folkways.card.scenery"))
+                    || key.startsWith("folkways.district.card.no_lots")),
             "the leisure zoo panel drops output ledgers and missing-lot gaps: " + panelKeys);
         CardStatus status = CardStatus.of(fixture.level.getServer(), fixture.colony, venue);
         helper.assertFalse(status.showsState(), "the leisure zoo card status hides operating state");
@@ -284,8 +290,12 @@ public final class PanelLeanGameTests {
             helper.assertTrue(keys(panel).contains("folkways.venue.card.recognized"),
                 "the leisure panel keeps its evidence: " + keys(panel));
             helper.assertTrue(panel.equals(raw), "a leisure venue's raw lines are already free of production detail");
+            helper.assertTrue(keys(panel).stream()
+                    .filter(key -> key.equals("folkways.card.scenery")).count() == 1,
+                "the leisure panel shows exactly one compact scenery line: " + keys(panel));
             helper.assertTrue(keys(panel).stream().noneMatch(key ->
-                    key.startsWith("folkways.card.") || key.startsWith("folkways.processing.card.")),
+                    (key.startsWith("folkways.card.") && !key.equals("folkways.card.scenery"))
+                        || key.startsWith("folkways.processing.card.")),
                 "the leisure panel carries no output ledgers: " + keys(panel));
             CardStatus status = CardStatus.of(level.getServer(), colony, held);
             helper.assertFalse(status.showsState(), "the leisure card status hides operating state");

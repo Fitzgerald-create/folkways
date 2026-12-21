@@ -21,6 +21,7 @@ import io.github.izakyl.folkways.core.facility.api.Operators;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
+import io.github.izakyl.folkways.core.front.api.FacilitySceneryLine;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ui.Pages;
 import io.github.izakyl.folkways.core.front.api.ui.Pane;
@@ -238,11 +239,26 @@ final class FacilityDetails {
             tag.putByteArray("operations", encode(lines, access));
         }
 
-        Optional<Double> scenery = extra.scenery();
-        if (scenery.isEmpty()) {
-            scenery = localScenery(site, loaded, level);
+        // The own value is never the local reading: the shell keeps the three apart and never adds them.
+        extra.scenery().ifPresent(value -> tag.putDouble("scenery", value));
+        tag.putByteArray("scenerySources", encode(extra.scenerySources(), access));
+        Optional<ServerLevel> sceneryWorld = sceneryLevel(site, loaded, level);
+        if (sceneryWorld.isPresent()) {
+            ServerLevel world = sceneryWorld.get();
+            try {
+                BlockPos at = world == loaded ? site.block(world) : site.cell();
+                tag.putDouble("sceneryLocal",
+                    FacilityMetricField.localDisplay(FacilityMetric.SCENERY, world.dimension(), at));
+            } catch (RuntimeException unreadable) {
+                // The surrounding reading could not be resolved in a loaded world.
+            }
+            try {
+                tag.putDouble("sceneryRegion",
+                    FacilityMetricField.regionDisplay(FacilityMetric.SCENERY, world.dimension()));
+            } catch (RuntimeException unreadable) {
+                // The regional index could not be resolved in a loaded world.
+            }
         }
-        scenery.ifPresent(value -> tag.putDouble("scenery", value));
         extra.leisure().ifPresent(value -> tag.putDouble("leisure", value));
         tag.putByteArray("exhibits", encode(extra.exhibits(), access));
         List<Line> traits = new ArrayList<>();
@@ -264,28 +280,25 @@ final class FacilityDetails {
     private static FacilityDetail merge(FacilityDetail first, FacilityDetail part) {
         Optional<Double> scenery = first.scenery().isPresent() ? first.scenery() : part.scenery();
         Optional<Double> leisure = first.leisure().isPresent() ? first.leisure() : part.leisure();
+        List<Line> scenerySources = new ArrayList<>(first.scenerySources());
+        scenerySources.addAll(part.scenerySources());
         List<Line> exhibits = new ArrayList<>(first.exhibits());
         exhibits.addAll(part.exhibits());
         List<TraitStatus> traits = new ArrayList<>(first.traits());
         traits.addAll(part.traits());
-        return new FacilityDetail(scenery, leisure, exhibits, traits);
+        return new FacilityDetail(scenery, scenerySources, leisure, exhibits, traits);
     }
 
-    private static Optional<Double> localScenery(WorldPos site, ServerLevel loaded, ServerLevel playerLevel) {
+    /** The loaded world the facility's place can be read in, when there is one. */
+    private static Optional<ServerLevel> sceneryLevel(WorldPos site, ServerLevel loaded, ServerLevel playerLevel) {
         if (site == null) {
             return Optional.empty();
         }
-        try {
-            if (loaded != null && site.in(loaded.dimension())) {
-                BlockPos pos = site.block(loaded);
-                return Optional.of(FacilityMetricField.localDisplay(FacilityMetric.SCENERY, loaded.dimension(), pos));
-            }
-            if (playerLevel != null && site.in(playerLevel.dimension())) {
-                return Optional.of(FacilityMetricField.localDisplay(FacilityMetric.SCENERY,
-                    playerLevel.dimension(), site.cell()));
-            }
-        } catch (RuntimeException unavailable) {
-            // The facility's place could not be resolved in a loaded world.
+        if (loaded != null && site.in(loaded.dimension())) {
+            return Optional.of(loaded);
+        }
+        if (playerLevel != null && site.in(playerLevel.dimension())) {
+            return Optional.of(playerLevel);
         }
         return Optional.empty();
     }
@@ -539,11 +552,25 @@ final class FacilityDetails {
             renderWorkers(data.getCompound("workers"), access);
         }
 
-        if (data.contains("scenery")) {
+        if (!"road".equals(role)) {
             section("scenery");
-            content.addChildren(Rows.chips(List.of(new Line.Chip(
-                Component.translatable("folkways.facility_detail.scenery.value", amount(data.getDouble("scenery"))),
-                Component.translatable("folkways.facility_detail.scenery"), Line.Tone.NEUTRAL))));
+            Optional<Double> own = data.contains("scenery")
+                ? Optional.of(data.getDouble("scenery")) : Optional.empty();
+            Optional<Double> surrounding = data.contains("sceneryLocal")
+                ? Optional.of(data.getDouble("sceneryLocal")) : Optional.empty();
+            Optional<Double> regional = data.contains("sceneryRegion")
+                ? Optional.of(data.getDouble("sceneryRegion")) : Optional.empty();
+            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.scenery.own",
+                FacilitySceneryLine.own(own))));
+            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.scenery.local",
+                FacilitySceneryLine.index(surrounding))));
+            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.scenery.region",
+                FacilitySceneryLine.index(regional))));
+            List<Line> scenerySources = decode(data, "scenerySources", access);
+            if (!scenerySources.isEmpty()) {
+                addLines(scenerySources, Rows.INK);
+            }
+            content.addChildren(Rows.note(Component.translatable("folkways.facility_detail.scenery.note")));
         }
 
         if (data.contains("leisure")) {

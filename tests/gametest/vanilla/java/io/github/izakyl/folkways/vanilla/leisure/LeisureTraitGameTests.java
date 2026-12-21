@@ -274,8 +274,8 @@ public final class LeisureTraitGameTests {
             helper.assertTrue("8.0".equals(argument(lines, "folkways.leisure.card.leisure")),
                 "restaurant card adds all active trait leisure effects: "
                     + argument(lines, "folkways.leisure.card.leisure"));
-            helper.assertTrue("0.0".equals(argument(lines, "folkways.venue.card.scenery")),
-                "restaurant card shows zero scenery: " + argument(lines, "folkways.venue.card.scenery"));
+            helper.assertTrue("0.0".equals(argument(lines, "folkways.card.scenery")),
+                "restaurant card shows zero scenery: " + argument(lines, "folkways.card.scenery"));
             helper.assertTrue(keys(lines).contains("folkways.venue.card.unreachable"),
                 "restaurant scenery traits report the unreachable road notice without a road: " + keys(lines));
             Map<String, TraitLineView> traits = traitLines(lines);

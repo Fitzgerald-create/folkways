@@ -1402,7 +1402,6 @@
   "folkways.venue.card.unloaded": "尚未載入世界證據",
   "folkways.venue.card.evidence": "%s：%s/%s",
   "folkways.venue.card.evidence_required": "%s：%s/%s（必需）",
-  "folkways.venue.card.scenery": "局部風景值 %s/100",
   "folkways.venue.card.trait": "%s：%s",
   "folkways.venue.card.trait_active": "已解鎖",
   "folkways.venue.card.trait_unlocked": "已解鎖（未計入）",

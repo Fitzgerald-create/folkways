@@ -277,9 +277,9 @@ public final class LeisureFamilyGameTests {
             assertClose(helper, 5.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE,
                 level.dimension(), FacilityScenerySources.anchor(zooCells)),
                 "a zoo with no road still adds its local leisure value");
-            helper.assertTrue("0.0".equals(argument(zooLines, "folkways.venue.card.scenery")),
+            helper.assertTrue("0.0".equals(argument(zooLines, "folkways.card.scenery")),
                 "the zoo card shows zero scenery without a road: "
-                    + argument(zooLines, "folkways.venue.card.scenery"));
+                    + argument(zooLines, "folkways.card.scenery"));
             helper.assertTrue("5.0".equals(argument(zooLines, "folkways.leisure.card.leisure")),
                 "the zoo card shows its local leisure without a road: "
                     + argument(zooLines, "folkways.leisure.card.leisure"));
@@ -309,9 +309,9 @@ public final class LeisureFamilyGameTests {
             FacilityMetricValue zooRoadLocal = FacilityMetricField.local(FacilityMetric.SCENERY, level.dimension(),
                 FacilityScenerySources.anchor(zooCells));
             assertClose(helper, 4.0D, zooRoadLocal.display(), "the reached zoo local scenery display");
-            helper.assertTrue("4.0".equals(argument(roadZooLines, "folkways.venue.card.scenery")),
+            helper.assertTrue("4.0".equals(argument(roadZooLines, "folkways.card.scenery")),
                 "the reached zoo card shows its local scenery: "
-                    + argument(roadZooLines, "folkways.venue.card.scenery"));
+                    + argument(roadZooLines, "folkways.card.scenery"));
             helper.assertTrue(!keys(roadZooLines).contains("folkways.venue.card.unreachable"),
                 "the reached zoo no longer reports an unreachable road: " + keys(roadZooLines));
             FacilityDetail zooRoadDetail = detailOf(colony, level, zoo.id(), LeisureContent.ZOO);
@@ -363,9 +363,9 @@ public final class LeisureFamilyGameTests {
             FacilityMetricValue dryAquariumLocal = FacilityMetricField.local(FacilityMetric.SCENERY,
                 level.dimension(), FacilityScenerySources.anchor(aquariumCells));
             assertClose(helper, 0.0D, dryAquariumLocal.display(), "an unreached aquarium adds no scenery");
-            helper.assertTrue("0.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
+            helper.assertTrue("0.0".equals(argument(aquariumLines, "folkways.card.scenery")),
                 "the aquarium card shows zero scenery without a road: "
-                    + argument(aquariumLines, "folkways.venue.card.scenery"));
+                    + argument(aquariumLines, "folkways.card.scenery"));
             BlockPos aquariumRoad = aquariumOrigin.offset(2, 0, 0);
             level.setBlockAndUpdate(aquariumRoad.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(aquariumRoad, Blocks.AIR.defaultBlockState());
@@ -384,9 +384,9 @@ public final class LeisureFamilyGameTests {
             FacilityMetricValue aquariumLocal = FacilityMetricField.local(FacilityMetric.SCENERY,
                 level.dimension(), FacilityScenerySources.anchor(aquariumCells));
             assertClose(helper, 2.0D, aquariumLocal.display(), "the aquarium local scenery display");
-            helper.assertTrue("2.0".equals(argument(aquariumLines, "folkways.venue.card.scenery")),
+            helper.assertTrue("2.0".equals(argument(aquariumLines, "folkways.card.scenery")),
                 "the aquarium card shows its local scenery: "
-                    + argument(aquariumLines, "folkways.venue.card.scenery"));
+                    + argument(aquariumLines, "folkways.card.scenery"));
             helper.assertTrue(
                 FacilityMetricField.region(FacilityMetric.SCENERY, level.dimension()).contributions().size() == 2,
                 "the SCENERY regional index counts both reached leisure facilities once");
@@ -828,9 +828,9 @@ public final class LeisureFamilyGameTests {
             helper.assertTrue("8.0".equals(argument(lines, "folkways.leisure.card.leisure")),
                 "the restaurant leisure counts its furniture above the zone layer: "
                     + argument(lines, "folkways.leisure.card.leisure"));
-            helper.assertTrue("0.0".equals(argument(lines, "folkways.venue.card.scenery")),
+            helper.assertTrue("0.0".equals(argument(lines, "folkways.card.scenery")),
                 "a leisure-only restaurant shows zero scenery: "
-                    + argument(lines, "folkways.venue.card.scenery"));
+                    + argument(lines, "folkways.card.scenery"));
             helper.assertTrue(keys(lines).contains("folkways.venue.card.unreachable"),
                 "a restaurant's active scenery traits report unreachable roads without a road: "
                     + keys(lines));
@@ -883,9 +883,9 @@ public final class LeisureFamilyGameTests {
             helper.assertTrue("8.0".equals(argument(restaurantLines, "folkways.leisure.card.leisure")),
                 "the restaurant card shows its local leisure including active traits: "
                     + argument(restaurantLines, "folkways.leisure.card.leisure"));
-            helper.assertTrue("0.0".equals(argument(restaurantLines, "folkways.venue.card.scenery")),
+            helper.assertTrue("0.0".equals(argument(restaurantLines, "folkways.card.scenery")),
                 "the restaurant card shows zero scenery: "
-                    + argument(restaurantLines, "folkways.venue.card.scenery"));
+                    + argument(restaurantLines, "folkways.card.scenery"));
             helper.assertTrue(restaurantKeys.contains("folkways.venue.card.unreachable"),
                 "the restaurant's active scenery traits report unreachable roads without a road: "
                     + restaurantKeys);
@@ -1050,9 +1050,9 @@ public final class LeisureFamilyGameTests {
             assertClose(helper, 8.0D, FacilityMetricField.source(FacilityMetric.LEISURE, sourceId)
                 .orElseThrow().score(FacilityMetric.LEISURE),
                 "the restaurant leisure value is unchanged by the road");
-            helper.assertTrue("4.0".equals(argument(reached, "folkways.venue.card.scenery")),
+            helper.assertTrue("4.0".equals(argument(reached, "folkways.card.scenery")),
                 "the reached restaurant card shows its local scenery: "
-                    + argument(reached, "folkways.venue.card.scenery"));
+                    + argument(reached, "folkways.card.scenery"));
             helper.assertTrue(!keys(reached).contains("folkways.venue.card.unreachable"),
                 "the reached restaurant no longer reports unreachable: " + keys(reached));
             helper.assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).size() == 1

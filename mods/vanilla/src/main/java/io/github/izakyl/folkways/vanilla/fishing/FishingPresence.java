@@ -8,6 +8,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
 import io.github.izakyl.folkways.core.plan.api.Grown;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.Fronts;
 import io.github.izakyl.folkways.core.front.api.PastDay;
@@ -77,9 +78,22 @@ final class FishingPresence implements HoldingKind {
     @Override
     public List<Line> panelLines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(FishingContent.FISHERY))
-            .map(zone -> FacilityPanel.keep(lines(held, view), key ->
-                FacilityPanel.cardKey("folkways.fish", key) || FacilityPanel.processingKey(key)))
+            .map(zone -> {
+                List<Line> kept = new ArrayList<>(FacilityPanel.keep(lines(held, view), key ->
+                    FacilityPanel.cardKey("folkways.fish", key) || FacilityPanel.processingKey(key)));
+                // Exactly one scenery line: this fishery's own value; the surrounding and regional readings stay
+                // in its hover and in the detail shell.
+                kept.add(styles.scenery(view.level(), zone));
+                return List.copyOf(kept);
+            })
             .orElseGet(List::of);
+    }
+
+    @Override
+    public FacilityDetail detail(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(FishingContent.FISHERY))
+            .map(zone -> styles.sceneryDetail(view.level(), zone))
+            .orElse(FacilityDetail.EMPTY);
     }
 
     public void tick(MinecraftServer server) {

@@ -1,49 +1,43 @@
 package io.github.izakyl.folkways.vanilla.output;
 
-import io.github.izakyl.folkways.core.building.api.BuildingEffect;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectLedger;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
+import io.github.izakyl.folkways.core.front.api.FacilitySceneryLine;
 import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilitySceneryValue;
 import java.util.ArrayList;
-import net.minecraft.resources.ResourceLocation;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 
 /**
- * Shared end-of-card summary for the five facility cards: the beauty scenery breakdown and the clamped facility-side
- * effect totals with the ceilings currently in force. It reads the same evaluation and {@link FacilityEffects}
- * settings the gameplay uses, so the card, tests and debug queries show one set of numbers.
+ * Shared end-of-card summary for the five facility cards: the facility's own scenery value with the sources it is
+ * made of, and the clamped facility-side effect totals with the ceilings currently in force. It reads the same
+ * evaluation and {@link FacilityEffects} settings the gameplay uses, so the card, the panel, the detail and the
+ * unified SCENERY publish show one set of numbers.
  */
 public final class FacilityCardSummary {
 
     private FacilityCardSummary() {
     }
 
-    /** Appends the scenery breakdown and facility effect totals to a card's lines. */
+    /** Appends the own scenery value with its source breakdown and the facility effect totals to a card's lines. */
     public static void append(List<Line> lines, BuildingProfile profile, BuildingEvaluation evaluation) {
-        List<Component> sources = new ArrayList<>();
-        boolean keyed = hasSceneryKey(evaluation);
-        for (String id : evaluation.activeBeauty()) {
-            BuildingEvaluation.EntryResult entry = evaluation.entry(id).orElse(null);
-            if (entry == null || entry.status() != BuildingEvaluation.EntryStatus.ACTIVE) {
-                continue;
-            }
-            double points = keyed ? keyedScenery(evaluation, id) : entry.scenery();
-            sources.add(Component.translatable("folkways.card.scenery_source", label(profile, id),
-                formatPoints(points, true)));
-        }
-        lines.add(Line.text(Component.translatable("folkways.card.scenery",
-            formatPoints(FacilityScenerySources.ownScenery(evaluation), false))));
-        if (!sources.isEmpty()) {
-            lines.add(Line.text(Component.translatable("folkways.card.scenery_sources", join(sources))));
-        }
+        FacilitySceneryValue.Reading own = FacilitySceneryValue.of(evaluation);
+        lines.add(Line.text(Component.translatable(FacilitySceneryLine.KEY,
+            FacilitySceneryLine.own(Optional.of(own.total())))));
+        lines.add(Line.text(Component.translatable(FacilitySceneryLine.SOURCES_KEY,
+            FacilitySceneryLine.sources(sourceRows(profile, own)))));
 
         FacilityEffectLedger ledger = FacilityEffects.atFacility(evaluation);
         Component effects = Component.translatable("folkways.card.effects",
@@ -58,24 +52,52 @@ public final class FacilityCardSummary {
         lines.add(Line.text(effects));
     }
 
-    private static boolean hasSceneryKey(BuildingEvaluation evaluation) {
-        for (BuildingEvaluation.Contribution contribution : evaluation.contributions()) {
-            if (FacilityEffectKeys.SCENERY.equals(contribution.effect().stat())) {
-                return true;
-            }
-        }
-        return false;
+    /**
+     * The one compact scenery line a facility panel shows: this facility's own scenery value, with the hover that
+     * names its sources and the surrounding and regional 0-100 readings. The own value is the same one the unified
+     * SCENERY publish registers.
+     */
+    public static Line sceneryLine(BuildingProfile profile, BuildingEvaluation evaluation, ServerLevel level,
+            Collection<BlockPos> cells) {
+        FacilitySceneryValue.Reading own = FacilitySceneryValue.of(evaluation);
+        BlockPos anchor = cells == null || cells.isEmpty() ? null : FacilityScenerySources.anchor(cells);
+        return FacilitySceneryLine.line(FacilitySceneryLine.reading(Optional.of(own.total()),
+            sourceRows(profile, own), level, anchor));
     }
 
-    private static double keyedScenery(BuildingEvaluation evaluation, String sourceId) {
-        double total = 0.0D;
-        for (BuildingEvaluation.Contribution contribution : evaluation.contributions()) {
-            if (sourceId.equals(contribution.sourceId()) && FacilityEffectKeys.SCENERY.equals(contribution.effect().stat())
-                    && contribution.effect().operation() == BuildingEffect.Operation.ADD) {
-                total += contribution.effect().value();
-            }
+    /** The panel scenery line of a facility whose own scenery value cannot be read at all. */
+    public static Line unreadableSceneryLine() {
+        return FacilitySceneryLine.line(FacilitySceneryLine.Reading.unknown());
+    }
+
+    /** What one production facility adds to the unified detail shell: its own scenery value and its sources. */
+    public static FacilityDetail sceneryDetail(BuildingProfile profile, BuildingEvaluation evaluation) {
+        FacilitySceneryValue.Reading own = FacilitySceneryValue.of(evaluation);
+        return new FacilityDetail(Optional.of(own.total()), scenerySourceLines(profile, own),
+            Optional.empty(), List.of(), List.of());
+    }
+
+    /** What a production facility adds to the detail shell when its own scenery value cannot be read. */
+    public static FacilityDetail unreadableSceneryDetail() {
+        return new FacilityDetail(Optional.empty(), List.of(), Optional.empty(), List.of(), List.of());
+    }
+
+    /** One row per source of a facility's own scenery value; the rows add up to its total. */
+    public static List<Component> sourceRows(BuildingProfile profile, FacilitySceneryValue.Reading own) {
+        List<Component> rows = new ArrayList<>();
+        for (FacilitySceneryValue.Source source : own.sources()) {
+            rows.add(FacilitySceneryLine.source(label(profile, source.id()), source.points()));
         }
-        return total;
+        return List.copyOf(rows);
+    }
+
+    /** The source breakdown of one facility's own scenery value as detail lines. */
+    public static List<Line> scenerySourceLines(BuildingProfile profile, FacilitySceneryValue.Reading own) {
+        List<Line> lines = new ArrayList<>();
+        for (Component row : sourceRows(profile, own)) {
+            lines.add(Line.text(row));
+        }
+        return List.copyOf(lines);
     }
 
     private static Component value(FacilityEffectLedger ledger, ResourceLocation key, boolean percent) {
@@ -83,8 +105,8 @@ public final class FacilityCardSummary {
         double applied = held == null ? 0.0D : held.applied();
         double cap = ledger.settings().capFor(FacilityEffectKeys.require(key));
         Component value = Component.translatable("folkways.card.effect_value",
-            Component.literal(percent ? formatPercent(applied) : formatPoints(applied, false)),
-            Component.literal(percent ? formatPercent(cap) : formatPoints(cap, false)));
+            Component.literal(percent ? formatPercent(applied) : formatPoints(applied)),
+            Component.literal(percent ? formatPercent(cap) : formatPoints(cap)));
         if (held != null && held.capped()) {
             return Component.translatable("folkways.card.effect_capped", value);
         }
@@ -135,21 +157,9 @@ public final class FacilityCardSummary {
         return (percent > 0.0D ? "+" : "") + number + "%";
     }
 
-    private static String formatPoints(double value, boolean signed) {
-        String number = Math.abs(value - Math.rint(value)) < 1.0E-9D
+    private static String formatPoints(double value) {
+        return Math.abs(value - Math.rint(value)) < 1.0E-9D
             ? Long.toString(Math.round(value))
             : String.format(Locale.ROOT, "%.2f", value);
-        return signed && value > 0.0D ? "+" + number : number;
-    }
-
-    private static Component join(List<Component> parts) {
-        MutableComponent joined = Component.empty();
-        for (int i = 0; i < parts.size(); i++) {
-            if (i > 0) {
-                joined.append(", ");
-            }
-            joined.append(parts.get(i));
-        }
-        return joined;
     }
 }

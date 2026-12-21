@@ -15,6 +15,7 @@ import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.item.api.Goods;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.FrontView;
 import io.github.izakyl.folkways.core.front.api.Fronts;
@@ -124,9 +125,23 @@ public final class FarmPresence implements HoldingKind {
     @Override
     public List<Line> panelLines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
-            .map(zone -> FacilityPanel.keep(styles.lines(view.level(), zone, plans, this::linkedMetrics),
-                key -> FacilityPanel.cardKey("folkways.farm", key)))
+            .map(zone -> {
+                List<Line> lines = new ArrayList<>(FacilityPanel.keep(
+                    styles.lines(view.level(), zone, plans, this::linkedMetrics),
+                    key -> FacilityPanel.cardKey("folkways.farm", key)));
+                // Exactly one scenery line: this farm's own value; the surrounding and regional readings stay in
+                // its hover and in the detail shell.
+                lines.add(styles.scenery(view.level(), zone, plans, this::linkedMetrics));
+                return List.copyOf(lines);
+            })
             .orElseGet(List::of);
+    }
+
+    @Override
+    public FacilityDetail detail(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
+            .map(zone -> styles.sceneryDetail(view.level(), zone, plans, this::linkedMetrics))
+            .orElse(FacilityDetail.EMPTY);
     }
 
     @Override

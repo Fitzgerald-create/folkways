@@ -19,7 +19,9 @@ import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
+import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
@@ -335,6 +337,46 @@ final class PastureStyles {
         }
         Reading reading = read(level, zone, profile, grade(level, zone), MECHANISMS, facts, neighborhood);
         return PastureCardLines.lines(profile, reading.evaluation(), reading.metrics().self(), reading.grade());
+    }
+
+    /**
+     * The one compact scenery line this facility's panel shows: its own scenery value, the same one the unified
+     * SCENERY publish registers, with the hover that names its sources and the surrounding and regional 0-100
+     * readings. A value that cannot be read at all shows the dash rather than a false zero.
+     */
+    Line scenery(ServerLevel level, ZoneView zone, Facts facts, Neighborhood neighborhood) {
+        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
+        BuildingEvaluation evaluation = sceneryEvaluation(level, zone, profile, facts, neighborhood);
+        return evaluation == null
+            ? FacilityCardSummary.unreadableSceneryLine()
+            : FacilityCardSummary.sceneryLine(profile, evaluation, level, zone.cells());
+    }
+
+    /** What this facility adds to the unified detail shell: its own scenery value and the sources it is made of. */
+    FacilityDetail sceneryDetail(ServerLevel level, ZoneView zone, Facts facts, Neighborhood neighborhood) {
+        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
+        BuildingEvaluation evaluation = sceneryEvaluation(level, zone, profile, facts, neighborhood);
+        return evaluation == null
+            ? FacilityCardSummary.unreadableSceneryDetail()
+            : FacilityCardSummary.sceneryDetail(profile, evaluation);
+    }
+
+    /** The evaluation the panel and the detail read, or null when this pasture's scenery cannot be read at all. */
+    private BuildingEvaluation sceneryEvaluation(ServerLevel level, ZoneView zone, BuildingProfile profile,
+            Facts facts, Neighborhood neighborhood) {
+        if (profile == null || zone.cells().isEmpty() || zone.cells().stream().noneMatch(level::isLoaded)) {
+            return null;
+        }
+        ZoneStyle state = styles.get(zone.id());
+        if (state != null && state.published != null && state.latestMetrics != null
+                && state.dimension.equals(level.dimension())) {
+            return state.published;
+        }
+        try {
+            return read(level, zone, profile, grade(level, zone), MECHANISMS, facts, neighborhood).evaluation();
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     static Reading read(ServerLevel level, ZoneView zone, int grade, Collection<String> mechanisms) {

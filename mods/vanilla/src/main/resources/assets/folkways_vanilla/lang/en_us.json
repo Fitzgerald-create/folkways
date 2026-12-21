@@ -1402,7 +1402,6 @@
   "folkways.venue.card.unloaded": "World evidence not loaded yet",
   "folkways.venue.card.evidence": "%s: %s/%s",
   "folkways.venue.card.evidence_required": "%s: %s/%s (required)",
-  "folkways.venue.card.scenery": "Local scenery %s/100",
   "folkways.venue.card.trait": "%s: %s",
   "folkways.venue.card.trait_active": "unlocked",
   "folkways.venue.card.trait_unlocked": "unlocked (not counted)",

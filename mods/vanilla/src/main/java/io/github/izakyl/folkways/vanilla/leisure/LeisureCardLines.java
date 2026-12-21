@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.vanilla.leisure;
 
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.front.api.FacilitySceneryLine;
 import io.github.izakyl.folkways.core.leisure.api.LeisureEvaluation;
 import io.github.izakyl.folkways.core.leisure.api.LeisureFamily;
 import io.github.izakyl.folkways.core.trait.api.TraitRequirement;
@@ -15,10 +16,10 @@ import net.minecraft.network.chat.MutableComponent;
 /**
  * The leisure facility card data: family, recognized state, each evidence count against its data-pack threshold,
  * every trait level (unlocked or locked) with its condition/current/target/missing hover data, the local leisure
- * value, the local scenery value and a generic road-access notice. Leisure and scenery are separate metrics and
- * never add to each other; a facility may show both. The "unreachable" line is not a scenery-family special case:
- * it appears only when the facility contributes to SCENERY but has no road access, so that its scenery contributes
- * nothing.
+ * value, the one compact scenery line of this venue's own value and a generic road-access notice. Leisure and
+ * scenery are separate metrics and never add to each other; a facility may show both. The "unreachable" line is
+ * not a scenery-family special case: it appears only when the facility would contribute to SCENERY but has no road
+ * access, so that its scenery contributes nothing.
  */
 final class LeisureCardLines {
 
@@ -26,7 +27,7 @@ final class LeisureCardLines {
     }
 
     static List<Line> lines(LeisureFamily family, LeisureEvaluation evaluation, double localLeisure,
-            double localScenery, double roadShare) {
+            FacilitySceneryLine.Reading scenery, double roadShare) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.text(Component.translatable(family.name())));
         lines.addAll(exhibits(evaluation));
@@ -35,8 +36,7 @@ final class LeisureCardLines {
         }
         lines.add(Line.text(Component.translatable("folkways.leisure.card.leisure",
             String.format(Locale.ROOT, "%.1f", localLeisure))));
-        lines.add(Line.text(Component.translatable("folkways.venue.card.scenery",
-            String.format(Locale.ROOT, "%.1f", localScenery))));
+        lines.add(FacilitySceneryLine.line(scenery));
         if (evaluation.ownScenery() > 0.0D && roadShare <= 0.0D) {
             lines.add(Line.text(Component.translatable("folkways.venue.card.unreachable")));
         }
@@ -64,7 +64,8 @@ final class LeisureCardLines {
 
     static List<Line> unloaded(LeisureFamily family) {
         return List.of(Line.text(Component.translatable(family.name())),
-            Line.text(Component.translatable("folkways.venue.card.unloaded")));
+            Line.text(Component.translatable("folkways.venue.card.unloaded")),
+            FacilitySceneryLine.line(FacilitySceneryLine.Reading.unknown()));
     }
 
     private static Component traitLabel(TraitStatus status) {

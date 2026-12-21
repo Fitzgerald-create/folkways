@@ -16,6 +16,7 @@ import io.github.izakyl.folkways.core.colony.api.Sweep;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
 import io.github.izakyl.folkways.core.front.api.FrontView;
 import io.github.izakyl.folkways.core.front.api.Fronts;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.PastDay;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
@@ -539,16 +540,29 @@ public final class ForestryPresence implements HoldingKind {
     @Override
     public List<Line> panelLines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(ForestryContent.FORESTRY))
-            .map(zone -> FacilityPanel.keep(lines(held, view), key ->
-                FacilityPanel.cardKey("folkways.forestry", key,
-                    "folkways.forestry.card.why_harvest",
-                    "folkways.forestry.card.why_replant",
-                    "folkways.forestry.card.plan",
-                    "folkways.forestry.card.renew_on",
-                    "folkways.forestry.card.renew_off")
-                    || key.equals("folkways.forestry.card.no_forester")
-                    || key.equals("folkways.forestry.card.migrated_zone")))
+            .map(zone -> {
+                List<Line> kept = new ArrayList<>(FacilityPanel.keep(lines(held, view), key ->
+                    FacilityPanel.cardKey("folkways.forestry", key,
+                        "folkways.forestry.card.why_harvest",
+                        "folkways.forestry.card.why_replant",
+                        "folkways.forestry.card.plan",
+                        "folkways.forestry.card.renew_on",
+                        "folkways.forestry.card.renew_off")
+                        || key.equals("folkways.forestry.card.no_forester")
+                        || key.equals("folkways.forestry.card.migrated_zone")));
+                // Exactly one scenery line: this forest's own value; the surrounding and regional readings stay in
+                // its hover and in the detail shell.
+                kept.add(styles.scenery(view.level(), zone));
+                return List.copyOf(kept);
+            })
             .orElseGet(List::of);
+    }
+
+    @Override
+    public FacilityDetail detail(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(ForestryContent.FORESTRY))
+            .map(zone -> styles.sceneryDetail(view.level(), zone))
+            .orElse(FacilityDetail.EMPTY);
     }
 
     private static Component speciesName(ResourceLocation species) {

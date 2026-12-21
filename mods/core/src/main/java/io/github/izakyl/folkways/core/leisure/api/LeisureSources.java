@@ -44,8 +44,18 @@ public final class LeisureSources {
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(evaluation, "evaluation");
         double leisure = evaluation.score(FacilityMetric.LEISURE);
-        double scenery = evaluation.ownScenery() * share(sceneryShare);
+        double scenery = ownScenery(evaluation, sceneryShare);
         return publishScores(family.id(), family.tags(), venue, dimension, anchor, leisure, scenery);
+    }
+
+    /**
+     * The own scenery value one leisure facility publishes on the unified SCENERY metric: its own value scaled by
+     * the road-access share and clamped exactly the way the publish path clamps it. Panels, details and the publish
+     * read this one formula, so the value a venue shows is the value it contributes.
+     */
+    public static double ownScenery(LeisureEvaluation evaluation, double sceneryShare) {
+        Objects.requireNonNull(evaluation, "evaluation");
+        return FacilityScenerySources.ownScenery(evaluation.ownScenery() * share(sceneryShare));
     }
 
     /**

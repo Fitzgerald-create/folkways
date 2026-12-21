@@ -15,6 +15,7 @@ import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemory;
 import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryEvent;
 import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryKind;
 import io.github.izakyl.folkways.core.facility.api.memory.FacilityMemoryTone;
+import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
@@ -291,12 +292,24 @@ public final class MinePresence implements HoldingKind {
 
     @Override
     public List<Line> panelLines(Held held, ColonyView view) {
-        return held.zone().filter(zone -> zone.delegation().equals(MineContent.ID)).map(zone ->
-            FacilityPanel.keep(lines(held, view), key ->
+        return held.zone().filter(zone -> zone.delegation().equals(MineContent.ID)).map(zone -> {
+            List<Line> kept = new ArrayList<>(FacilityPanel.keep(lines(held, view), key ->
                 FacilityPanel.cardKey("folkways.mine", key)
                     || key.startsWith("folkways.mine.card.status.")
-                    || FacilityPanel.processingKey(key)))
+                    || FacilityPanel.processingKey(key)));
+            // Exactly one scenery line: this mine's own value; the surrounding and regional readings stay in its
+            // hover and in the detail shell.
+            kept.add(styles.scenery(view.level(), zone));
+            return List.copyOf(kept);
+        })
             .orElseGet(List::of);
+    }
+
+    @Override
+    public FacilityDetail detail(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(MineContent.ID))
+            .map(zone -> styles.sceneryDetail(view.level(), zone))
+            .orElse(FacilityDetail.EMPTY);
     }
 
     private static Component statusLine(Summary summary) {
