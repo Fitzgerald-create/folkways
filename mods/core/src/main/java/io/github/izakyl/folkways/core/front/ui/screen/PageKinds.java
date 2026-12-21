@@ -19,6 +19,8 @@ public final class PageKinds {
         page("colony_settings", "writable_book", "colony_panel", BookSection.MANAGEMENT);
     public static final BookPage CITIZENS =
         page("residents", "player_head", "residents", BookSection.RESIDENTS);
+    public static final BookPage SCHEDULE =
+        page("schedule", "clock", "colony_panel", BookSection.RESIDENTS);
     public static final BookPage BLUEPRINTS = page("blueprints", "map", "colony_panel", BookSection.CONSTRUCTION);
     public static final BookPage CONSTRUCTION =
         page("construction", "scaffolding", "colony_panel", BookSection.CONSTRUCTION);
@@ -30,7 +32,7 @@ public final class PageKinds {
     /** The book's pages, section by section, then its tools at the foot. */
     private static final List<BookPage> ALL = List.of(
         OVERVIEW, MEMBERS, COLONY_SETTINGS,
-        CITIZENS,
+        CITIZENS, SCHEDULE,
         BLUEPRINTS, CONSTRUCTION,
         FACILITIES, METRICS,
         LESSONS, SETTINGS);
@@ -93,6 +95,7 @@ public final class PageKinds {
         event.page(MEMBERS.id(), MembersPage::new);
         event.page(COLONY_SETTINGS.id(), ColonySettingsPage::of);
         event.page(CITIZENS.id(), () -> Sectioned.flowing(new ResidentsPage(), ColonyPanel.Page.RESIDENTS));
+        event.page(SCHEDULE.id(), SchedulePage::new);
         event.page(BLUEPRINTS.id(), BlueprintsPage::new);
         event.page(CONSTRUCTION.id(), ConstructionPage::of);
         event.page(FACILITIES.id(), () -> new Sectioned(new FacilitiesPage(), ColonyPanel.Page.FACILITIES));
