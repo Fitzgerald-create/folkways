@@ -81,7 +81,7 @@ public final class FacilityMetricMoodGameTests {
     }
 
     private static int stepMood(Mood mood, long now, int scenery, int leisureVenue) {
-        return mood.step(now, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, scenery, leisureVenue, 0);
+        return mood.step(now, 20, Rest.RESTED, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, scenery, leisureVenue, 0);
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
@@ -107,7 +107,7 @@ public final class FacilityMetricMoodGameTests {
             Mood called = new Mood();
             for (int i = 0; i < 60; i++) {
                 long now = 1000L + i * 20L;
-                plain.step(now, 20, 1000, 0, 0.0D, false);
+                plain.step(now, 20, Rest.RESTED, 0, 0.0D, false);
                 stepMood(called, now, FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY),
                     FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE));
             }
@@ -182,7 +182,7 @@ public final class FacilityMetricMoodGameTests {
 
             Mood mood = new Mood();
             long t = 5000L;
-            mood.step(t, 20, 1000, 0, 0.0D, false);
+            mood.step(t, 20, Rest.RESTED, 0, 0.0D, false);
             for (int i = 1; i <= 120; i++) {
                 stepMood(mood, t + i * 20L,
                     FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0);
@@ -203,7 +203,7 @@ public final class FacilityMetricMoodGameTests {
                 "resident effects panel line names the scenery mood source");
 
             Mood plain = new Mood();
-            plain.step(t, 20, 1000, 0, 0.0D, false);
+            plain.step(t, 20, Rest.RESTED, 0, 0.0D, false);
             for (int i = 1; i <= 120; i++) {
                 stepMood(plain, t + i * 20L, 0, 0);
             }
@@ -258,7 +258,7 @@ public final class FacilityMetricMoodGameTests {
 
             Mood mood = new Mood();
             long t = 5000L;
-            mood.step(t, 20, 1000, 0, 0.0D, false);
+            mood.step(t, 20, Rest.RESTED, 0, 0.0D, false);
             for (int i = 1; i <= 120; i++) {
                 stepMood(mood, t + i * 20L, 0,
                     FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE));
@@ -284,7 +284,7 @@ public final class FacilityMetricMoodGameTests {
                 "resident effects panel line names the leisure venue mood source: " + keys);
 
             Mood plain = new Mood();
-            plain.step(t, 20, 1000, 0, 0.0D, false);
+            plain.step(t, 20, Rest.RESTED, 0, 0.0D, false);
             for (int i = 1; i <= 120; i++) {
                 stepMood(plain, t + i * 20L, 0, 0);
             }
