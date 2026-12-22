@@ -125,9 +125,13 @@ final class DistrictData {
     record Maintenance(String name, String reason) {
     }
 
-    /** One unified subarea of a district: identity, metadata, ground columns and the surfaces it keeps. */
+    /**
+     * One unified subarea of a district: identity, metadata, ground columns, the surfaces it keeps, and the read-only
+     * current form told by the server beside its target state.
+     */
     record Subarea(String id, boolean explicit, ResourceLocation role, Optional<ResourceLocation> kind,
-            int area, Set<Long> cells, Set<SurfaceCell> surfaces) {
+            String kindLabel, int area, Set<Long> cells, Set<SurfaceCell> surfaces,
+            Optional<String> currentStyle, Optional<String> currentStyleLabel, boolean missingStructure) {
     }
 
     /** The least lot a kind that plans lots asks of its ground, and the street width it lays. */
@@ -317,8 +321,13 @@ final class DistrictData {
             String kindText = string(entry, "kind", "");
             Optional<ResourceLocation> subareaKind = Optional.ofNullable(kindText.isEmpty() ? null
                 : ResourceLocation.tryParse(kindText));
-            subareas.add(new Subarea(subareaId, explicit, role, subareaKind, integer(entry, "area", cells.size()),
-                cells, Set.copyOf(covers)));
+            String kindLabel = string(entry, "kind_label", "");
+            boolean missingStructure = entry.has("missing_structure")
+                && entry.get("missing_structure").isJsonPrimitive()
+                && entry.get("missing_structure").getAsBoolean();
+            subareas.add(new Subarea(subareaId, explicit, role, subareaKind, kindLabel,
+                integer(entry, "area", cells.size()), cells, Set.copyOf(covers),
+                text(entry, "current_style"), text(entry, "current_style_label"), missingStructure));
         }
         Optional<LotRule> lotRule = Optional.empty();
         if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {
@@ -460,6 +469,12 @@ final class DistrictData {
     static String string(JsonObject object, String key, String fallback) {
         JsonElement element = object.get(key);
         return element != null && element.isJsonPrimitive() ? element.getAsString() : fallback;
+    }
+
+    static Optional<String> text(JsonObject object, String key) {
+        JsonElement element = object.get(key);
+        return element != null && element.isJsonPrimitive() && !element.getAsString().isEmpty()
+            ? Optional.of(element.getAsString()) : Optional.empty();
     }
 
     static int integer(JsonObject object, String key, int fallback) {

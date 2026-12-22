@@ -21,12 +21,17 @@ final class DistrictStates {
             boolean current, boolean disabled, String reason) {
     }
 
-    /** The states of one explicit subarea: its area, whether it is under construction, its state and candidates. */
+    /**
+     * The states of one explicit subarea: its area, whether it is under construction, its target state, its read-only
+     * current form and the candidates.
+     */
     record Menu(boolean applied, String reason, String subarea, int area, boolean underConstruction,
-            Optional<String> state, List<Candidate> states) {
+            Optional<String> state, List<Candidate> states, Optional<String> currentStyle,
+            Optional<String> currentStyleLabel, boolean missingStructure) {
 
         static Menu refused(String reason) {
-            return new Menu(false, reason, "", 0, false, Optional.empty(), List.of());
+            return new Menu(false, reason, "", 0, false, Optional.empty(), List.of(),
+                Optional.empty(), Optional.empty(), false);
         }
     }
 
@@ -43,9 +48,13 @@ final class DistrictStates {
                 }
             });
         }
+        boolean missingStructure = reply.has("missing_structure")
+            && reply.get("missing_structure").isJsonPrimitive()
+            && reply.get("missing_structure").getAsBoolean();
         return new Menu(true, "", string(reply, "subarea", ""), integer(reply, "area", 0),
             reply.has("under_construction") && reply.get("under_construction").getAsBoolean(),
-            text(reply, "state"), List.copyOf(states));
+            text(reply, "state"), List.copyOf(states), text(reply, "current_style"),
+            text(reply, "current_style_label"), missingStructure);
     }
 
     private static Candidate candidate(JsonObject entry) {

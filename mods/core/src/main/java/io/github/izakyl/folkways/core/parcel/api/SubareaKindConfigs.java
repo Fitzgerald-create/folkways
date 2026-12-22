@@ -30,7 +30,7 @@ public final class SubareaKindConfigs {
         "label", "icon", "role", "settings", "area_rule", "rectangle_only", "build", "current_style");
     private static final Set<String> AREA_KEYS = Set.of("min_cells", "max_cells", "auto_split");
     private static final Set<String> BUILD_KEYS = Set.of("structure", "parameters");
-    private static final Set<String> STYLE_KEYS = Set.of("profile", "metrics");
+    private static final Set<String> STYLE_KEYS = Set.of("profile", "metrics", "style");
     private static final int MAX_SETTINGS = 16;
     private static final int MAX_PARAMETERS = 16;
     private static final int MAX_METRICS = 8;
@@ -243,6 +243,18 @@ public final class SubareaKindConfigs {
                 throw new IllegalArgumentException("a state reads at most " + MAX_METRICS + " metrics");
             }
         }
-        return new SubareaKindConfig.CurrentStyle(profile, metrics);
+        Optional<String> style = Optional.empty();
+        if (written.has("style") && !written.get("style").isJsonNull()) {
+            if (!written.get("style").isJsonPrimitive()
+                    || !written.get("style").getAsJsonPrimitive().isString()) {
+                throw new IllegalArgumentException(id + " current_style style is not a string");
+            }
+            String expected = written.get("style").getAsString();
+            if (expected.isBlank()) {
+                throw new IllegalArgumentException(id + " current_style style is blank");
+            }
+            style = Optional.of(expected);
+        }
+        return new SubareaKindConfig.CurrentStyle(profile, metrics, style);
     }
 }

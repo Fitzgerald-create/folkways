@@ -351,6 +351,9 @@ final class DistrictDesk {
         reply.addProperty("area", Subareas.area(subarea));
         reply.addProperty("under_construction", building);
         subarea.kind().ifPresent(kind -> reply.addProperty("state", kind.toString()));
+        subarea.kind().flatMap(SubareaKindConfigs::of)
+            .ifPresent(config -> reply.addProperty("kind_label", config.label()));
+        addForm(reply, SubareaStyles.read(level, district, subarea));
         JsonArray states = new JsonArray();
         for (SubareaKindConfig state : SubareaStates.candidates(district)) {
             JsonObject entry = new JsonObject();
@@ -564,6 +567,9 @@ final class DistrictDesk {
                     entry.addProperty("area", Subareas.area(subarea));
                     entry.addProperty("role", subarea.role().toString());
                     subarea.kind().ifPresent(kind -> entry.addProperty("kind", kind.toString()));
+                    subarea.kind().flatMap(SubareaKindConfigs::of)
+                        .ifPresent(config -> entry.addProperty("kind_label", config.label()));
+                    addForm(entry, SubareaStyles.read(player.serverLevel(), district, subarea));
                     Set<Cell> columns = new TreeSet<>();
                     JsonArray subareaSurfaces = new JsonArray();
                     JsonArray blocks = new JsonArray();
@@ -721,6 +727,13 @@ final class DistrictDesk {
             }
         }
         return false;
+    }
+
+    /** Writes a subarea's read-only current form into a reply entry. */
+    private static void addForm(JsonObject entry, SubareaStyles.Reading form) {
+        form.style().ifPresent(style -> entry.addProperty("current_style", style));
+        form.label().ifPresent(label -> entry.addProperty("current_style_label", label));
+        entry.addProperty("missing_structure", form.missingStructure());
     }
 
     private static JsonArray packed(Set<Cell> cells) {

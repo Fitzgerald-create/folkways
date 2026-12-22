@@ -87,14 +87,23 @@ public record SubareaKindConfig(ResourceLocation id, Optional<ResourceLocation> 
         }
     }
 
-    /** Where a subarea's current form is read from: a building profile and the metrics it is judged by. */
-    public record CurrentStyle(Optional<ResourceLocation> profile, List<String> metrics) {
+    /**
+     * Where a subarea's current form is read from: a building profile, the metrics it is judged by, and, for a state
+     * that builds a structure, the style that means the structure stands (for example {@code greenhouse} for a shed).
+     */
+    public record CurrentStyle(Optional<ResourceLocation> profile, List<String> metrics, Optional<String> style) {
 
-        public static final CurrentStyle NONE = new CurrentStyle(Optional.empty(), List.of());
+        public static final CurrentStyle NONE = new CurrentStyle(Optional.empty(), List.of(), Optional.empty());
 
         public CurrentStyle {
             profile = profile == null ? Optional.empty() : profile;
             metrics = metrics == null ? List.of() : List.copyOf(metrics);
+            style = style == null ? Optional.empty() : style;
+        }
+
+        /** A reading with no expected style of its own. */
+        public CurrentStyle(Optional<ResourceLocation> profile, List<String> metrics) {
+            this(profile, metrics, Optional.empty());
         }
     }
 }

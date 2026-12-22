@@ -43,7 +43,8 @@ public final class SubareaKindConfigsTest {
           },
           "current_style": {
             "profile": "folkways_test:farm",
-            "metrics": ["canopy_ratio", "crop_cells"]
+            "metrics": ["canopy_ratio", "crop_cells"],
+            "style": "greenhouse"
           }
         }
         """;
@@ -142,6 +143,7 @@ public final class SubareaKindConfigsTest {
         SubareaKindConfig.CurrentStyle style = config.currentStyle();
         assertEquals(Optional.of(id("folkways_test", "farm")), style.profile());
         assertEquals(List.of("canopy_ratio", "crop_cells"), style.metrics());
+        assertEquals(Optional.of("greenhouse"), style.style());
     }
 
     @Test
@@ -162,6 +164,7 @@ public final class SubareaKindConfigsTest {
         assertFalse("a state without rectangle_only takes any shape", config.rectangleOnly());
         assertTrue(config.build().isEmpty());
         assertEquals(SubareaKindConfig.CurrentStyle.NONE, config.currentStyle());
+        assertTrue(config.currentStyle().style().isEmpty());
     }
 
     @Test
@@ -194,6 +197,27 @@ public final class SubareaKindConfigsTest {
         assertTrue(diagnostics.stream().anyMatch(item -> item.message().contains("'label'")));
         assertTrue(diagnostics.stream().anyMatch(item -> item.message().contains("names neither")));
         assertTrue(diagnostics.stream().anyMatch(item -> item.source().endsWith("unknown_key.json")));
+    }
+
+    @Test
+    public void currentStyleRejectsABlankOrNonStringExpectedStyle() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("folkways_test:folkways/subarea_kind/blank_style.json", """
+            {"parent_facility": "folkways_test:facility", "label": "folkways.subarea.test.blank",
+             "current_style": {"profile": "folkways_test:farm", "style": "  "}}
+            """);
+        files.put("folkways_test:folkways/subarea_kind/number_style.json", """
+            {"parent_facility": "folkways_test:facility", "label": "folkways.subarea.test.number",
+             "current_style": {"profile": "folkways_test:farm", "style": 5}}
+            """);
+        SubareaKindConfigs.reload(manager(files));
+
+        assertTrue(SubareaKindConfigs.all().isEmpty());
+        List<SubareaKindConfigs.Diagnostic> diagnostics = SubareaKindConfigs.diagnostics();
+        assertEquals(2, diagnostics.size());
+        assertTrue(diagnostics.stream().allMatch(item -> item.code().equals("invalid_state")));
+        assertTrue(diagnostics.stream().anyMatch(item -> item.message().contains("style is blank")));
+        assertTrue(diagnostics.stream().anyMatch(item -> item.message().contains("style is not a string")));
     }
 
     @Test

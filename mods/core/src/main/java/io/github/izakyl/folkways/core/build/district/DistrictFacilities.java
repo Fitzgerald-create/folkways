@@ -21,6 +21,8 @@ import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.List;
@@ -318,7 +320,9 @@ public final class DistrictFacilities {
         public List<Line> lines(ServerLevel level, Map<String, Value> readings) {
             List<Line> lines = new ArrayList<>();
             held.ifPresent(zone -> lines.addAll(zone.lines(level, readings)));
-            subdistrictLine(level).ifPresent(lines::add);
+            Subareas.Listing listing = Subareas.of(level, colony, district);
+            subdistrictLine(listing).ifPresent(lines::add);
+            lines.addAll(subdistrictLines(level, listing));
             lines.add(Line.text(Component.translatable("folkways.district.tool.status.lots",
                 district.plan().lots().size())));
             if (BuildPresence.districtPaused(colony, district.id())) {
@@ -338,7 +342,9 @@ public final class DistrictFacilities {
             }
             List<Line> lines = new ArrayList<>();
             held.ifPresent(zone -> lines.addAll(zone.panelLines(level, readings)));
-            subdistrictLine(level).ifPresent(lines::add);
+            Subareas.Listing listing = Subareas.of(level, colony, district);
+            subdistrictLine(listing).ifPresent(lines::add);
+            lines.addAll(subdistrictLines(level, listing));
             if (role == Operating.Role.PRODUCTION) {
                 DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
                 if (kind == null || !kind.roles().isEmpty()) {
@@ -364,8 +370,7 @@ public final class DistrictFacilities {
         }
 
         /** One quiet chip with the subarea count and each subarea's ground area, on the card and detail. */
-        private Optional<Line> subdistrictLine(ServerLevel level) {
-            Subareas.Listing listing = Subareas.of(level, colony, district);
+        private Optional<Line> subdistrictLine(Subareas.Listing listing) {
             if (!listing.divided()) {
                 return Optional.empty();
             }
@@ -376,6 +381,44 @@ public final class DistrictFacilities {
             return Optional.of(Line.chip(Component.translatable("folkways.district.subdistrict.chip", parts.size(), areas),
                 Component.translatable("folkways.district.subdistrict.chip.detail", source, areas),
                 Line.Tone.NEUTRAL));
+        }
+
+        /**
+         * One line per subarea: its ground area, the target state set on it and the current form read from its own
+         * cells, with a roof/structure gap when the target builds one that does not stand yet. Read-only; the whole
+         * district's own farm style stays on its lines beside these.
+         */
+        private List<Line> subdistrictLines(ServerLevel level, Subareas.Listing listing) {
+            if (!listing.divided()) {
+                return List.of();
+            }
+            List<Parcel> parts = listing.subareas();
+            List<Line> lines = new ArrayList<>(parts.size());
+            for (int index = 0; index < parts.size(); index++) {
+                Parcel part = parts.get(index);
+                lines.add(Line.text(subdistrictEntry(part, index + 1,
+                    SubareaStyles.read(level, district, part))));
+            }
+            return List.copyOf(lines);
+        }
+
+        private static Component subdistrictEntry(Parcel part, int number, SubareaStyles.Reading form) {
+            Component target = part.kind().flatMap(SubareaKindConfigs::of)
+                .map(SubareaKindConfig::label)
+                .<Component>map(Component::translatable)
+                .orElseGet(() -> part.kind().<Component>map(id -> Component.literal(id.toString()))
+                    .orElseGet(() -> Component.translatable("folkways.district.subarea.menu.unset")));
+            Component current = form.style()
+                .map(style -> form.label().<Component>map(Component::translatable)
+                    .orElseGet(() -> Component.literal(style)))
+                .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
+            Component entry = Component.translatable("folkways.district.subdistrict.entry", number,
+                Subareas.area(part), target, current);
+            if (form.missingStructure()) {
+                entry = entry.copy().append(Component.literal(" · "))
+                    .append(Component.translatable("folkways.district.subdistrict.missing_structure"));
+            }
+            return entry;
         }
 
         private static String areas(List<Parcel> parts) {

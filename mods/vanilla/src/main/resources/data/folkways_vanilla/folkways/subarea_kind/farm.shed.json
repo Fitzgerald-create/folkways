@@ -20,6 +20,7 @@
   },
   "current_style": {
     "profile": "folkways_vanilla:farm",
-    "metrics": ["canopy_ratio", "crop_cells"]
+    "metrics": ["canopy_ratio", "crop_cells"],
+    "style": "greenhouse"
   }
 }

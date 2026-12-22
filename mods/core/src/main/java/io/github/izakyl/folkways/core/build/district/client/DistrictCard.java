@@ -111,7 +111,9 @@ final class DistrictCard implements Dock.Content {
         }
         Object signature = List.of(plan.kind(), plan.realize(), plan.progress(), plan.cells().size(),
             plan.lots().stream().map(lot -> lot.role() + "/" + lot.state()).toList(),
-            plan.subareas().stream().map(sub -> sub.id() + "/" + sub.area()).toList(),
+            plan.subareas().stream().map(sub -> sub.id() + "/" + sub.area() + "/" + sub.kind().orElse(null)
+                + "/" + sub.kindLabel() + "/" + sub.currentStyle().orElse("") + "/"
+                + sub.currentStyleLabel().orElse("") + "/" + sub.missingStructure()).toList(),
             ClientDistricts.acts(), creative(), plan.maintenance(), plan.lotGap());
         if (!signature.equals(drawn)) {
             drawn = signature;
@@ -152,6 +154,11 @@ final class DistrictCard implements Dock.Content {
                 Component.translatable(KEY + "subdistrict.card.value", plan.subareas().size(),
                     areas(plan.subareas()))));
             rows++;
+            int number = 0;
+            for (DistrictData.Subarea subarea : plan.subareas()) {
+                stack.addChildren(Rows.note(subdistrictEntry(++number, subarea)));
+                rows++;
+            }
         }
         if (!plan.realize().isEmpty()) {
             stack.addChildren(Rows.figure(Component.translatable(KEY + "card.realize"),
@@ -242,6 +249,25 @@ final class DistrictCard implements Dock.Content {
         UIElement page = Rows.page().addChildren(scroller, strip);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
         return page;
+    }
+
+    /** One subarea's target state and read-only current form, with a roof gap when it is missing. */
+    private static Component subdistrictEntry(int number, DistrictData.Subarea subarea) {
+        Component target = !subarea.kindLabel().isEmpty()
+            ? Component.translatable(subarea.kindLabel())
+            : subarea.kind().<Component>map(id -> Component.literal(id.toString()))
+                .orElseGet(() -> Component.translatable("folkways.district.subarea.menu.unset"));
+        Component current = subarea.currentStyle()
+            .map(style -> subarea.currentStyleLabel().<Component>map(Component::translatable)
+                .orElseGet(() -> Component.literal(style)))
+            .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
+        Component entry = Component.translatable("folkways.district.subdistrict.entry", number, subarea.area(),
+            target, current);
+        if (subarea.missingStructure()) {
+            entry = entry.copy().append(Component.literal(" · "))
+                .append(Component.translatable("folkways.district.subdistrict.missing_structure"));
+        }
+        return entry;
     }
 
     /** Each subarea's ground area in order, the first twelve, the rest counted. */

@@ -17,6 +17,8 @@ import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
@@ -382,6 +384,51 @@ final class FarmStyles {
             int grade, Collection<String> mechanisms) {
         BuildingInput input = BuildingInput.builder(grade).self(self).linked(linked).mechanisms(mechanisms).build();
         return BuildingEvaluator.evaluate(profile, input);
+    }
+
+    /**
+     * Reads the current style of one subarea from its own cells only: the same crop test and canopy scan with the
+     * profile's sampling cover height as {@link #measure}, judged by the profile's own style conditions. Nothing is
+     * published, cached or written, and the whole district's measurement is never touched.
+     */
+    static Optional<String> subareaStyle(ServerLevel level, Parcel subarea, SubareaKindConfig.CurrentStyle asked) {
+        BuildingProfile profile = asked == null ? null : asked.profile().flatMap(BuildingProfiles::of).orElse(null);
+        if (level == null || subarea == null || profile == null) {
+            return Optional.empty();
+        }
+        int coverHeight = profile.sampling().coverHeight();
+        Set<BlockPos> grounds = new LinkedHashSet<>();
+        for (SubareaCell cell : subarea.subareaCells()) {
+            grounds.add(cell.block());
+        }
+        int scannedCells = 0;
+        int cropCells = 0;
+        int coveredCrops = 0;
+        for (BlockPos ground : grounds) {
+            if (!level.isLoaded(ground)) {
+                continue;
+            }
+            BlockPos base = ground.above();
+            if (!level.isLoaded(base)) {
+                continue;
+            }
+            scannedCells++;
+            if (kindOf(level.getBlockState(base)).isEmpty()) {
+                continue;
+            }
+            cropCells++;
+            if (canopy(level, base, coverHeight)) {
+                coveredCrops++;
+            }
+        }
+        double canopyRatio = cropCells == 0 ? 0.0D : (double) coveredCrops / cropCells;
+        BuildingMetrics self = BuildingMetrics.builder()
+            .metric("crop_cells", cropCells, scannedCells)
+            .metric("canopy_ratio", canopyRatio, cropCells)
+            .build();
+        BuildingEvaluation evaluation = evaluate(profile, self, 0, MECHANISMS);
+        return evaluation.style().status() == BuildingEvaluation.AxisStatus.MATCHED
+            ? evaluation.style().matched() : Optional.empty();
     }
 
     static Metrics measure(ServerLevel level, ZoneView zone, BoundingBox bounds, BuildingProfile.Sampling sampling) {

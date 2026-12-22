@@ -215,6 +215,15 @@ final class DistrictWindow {
             .map(state -> stateName(state, menu.states()))
             .orElseGet(() -> Component.translatable(SUBAREA_MENU + "unset"));
         page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "current"), current));
+        Component form = menu.currentStyle()
+            .map(style -> menu.currentStyleLabel().<Component>map(Component::translatable)
+                .orElseGet(() -> Component.literal(style)))
+            .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
+        page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "current_style"), form));
+        if (menu.missingStructure()) {
+            page.addChildren(Rows.text(Component.translatable("folkways.district.subdistrict.missing_structure")
+                .withStyle(ChatFormatting.GOLD)));
+        }
         if (menu.underConstruction()) {
             page.addChildren(Rows.text(Component.translatable(SUBAREA_MENU + "under_construction")
                 .withStyle(ChatFormatting.GOLD)));
