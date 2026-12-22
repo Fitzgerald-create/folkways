@@ -11,6 +11,7 @@ import io.github.izakyl.folkways.core.plan.internal.PlanningFixture;
 import io.github.izakyl.folkways.core.plan.internal.Shown;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.runtime.ColonyLabor;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Disposition;
 import io.github.izakyl.folkways.core.work.api.Ending;
@@ -40,7 +41,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -102,7 +102,7 @@ public final class LivingPreemptionGameTests {
             InventoryObservations.publish(colony, level, Map.of(resident, body));
             // A world that keeps no day clock is left to the rules it had: patience still decides whether an
             // ordinary need may cut into work.
-            clocked(level, false, 6000, () -> {
+            clocked(colony, level, false, 6000, () -> {
                 for (boolean urgent : List.of(false, true)) {
                     keep(colony, resident, bed, urgent);
                     for (int stoic : List.of(0, 1)) {
@@ -123,7 +123,7 @@ public final class LivingPreemptionGameTests {
             });
             // With a day clock the schedule decides: in a work slot an ordinary meal waits behind work as a
             // fallback, whatever the resident's patience, and only the survival valves still cut in.
-            clocked(level, true, 6000, () -> {
+            clocked(colony, level, true, 6000, () -> {
                 keep(colony, resident, bed, false);
                 for (int stoic : List.of(0, 1)) {
                     LivingPresence living = new LivingPresence(colony);
@@ -177,18 +177,20 @@ public final class LivingPreemptionGameTests {
                 .blob("bed", bed.save()).tag()).tag());
     }
 
-    // The clock is moved and restored inside one synchronous call, so no other fixture sees it.
-    private static void clocked(ServerLevel level, boolean cycles, long dayTime, Runnable body) {
-        GameRules.BooleanValue rule = level.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
-        boolean was = rule.get();
+    /**
+     * Runs the body with this colony's day clock answered as asked and the hour moved, both put back before this
+     * returns. The world's own rule is never moved: a batch runs side by side, and the answer is one colony's alone.
+     */
+    private static void clocked(Colony colony, ServerLevel level, boolean cycles, long dayTime, Runnable body) {
         long day = level.getDayTime();
-        rule.set(cycles, level.getServer());
+        Boolean was = ScheduleGate.forcedCycles(colony);
+        ScheduleGate.forceCycles(colony, cycles);
         level.setDayTime(dayTime);
         try {
             body.run();
         } finally {
             level.setDayTime(day);
-            rule.set(was, level.getServer());
+            ScheduleGate.forceCycles(colony, was);
         }
     }
 

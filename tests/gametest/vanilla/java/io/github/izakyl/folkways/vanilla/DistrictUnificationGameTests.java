@@ -27,6 +27,7 @@ import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPolicies;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPolicy;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
 import io.github.izakyl.folkways.core.street.api.StreetScenerySource;
 import io.github.izakyl.folkways.core.testing.AsyncWait;
@@ -114,7 +115,7 @@ public final class DistrictUnificationGameTests {
         helper.assertTrue(Operations.shown(colony).stream().anyMatch(listed -> listed.id().equals(recorded.id())),
             "the road appears in the colony book");
 
-        StreetCrowdPlan plan = StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+        StreetCrowdPlan plan = StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
             .filter(found -> found.owner().equals(recorded.id())).findFirst().orElseThrow();
         helper.assertTrue(plan.resolvable(), "the crowd plan resolves the hand-drawn road");
@@ -162,7 +163,7 @@ public final class DistrictUnificationGameTests {
                     "the grown road appears in the colony book");
 
                 StreetCrowdPlan plan = StreetCrowdPlans.plan(fixture.level, fixture.colony,
-                        StreetCrowdSettings.defaults(), StreetScenerySource.shared(), FootfallSource.nearbyBuildings())
+                        StreetCrowdSettings.defaults(LifePreset.LIFE), StreetScenerySource.shared(), FootfallSource.nearbyBuildings())
                     .plans().stream().filter(found -> found.owner().equals(road.id())).findFirst().orElseThrow();
                 helper.assertValueEqual(plan.policy(), StreetCrowdPolicy.REDUCED,
                     "the crowd plan reads the grown road policy");

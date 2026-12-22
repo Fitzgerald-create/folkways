@@ -770,7 +770,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
 
     private SleepRhythm rhythm(ServerLevel level, UUID resident) {
         WorkingHours shift = shifts.get(resident);
-        return SleepRhythm.of(level, shift == null ? inheritedShift(resident) : shift);
+        return SleepRhythm.of(colony, level, shift == null ? inheritedShift(resident) : shift);
     }
 
     boolean onDuty(ServerLevel level, UUID resident) {

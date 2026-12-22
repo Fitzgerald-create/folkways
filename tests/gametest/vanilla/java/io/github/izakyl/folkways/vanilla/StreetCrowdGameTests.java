@@ -40,6 +40,7 @@ import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPolicies;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPolicy;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSnapshot;
 import io.github.izakyl.folkways.core.street.api.StreetScenerySource;
@@ -237,7 +238,7 @@ public final class StreetCrowdGameTests {
 
         // A bare street: no source of another test may leak into the reading of this road.
         FacilityMetricField.clear();
-        StreetCrowdSettings defaults = StreetCrowdSettings.defaults();
+        StreetCrowdSettings defaults = StreetCrowdSettings.defaults(LifePreset.LIFE);
         var conservative = StreetCrowdPlans.plan(level, colony, defaults, StreetScenerySource.shared(),
             FootfallSource.nearbyBuildings());
         StreetCrowdPlan conservativeRoad = only(helper, conservative, road.id());
@@ -403,14 +404,14 @@ public final class StreetCrowdGameTests {
         Building recorded = Buildings.completed(colony, legacy);
         helper.assertTrue(recorded.route().isEmpty(), "a building saved before routes has no route geometry");
 
-        StreetCrowdPlan plan = StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+        StreetCrowdPlan plan = StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
             .filter(found -> found.owner().equals(recorded.id())).findFirst().orElseThrow();
         helper.assertValueEqual(plan.policy(), StreetCrowdPolicy.NORMAL, "an old road defaults to normal");
         helper.assertFalse(plan.resolvable(), "an old road without a route is unresolved");
         helper.assertValueEqual(plan.unresolvedReason(), "no_route", "the old road says why it is unresolved");
         helper.assertTrue(plan.segments().isEmpty(), "the old road draws no segments and no walkers");
-        helper.assertTrue(StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+        helper.assertTrue(StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
             .filter(found -> found.owner().equals(recorded.id()))
             .allMatch(found -> found.segments().stream().allMatch(segment -> segment.target() == 0)),
@@ -432,7 +433,7 @@ public final class StreetCrowdGameTests {
             "the old road still accepts a policy choice");
         helper.assertValueEqual(StreetCrowdPolicies.of(colony, recorded.id()), StreetCrowdPolicy.REDUCED,
             "the old road policy is stored");
-        StreetCrowdPlan reduced = StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+        StreetCrowdPlan reduced = StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
             .filter(found -> found.owner().equals(recorded.id())).findFirst().orElseThrow();
         helper.assertValueEqual(reduced.policy(), StreetCrowdPolicy.REDUCED,
@@ -554,7 +555,7 @@ public final class StreetCrowdGameTests {
             new Marks(Map.of("part:surface", surface)), level.getGameTime());
         Building recorded = Buildings.completed(colony, road);
 
-        StreetCrowdPlan bare = planOf(helper, StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+        StreetCrowdPlan bare = planOf(helper, StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()), recorded.id());
         helper.assertTrue(bare.resolvable(), "the derived centreline is resolvable");
         helper.assertFalse(bare.segments().isEmpty(), "the derived centreline has segments");
@@ -569,7 +570,7 @@ public final class StreetCrowdGameTests {
         FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(SCENERY, family, Set.of(),
             FacilityMetric.SCENERY, 8.0D, level.dimension(), base.east(11).south(3)));
         StreetCrowdPlan decorated = planOf(helper, StreetCrowdPlans.plan(level, colony,
-            StreetCrowdSettings.defaults(), StreetScenerySource.shared(), FootfallSource.nearbyBuildings()),
+            StreetCrowdSettings.defaults(LifePreset.LIFE), StreetScenerySource.shared(), FootfallSource.nearbyBuildings()),
             recorded.id());
         helper.assertTrue(decorated.segments().stream().allMatch(segment -> segment.scenery() > 0.0D),
             "the scenery beside the road reaches every segment sample: "
@@ -580,7 +581,7 @@ public final class StreetCrowdGameTests {
 
         FacilityMetricSettings.reload(manager(Map.of("folkways_test:folkways/metric/config.json",
             "{\"schema_version\": 1, \"local_radius\": 0.0}")));
-        StreetCrowdPlan quiet = planOf(helper, StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(),
+        StreetCrowdPlan quiet = planOf(helper, StreetCrowdPlans.plan(level, colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()), recorded.id());
         helper.assertTrue(quiet.segments().stream().allMatch(segment -> segment.scenery() == 0.0D
                 && segment.target() == 0),

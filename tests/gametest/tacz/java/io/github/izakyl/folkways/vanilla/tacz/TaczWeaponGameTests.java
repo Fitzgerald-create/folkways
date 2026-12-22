@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.combat.api.WeaponAttack;
 import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.shell.tacz.TaczGuns;
 import io.github.izakyl.folkways.core.testing.Cleanup;
+import io.github.izakyl.folkways.core.testing.SharedStateGuard;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
@@ -73,6 +74,7 @@ public final class TaczWeaponGameTests {
     @AfterBatch(batch = "tacz_native")
     public static void afterNativeTimers(ServerLevel level) {
         level.noSave = previousNoSave;
+        SharedStateGuard.check(level, "tacz_native");
     }
 
     @SubscribeEvent

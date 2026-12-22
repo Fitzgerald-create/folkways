@@ -72,7 +72,7 @@ public final class FolkwaysClientConfig {
     }
 
     public static boolean invertWheel() {
-        return INVERT_WHEEL.get();
+        return SPEC.isLoaded() ? INVERT_WHEEL.get() : INVERT_WHEEL.getDefault();
     }
 
     public static void invertWheel(boolean on) {
@@ -80,8 +80,9 @@ public final class FolkwaysClientConfig {
         SPEC.save();
     }
 
+    /** The default is on, so an unloaded config answers on rather than the false a bare {@code isLoaded() &&} gives. */
     public static boolean rememberDrawingSettings() {
-        return REMEMBER_DRAWING_SETTINGS.get();
+        return SPEC.isLoaded() ? REMEMBER_DRAWING_SETTINGS.get() : REMEMBER_DRAWING_SETTINGS.getDefault();
     }
 
     public static void rememberDrawingSettings(boolean on) {

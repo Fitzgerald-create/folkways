@@ -25,6 +25,7 @@ import io.github.izakyl.folkways.core.street.api.FacilityInfluences;
 import io.github.izakyl.folkways.core.street.api.FootfallSource;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlan;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
 import io.github.izakyl.folkways.core.street.api.StreetScenerySource;
 import io.github.izakyl.folkways.core.testing.Cleanup;
@@ -128,7 +129,7 @@ public final class RoadFacilityGameTests {
         helper.assertTrue(chip(cardLines, "folkways.road.leads.chip").isPresent(),
             "the road card also carries the leads-to chip");
 
-        StreetCrowdPlan plan = StreetCrowdPlans.plan(fixture.level, fixture.colony, StreetCrowdSettings.defaults(),
+        StreetCrowdPlan plan = StreetCrowdPlans.plan(fixture.level, fixture.colony, StreetCrowdSettings.defaults(LifePreset.LIFE),
             StreetScenerySource.shared(), FootfallSource.nearbyBuildings()).plans().stream()
             .filter(found -> found.owner().equals(roadId)).findFirst().orElseThrow();
         helper.assertTrue(plan.resolvable(), "the crowd plan resolves the marked road");

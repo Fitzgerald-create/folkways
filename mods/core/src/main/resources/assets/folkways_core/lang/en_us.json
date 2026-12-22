@@ -1977,5 +1977,15 @@
   "folkways.schedule.refusal.in_use": "A plan somebody follows cannot be deleted.",
   "folkways.schedule.refusal.taken": "That name is already taken.",
   "folkways.schedule.refusal.name": "A plan needs a name.",
-  "folkways.schedule.refusal.locked": "Sleep is fixed to the last three slots; only work or leisure can be set."
+  "folkways.schedule.refusal.locked": "Sleep is fixed to the last three slots; only work or leisure can be set.",
+  "folkways.delegation.folkways_core.golem_body": "Golem body",
+  "folkways.facility.problem.unknown": "The facility is invalid, so routine %s cannot run",
+  "folkways.refusal.build.missing_integration": "The integration that made this structure is not installed",
+  "folkways.refusal.build.structure_budget": "Reading this drawing's carved blocks exceeded its budget",
+  "folkways.facility.script.script_syntax": "Invalid Starlark source",
+  "folkways.facility.script.script_size": "Script source is too long",
+  "folkways.facility.script.script_function": "Script entry function is missing",
+  "folkways.room.advice.completeness": "add the furnishings this room needs",
+  "folkways.room.advice.spaciousness": "give it more floor space",
+  "folkways.structure.chiselsandbits": "Chisels & Bits carving"
 }

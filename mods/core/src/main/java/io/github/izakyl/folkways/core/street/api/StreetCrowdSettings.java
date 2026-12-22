@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.base.ConfigLayers;
 import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,7 +133,12 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
 
     /** The settings of a game whose config file names nothing: the two tier fields follow the chosen tier. */
     public static StreetCrowdSettings defaults() {
-        LifePreset preset = LifePreset.current();
+        return defaults(LifePreset.current());
+    }
+
+    /** The settings of a game at this tier whose config file names nothing, whatever tier is in force. */
+    public static StreetCrowdSettings defaults(LifePreset preset) {
+        Objects.requireNonNull(preset, "preset");
         return new StreetCrowdSettings(preset.streetBaseDensity(), DEFAULT_MIN_DENSITY, DEFAULT_MAX_DENSITY,
             preset.streetSceneryWeight(), DEFAULT_FOOTFALL_WEIGHT, DEFAULT_SEGMENT_LENGTH, DEFAULT_REDUCED_RATIO,
             DEFAULT_SCENERY_SAMPLES, DEFAULT_FOOTFALL_ENABLED, DEFAULT_FOOTFALL_RADIUS, DEFAULT_FOOTFALL_CAP,
@@ -189,9 +195,13 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
     private static void apply(List<Source> read) {
         StreetCrowdSettings loaded = defaults();
         List<Diagnostic> issues = new ArrayList<>(unreadable);
+        JsonObject layered = new JsonObject();
         for (Source source : read) {
+            // A later file wins only where it names a key; what earlier files wrote stays otherwise.
+            JsonObject candidate = ConfigLayers.over(layered, source.json());
             try {
-                loaded = parse(source.id(), source.json());
+                loaded = parse(source.id(), candidate);
+                layered = candidate;
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
                 issues.add(new Diagnostic(source.id(), "invalid_street_crowd_config", message));

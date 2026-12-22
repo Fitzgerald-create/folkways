@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.damagecontrol;
 
+import io.github.izakyl.folkways.core.testing.SharedStateGuard;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -33,6 +34,7 @@ public final class DamageControlTestBatch {
     @AfterBatch(batch = "defaultBatch")
     public static void restoreAfterSharedBatch(ServerLevel level) {
         FolkwaysVanillaConfig.setDamageControlDisabled(true);
+        SharedStateGuard.check(level, "defaultBatch");
     }
 
     @BeforeBatch(batch = "damage_control_setting_default")
@@ -43,6 +45,7 @@ public final class DamageControlTestBatch {
     @AfterBatch(batch = "damage_control_setting_default")
     public static void afterDefaultSettingTest(ServerLevel level) {
         FolkwaysVanillaConfig.setDamageControlDisabled(true);
+        SharedStateGuard.check(level, "damage_control_setting_default");
     }
 
     @BeforeBatch(batch = "damage_control_setting_switch")
@@ -53,5 +56,6 @@ public final class DamageControlTestBatch {
     @AfterBatch(batch = "damage_control_setting_switch")
     public static void afterSwitchTest(ServerLevel level) {
         FolkwaysVanillaConfig.setDamageControlDisabled(true);
+        SharedStateGuard.check(level, "damage_control_setting_switch");
     }
 }

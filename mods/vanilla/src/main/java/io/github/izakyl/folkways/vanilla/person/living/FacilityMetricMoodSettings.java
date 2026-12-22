@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.base.ConfigLayers;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
 import io.github.izakyl.folkways.core.preset.api.LifePreset;
@@ -113,6 +114,11 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
         return current.get(metric);
     }
 
+    /** Every metric's tuning as it stands right now, for a test that watches what a whole batch shares. */
+    public static Map<FacilityMetric, FacilityMetricMoodSettings> current() {
+        return current;
+    }
+
     static void set(FacilityMetric metric, FacilityMetricMoodSettings settings) {
         Objects.requireNonNull(metric, "metric");
         Objects.requireNonNull(settings, "settings");
@@ -168,9 +174,13 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
     private static void apply(List<Source> read) {
         Map<FacilityMetric, FacilityMetricMoodSettings> loaded = defaultsAll();
         List<Diagnostic> issues = new ArrayList<>(unreadable);
+        JsonObject layered = new JsonObject();
         for (Source source : read) {
+            // A later file wins only where it names a key; what earlier files wrote stays otherwise.
+            JsonObject candidate = ConfigLayers.over(layered, source.json());
             try {
-                loaded = parseRoot(source.id(), source.json());
+                loaded = parseRoot(source.id(), candidate);
+                layered = candidate;
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
                 issues.add(new Diagnostic(source.id(), "invalid_metric_mood_config", message));

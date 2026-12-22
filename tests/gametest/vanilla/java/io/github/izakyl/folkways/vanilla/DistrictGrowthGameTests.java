@@ -955,7 +955,7 @@ public final class DistrictGrowthGameTests {
             helper.assertTrue(lots.size() >= 20, "gentle hillside has at least twenty lots: " + lots.size());
             helper.assertTrue(lots.stream().anyMatch(lot -> lot.rect().z() > origin.getZ() + 75),
                 "lots in the south of the hillside");
-            PerfBudget.check(helper, "largeResidentialPlanningBudget", elapsed, elapsed, elapsed,
+            PerfBudget.gate(helper, "largeResidentialPlanningBudget", elapsed, elapsed, elapsed,
                 1_000_000_000L, 1_000_000_000L);
             PerfBudget.check(helper, "largeResidentialInitialPaint", initialElapsed, initialElapsed, initialElapsed,
                 1_000_000_000L, 1_000_000_000L);

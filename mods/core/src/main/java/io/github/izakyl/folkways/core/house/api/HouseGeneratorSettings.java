@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.base.ConfigLayers;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -243,13 +244,17 @@ public record HouseGeneratorSettings(String style, Map<String, Map<String, Integ
         Map<ResourceLocation, Resource> files = new TreeMap<>();
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
             && path.getPath().endsWith(suffix)).forEach(files::put);
+        JsonObject layered = new JsonObject();
         for (Map.Entry<ResourceLocation, Resource> entry : files.entrySet()) {
             try (var reader = entry.getValue().openAsReader()) {
                 JsonElement root = JsonParser.parseReader(reader);
                 if (!root.isJsonObject()) {
                     throw new IllegalArgumentException("house generator config must be a JSON object");
                 }
-                loaded = parseConfig(entry.getKey().toString(), root.getAsJsonObject());
+                // A later file wins only where it names a key; what earlier files wrote stays otherwise.
+                JsonObject candidate = ConfigLayers.over(layered, root.getAsJsonObject());
+                loaded = parseConfig(entry.getKey().toString(), candidate);
+                layered = candidate;
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
                 issues.add(new Diagnostic(entry.getKey().toString(), "invalid_house_generator_config", message));

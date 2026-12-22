@@ -15,7 +15,7 @@ public final class LifePresetTest {
 
     @After
     public void backToTheShippedTier() {
-        LifePreset.select(LifePreset.DEFAULT);
+        LifePreset.load(LifePreset.DEFAULT);
     }
 
     private static JsonObject json(String text) {
@@ -30,7 +30,7 @@ public final class LifePresetTest {
 
     @Test
     public void quietTakesEveryFieldTheTierDecidesBackToZero() {
-        LifePreset.select(LifePreset.QUIET);
+        LifePreset.load(LifePreset.QUIET);
         assertEquals(0.0D, StreetCrowdSettings.defaults().baseDensity(), 0.0D);
         assertEquals(0.0D, StreetCrowdSettings.defaults().sceneryWeight(), 0.0D);
         assertEquals(0.0D, FacilityMetricSettings.defaults().localRadius(), 0.0D);
@@ -42,7 +42,7 @@ public final class LifePresetTest {
 
     @Test
     public void lifeIsLowAndBustlingCarriesMore() {
-        LifePreset.select(LifePreset.LIFE);
+        LifePreset.load(LifePreset.LIFE);
         double life = StreetCrowdSettings.defaults().baseDensity();
         double lifeWeight = StreetCrowdSettings.defaults().sceneryWeight();
         assertTrue("the life tier stays under the density one walker needs: " + life,
@@ -56,7 +56,7 @@ public final class LifePresetTest {
         assertTrue("leisure stays the milder of the two", LifePreset.current().leisureMood().strength()
             < LifePreset.current().sceneryMood().strength());
 
-        LifePreset.select(LifePreset.BUSTLING);
+        LifePreset.load(LifePreset.BUSTLING);
         assertTrue("bustling carries more walkers", StreetCrowdSettings.defaults().baseDensity() > life);
         assertEquals(100.0D, StreetCrowdSettings.defaults().sceneryWeight(), 0.0D);
         assertEquals(16.0D, FacilityMetricSettings.defaults().localRadius(), 0.0D);
@@ -64,14 +64,14 @@ public final class LifePresetTest {
 
     @Test
     public void aFieldAConfigFileNamesAlwaysWinsOverTheTier() {
-        LifePreset.select(LifePreset.QUIET);
+        LifePreset.load(LifePreset.QUIET);
         StreetCrowdSettings crowd = StreetCrowdSettings.parse("test", json("{\"base_density\": 0.8}"));
         assertEquals(0.8D, crowd.baseDensity(), 0.0D);
         assertEquals("the field the file leaves out follows the tier", 0.0D, crowd.sceneryWeight(), 0.0D);
         FacilityMetricSettings metric = FacilityMetricSettings.parse("test", json("{\"local_radius\": 4.0}"));
         assertEquals(4.0D, metric.localRadius(), 0.0D);
 
-        LifePreset.select(LifePreset.BUSTLING);
+        LifePreset.load(LifePreset.BUSTLING);
         assertEquals(0.8D, StreetCrowdSettings.parse("test", json("{\"base_density\": 0.8}")).baseDensity(), 0.0D);
         assertEquals(4.0D, FacilityMetricSettings.parse("test", json("{\"local_radius\": 4.0}")).localRadius(),
             0.0D);
@@ -81,14 +81,14 @@ public final class LifePresetTest {
     public void goingBackToQuietLeavesNothingOfTheOtherTiersBehind() {
         StreetCrowdSettings before = StreetCrowdSettings.defaults();
         FacilityMetricSettings radiusBefore = FacilityMetricSettings.defaults();
-        LifePreset.select(LifePreset.BUSTLING);
+        LifePreset.load(LifePreset.BUSTLING);
         assertFalse(StreetCrowdSettings.defaults().equals(before));
-        LifePreset.select(LifePreset.QUIET);
+        LifePreset.load(LifePreset.QUIET);
         StreetCrowdSettings quiet = StreetCrowdSettings.defaults();
         assertEquals(0.0D, quiet.baseDensity(), 0.0D);
         assertEquals(0.0D, quiet.sceneryWeight(), 0.0D);
         assertEquals(0.0D, FacilityMetricSettings.defaults().localRadius(), 0.0D);
-        LifePreset.select(LifePreset.LIFE);
+        LifePreset.load(LifePreset.LIFE);
         assertEquals(before, StreetCrowdSettings.defaults());
         assertEquals(radiusBefore, FacilityMetricSettings.defaults());
     }

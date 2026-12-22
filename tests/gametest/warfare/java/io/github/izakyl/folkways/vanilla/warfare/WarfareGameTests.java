@@ -34,6 +34,7 @@ import io.github.izakyl.folkways.core.shell.warfare.WarfareMount;
 import io.github.izakyl.folkways.core.shell.warfare.WarfareVehicles;
 import io.github.izakyl.folkways.core.shell.warfare.WarfareWeapons;
 import io.github.izakyl.folkways.core.testing.Cleanup;
+import io.github.izakyl.folkways.core.testing.SharedStateGuard;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
@@ -126,6 +127,7 @@ public final class WarfareGameTests {
     @AfterBatch(batch = "warfare")
     public static void after(ServerLevel level) {
         level.noSave = previousNoSave;
+        SharedStateGuard.check(level, "warfare");
     }
 
     @SubscribeEvent
@@ -429,7 +431,8 @@ public final class WarfareGameTests {
 
     @AfterBatch(batch = "warfare_rules")
     public static void afterRules(ServerLevel level) {
-        after(level);
+        level.noSave = previousNoSave;
+        SharedStateGuard.check(level, "warfare_rules");
     }
 
     @GameTest(templateNamespace = "folkways_vanilla", batch = "warfare", template = "warfare_mortar",

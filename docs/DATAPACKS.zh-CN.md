@@ -146,6 +146,16 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 
 ## 其他数据文件
 
+**同一配置目录里同名文件有多份时。** 调参文件 `folkways/street_crowd/config.json`、`folkways/metric/config.json`、
+`folkways/metric/mood.json`、`folkways/facility_memory/{config,talk,tags}.json`、`folkways/work_assignment/config.json`、
+`folkways/house_generator/config.json` 与 `folkways/social/{relationships,topics,preferences,exclusive}.json` 都可以在多个命名空间里
+各有一份。每次重载按资源 ID 顺序（先命名空间、后路径）读取并逐键叠加：后一份文件只在它写出键的地方生效，它没写的键保留
+前面文件写出的值，没有任何文件写出的键取解析器自己的默认值。对象会逐键叠加到叶子，因此后一份 `ceilings` 只写一个指标时，
+前一份写出的其他指标仍然保留；数组与其余值整值替换。校验失败的文件会在该加载器的 diagnostics 列表中报告并被丢弃，前面文件
+写出的值保持不变。模组自带的文件也是这些文件之一：命名空间字母序排在 `folkways_core` / `folkways_vanilla` 之后的数据包会
+逐键覆盖随包值，排在之前的则会在随包文件写出键的地方被随包文件覆盖。其他数据文件不按此叠加，例如 `folkways/feed/config.json`
+只保留最后读到的那一份，整份替换其余。
+
 设施定义通过 `ui.card` 声明卡片，例如
 `{"build": [{"flag": "enabled"}], "control": [{"button": "open"}]}`：建造侧放设置，控制侧放手动操作和读数。
 任一侧均可省略；可选的 `ui.places` 偏移可以移动卡片。
@@ -249,14 +259,14 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 - 风格节点声明 `style`，模式节点声明 `mode`，二者必须且只能声明一个。`parent` 默认指向所属根节点，且必须留在同一轴内；先检查等级门槛 `min_grade`（0–2）和父节点是否激活，再检查条件。`requires_mechanism` 中未就绪的机制会使条目处于「机制未就绪」状态且不贡献任何效果。
 - 效果由 `stat`（已注册的设施效果键）搭配一个 `add` 或 `multiply` 以及可选 `scope` 组成；省略作用域默认全设施。显式作用域包括 `{"type":"parcel","role":...,"id":...}`、`{"type":"cell","predicate":...,"covered":...,"understory":...}`、`{"type":"entity","role":...,"id":...}` 与 `{"type":"work","id":...}`。效果查询只返回作用域匹配当前上下文的效果，子区、格、实体或工作作用域不会泄漏到其他上下文或设施级查询。
 - 风格根或模式根还可以声明 `effects` 与由具名有限数值组成的 `attributes` 对象。根效果只在该根命中时应用，与节点效果相同；属性是供所属设施读取的结构化数值（矿场读取 `attributes.attendance`，不再通过风格 ID 字符串判断）。
-- 矿场档案 `folkways_vanilla:mine` 同时求值两条独立轴：风格（木作/机动）与模式（井巷/露天）。阈值、节点条件与到场属性都在档案中配置。矿场指标读取 `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` 方块标签与 `folkways_vanilla:building/mine/ore_items` 物品标签。
+- 矿场档案 `folkways_vanilla:mine` 同时求值两条独立轴：风格（木作/机动）与模式（井巷/露天）。阈值、节点条件与到场属性都在档案中配置。其 `parameters` 还可设置 `mine.output.cycle_ticks`（2400）、`mine.output.cooldown_ticks`（200）、`mine.output.max_units`（64，clamp 到 1–65536）、`mine.output.size_reference_cells`（64）、`mine.output.size_factor_min`（0.5）、`mine.output.size_factor_max`（2.0）、`mine.resident.attendance_default`（1）与 `mine.resident.attendance_radius`（8.0），每个都可省略并回退到括号里的值。矿场指标读取 `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}` 方块标签与 `folkways_vanilla:building/mine/ore_items` 物品标签。
 - 钓鱼台档案 `folkways_vanilla:fish` 包含两条互斥风格：`clear_fishing`（钓位不超过两个、有遮荫钓位或座位、没有分拣/加工标记）与 `fishery_work`（钓位三个及以上，或有任意分拣/加工标记）；两者都不成立为未定。风格节点包括清钓下的 `scenic`，以及渔作下的 `continuous_spots`、`sorting` 与 `preserving`。工艺条目为 `deep_water`、`flowing`、`night_fishing` 与 `lamp_shadow`；美感条目为 `water_pavilion` 与 `curved_bank`。钓鱼台指标统计水面格、水深与深水面积、水面开阔度、活水方块、可向水面抛竿的干燥钓位、遮荫、座位、护栏、灯具、告示牌、装饰、存储容器与分拣/保存站点；阈值和夜间时段都在档案参数中配置。工作作用域效果经 M16/M21 只作用于钓鱼工作，美感风景值为设施级；分拣与鲜坊依赖 W30 的 M14。
 - 内置效果键：`folkways_core:primary_output_count`（分数，设施上限 +0.40）、`folkways_core:high_tier_chance`（分数，+0.10）、`folkways_core:premium_chance`（分数，+0.10）、`folkways_core:scenery`（点数，只接受 `add`，上限取配置）。加法求和、乘法按 1 为基准相乘、合计 clamp 到 0 与该键上限之间；`scenery` 不接受 `multiply`，效果值不得为负。未知键会拒绝整个文件；其他模块可用 `FacilityEffectKeys.register` 注册扩展键。
 - 未知字段、未知 ID、无效引用与越界数值都会拒绝整个文件。上限：8 个风格根、8 个模式根、128 个节点、16 个工艺、16 个美感、条件深度 8、每个 `when` 最多 64 个条件、每个条目最多 8 个效果。
 
 **饲料档案**
 
-饲料配方与放牧投料系数表放在 `data/<ns>/folkways/feed/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。除保留名 `config.json` 外，每个文件都是一份物种食性档案：`animal` 指定实体类型，或用 `fallback: true` 标记唯一一份无档案物种的兜底；`feeds` 列出 1–16 个物品选择器（`minecraft:wheat` 或 `#命名空间:标签`）；`daily_demand` 是该物种每头每游戏日的饲料需求。`config.json` 保存栏舍投料表：`delivery_coefficients` 按阈值递增、系数不升的顺序列出 `{min_grazing_cells_per_head, coefficient}` 档位，栏舍按「草场格数 / 头数」取达到的最低档，草场越大设施投料占比越低；`shortage_output_floor`（0–1）为完全缺料时主产出保留的最低比例。`forage` 设置草场草量模型：`capacity_per_cell` 是位于 `folkways_vanilla:grazeable` 方块标签内的每个可放牧格能容纳的草量，`regrowth_per_cell_per_day` 是每游戏日每格恢复的草量；省略该对象时默认 1.0 与 0.5。
+饲料配方与放牧投料系数表放在 `data/<ns>/folkways/feed/<name>.json`，随世界加载和 `/reload` 重载；校验失败的文件会在日志中报告并跳过。除保留名 `config.json` 外，每个文件都是一份物种食性档案：`animal` 指定实体类型，或用 `fallback: true` 标记唯一一份无档案物种的兜底；`feeds` 列出 1–16 个物品选择器（`minecraft:wheat` 或 `#命名空间:标签`）；`daily_demand` 是该物种每头每游戏日的饲料需求。`config.json` 保存栏舍投料表，其中两个表键都是**必填**：`delivery_coefficients`（1–32 档）按阈值递增、系数不升的顺序列出 `{min_grazing_cells_per_head, coefficient}` 档位，栏舍按「草场格数 / 头数」取达到的最低档，草场越大设施投料占比越低，且每一档都必须写出两个键；`shortage_output_floor`（0–1）为完全缺料时主产出保留的最低比例。缺少任一键或写出未知键的 `config.json` 会整份拒收：记录在日志与 `FeedProfiles.diagnostics()`（诊断码 `invalid_feed`）中，并改用内置表（档位 0/1.0、2/0.75、4/0.55、8/0.35，最低比例 0.25，草量 1.0/0.5）。`forage` 设置草场草量模型：`capacity_per_cell` 是位于 `folkways_vanilla:grazeable` 方块标签内的每个可放牧格能容纳的草量，`regrowth_per_cell_per_day` 是每游戏日每格恢复的草量；该对象可以省略，省略时默认 1.0 与 0.5，但一旦写出则两个子键都必填。
 
 栏舍按游戏日结算一次饲料账本，喂料经由设施自身的喂料点位与喂料任务打通：`FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` 从栏舍范围内已有的物品存储方块（箱子、木桶、保险库及其他可用物品端口）取走当日设施投料需求份匹配饲料，记录草场供料与实际设施投料；缺料时主产出数量在最低比例与满额之间缩减。供料顺序为草场优先：`delivery_coefficients` 的系数仍决定草场目标份额 `每日需求 × (1 − 投料系数)`，但栏舍只采食草量库存里实际有的部分，因此设施投料需求为 `ceil(每日需求 − 实际草场供料)`——草量充足时与原来的 `ceil(每日需求 × 投料系数)` 完全一致，草量不足时设施需要补得更多。每个栏舍每游戏日至多扫描一次（绝不每 tick 或每次 sweep 扫描）草场 Parcel 内位于 `#folkways_vanilla:grazeable` 方块标签的格子；容量 = 可放牧格数 × `capacity_per_cell`，随后加上一天的恢复量（每格至多 `regrowth_per_cell_per_day`，不超过容量）、扣掉当日草场采食量，库存永不为负。同一游戏日内重复刷新复用已结算的读数；新增的可放牧格从满草开始，失去的格子从容量中裁掉；草量库存随殖民地存档保存并在读档时恢复。两种来源都缺料时不会致死、不会吞掉其他库存物品、也不会出现负库存。全程不新增任何方块、方块实体、容器或物品；栏舍卡片上的投喂按钮会把玩家手中的饲料存入栏舍范围内既有存储方块。
 
@@ -290,6 +300,20 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
   ],
   "shortage_output_floor": 0.25,
   "forage": {"capacity_per_cell": 1.0, "regrowth_per_cell_per_day": 0.5}
+}
+```
+
+**牧场幼畜**
+
+牧场幼畜调参只有一个固定文件 `data/folkways_vanilla/folkways/pasture/config.json`，随世界加载与 `/reload` 读取。它不读其他
+命名空间：数据包只能通过提供同一个资源 ID 来替换它。`schema_version`（1）可选；`calf` 必填，且必须同时写出
+`growth_multiplier`（有限且大于 1.0 的数，默认 1.5）与 `auto_move_adults`（布尔值，默认 true）。未知键会被拒绝。校验失败只记
+一条警告并回退默认；与其他调参文件不同，它没有 diagnostics 列表，`/folkways debug diagnostics` 不会显示它。
+
+```json
+{
+  "schema_version": 1,
+  "calf": {"growth_multiplier": 1.5, "auto_move_adults": true}
 }
 ```
 
@@ -537,22 +561,124 @@ Folkways 还会读取 `c:foods`、`c:tools` 和 `c:tools/melee_weapon`。
 
 ## 配置文件
 
-服务器设置位于各世界的 `serverconfig/`：
+服务器设置位于各世界的 `serverconfig/`。前两个文件总会生成，另外四个只在对应联动已安装且启用时才生成
+（见[模组联动](INTEGRATIONS.zh-CN.md#关闭联动)）：
 
 - `folkways_core-server.toml`
 - `folkways_vanilla-server.toml`
-- `folkways_core-create-server.toml`
-- `folkways_vanilla-create-server.toml`
-- `folkways_core-tacz-server.toml`
-- `folkways_core-chiselsandbits-server.toml`
+- `folkways_core-create-server.toml` —— 仅安装 Create 时
+- `folkways_vanilla-create-server.toml` —— 仅安装 Create 时
+- `folkways_core-tacz-server.toml` —— 仅安装 TaCZ 时
+- `folkways_core-chiselsandbits-server.toml` —— 仅安装 Chisels & Bits 时
 
 `[living] lifePreset` 选择生活预设档位（`QUIET`、`LIFE` 或 `BUSTLING`，默认 `LIFE`）；同一开关也在游戏设置页，且数据包写出它所决定的字段时以数据包的值为准。
 
 施工限制（`[blueprints]`）、建造工的 `perks.buildingHaste`、铺装路面速度 `navigation.fastWalkMultiplier` 以及 `[districts]` 下的区划表面设置位于
 `folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。`buildings.tierLevels` 把空间 0–4 评分档映射为对外 0–2 设施等级（默认 0/0/1/1/2），`buildings.levelOutputBonuses` 设置各等级的主产出数量加成（默认 0 / +10% / +20%，与词条共同受主产出 +40% 上限约束）。`[quality]` 设置各设施等级的精品概率基线（`levelBaselines`，默认 0.5% / 2% / 5%）、设施侧概率词条增量上限（`facilityBonusCap`，默认 +10 个百分点）以及所有来源合计上限（`totalCap`，默认 25%）。
 
+### `folkways_vanilla-server.toml`
+
+`perks` 下的列表每级一项；每项必须大于 0 且不超过 16，超出列表长度的等级视为没有修正。
+
+| 段落 | 键 | 默认 | 范围 | 作用 |
+|---|---|---|---|---|
+| `immigration` | `enabled` | `true` | | 是否让移民在殖民地外聚集 |
+| `immigration` | `foodPerResident` | `8` | 1–256 | 每位居民每日口粮；只有仓储食物够（人口 + 1）倍时才接纳新居民 |
+| `immigration` | `settlerIntervalTicks` | `2400` | 20–1728000 | 一位移民在空殖民地聚集所需的白天 tick；N 人的殖民地为 (1 + N / 4) 倍 |
+| `immigration` | `maxWaitingSettlers` | `5` | 1–64 | 一个殖民地最多等待的移民数 |
+| `immigration` | `familyArrivalChance` | `0.2` | 0–1 | 两人都有房有粮时同时接纳两位亲属的概率 |
+| `immigration` | `cousinChance` | `0.25` | 0–1 | 亲属对是堂表而非兄弟姐妹的概率 |
+| `damageControl` | `disabled` | `true` | | 全局关闭损管；游戏设置页可即时切换 |
+| `damageControl` | `maxZoneCells` | `32768` | 1–262144 | 损管区最大格数 |
+| `damageControl` | `scanBudget` | `512` | 1–16384 | 每个殖民地每 tick 检查的格数 |
+| `damageControl` | `concurrency` | `4` | 1–64 | 一个殖民地同时灭火的居民上限 |
+| `zones` | `maxFishCells` | `4096` | 1–262144 | 钓鱼台区最大格数 |
+| `zones` | `maxPastureCells` | `1024` | 1–262144 | 牧场最大格数 |
+| `zones` | `maxFarmCells` | `4096` | 1–262144 | 农田最大格数 |
+| `zones` | `maxForestryCells` | `4096` | 1–262144 | 林场最大格数 |
+| `zones` | `maxMineCells` | `4096` | 1–262144 | 矿区最大格数 |
+| `zones` | `forestryScanBudget` | `64` | 0–16384 | 每个殖民地每次林场扫描检查的立木格数 |
+| `zones` | `forestryMinStanding` | `1` | 0–256 | 采伐后至少留下的立木数 |
+| `zones` | `maxGroundworkCells` | `16384` | 1–262144 | 土方框最大格数 |
+| `zones` | `maxPatrolPoints` | `32` | 2–256 | 一条巡逻路线最多点击的点数 |
+| `zones` | `patrolWardRadius` | `16` | 1–128 | 巡逻者站岗后周围多少格内不再刷怪 |
+| `zones` | `patrolWardTicks` | `2400` | 20–72000 | 站岗点保持守护的 tick 数 |
+| `sentries` | `maxSentryCells` | `25` | 1–256 | 哨戒区最大格数 |
+| `sentries` | `defenderSightRadius` | `32` | 1–128 | 计入警觉、视线高度、目标亮度与观测装备前的基础视距 |
+| `sentries` | `sightHeightPerBlock` | `1.5` | 0–8 | 观察者眼睛每高于目标一格增加的视距 |
+| `sentries` | `sightHeightLimit` | `16` | 0–64 | 计入视距的最大视线高度差 |
+| `sentries` | `darkSightMultiplier` | `0.25` | 0–1 | 目标亮度为 0 时的视距倍率 |
+| `sentries` | `darkSightLightLevel` | `4` | 0–14 | 目标亮度不高于该值时套用最暗倍率 |
+| `sentries` | `fullSightLightLevel` | `12` | 1–15 | 目标亮度达到该值后黑暗不再降低视距 |
+| `sentries` | `observationSightMultiplier` | `2.0` | 1–4 | 背包里带有档案要求的观测物品时的视距倍率 |
+| `sentries` | `minimumSightRadius` | `3` | 1–16 | 黑暗中的最小发现距离 |
+| `sentries` | `maximumSightRadius` | `128` | 1–128 | 所有发现距离与实体扫描范围的硬上限 |
+| `sentries` | `spottedTargetTtl` | `100` | 1–1200 | 一条观察记录的最大存活 tick |
+| `sentries` | `maxSpottedTargets` | `128` | 1–4096 | 一个殖民地最多保留的观察记录数 |
+| `sentries` | `sentryCallRadius` | `48` | 1–256 | 哨兵到响应巡逻者的最大距离 |
+| `sentries` | `sentryCallResponders` | `2` | 1–16 | 每个敌对生物最多响应的巡逻者数 |
+| `sentries` | `sentryCallTicks` | `200` | 20–1200 | 一次巡逻调虎离山的最长 tick |
+| `crafting` | `refusedRecipes` | 55 个 ID | | 居民永不合成、烧炼或切割的配方，服务器启动时读取；默认是 7 条浪费材料的配方加 16 色 × `minecraft:dye_<颜色>_{wool,bed,carpet}` |
+| `perks` | `craftingHaste` | `1/1.15, 1/1.3, 1/1.5` | 每项 > 0 且 ≤ 16 | 工匠的快手 |
+| `perks` | `herdingHaste` | `1/1.1, 1/1.2, 1/1.35` | 每项 > 0 且 ≤ 16 | 牧人的快手 |
+| `perks` | `farmingHaste` | `1/1.1, 1/1.2, 1/1.35` | 每项 > 0 且 ≤ 16 | 农夫的快手 |
+| `perks` | `forestryHaste` | `1/1.1, 1/1.2, 1/1.35` | 每项 > 0 且 ≤ 16 | 林农的快手 |
+| `perks` | `fishingHaste` | `0.9, 0.8, 0.7` | 每项 > 0 且 ≤ 16 | 渔夫的快手 |
+| `navigation` | `pathSearchBudget` | `8.0` | 1.0–32.0 | 居民寻路节点展开预算的倍率 |
+| `living` | `diningMealTicks` | `100` | 20–1200 | 居民在餐桌吃完一份餐食的 tick 数 |
+
+### 联动配置
+
+| 文件 | 段落 | 键 | 默认 | 范围 |
+|---|---|---|---|---|
+| `folkways_core-create-server.toml` | `labor` | `seatTicks` | `8` | 0–200 |
+| `folkways_vanilla-create-server.toml` | `perks` | `conductingHaste` | `0.92, 0.84, 0.76, 0.68` | 每项 > 0 且 ≤ 16 |
+| `folkways_vanilla-create-server.toml` | `perks` | `dispatchHaste` | `0.92, 0.85, 0.78, 0.72` | 每项 > 0 且 ≤ 16 |
+| `folkways_vanilla-create-server.toml` | `labor` | `dispatchReachTicks` | `10` | 0–1200 |
+| `folkways_core-tacz-server.toml` | | `allowedGuns` | 空，表示允许 TaCZ 内置枪械 | |
+| `folkways_core-tacz-server.toml` | | `rangeCap` | `24.0` | 1–128 |
+| `folkways_core-tacz-server.toml` | | `gunRangeCaps` | `tacz:m1911=16`、`tacz:m870=12` | 每项 `gun_id=格数`，1–128 |
+| `folkways_core-chiselsandbits-server.toml` | | `decodeBytes` | `1048576` | 16384–8388608 |
+| `folkways_core-chiselsandbits-server.toml` | | `materials` | `256` | 1–4096 |
+| `folkways_core-chiselsandbits-server.toml` | | `processingMillis` | `1000` | 10–5000 |
+| `folkways_core-chiselsandbits-server.toml` | | `blueprintReads` | `4096` | 1–65536 |
+| `folkways_core-chiselsandbits-server.toml` | | `blueprintBytes` | `16777216` | 16384–67108864 |
+| `folkways_core-chiselsandbits-server.toml` | | `blueprintMillis` | `500` | 10–5000 |
+
 启动时的可选联动开关位于 `config/folkways_core-integrations.toml`，适用于客户端和服务器（见[模组联动](INTEGRATIONS.zh-CN.md#关闭联动)）。
 
-客户端设置位于 `config/`：`folkways_core-client.toml`、`folkways-windows.properties` 和 `folkways-drawing-settings.properties`。
+### 客户端设置
 
-Talk 的 `folkways_talk-client.toml` 设置 AI 模式是否回退到模板，以及等待生成的时长。
+客户端设置位于 `config/`。
+
+`folkways_core-client.toml`：
+
+| 段落 | 键 | 默认 | 作用 |
+|---|---|---|---|
+| `book` | `invertWheel` | `false` | 向上滚动改为把滚轮当前持有的东西拉近而不是推远 |
+| `book` | `rememberDrawingSettings` | `true` | 只在设置页显示与切换，目前没有任何读取者（见下） |
+| `book` | `overlaysWithoutBook` | `false` | 手上没有殖民之书时仍把当前殖民地的区划、路径与工作画在世界上 |
+| `book` | `edgeScrollCamera` | `false` | 俯瞰时用屏幕边缘或方向键平移视角，取代 W、A、S、D |
+| `street` | `showStreetCrowd` | `true` | 在世界上绘制街景人流剪影 |
+| `settings` | `lifePresetHintSeen` | `false` | 设置页那一行生活档提示是否已经显示过 |
+
+`folkways_talk-client.toml` 没有段落，所有键都在根级：
+
+| 键 | 默认 | 范围 | 作用 |
+|---|---|---|---|
+| `residentTalk` | `true` | | 以气泡显示居民对话 |
+| `generateWithAi` | `false` | | 把可见说话者的状态发给为居民对话选定的 jpi-mini 配置 |
+| `maxConcurrentRequests` | `3` | 1–8 | 同时进行的 AI 请求数 |
+| `dailyRequestCap` | `200` | 0–100000 | 每日 AI 请求上限；0 表示不允许 |
+| `fallbackToTemplates` | `true` | | AI 生成没有可用结果时显示模板 |
+| `generationWaitSeconds` | `8` | 1–30 | 等待一次生成的最长真实秒数 |
+
+`config/` 里另有三个由游戏写入、不建议手改的文件：
+
+- `folkways-talk-memory.json` —— 每对居民的对话记忆，键为 `SHA-256(世界 + "|" + 较小的 UUID + "|" + 较大的 UUID)`；
+  每个键最多 5 次交换，整个文件最多 200 个键。
+- `folkways-talk-usage.json` —— 每日 AI 请求计数：`day`（UTC `YYYY-MM-DD`）与 `count`。
+- `folkways-assistant.json` —— 助手自身的偏好，现在只剩 `autoApprove`；旧的 `entries` 与 `selectedEntryId` 只在迁移时读取。
+
+`folkways-windows.properties` 保存窗口位置与大小。`folkways-drawing-settings.properties` 在此列出只是照顾旧安装：没有任何代码
+读写它，本该喂给它的 `rememberDrawingSettings` 开关只在设置页显示与切换、没有读取者，因此这个文件不会出现，开关也还不改变任何行为。

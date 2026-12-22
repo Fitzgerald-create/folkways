@@ -185,6 +185,20 @@ Vanilla ships `founding`, `hamlet`, `village` and `town`.
 
 ## Other data files
 
+**Several files of one name in a config folder.** The tuning files `folkways/street_crowd/config.json`,
+`folkways/metric/config.json`, `folkways/metric/mood.json`, `folkways/facility_memory/{config,talk,tags}.json`,
+`folkways/work_assignment/config.json`, `folkways/house_generator/config.json` and
+`folkways/social/{relationships,topics,preferences,exclusive}.json` may each exist in several namespaces. Every
+reload reads them in resource-id order (namespace first, then path) and layers them key by key: a later file wins
+only where it names a key, a key it leaves out keeps what the files before it wrote, and a key no file names takes
+the parser's own default. Objects are layered down to their leaves, so a later `ceilings` that names one metric
+leaves the other metrics of an earlier file standing; an array and every other value are replaced whole. A file that
+fails validation is reported in that loader's diagnostics list and dropped, and what the files before it wrote stays.
+The mod's own file is one of those files: a data pack whose namespace sorts after `folkways_core` or
+`folkways_vanilla` overrides the shipped values key by key, while one whose namespace sorts before them is overridden
+by the shipped file wherever the shipped file names a key. No other data file is layered this way:
+`folkways/feed/config.json`, for one, keeps whichever file is read last and replaces the others whole.
+
 Facility definitions declare their cards in `ui.card`, such as
 `{"build": [{"flag": "enabled"}], "control": [{"button": "open"}]}`: settings on the build side, manual operations
 and readings on the control side. Either side may be omitted; optional `ui.places` offsets move the cards.
@@ -313,7 +327,11 @@ both hold. Evaluation is derived from the world and is never saved.
   effects apply only while that root is matched, exactly like a node effect; attributes are structured values read by
   the owning facility (the mine reads `attributes.attendance` instead of matching style ids).
 - The mine profile `folkways_vanilla:mine` evaluates two independent axes: style (wood vs mechanical) and mode
-  (shaft vs open pit). Its thresholds, node conditions and attendance attributes all live in the profile. Mine
+  (shaft vs open pit). Its thresholds, node conditions and attendance attributes all live in the profile. Its `parameters` may also set
+  `mine.output.cycle_ticks` (2400), `mine.output.cooldown_ticks` (200), `mine.output.max_units` (64, clamped to
+  1–65536), `mine.output.size_reference_cells` (64), `mine.output.size_factor_min` (0.5),
+  `mine.output.size_factor_max` (2.0), `mine.resident.attendance_default` (1) and
+  `mine.resident.attendance_radius` (8.0); each is optional and falls back to the value shown. Mine
   readings read blocks and items from `folkways_vanilla:building/mine/{wood_structure,ore,access,work_rock,smelt_station,fuel,lamp}`
   and the item tag `folkways_vanilla:building/mine/ore_items`.
 - The fish profile `folkways_vanilla:fish` has two exclusive styles: `clear_fishing` (at most two spots, a shaded spot
@@ -339,14 +357,17 @@ Feed diets and the grazing delivery table live at `data/<ns>/folkways/feed/<name
 world start and `/reload`; invalid files are reported in the log and skipped. Every file except the reserved
 `config.json` is one diet profile: `animal` names the entity type, or `fallback: true` marks the single fallback
 for species without a profile, `feeds` lists 1–16 item selectors (`minecraft:wheat` or `#namespace:tag`), and
-`daily_demand` is feed per head per game day. `config.json` keeps the pen delivery table:
-`delivery_coefficients` lists `{min_grazing_cells_per_head, coefficient}` tiers in increasing threshold order with
-non-increasing coefficients, and a pen's `grazing_cells / heads` ratio picks the lowest tier whose threshold it
-reaches, so more grazing lowers the facility delivery share. `shortage_output_floor` (0–1) is the fraction of
-main output left when a pen is completely unfed. `forage` sets the grass model of the grazing parcels:
+`daily_demand` is feed per head per game day. `config.json` keeps the pen delivery table, and both of its table keys are **required**:
+`delivery_coefficients` (1–32 tiers) lists `{min_grazing_cells_per_head, coefficient}` tiers in increasing threshold
+order with non-increasing coefficients, and a pen's `grazing_cells / heads` ratio picks the lowest tier whose
+threshold it reaches, so more grazing lowers the facility delivery share; every tier must write both of its keys.
+`shortage_output_floor` (0–1) is the fraction of main output left when a pen is completely unfed. A `config.json`
+that leaves either key out, or writes an unknown key, is rejected as a whole: it is reported in the log and in
+`FeedProfiles.diagnostics()` (code `invalid_feed`) and the built-in table is used instead (tiers 0/1.0, 2/0.75,
+4/0.55, 8/0.35, floor 0.25, forage 1.0/0.5). `forage` sets the grass model of the grazing parcels:
 `capacity_per_cell` is the forage one cell whose block is in the `folkways_vanilla:grazeable` block tag holds,
-and `regrowth_per_cell_per_day` is how much of it grows back each game day; both default to 1.0 and 0.5 when the
-object is omitted.
+and `regrowth_per_cell_per_day` is how much of it grows back each game day; the object may be omitted, and then
+both default to 1.0 and 0.5, but once it is written both of its keys are required.
 
 Pens settle one feed ledger per game day through the facility's own feed point and feed task:
 `FacilityFeedTask` → `FacilityFeedPoint` → `FacilityFeedStore` draws the day's facility delivery requirement in
@@ -409,6 +430,22 @@ Direct player container access is not restricted.
   ],
   "shortage_output_floor": 0.25,
   "forage": {"capacity_per_cell": 1.0, "regrowth_per_cell_per_day": 0.5}
+}
+```
+
+**Pasture nursery**
+
+The calf tuning of a pasture is one fixed file, `data/folkways_vanilla/folkways/pasture/config.json`, read on world
+start and `/reload`. No other namespace is read for it: a data pack changes it only by shipping the same resource
+id. `schema_version` (1) is optional; `calf` is required and must write both `growth_multiplier` (a finite number
+greater than 1.0; the default is 1.5) and `auto_move_adults` (a boolean; the default is true). Unknown keys are
+rejected. A file that fails validation only logs a warning and the defaults are used; unlike the other tuning files
+it keeps no diagnostics list, so `/folkways debug diagnostics` does not show it.
+
+```json
+{
+  "schema_version": 1,
+  "calf": {"growth_multiplier": 1.5, "auto_move_adults": true}
 }
 ```
 
@@ -908,14 +945,16 @@ Folkways also reads `c:foods`, `c:tools` and `c:tools/melee_weapon`.
 
 ## Config files
 
-Server settings live in each world's `serverconfig/`:
+Server settings live in each world's `serverconfig/`. Two files are always written; the other four appear only when
+the integration they belong to is installed and enabled
+([Integrations](INTEGRATIONS.md#switching-integrations-off)):
 
 - `folkways_core-server.toml`
 - `folkways_vanilla-server.toml`
-- `folkways_core-create-server.toml`
-- `folkways_vanilla-create-server.toml`
-- `folkways_core-tacz-server.toml`
-- `folkways_core-chiselsandbits-server.toml`
+- `folkways_core-create-server.toml` — only with Create
+- `folkways_vanilla-create-server.toml` — only with Create
+- `folkways_core-tacz-server.toml` — only with TaCZ
+- `folkways_core-chiselsandbits-server.toml` — only with Chisels & Bits
 
 `[living] lifePreset` chooses the life preset (`QUIET`, `LIFE` or `BUSTLING`, default `LIFE`); the same choice is on
 the game settings page, and a data pack that names one of the fields it decides keeps its own value.
@@ -930,10 +969,113 @@ entries). `[quality]` sets the premium chance per facility level (`levelBaseline
 cap on facility-side chance modifiers (`facilityBonusCap`, default +10 percentage points) and the ceiling from
 every source together (`totalCap`, default 25%).
 
+### `folkways_vanilla-server.toml`
+
+A list under `perks` holds one entry per rank; an entry must be greater than 0 and at most 16, and a rank past the
+end of the list counts as no change.
+
+| Section | Key | Default | Range | What it sets |
+|---|---|---|---|---|
+| `immigration` | `enabled` | `true` | | Whether settlers gather outside colonies at all |
+| `immigration` | `foodPerResident` | `8` | 1–256 | One resident's daily ration; a colony admits a newcomer only while its stored food covers (population + 1) times this |
+| `immigration` | `settlerIntervalTicks` | `2400` | 20–1728000 | Day-time ticks one settler takes to gather at an empty colony; a colony of N takes (1 + N / 4) times this |
+| `immigration` | `maxWaitingSettlers` | `5` | 1–64 | How many settlers may wait at one colony |
+| `immigration` | `familyArrivalChance` | `0.2` | 0–1 | Chance of admitting two related settlers when both can be housed and fed |
+| `immigration` | `cousinChance` | `0.25` | 0–1 | Chance a family pair are cousins rather than siblings |
+| `damageControl` | `disabled` | `true` | | Damage control off for the whole game; the game settings page switches it at once |
+| `damageControl` | `maxZoneCells` | `32768` | 1–262144 | Largest damage control zone, in cells |
+| `damageControl` | `scanBudget` | `512` | 1–16384 | Cells inspected per colony per tick |
+| `damageControl` | `concurrency` | `4` | 1–64 | Most residents suppressing fires at once in one colony |
+| `zones` | `maxFishCells` | `4096` | 1–262144 | Largest fishing zone, in cells |
+| `zones` | `maxPastureCells` | `1024` | 1–262144 | Largest pasture, in cells |
+| `zones` | `maxFarmCells` | `4096` | 1–262144 | Largest field, in cells |
+| `zones` | `maxForestryCells` | `4096` | 1–262144 | Largest forestry stand, in cells |
+| `zones` | `maxMineCells` | `4096` | 1–262144 | Largest mine zone, in cells |
+| `zones` | `forestryScanBudget` | `64` | 0–16384 | Stand cells examined per colony per forestry sweep |
+| `zones` | `forestryMinStanding` | `1` | 0–256 | Fewest standing trees left after a harvest |
+| `zones` | `maxGroundworkCells` | `16384` | 1–262144 | Largest groundwork box, in cells |
+| `zones` | `maxPatrolPoints` | `32` | 2–256 | Most points of one patrol route |
+| `zones` | `patrolWardRadius` | `16` | 1–128 | How far round a stop monsters stop spawning once a patroller stood watch |
+| `zones` | `patrolWardTicks` | `2400` | 20–72000 | How long a stop stays warded, in ticks |
+| `sentries` | `maxSentryCells` | `25` | 1–256 | Largest sentry zone, in cells |
+| `sentries` | `defenderSightRadius` | `32` | 1–128 | Baseline sight before vigilance, eye height, brightness and gear |
+| `sentries` | `sightHeightPerBlock` | `1.5` | 0–8 | Extra sight per block the observer's eyes are above the target's |
+| `sentries` | `sightHeightLimit` | `16` | 0–64 | Largest eye-height difference counted for sight |
+| `sentries` | `darkSightMultiplier` | `0.25` | 0–1 | Sight multiplier at zero target light |
+| `sentries` | `darkSightLightLevel` | `4` | 0–14 | Target light at or below which the darkest factor applies |
+| `sentries` | `fullSightLightLevel` | `12` | 1–15 | Target light at which darkness no longer reduces sight |
+| `sentries` | `observationSightMultiplier` | `2.0` | 1–4 | Sight multiplier with the profile's observation item in the pack |
+| `sentries` | `minimumSightRadius` | `3` | 1–16 | Minimum detection distance in darkness |
+| `sentries` | `maximumSightRadius` | `128` | 1–128 | Hard cap on detection distances and entity scan bounds |
+| `sentries` | `spottedTargetTtl` | `100` | 1–1200 | Maximum age of an observation, in ticks |
+| `sentries` | `maxSpottedTargets` | `128` | 1–4096 | Most observations one colony keeps |
+| `sentries` | `sentryCallRadius` | `48` | 1–256 | Largest distance from a sentry to a responding patroller |
+| `sentries` | `sentryCallResponders` | `2` | 1–16 | Most responding patrollers per hostile |
+| `sentries` | `sentryCallTicks` | `200` | 20–1200 | Longest one patrol diversion lasts, in ticks |
+| `crafting` | `refusedRecipes` | 55 ids | | Recipes residents never craft, smelt or cut by, read when the server starts; the default is 7 wasteful recipes plus `minecraft:dye_<colour>_{wool,bed,carpet}` for all 16 colours |
+| `perks` | `craftingHaste` | `1/1.15, 1/1.3, 1/1.5` | each > 0 and ≤ 16 | Crafter's quick hands |
+| `perks` | `herdingHaste` | `1/1.1, 1/1.2, 1/1.35` | each > 0 and ≤ 16 | Herder's quick hands |
+| `perks` | `farmingHaste` | `1/1.1, 1/1.2, 1/1.35` | each > 0 and ≤ 16 | Farmer's quick hands |
+| `perks` | `forestryHaste` | `1/1.1, 1/1.2, 1/1.35` | each > 0 and ≤ 16 | Forester's quick hands |
+| `perks` | `fishingHaste` | `0.9, 0.8, 0.7` | each > 0 and ≤ 16 | Fisher's quick hands |
+| `navigation` | `pathSearchBudget` | `8.0` | 1.0–32.0 | Multiplier on vanilla's node-expansion budget for a resident's path search |
+| `living` | `diningMealTicks` | `100` | 20–1200 | Ticks a resident spends eating a serving at a dining table |
+
+### Integration settings
+
+| File | Section | Key | Default | Range |
+|---|---|---|---|---|
+| `folkways_core-create-server.toml` | `labor` | `seatTicks` | `8` | 0–200 |
+| `folkways_vanilla-create-server.toml` | `perks` | `conductingHaste` | `0.92, 0.84, 0.76, 0.68` | each > 0 and ≤ 16 |
+| `folkways_vanilla-create-server.toml` | `perks` | `dispatchHaste` | `0.92, 0.85, 0.78, 0.72` | each > 0 and ≤ 16 |
+| `folkways_vanilla-create-server.toml` | `labor` | `dispatchReachTicks` | `10` | 0–1200 |
+| `folkways_core-tacz-server.toml` | | `allowedGuns` | empty, which allows any built-in TaCZ gun | |
+| `folkways_core-tacz-server.toml` | | `rangeCap` | `24.0` | 1–128 |
+| `folkways_core-tacz-server.toml` | | `gunRangeCaps` | `tacz:m1911=16`, `tacz:m870=12` | each `gun_id=blocks`, 1–128 |
+| `folkways_core-chiselsandbits-server.toml` | | `decodeBytes` | `1048576` | 16384–8388608 |
+| `folkways_core-chiselsandbits-server.toml` | | `materials` | `256` | 1–4096 |
+| `folkways_core-chiselsandbits-server.toml` | | `processingMillis` | `1000` | 10–5000 |
+| `folkways_core-chiselsandbits-server.toml` | | `blueprintReads` | `4096` | 1–65536 |
+| `folkways_core-chiselsandbits-server.toml` | | `blueprintBytes` | `16777216` | 16384–67108864 |
+| `folkways_core-chiselsandbits-server.toml` | | `blueprintMillis` | `500` | 10–5000 |
+
 Startup switches for optional integrations live in `config/folkways_core-integrations.toml` on both sides
 ([Integrations](INTEGRATIONS.md#switching-integrations-off)).
 
-Client settings live in `config/`: `folkways_core-client.toml`,
-`folkways-windows.properties` and `folkways-drawing-settings.properties`.
+### Client settings
 
-Talk's `folkways_talk-client.toml` sets whether AI mode falls back to templates and how long it waits for generation.
+Client settings live in `config/`.
+
+`folkways_core-client.toml`:
+
+| Section | Key | Default | What it sets |
+|---|---|---|---|
+| `book` | `invertWheel` | `false` | Scrolling up draws what the wheel holds in instead of pushing it away |
+| `book` | `rememberDrawingSettings` | `true` | Shown and toggled on the settings page; nothing reads it yet (see below) |
+| `book` | `overlaysWithoutBook` | `false` | Keep drawing the colony you act for over the world with no book in hand |
+| `book` | `edgeScrollCamera` | `false` | Pan from above with the screen edge or the arrow keys instead of W, A, S, D |
+| `street` | `showStreetCrowd` | `true` | Draw the street crowd walkers over the world |
+| `settings` | `lifePresetHintSeen` | `false` | Whether the one-line life preset hint has already been shown |
+
+`folkways_talk-client.toml` has no sections; every key sits at its root:
+
+| Key | Default | Range | What it sets |
+|---|---|---|---|
+| `residentTalk` | `true` | | Show resident conversations as speech bubbles |
+| `generateWithAi` | `false` | | Send visible speakers' state to the jpi-mini profile chosen for resident talk |
+| `maxConcurrentRequests` | `3` | 1–8 | AI requests at once |
+| `dailyRequestCap` | `200` | 0–100000 | AI requests per day; 0 allows none |
+| `fallbackToTemplates` | `true` | | Show templates when AI generation returns nothing usable |
+| `generationWaitSeconds` | `8` | 1–30 | Longest real wait for a generation |
+
+Three more files in `config/` are written by the game and are not meant to be edited by hand:
+
+- `folkways-talk-memory.json` — remembered exchanges per pair of residents, keyed by
+  `SHA-256(world + "|" + lower UUID + "|" + higher UUID)`; at most 5 exchanges per key and 200 keys in the file.
+- `folkways-talk-usage.json` — the daily AI request counter: `day` (UTC `YYYY-MM-DD`) and `count`.
+- `folkways-assistant.json` — assistant-only preferences; it now holds `autoApprove` alone, and the old `entries`
+  and `selectedEntryId` fields are read only to migrate them.
+
+`folkways-windows.properties` keeps window geometry. `folkways-drawing-settings.properties` is named here only for
+older installs: no code reads or writes it, and the `rememberDrawingSettings` switch that would feed it is shown and
+toggled on the settings page but has no reader, so the file never appears and the switch changes nothing yet.

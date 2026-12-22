@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.base.ConfigLayers;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import java.util.ArrayList;
@@ -17,7 +18,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * Loads the single reloadable metric tuning file {@code data/<namespace>/folkways/metric/config.json}. The shared
+ * Loads the reloadable metric tuning files {@code data/<namespace>/folkways/metric/config.json}, layered key by key
+ * when several namespaces ship one. The shared
  * thresholds, radius, weights and display scale live here once, with optional per-metric ceilings under
  * {@code ceilings}. The shipped tier keeps one local source, no diversity bonus and only the strongest source per
  * family, and the existing 0-100 display and leisure ceiling conventions. {@code local_radius} is the one field
@@ -103,7 +105,13 @@ public record FacilityMetricSettings(double localRadius, int localTopN, double d
 
     /** The conservative defaults used when no valid config file has loaded; the radius follows the chosen tier. */
     public static FacilityMetricSettings defaults() {
-        return new FacilityMetricSettings(LifePreset.current().metricLocalRadius(), DEFAULT_LOCAL_TOP_N,
+        return defaults(LifePreset.current());
+    }
+
+    /** The conservative defaults of this tier, whatever tier is in force. */
+    public static FacilityMetricSettings defaults(LifePreset preset) {
+        Objects.requireNonNull(preset, "preset");
+        return new FacilityMetricSettings(preset.metricLocalRadius(), DEFAULT_LOCAL_TOP_N,
             DEFAULT_DISTANCE_EXPONENT,
             DEFAULT_REPEAT_DECAY, DEFAULT_DIVERSITY_WEIGHT, DEFAULT_DISPLAY_SCALE, Map.of());
     }
@@ -166,9 +174,13 @@ public record FacilityMetricSettings(double localRadius, int localTopN, double d
     private static void apply(List<Source> read) {
         FacilityMetricSettings loaded = defaults();
         List<Diagnostic> issues = new ArrayList<>(unreadable);
+        JsonObject layered = new JsonObject();
         for (Source source : read) {
+            // A later file wins only where it names a key; what earlier files wrote stays otherwise.
+            JsonObject candidate = ConfigLayers.over(layered, source.json());
             try {
-                loaded = parse(source.id(), source.json());
+                loaded = parse(source.id(), candidate);
+                layered = candidate;
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
                 issues.add(new Diagnostic(source.id(), "invalid_metric_config", message));

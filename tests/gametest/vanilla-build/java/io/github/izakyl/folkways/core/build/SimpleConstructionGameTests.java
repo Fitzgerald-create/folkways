@@ -7,6 +7,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.runtime.LaborFixture;
 import io.github.izakyl.folkways.core.testing.Cleanup;
+import io.github.izakyl.folkways.core.testing.SharedStateGuard;
 import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.work.support.WorkStances;
@@ -69,6 +70,7 @@ public final class SimpleConstructionGameTests {
     @AfterBatch(batch = "simple_construction")
     public static void after(ServerLevel level) {
         setting().set(previous);
+        SharedStateGuard.check(level, "simple_construction");
     }
 
     @GameTest(batch = "simple_construction", template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)

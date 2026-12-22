@@ -748,7 +748,7 @@ public final class UrgePreemptionGameTests {
             view = ColonySnapshot.of(data, level);
             body = PersonBody.RESIDENT.get().create(level);
             runner = new BodyRunner(body.resident().id(), labor.execution());
-            LaborFixture.unclocked(level, () -> labor.run(level, new Lanes(task -> { }, task -> { })));
+            LaborFixture.unclocked(colony, level, () -> labor.run(level, new Lanes(task -> { }, task -> { })));
         }
 
         BodyRunner enroll(Body worker) throws ReflectiveOperationException {
@@ -769,7 +769,7 @@ public final class UrgePreemptionGameTests {
         }
 
         void run() {
-            LaborFixture.unclocked(level, () -> labor.run(level, new Lanes(task -> { }, task -> { })));
+            LaborFixture.unclocked(colony, level, () -> labor.run(level, new Lanes(task -> { }, task -> { })));
         }
 
         Urge control(String name) {
@@ -867,7 +867,7 @@ public final class UrgePreemptionGameTests {
                 Body.class, BodyRunner.class);
             method.setAccessible(true);
             boolean[] controlled = new boolean[1];
-            LaborFixture.unclocked(level, () -> {
+            LaborFixture.unclocked(colony, level, () -> {
                 try {
                     controlled[0] = (boolean) method.invoke(labor, level, view, body, runner);
                 } catch (ReflectiveOperationException broken) {

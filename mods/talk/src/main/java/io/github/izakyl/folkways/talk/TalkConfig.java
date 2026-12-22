@@ -29,26 +29,30 @@ public final class TalkConfig {
     }
 
     public static boolean fallbackToTemplates() {
-        return FALLBACK.get();
+        return read(FALLBACK);
     }
 
     public static int generationWaitSeconds() {
-        return WAIT.get();
+        return read(WAIT);
     }
 
     public static boolean ai() {
-        return AI.get();
+        return read(AI);
     }
 
     public static int maxConcurrentRequests() {
-        return CONCURRENT.get();
+        return read(CONCURRENT);
     }
 
     public static int dailyCap() {
-        return DAILY_CAP.get();
+        return read(DAILY_CAP);
     }
 
     public static boolean residentTalk() {
-        return RESIDENT_TALK.get();
+        return read(RESIDENT_TALK);
+    }
+
+    private static <T> T read(ModConfigSpec.ConfigValue<T> value) {
+        return SPEC.isLoaded() ? value.get() : value.getDefault();
     }
 }

@@ -1258,7 +1258,7 @@
   "folkways_core.ponder.golems.text_3": "在殖民地裡，它不再按自己的目標行動，不主動挑起戰鬥，也不理會傀儡指令物品。離開後恢復原樣。",
   "folkways_core.ponder.golems.text_4": "傀儡可以搬運。還能做哪些工種，取決於它的身體。",
   "folkways_core.ponder.golems.text_5": "它不吃不睡，也不會越做越熟練。",
-  "folkways_core.ponder.golems.text_6": "生命值低於六成時，它會用掉背包裡的一個修理材料（例如鐵錠）修補自己。",
+  "folkways_core.ponder.golems.text_6": "生命值低於60%%時，它會用掉背包裡的一個修理材料（例如鐵錠）修補自己。",
   "folkways.page.damage_control.fire": "%s 發生火災",
   "folkways.page.cookery": "廚房",
   "folkways.page.cookery.chopping": "切菜中",
@@ -1977,5 +1977,15 @@
   "folkways.schedule.refusal.in_use": "有居民跟隨的方案不能刪除。",
   "folkways.schedule.refusal.taken": "這個名稱已被使用。",
   "folkways.schedule.refusal.name": "方案需要一個名稱。",
-  "folkways.schedule.refusal.locked": "睡眠固定在最後三格，只能設定工作或休閒。"
+  "folkways.schedule.refusal.locked": "睡眠固定在最後三格，只能設定工作或休閒。",
+  "folkways.delegation.folkways_core.golem_body": "魔像軀幹",
+  "folkways.facility.problem.unknown": "設施無效，規程 %s 無法執行",
+  "folkways.refusal.build.missing_integration": "產生這個結構的整合未安裝",
+  "folkways.refusal.build.structure_budget": "讀取這份圖紙的雕刻方塊超出預算",
+  "folkways.facility.script.script_syntax": "Starlark 原始碼無效",
+  "folkways.facility.script.script_size": "指令碼原始碼過長",
+  "folkways.facility.script.script_function": "指令碼缺少最外層入口函式",
+  "folkways.room.advice.completeness": "補齊這個房間需要的家具",
+  "folkways.room.advice.spaciousness": "給它更多地面空間",
+  "folkways.structure.chiselsandbits": "Chisels & Bits 雕刻"
 }

@@ -1258,7 +1258,7 @@
   "folkways_core.ponder.golems.text_3": "在殖民地里，它不再按自己的目标行动，不主动挑起战斗，也不理会傀儡指令物品。离开后恢复原样。",
   "folkways_core.ponder.golems.text_4": "傀儡可以搬运。还能做哪些工种，取决于它的身体。",
   "folkways_core.ponder.golems.text_5": "它不吃不睡，也不会越干越熟练。",
-  "folkways_core.ponder.golems.text_6": "生命值低于六成时，它会用掉背包里的一个修理材料（例如铁锭）修补自己。",
+  "folkways_core.ponder.golems.text_6": "生命值低于60%%时，它会用掉背包里的一个修理材料（例如铁锭）修补自己。",
   "folkways.page.damage_control.fire": "%s 处起火",
   "folkways.page.cookery": "厨房",
   "folkways.page.cookery.chopping": "切菜中",
@@ -1977,5 +1977,15 @@
   "folkways.schedule.refusal.in_use": "有居民跟随的方案不能删除。",
   "folkways.schedule.refusal.taken": "这个名字已经被占用。",
   "folkways.schedule.refusal.name": "方案需要一个名称。",
-  "folkways.schedule.refusal.locked": "睡眠固定在最后三格，只能设置工作或休闲。"
+  "folkways.schedule.refusal.locked": "睡眠固定在最后三格，只能设置工作或休闲。",
+  "folkways.delegation.folkways_core.golem_body": "傀儡躯干",
+  "folkways.facility.problem.unknown": "设施无效，规程 %s 无法运行",
+  "folkways.refusal.build.missing_integration": "生成这个结构的集成未安装",
+  "folkways.refusal.build.structure_budget": "读取这份图纸的雕刻方块超出预算",
+  "folkways.facility.script.script_syntax": "Starlark 源码无效",
+  "folkways.facility.script.script_size": "脚本源码过长",
+  "folkways.facility.script.script_function": "脚本缺少顶层入口函数",
+  "folkways.room.advice.completeness": "补齐这个房间需要的家具",
+  "folkways.room.advice.spaciousness": "给它更多地面空间",
+  "folkways.structure.chiselsandbits": "Chisels & Bits 雕刻"
 }

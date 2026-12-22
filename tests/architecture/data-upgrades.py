@@ -117,6 +117,18 @@ def main():
                                           for candidate in (target, bag_target)):
             errors.append(f"{path}: filename target must match literal target() or KeepSteps.bag target")
 
+    # A step nobody registers never runs, and nothing else notices: every step file must be named by another
+    # file of an upgrade package, which is where the registrars live.
+    upgrade_sources = {path: NON_CODE.sub(" ", path.read_text())
+                       for path in sorted(Path("mods").glob("*/src/main/java/**/upgrade/*.java"))}
+    for path, code in upgrade_sources.items():
+        if not STEP.search(path.as_posix()):
+            continue
+        name = path.stem
+        if not any(other != path and re.search(r"\b" + re.escape(name) + r"\b", text)
+                   for other, text in upgrade_sources.items()):
+            errors.append(f"{path}: step is never registered by an upgrade registrar")
+
     # Compare every release and master, not just the latest: deleted or renamed shipped steps must also fail.
     for tag in frozen_refs():
         version_path = VERSION_PATH.as_posix()

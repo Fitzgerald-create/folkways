@@ -4,12 +4,12 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.internal.ColonyData;
 import io.github.izakyl.folkways.core.plan.internal.Diagnosis;
 import io.github.izakyl.folkways.core.resident.api.Body;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.core.travel.internal.ColonyWays;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.work.api.Placement;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.GameRules;
 
 /** Explicit simulation for integration tests: the normal server hook skips labour in GameTestServer. */
 public final class LaborFixture implements AutoCloseable {
@@ -25,7 +25,7 @@ public final class LaborFixture implements AutoCloseable {
     }
 
     public void tick() {
-        unclocked(level, () -> {
+        unclocked(colony.works(), level, () -> {
             ColonyWays.advance(colony, level);
             // Relocating a colony closes its labor listener. Rebuild it as the server hook does.
             labor = labor.reconcile();
@@ -34,25 +34,24 @@ public final class LaborFixture implements AutoCloseable {
     }
 
     /**
-     * Runs a piece of labour with the day clock switched off. A schedule is read against a day clock, and a
-     * GameTest world shares one clock with every other test, so a simulation that is about labour itself rather
-     * than about the hour it runs at would otherwise be gated by a slot it never asked for. The hour stays where
-     * the world put it, and the rule is back before this returns, so no other test ever sees it changed.
+     * Runs a piece of labour with this colony's day clock switched off. A schedule is read against a day clock,
+     * and a simulation that is about labour itself rather than about the hour it runs at would otherwise be gated
+     * by a slot it never asked for. The answer is held for this colony alone, so no other colony in the world,
+     * on any thread, reads it; and it is handed back before this returns.
      */
-    public static void unclocked(ServerLevel level, Runnable body) {
-        GameRules.BooleanValue daylight = level.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
-        boolean was = daylight.get();
-        daylight.set(false, level.getServer());
+    public static void unclocked(Colony colony, ServerLevel level, Runnable body) {
+        Boolean was = ScheduleGate.forcedCycles(colony);
+        ScheduleGate.forceCycles(colony, false);
         try {
             body.run();
         } finally {
-            daylight.set(was, level.getServer());
+            ScheduleGate.forceCycles(colony, was);
         }
     }
 
-    /** One labour pass with the day clock switched off, for a caller whose labour is not a final local. */
-    public static void runUnclocked(ServerLevel level, ColonyLabor labor, Lanes lanes) {
-        unclocked(level, () -> labor.run(level, lanes));
+    /** One labour pass with this colony's day clock switched off, for a caller whose labour is not a final local. */
+    public static void runUnclocked(Colony colony, ServerLevel level, ColonyLabor labor, Lanes lanes) {
+        unclocked(colony, level, () -> labor.run(level, lanes));
     }
 
     // Why the last plan left work unassigned or short.

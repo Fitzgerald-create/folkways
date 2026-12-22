@@ -4,7 +4,11 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.resident.api.Resident;
 import io.github.izakyl.folkways.core.resident.api.ResidentKind;
 import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameRules;
 
@@ -14,13 +18,46 @@ import net.minecraft.world.level.GameRules;
  */
 public final class ScheduleGate {
 
+    /** What a test asks the day clock to be for one colony, whatever the world's own rule says. */
+    private static final Map<UUID, Boolean> FORCED = new ConcurrentHashMap<>();
+
     private ScheduleGate() {
     }
 
-    /** Whether this level keeps a day clock a schedule can be read against. */
-    public static boolean cycles(ServerLevel level) {
+    /** Whether this colony's residents are read against a day clock. */
+    public static boolean cycles(Colony colony, ServerLevel level) {
+        Boolean asked = colony == null ? null : FORCED.get(colony.id());
+        if (asked != null) {
+            return asked;
+        }
         return !level.dimensionType().hasFixedTime()
             && level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT);
+    }
+
+    /**
+     * What a test asks the day clock to be for this colony for as long as it holds, instead of moving the
+     * world's own {@code doDaylightCycle} rule; null hands the colony back to the world. A test that sets it puts
+     * it back, and the guard that watches a batch's shared state says so when one does not.
+     *
+     * <p>The answer is kept per colony rather than per world: a test world runs a whole batch side by side, and
+     * one colony's answer must never be read as another's, on any thread.
+     */
+    public static void forceCycles(Colony colony, Boolean cycles) {
+        if (cycles == null) {
+            FORCED.remove(colony.id());
+        } else {
+            FORCED.put(colony.id(), cycles);
+        }
+    }
+
+    /** What a test currently asks the day clock to be for this colony, or null when the world's own rule stands. */
+    public static Boolean forcedCycles(Colony colony) {
+        return colony == null ? null : FORCED.get(colony.id());
+    }
+
+    /** Every colony a test still holds an answer for; a batch that ends with any left has not put one back. */
+    public static Set<UUID> forcedColonies() {
+        return Set.copyOf(FORCED.keySet());
     }
 
     /** Whether a schedule is kept for this resident: the human work residents, and nobody else. */
@@ -36,9 +73,9 @@ public final class ScheduleGate {
             : Optional.empty();
     }
 
-    /** What the resident does right now; empty when this level keeps no day clock or no schedule covers them. */
+    /** What the resident does right now; empty when this colony keeps no day clock or no schedule covers them. */
     public static Optional<ScheduleKind> now(Colony colony, ServerLevel level, Resident resident) {
-        return cycles(level) ? kindAt(colony, level.getDayTime(), resident) : Optional.empty();
+        return cycles(colony, level) ? kindAt(colony, level.getDayTime(), resident) : Optional.empty();
     }
 
     /** Whether work may be offered to this resident right now. */

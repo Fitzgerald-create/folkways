@@ -151,6 +151,11 @@ public final class ForestryWork {
         return category;
     }
 
+    /**
+     * The catalog key this entry is named by. No screen or tooltip reads it yet: the keys, and their entries in the
+     * four catalogs, are kept for the forestry card to come, so a mod that registers its own entry names it the
+     * same way.
+     */
     public String translationKey() {
         return translationKey;
     }

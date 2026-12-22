@@ -268,11 +268,11 @@ public final class FolkwaysVanillaConfig {
     }
 
     public static double familyArrivalChance() {
-        return FAMILY_ARRIVAL_CHANCE.get();
+        return read(FAMILY_ARRIVAL_CHANCE);
     }
 
     public static double cousinChance() {
-        return COUSIN_CHANCE.get();
+        return read(COUSIN_CHANCE);
     }
 
     public static int foodPerResident() {

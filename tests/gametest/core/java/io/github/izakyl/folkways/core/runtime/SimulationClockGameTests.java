@@ -56,20 +56,20 @@ public final class SimulationClockGameTests {
         Executor later = queued::add;
         try {
             for (int tick = 0; tick < 5; tick++) {
-                LaborFixture.runUnclocked(level, labor, new Lanes(later, Runnable::run));
+                LaborFixture.runUnclocked(colony.works(), level, labor, new Lanes(later, Runnable::run));
             }
             helper.assertTrue(queued.isEmpty(), "with nothing to tell the planner, no plan is begun");
             colony.works().submit(OWNER, level.dimension(), Grown.of(node(helper)), (any, how) -> { });
-            LaborFixture.runUnclocked(level, labor, new Lanes(later, Runnable::run));
+            LaborFixture.runUnclocked(colony.works(), level, labor, new Lanes(later, Runnable::run));
             helper.assertTrue(queued.size() == 1, "a submission begins a plan at once");
             colony.works().submit(OWNER, level.dimension(), Grown.of(node(helper)), (any, how) -> { });
-            LaborFixture.runUnclocked(level, labor, new Lanes(later, Runnable::run));
+            LaborFixture.runUnclocked(colony.works(), level, labor, new Lanes(later, Runnable::run));
             helper.assertTrue(queued.size() == 1, "a plan in flight holds back the next one");
             queued.removeFirst().run();
-            LaborFixture.runUnclocked(level, labor, new Lanes(later, Runnable::run));
+            LaborFixture.runUnclocked(colony.works(), level, labor, new Lanes(later, Runnable::run));
             helper.assertTrue(queued.size() == 1, "what arrived meanwhile begins the next plan");
             queued.removeFirst().run();
-            LaborFixture.runUnclocked(level, labor, new Lanes(later, Runnable::run));
+            LaborFixture.runUnclocked(colony.works(), level, labor, new Lanes(later, Runnable::run));
             helper.assertTrue(queued.isEmpty(), "once everything is told, planning rests");
         } finally {
             labor.close();

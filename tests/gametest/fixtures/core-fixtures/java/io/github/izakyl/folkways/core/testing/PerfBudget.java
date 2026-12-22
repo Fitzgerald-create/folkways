@@ -34,6 +34,29 @@ public final class PerfBudget {
         }
     }
 
+    /**
+     * A measurement that is a performance gate, not a functional one. A suite run never fails on it: an over-budget
+     * reading is logged and appended to perf-warnings.txt, so a machine under load cannot turn a green suite red.
+     * It is enforced by a run of its own, with {@code -PperfGate=strict}, where it fails like any other assertion.
+     */
+    public static void gate(GameTestHelper helper, String test, double mean, long p95, long max,
+                            long meanBudget, long p95Budget) {
+        boolean enforce = switch (System.getProperty("folkways.perfGate", "warn")) {
+            case "strict" -> true;
+            case "warn" -> false;
+            default -> throw new IllegalArgumentException("perfGate must be strict or warn");
+        };
+        String message = test + ": " + timing(mean, p95, max)
+            + "; budget mean/p95 " + meanBudget / 1_000 + " / " + p95Budget / 1_000 + " µs";
+        if (enforce) {
+            helper.assertTrue(mean < meanBudget && p95 < p95Budget, message);
+            return;
+        }
+        if (mean >= meanBudget || p95 >= p95Budget) {
+            writeWarning(message + " (performance gate, not enforced in a suite run)");
+        }
+    }
+
     public static String timing(double mean, long p95, long max) {
         return "main mean/p95/max " + Math.round(mean / 1_000) + " / " + p95 / 1_000
             + " / " + max / 1_000 + " µs";

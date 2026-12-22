@@ -23,6 +23,7 @@ import io.github.izakyl.folkways.core.build.draft.Hint;
 import io.github.izakyl.folkways.core.build.draft.Pattern;
 import io.github.izakyl.folkways.core.colony.api.Claimed;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
+import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.internal.ColonyData;
 import io.github.izakyl.folkways.core.colony.internal.ColonyMemberWrites;
 import io.github.izakyl.folkways.core.runtime.LaborFixture;
@@ -31,12 +32,16 @@ import io.github.izakyl.folkways.core.testing.Cleanup;
 import io.github.izakyl.folkways.core.travel.internal.ColonyWays;
 import io.github.izakyl.folkways.core.travel.internal.Faring;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
+import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.world.api.Footing;
+import io.github.izakyl.folkways.core.world.api.Stances;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import io.github.izakyl.folkways.vanilla.person.PersonContent;
+import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -253,6 +258,45 @@ public final class DistrictSurfaceGameTests {
         printCottage(helper, Direction.SOUTH, false, true);
     }
 
+    /**
+     * What the survival cliff test needs in order to tell a route that was never there from one that was there
+     * and then went: when the balk was recorded against when it is read, where the resident stood, what its route
+     * held, whether the colony's ways have answered yet, and what they answer for this resident and those stances
+     * now. Read only: it decides nothing the test does not already decide, it only says why.
+     */
+    private static String cliffDiagnosis(ServerLevel level, Colony colony, ResidentEntity resident,
+            LaborFixture labor, List<Node> previousRoute) {
+        StringBuilder said = new StringBuilder("resident never abandons an unreachable construction target: ");
+        said.append(resident.balk()).append(" at ").append(resident.blockPosition());
+        said.append("; gameTime=").append(level.getGameTime());
+        said.append("; route=").append(previousRoute.stream()
+            .map(node -> node.spec().site() + ": " + node.spec().stances()).toList());
+        said.append("; nodes=").append(previousRoute.stream()
+            .map(node -> node.spec().doing() + " focus=" + node.spec().focus()
+                + " site=" + node.spec().site().cell() + " stances=" + node.spec().stances()).toList());
+        said.append("; diagnosis=").append(labor.diagnosis());
+        try {
+            ColonyData data = ColonyData.find(level.getServer(), colony.id()).orElseThrow();
+            WorldPos from = WorldPos.of(level, resident.blockPosition());
+            said.append("; from=").append(from);
+            said.append("; answered=").append(ColonyWays.answered(data, level));
+            if (previousRoute.isEmpty()) {
+                said.append("; no route in hand");
+            }
+            for (Node node : previousRoute) {
+                if (node.spec().stances() instanceof Stances.Cells cells) {
+                    said.append("; faring(").append(cells.cells()).append(")=")
+                        .append(ColonyWays.of(data, level).journey(resident.resident(), from, cells.cells()));
+                } else {
+                    said.append("; stances=").append(node.spec().stances());
+                }
+            }
+        } catch (RuntimeException failure) {
+            said.append("; probe failed: ").append(failure);
+        }
+        return said.toString();
+    }
+
     private static void clearCliffFixture(ServerLevel level, BlockPos origin) {
         for (BlockPos at : BlockPos.betweenClosed(origin.offset(-2, -25, -2), origin.offset(18, 25, 18))) {
             if (!level.getBlockState(at).isAir()) {
@@ -376,13 +420,15 @@ public final class DistrictSurfaceGameTests {
                 var previousRoute = labor.route(resident);
                 labor.tick();
                 // Leisure walks between jobs may fail to find a way; only construction work is held to reachability.
-                helper.assertTrue(resident.balk().stream()
+                // The verdict is exactly what it was; only the sentence it fails with is fuller. The balked
+                // moment, the route in hand and what the colony's ways answer for it now tell a route that was
+                // never there from one that was there and went.
+                boolean reachable = resident.balk().stream()
                     .filter(balk -> !LEISURE.contains(balk.doing().what().getPath()))
                     .noneMatch(balk -> balk.why() == LaborRefusal.NO_WAY_THERE
-                        || balk.why() == BuildRefusal.NO_WAY_TO_BUILD),
-                    "resident never abandons an unreachable construction target: " + resident.balk()
-                        + " at " + resident.blockPosition() + "; route=" + previousRoute.stream()
-                            .map(node -> node.spec().site() + ": " + node.spec().stances()).toList());
+                        || balk.why() == BuildRefusal.NO_WAY_TO_BUILD);
+                helper.assertTrue(reachable, reachable ? ""
+                    : cliffDiagnosis(level, colony, resident, labor, previousRoute));
                 helper.assertTrue(labor.diagnosis().refused().stream().noneMatch(refusal ->
                     refusal.why() == LaborRefusal.NO_WAY_THERE || refusal.why() == BuildRefusal.NO_WAY_TO_BUILD),
                     "no failed construction approach: " + labor.diagnosis());

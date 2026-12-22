@@ -89,7 +89,7 @@ for (const stage of twins()) test(stage.title("view from above: the book's box g
     evidence.screen = opened;
     expect(screenName(opened), "the key should open the view from above").toContain("OverheadScreen");
 
-    await screen.clickWidget(client, { label: "Food & farming" });
+    await screen.clickWidget(client, { label: "Production" });
     await frames(client, 4);
     await screen.clickWidget(client, { label: "Farm" });
     await frames(client, 4);

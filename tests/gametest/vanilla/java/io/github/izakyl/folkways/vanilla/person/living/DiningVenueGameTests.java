@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.vanilla.person.living;
 
 import io.github.izakyl.folkways.core.base.persist.Writer;
 import io.github.izakyl.folkways.core.colony.api.Claimed;
+import io.github.izakyl.folkways.core.colony.api.Closing;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
@@ -34,6 +35,7 @@ import io.github.izakyl.folkways.vanilla.person.PersonContent;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import io.github.izakyl.folkways.vanilla.person.walk.Walking;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -86,12 +89,11 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: a recognised venue with stock is where the resident eats, and its stock really goes down.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    @GameTest(batch = "dining_venue", template = "sight_range", timeoutTicks = 1200)
     public static void aRecognisedVenueWithStockIsWhereTheResidentEatsAndItsStockIsSpent(GameTestHelper helper) {
         // The venue stands a short walk away, as the existing leisure venue walk already proves one can be.
-        Stage stage = new Stage(helper, 10, 8);
-        // The walk runs on after this method returns, so the fixture is released when the test ends.
-        Cleanup.on(helper, stage::close);
+        // The walk runs on after this method returns, so Stage.open already registered the release with Cleanup.
+        Stage stage = Stage.open(helper, 10, 8);
         stage.venue(LeisureContent.RESTAURANT);
         stage.stock(1);
         stage.observe();
@@ -136,9 +138,9 @@ public final class DiningVenueGameTests {
 
     // Acceptance: a recognised venue with nothing on its table cannot feed anyone, and the resident eats what it
     // carries instead.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void aRecognisedVenueWithoutStockCannotFeedTheResidentAndThePackIsSpentInstead(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.TEA_HOUSE);
             stage.actor.pack().setItem(0, new ItemStack(Items.BREAD, 2));
             stage.observe();
@@ -160,9 +162,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: with no stock anywhere the resident eats nothing.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void withoutAnyStockAtAllTheResidentEatsNothing(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.PUBLIC_TAVERN);
             stage.observe();
             clocked(stage.level, 14400, () -> {
@@ -179,9 +181,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: an ordinary visit to a dining venue consumes nothing.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void anOrdinaryVisitToADiningVenueConsumesNothing(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 20, 24)) {
+        try (Stage stage = Stage.open(helper, 20, 24)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(3);
             stage.observe();
@@ -208,9 +210,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: the night sends nobody to a venue, and an ordinary hunger does not break it at all.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void theNightSendsNoResidentToAVenue(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(1);
             stage.observe();
@@ -228,9 +230,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: the emergency valve still eats, still spends stock, and never sets out early for a venue.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void anEmergencyMealInTheNightEatsWhatTheResidentCarriesAndNoVenue(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 2, 24)) {
+        try (Stage stage = Stage.open(helper, 2, 24)) {
             stage.venue(LeisureContent.PUBLIC_TAVERN);
             stage.stock(1);
             stage.actor.pack().setItem(0, new ItemStack(Items.BREAD, 2));
@@ -251,9 +253,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: in a work slot the meal waits behind work, and only the fallback may use a venue.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void aWorkSlotOffersTheVenueMealOnlyAsAFallback(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(1);
             stage.observe();
@@ -275,9 +277,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: an emergency in a work slot eats at hand and never turns into a trip to a venue.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void anEmergencyInAWorkSlotEatsAtHandAndNoVenue(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 2, 24)) {
+        try (Stage stage = Stage.open(helper, 2, 24)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(1);
             stage.actor.pack().setItem(0, new ItemStack(Items.BREAD, 2));
@@ -297,11 +299,11 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: a venue beyond walking distance is not a destination.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void aVenueBeyondWalkingDistanceIsNotChosen(GameTestHelper helper) {
         // Far enough to be out of walking distance, and still inside this test's own ground: a fixture that
         // reaches past its own plot would write over the next test's blocks.
-        try (Stage stage = new Stage(helper, 10, 56)) {
+        try (Stage stage = Stage.open(helper, 10, 56)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(1);
             stage.actor.pack().setItem(0, new ItemStack(Items.BREAD, 2));
@@ -320,9 +322,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: a venue that cannot be reached and eaten in before the slot ends is not a destination.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void aVenueWithNoTimeLeftInTheSlotIsNotChosen(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.TEA_HOUSE);
             stage.stock(1);
             stage.actor.pack().setItem(0, new ItemStack(Items.BREAD, 2));
@@ -342,9 +344,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: a venue with no way in is not a destination.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void anUnreachableVenueIsNotChosen(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.wallAround();
             stage.stock(1);
@@ -362,9 +364,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: a slot boundary ends a venue meal, and the serving it had reserved stays on the table.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core", timeoutTicks = 600)
+    @GameTest(batch = "dining_venue", template = "sight_range", timeoutTicks = 600)
     public static void aSlotBoundaryEndsAVenueMealAndKeepsItsServing(GameTestHelper helper) {
-        Stage stage = new Stage(helper, 10, 24);
+        Stage stage = Stage.open(helper, 10, 24);
         try {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(1);
@@ -397,9 +399,9 @@ public final class DiningVenueGameTests {
     }
 
     // Acceptance: eating comes first, a venue table is never restocked, and the rest of the slot stays leisure.
-    @GameTest(batch = "dining_venue", template = "empty", templateNamespace = "folkways_core")
+    @GameTest(batch = "dining_venue", template = "sight_range")
     public static void aVenueMealIsNeverRestockedAndLeavesTheSlotForLeisure(GameTestHelper helper) {
-        try (Stage stage = new Stage(helper, 10, 24)) {
+        try (Stage stage = Stage.open(helper, 10, 24)) {
             stage.venue(LeisureContent.RESTAURANT);
             stage.stock(1);
             stage.observe();
@@ -480,6 +482,7 @@ public final class DiningVenueGameTests {
         final ServerLevel level;
         final Colony colony;
         final ColonyFront front;
+        final LivingPresence seeded;
         final LivingPresence living;
         final Dining dining;
         final ColonyView view;
@@ -492,16 +495,22 @@ public final class DiningVenueGameTests {
         final ResidentEntity actor;
         final TestWorker worker;
         final List<BodyRunner> runners = new ArrayList<>();
+        // Every block this fixture writes, with what stood there before it: a fixture that shares one level with
+        // the rest of its batch can only leave the level as it found it by remembering what it changed.
+        private final Map<BlockPos, BlockState> placed = new LinkedHashMap<>();
+        private boolean closed;
         ColonyZone venue;
         ColonyLabor labor;
         ColonyData data;
 
-        Stage(GameTestHelper helper, int foodLevel, int reach) {
+        private Stage(GameTestHelper helper, int foodLevel, int reach) {
             this.helper = helper;
             level = helper.getLevel();
             colony = Colonies.mint(level.getServer());
             front = ColonyFront.of(colony);
-            home = helper.absolutePos(new BlockPos(2, 3, 2));
+            // The furthest block this fixture writes is reach + 3 in x and -4 in z from here, so it starts at z = 8
+            // to keep every one of them inside the 96 x 64 x 32 sight_range structure the runner owns and clears.
+            home = helper.absolutePos(new BlockPos(2, 3, 8));
             table = home.offset(reach, 0, 0);
             chair = table.south();
             // The venue's own storage, inside its zone and beside its table: where a venue meal takes its food from.
@@ -511,9 +520,9 @@ public final class DiningVenueGameTests {
             if (reach > 4 && reach <= 48) {
                 floor(home.offset(2, -1, -2), table.offset(-2, -1, 3));
             }
-            level.setBlockAndUpdate(table, Blocks.COPPER_BLOCK.defaultBlockState());
-            level.setBlockAndUpdate(chair, Blocks.OAK_STAIRS.defaultBlockState());
-            level.setBlockAndUpdate(pantry, Blocks.CHEST.defaultBlockState());
+            put(table, Blocks.COPPER_BLOCK.defaultBlockState());
+            put(chair, Blocks.OAK_STAIRS.defaultBlockState());
+            put(pantry, Blocks.CHEST.defaultBlockState());
             display = new SimpleContainer(2);
             DISPLAYS.put(WorldPos.of(level, table), display);
             stock = Containers.at(level, pantry)
@@ -527,7 +536,8 @@ public final class DiningVenueGameTests {
             colony.hold(PersonContent.ID, Claimed.Entity.of(actor))
                 .orElseThrow(() -> new IllegalStateException("the resident could not be enrolled"));
             actor.joinColony(colony.id());
-            colony.keep(LivingContent.ID, Writer.of(new LivingPresence(colony).save()).blob("pets",
+            seeded = new LivingPresence(colony);
+            colony.keep(LivingContent.ID, Writer.of(seeded.save()).blob("pets",
                     Writer.of().longValue("next_attempt", -1L).uuids("pets", List.of()).tag()).children("hunger",
                     List.of(actor.getUUID()), id -> Writer.of().uuid("resident", id).integer("FoodLevel", foodLevel)
                     .decimal("Saturation", 0).decimal("Exhaustion", 0).tag()).tag());
@@ -537,11 +547,18 @@ public final class DiningVenueGameTests {
             worker = TestWorker.of(actor).effects(Effects.NONE);
         }
 
+        /** Writes a block, remembering what stood there so {@link #close()} can hand it back. */
+        private void put(BlockPos at, BlockState state) {
+            BlockPos cell = at.immutable();
+            placed.putIfAbsent(cell, level.getBlockState(cell));
+            level.setBlockAndUpdate(cell, state);
+        }
+
         void floor(BlockPos from, BlockPos to) {
             for (BlockPos at : BlockPos.betweenClosed(from, to)) {
-                level.setBlockAndUpdate(at, Blocks.STONE.defaultBlockState());
-                level.setBlockAndUpdate(at.above(), Blocks.AIR.defaultBlockState());
-                level.setBlockAndUpdate(at.above(2), Blocks.AIR.defaultBlockState());
+                put(at, Blocks.STONE.defaultBlockState());
+                put(at.above(), Blocks.AIR.defaultBlockState());
+                put(at.above(2), Blocks.AIR.defaultBlockState());
             }
         }
 
@@ -573,7 +590,7 @@ public final class DiningVenueGameTests {
                         continue;
                     }
                     for (int y = floor; y <= floor + 2; y++) {
-                        level.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState());
+                        put(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState());
                     }
                 }
             }
@@ -630,8 +647,22 @@ public final class DiningVenueGameTests {
             }
         }
 
+        /**
+         * Opens the fixture and takes the level back when the test ends, passed or failed. A fixture that writes
+         * blocks is never built any other way: the batch it runs in shares one level with every other test in it.
+         */
+        static Stage open(GameTestHelper helper, int foodLevel, int reach) {
+            Stage stage = new Stage(helper, foodLevel, reach);
+            Cleanup.on(helper, stage::close);
+            return stage;
+        }
+
         @Override
         public void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
             for (BodyRunner runner : runners) {
                 runner.abandon();
             }
@@ -639,14 +670,18 @@ public final class DiningVenueGameTests {
                 labor.close();
             }
             dining.clear();
+            // Both presences registered this colony's rooms with the view from above, which answers for every
+            // colony in the level and not for this one alone. Razing the colony never tells them, so they are
+            // closed here: what they still hold would otherwise be read by every later test in the batch.
+            seeded.closed(Closing.RAZED);
+            living.closed(Closing.RAZED);
             DISPLAYS.remove(WorldPos.of(level, table));
             actor.discard();
             ColonyFront.forget(colony.id());
             colony.raze();
             // Nothing this fixture placed is left behind for another test in the level to trip over.
-            level.setBlockAndUpdate(table, Blocks.AIR.defaultBlockState());
-            level.setBlockAndUpdate(chair, Blocks.AIR.defaultBlockState());
-            level.setBlockAndUpdate(pantry, Blocks.AIR.defaultBlockState());
+            placed.forEach((at, was) -> level.setBlockAndUpdate(at, was));
+            placed.clear();
         }
     }
 }

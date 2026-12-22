@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.base.ConfigLayers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -104,13 +105,17 @@ public record FacilityMemoryTalkSettings(boolean enabled, double chance, long co
         Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> files = new TreeMap<>();
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
             && path.getPath().endsWith(suffix)).forEach(files::put);
+        JsonObject layered = new JsonObject();
         for (Map.Entry<ResourceLocation, net.minecraft.server.packs.resources.Resource> entry : files.entrySet()) {
             try (var reader = entry.getValue().openAsReader()) {
                 JsonElement root = JsonParser.parseReader(reader);
                 if (!root.isJsonObject()) {
                     throw new IllegalArgumentException("facility talk config must be a JSON object");
                 }
-                loaded = parse(entry.getKey().toString(), root.getAsJsonObject());
+                // A later file wins only where it names a key; what earlier files wrote stays otherwise.
+                JsonObject candidate = ConfigLayers.over(layered, root.getAsJsonObject());
+                loaded = parse(entry.getKey().toString(), candidate);
+                layered = candidate;
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
                 issues.add(new Diagnostic(entry.getKey().toString(), DIAGNOSTIC_CODE, message));

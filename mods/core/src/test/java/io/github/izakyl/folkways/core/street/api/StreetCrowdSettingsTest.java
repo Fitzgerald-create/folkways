@@ -6,6 +6,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import com.google.gson.JsonParser;
 import org.junit.Test;
 
@@ -13,7 +14,7 @@ public final class StreetCrowdSettingsTest {
 
     @Test
     public void defaultsAreTheShippedLifeTier() {
-        StreetCrowdSettings settings = StreetCrowdSettings.defaults();
+        StreetCrowdSettings settings = StreetCrowdSettings.defaults(LifePreset.LIFE);
         assertEquals(0.4D, settings.baseDensity(), 0.0D);
         assertEquals(0.0D, settings.minDensity(), 0.0D);
         assertEquals(1.0D, settings.maxDensity(), 0.0D);

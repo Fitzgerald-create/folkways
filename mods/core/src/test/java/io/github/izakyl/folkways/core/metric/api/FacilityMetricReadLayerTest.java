@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingFixture;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -452,7 +453,7 @@ public final class FacilityMetricReadLayerTest {
         assertEquals(0.0D, FacilityMetricField.localDisplay(FacilityMetric.LEISURE, OVERWORLD,
             ANCHOR.offset(16, 0, 0)), 1.0E-9D);
 
-        FacilityMetricSettings defaults = FacilityMetricSettings.defaults();
+        FacilityMetricSettings defaults = FacilityMetricSettings.defaults(LifePreset.LIFE);
         assertEquals(16.0D, defaults.localRadius(), 0.0D);
         assertEquals(1, defaults.localTopN());
         assertEquals(0.0D, defaults.repeatDecay(), 0.0D);
@@ -549,4 +550,34 @@ public final class FacilityMetricReadLayerTest {
         FacilityMetricField.clear();
         assertTrue(FacilityMetricField.sources(FacilityMetric.SCENERY).isEmpty());
     }
+
+    @Test
+    public void severalConfigFilesOfOneFolderLayerKeyByKey() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("aaa:folkways/metric/config.json", "{\"local_radius\": 4.0, \"ceilings\": {\"leisure\": 10.0}}");
+        files.put("zzz:folkways/metric/config.json", "{\"local_top_n\": 2, \"ceilings\": {\"scenery\": 25.0}}");
+        FacilityMetricSettings.reload(manager(files));
+        assertTrue(FacilityMetricSettings.diagnostics().isEmpty());
+        // The later file wins only where it names a key, so the radius the first file wrote still stands.
+        assertEquals(4.0D, FacilityMetricSettings.current().localRadius(), 0.0D);
+        assertEquals(2, FacilityMetricSettings.current().localTopN());
+        // Objects layer down to their leaves: the later ceilings entry adds one metric and keeps the other.
+        assertEquals(10.0D, FacilityMetricSettings.current().ceiling(FacilityMetric.LEISURE), 0.0D);
+        assertEquals(25.0D, FacilityMetricSettings.current().ceiling(FacilityMetric.SCENERY), 0.0D);
+        // A key no file names still takes the default the parser gives it.
+        assertEquals(FacilityMetricSettings.DEFAULT_DISPLAY_SCALE,
+            FacilityMetricSettings.current().displayScale(), 0.0D);
+    }
+
+    @Test
+    public void anInvalidLaterFileIsDroppedAndKeepsWhatEarlierFilesWrote() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("aaa:folkways/metric/config.json", "{\"local_radius\": 4.0}");
+        files.put("zzz:folkways/metric/config.json", "{\"local_radius\": -1.0}");
+        FacilityMetricSettings.reload(manager(files));
+        assertEquals(1, FacilityMetricSettings.diagnostics().size());
+        assertEquals("invalid_metric_config", FacilityMetricSettings.diagnostics().getFirst().code());
+        assertEquals(4.0D, FacilityMetricSettings.current().localRadius(), 0.0D);
+    }
 }
+

@@ -70,12 +70,12 @@ public final class LifePresetGameTests {
         ResourceManager real = level.getServer().getResourceManager();
         Colony colony = Colonies.mint(level.getServer());
         FacilityMetricField.clear();
-        LifePreset.select(LifePreset.LIFE);
+        LifePreset.load(LifePreset.LIFE);
         StreetCrowdSettings.reload(real);
         FacilityMetricSettings.reload(real);
         FacilityMetricMoodSettings.reload(real);
         Cleanup.on(helper, () -> {
-            LifePreset.select(LifePreset.DEFAULT);
+            LifePreset.load(LifePreset.DEFAULT);
             FacilityMetricField.clear();
             StreetCrowdSettings.reload(real);
             FacilityMetricSettings.reload(real);
@@ -107,7 +107,7 @@ public final class LifePresetGameTests {
         helper.assertTrue(sceneryLife > 0 && leisureLife > 0,
             "the life tier lets both regional mood sources reach resident mood: " + sceneryLife + " / " + leisureLife);
 
-        LifePreset.select(LifePreset.QUIET);
+        LifePreset.load(LifePreset.QUIET);
         helper.assertValueEqual(StreetCrowdSettings.current().baseDensity(), 0.0D, "quiet takes base density to zero");
         helper.assertValueEqual(StreetCrowdSettings.current().sceneryWeight(), 0.0D,
             "quiet takes the scenery weight to zero");
@@ -121,13 +121,13 @@ public final class LifePresetGameTests {
         helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE), 0,
             "quiet turns the leisure mood source off");
 
-        LifePreset.select(LifePreset.BUSTLING);
+        LifePreset.load(LifePreset.BUSTLING);
         FacilityMetricField.clear();
         List<Integer> bareBustling = targets(level, colony, recorded.id());
         helper.assertTrue(bareBustling.stream().allMatch(target -> target >= 1),
             "the bustling tier carries a walker on every segment of a bare street: " + bareBustling);
 
-        LifePreset.select(LifePreset.QUIET);
+        LifePreset.load(LifePreset.QUIET);
         helper.assertTrue(targets(level, colony, recorded.id()).stream().allMatch(target -> target == 0),
             "back on quiet the street is quiet again");
         helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY), 0,
@@ -135,7 +135,7 @@ public final class LifePresetGameTests {
         helper.assertValueEqual(FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE), 0,
             "back on quiet the leisure mood source is off again");
 
-        LifePreset.select(LifePreset.LIFE);
+        LifePreset.load(LifePreset.LIFE);
         FacilityMetricField.register(FacilityMetric.SCENERY, new FacilityMetricSource(
             ResourceLocation.fromNamespaceAndPath("folkways_test", "scenery"), FAMILY, Set.of(),
             FacilityMetric.SCENERY, 8.0D, level.dimension(), base.east(11).south(3)));
@@ -155,7 +155,7 @@ public final class LifePresetGameTests {
     public static void aFieldADataPackNamesWinsOverEveryTierAndNoTierTurnsSocialSwitchesOn(GameTestHelper helper) {
         ResourceManager real = helper.getLevel().getServer().getResourceManager();
         Cleanup.on(helper, () -> {
-            LifePreset.select(LifePreset.DEFAULT);
+            LifePreset.load(LifePreset.DEFAULT);
             StreetCrowdSettings.reload(real);
             FacilityMetricSettings.reload(real);
             FacilityMetricMoodSettings.reload(real);
@@ -168,7 +168,7 @@ public final class LifePresetGameTests {
             "{\"schema_version\": 1, \"scenery\": {\"enabled\": false}}")));
 
         for (LifePreset preset : LifePreset.values()) {
-            LifePreset.select(preset);
+            LifePreset.load(preset);
             helper.assertValueEqual(StreetCrowdSettings.current().baseDensity(), 0.9D,
                 "a named base density wins over " + preset);
             helper.assertValueEqual(FacilityMetricSettings.current().localRadius(), 4.0D,
@@ -184,7 +184,7 @@ public final class LifePresetGameTests {
         ExclusiveHookSettings.reload(real);
         SocialTopicSettings.reload(real);
         for (LifePreset preset : LifePreset.values()) {
-            LifePreset.select(preset);
+            LifePreset.load(preset);
             helper.assertFalse(ResidentPreferenceSettings.current().enabled(),
                 "no tier switches resident preferences on: " + preset);
             helper.assertFalse(ExclusiveHookSettings.current().focusEnabled()

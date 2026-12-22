@@ -108,6 +108,7 @@ neoForge {
                 systemProperty "folkways.listTests", listTests.get()
             }
             systemProperty "folkways.perfBudget", providers.gradleProperty("perfBudget").getOrElse("strict")
+            systemProperty "folkways.perfGate", providers.gradleProperty("perfGate").getOrElse("warn")
             systemProperty "folkways.tests", providers.gradleProperty("tests").getOrElse("")
             systemProperty "folkways.testShard", providers.gradleProperty("gameTestShard").getOrElse("")
             systemProperty "neoforge.enabledGameTestNamespaces", testNamespaces.join(",")
@@ -229,6 +230,24 @@ tasks.register("checkNamespaces", Exec) {
     commandLine "python3", "tests/architecture/namespaces.py"
 }
 
+tasks.register("checkSharedState", Exec) {
+    group = "verification"
+    description = "Checks that every batch is watched for shared state a test left behind."
+    commandLine "python3", "tests/architecture/shared-state.py"
+}
+
+tasks.register("checkConfigGuards", Exec) {
+    group = "verification"
+    description = "Checks that every config getter answers while its spec is not loaded."
+    commandLine "python3", "tests/architecture/config-guards.py"
+}
+
+tasks.register("checkFixtureCleanup", Exec) {
+    group = "verification"
+    description = "Checks that the dining venue fixture hands every block it writes back to the level."
+    commandLine "python3", "tests/architecture/fixture-cleanup.py"
+}
+
 tasks.register("checkV5Namespaces", Exec) {
     group = "verification"
     description = "Checks the frozen V5 table against live IDs and successors of retired GUI sprites."
@@ -245,7 +264,8 @@ tasks.register("compileGameTests") {
 
 tasks.named("check") {
     dependsOn "checkNamespaces", "checkV5Namespaces"
-    dependsOn "lintScaffold", "checkCorePackages", "checkDataUpgrades"
+    dependsOn "lintScaffold", "checkCorePackages", "checkDataUpgrades", "checkSharedState", "checkConfigGuards"
+    dependsOn "checkFixtureCleanup"
     modProjects.each { dependsOn ":${it}:check" }
     dependsOn "compileGameTests"
 }

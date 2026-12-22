@@ -2,8 +2,9 @@ package io.github.izakyl.folkways.vanilla.person.living;
 
 import io.github.izakyl.folkways.core.resident.api.WorkingHours;
 import io.github.izakyl.folkways.core.resident.api.Gait;
+import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.GameRules;
 
 /** Flexible residents plan around nightfall. Fixed hours anchor sleep to the next start of work. */
 final class SleepRhythm {
@@ -37,9 +38,8 @@ final class SleepRhythm {
         this.now = Math.floorMod(dayTime, DAY);
     }
 
-    static SleepRhythm of(ServerLevel level, WorkingHours shift) {
-        return new SleepRhythm(!level.dimensionType().hasFixedTime()
-            && level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT), level.getDayTime(), shift);
+    static SleepRhythm of(Colony colony, ServerLevel level, WorkingHours shift) {
+        return new SleepRhythm(ScheduleGate.cycles(colony, level), level.getDayTime(), shift);
     }
 
     boolean scheduled() {

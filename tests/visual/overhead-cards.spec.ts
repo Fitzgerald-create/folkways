@@ -291,7 +291,7 @@ test("view from above: each mode wears its info cards, and a facility picked sta
 
 /** Picks the farm, draws a box, and hands it over with Enter from the inspector, which then gives way. */
 async function inspect(server: any, client: MinecraftClient, run: VisualRun, origin: { x: number; y: number; z: number }) {
-  await screen.clickWidget(client, { label: "Food & farming" });
+  await screen.clickWidget(client, { label: "Production" });
   await frames(client, 4);
   await screen.clickWidget(client, { label: "Farm" });
   await frames(client, 4);

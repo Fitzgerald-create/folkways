@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.plan.internal.PlanningFixture;
 import io.github.izakyl.folkways.core.plan.internal.Shown;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.runtime.ColonyLabor;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.Node;
@@ -44,7 +45,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Parrot;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -165,7 +165,7 @@ public final class LeisureGameTests {
         // A world that keeps no day clock is left to the rules it had: an exhausted resident still takes a
         // short break, and routed work waits behind it.
         try (RoutedLeisure h = new RoutedLeisure(helper, false)) {
-            clocked(h.level, false, 6000, () -> {
+            clocked(h.colony, h.level, false, 6000, () -> {
                 LivingPresence living = h.colony.service(LivingContent.ID, LivingPresence.class).orElseThrow();
                 Mood mood = living.assignMood(h.actor.id());
                 mood.leisure = 10;
@@ -186,7 +186,7 @@ public final class LeisureGameTests {
         // With a day clock a work slot that has ready work takes no short break at all: the break waits at the
         // back as a fallback, and the resident works.
         try (RoutedLeisure h = new RoutedLeisure(helper, false)) {
-            clocked(h.level, true, 6000, () -> {
+            clocked(h.colony, h.level, true, 6000, () -> {
                 LivingPresence living = h.colony.service(LivingContent.ID, LivingPresence.class).orElseThrow();
                 Mood mood = living.assignMood(h.actor.id());
                 mood.leisure = 10;
@@ -202,18 +202,20 @@ public final class LeisureGameTests {
         helper.succeed();
     }
 
-    // The clock is moved and restored inside one synchronous call, so no other fixture sees it.
-    private static void clocked(ServerLevel level, boolean cycles, long dayTime, Runnable body) {
-        GameRules.BooleanValue rule = level.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
-        boolean was = rule.get();
+    /**
+     * Runs the body with this colony's day clock answered as asked and the hour moved, both put back before this
+     * returns. The world's own rule is never moved: a batch runs side by side, and the answer is one colony's alone.
+     */
+    private static void clocked(Colony colony, ServerLevel level, boolean cycles, long dayTime, Runnable body) {
         long day = level.getDayTime();
-        rule.set(cycles, level.getServer());
+        Boolean was = ScheduleGate.forcedCycles(colony);
+        ScheduleGate.forceCycles(colony, cycles);
         level.setDayTime(dayTime);
         try {
             body.run();
         } finally {
             level.setDayTime(day);
-            rule.set(was, level.getServer());
+            ScheduleGate.forceCycles(colony, was);
         }
     }
 

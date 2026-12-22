@@ -16,6 +16,7 @@ neoForge.addModdingDependenciesTo(sourceSets.vanillaGameTestFixtures)
 
 dependencies {
     vanillaGameTestFixturesImplementation project(":core")
+    vanillaGameTestFixturesImplementation sourceSets.gameTestFixtures.output
     vanillaBuildTestImplementation sourceSets.vanillaGameTestFixtures.output
     vanillaGameTestFixturesImplementation sourceSets.main.output
     api project(":core")

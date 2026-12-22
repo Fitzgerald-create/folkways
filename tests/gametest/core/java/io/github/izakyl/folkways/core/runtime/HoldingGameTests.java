@@ -285,7 +285,7 @@ public final class HoldingGameTests {
             labor = new ColonyLabor(data, level.dimension());
             view = ColonySnapshot.of(data, level);
             body = PersonBody.RESIDENT.get().create(level);
-            LaborFixture.unclocked(level, () -> labor.run(level, new Lanes(task -> { }, task -> { })));
+            LaborFixture.unclocked(colony, level, () -> labor.run(level, new Lanes(task -> { }, task -> { })));
             try {
                 var field = ColonyLabor.class.getDeclaredField("runners");
                 field.setAccessible(true);
@@ -345,7 +345,7 @@ public final class HoldingGameTests {
             var method = ColonyLabor.class.getDeclaredMethod("interrupt", ServerLevel.class, ColonyView.class,
                 Body.class, BodyRunner.class);
             method.setAccessible(true);
-            LaborFixture.unclocked(level, () -> {
+            LaborFixture.unclocked(colony, level, () -> {
                 try {
                     method.invoke(labor, level, view, body, runner);
                 } catch (ReflectiveOperationException broken) {

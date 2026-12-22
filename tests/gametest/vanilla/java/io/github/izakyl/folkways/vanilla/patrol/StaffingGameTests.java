@@ -15,6 +15,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.runtime.LaborFixture;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.core.testing.Cleanup;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Node;
@@ -53,7 +54,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -83,11 +83,11 @@ public final class StaffingGameTests {
         LivingContent.setShift(fixture.colony, night.id(), Optional.of(overnight));
         ServerLevel level = fixture.level;
         var server = level.getServer();
-        var rule = level.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
-        boolean cycles = rule.get();
+        // The day clock is asked for on this colony alone; the world's own rule is never moved.
+        Boolean asked = ScheduleGate.forcedCycles(fixture.colony);
         long time = level.getDayTime();
+        ScheduleGate.forceCycles(fixture.colony, true);
         try {
-            rule.set(true, server);
             level.setDayTime(12499);
             var profiles = EquipmentProfiles.of(fixture.colony);
             var shared = profiles.get(fixture.heavy).orElseThrow();
@@ -125,7 +125,7 @@ public final class StaffingGameTests {
             helper.assertValueEqual(fixture.staffing.members(fixture.route), List.of(day.id()), "day takes over");
         } finally {
             level.setDayTime(time);
-            rule.set(cycles, server);
+            ScheduleGate.forceCycles(fixture.colony, asked);
             fixture.close();
         }
         helper.succeed();

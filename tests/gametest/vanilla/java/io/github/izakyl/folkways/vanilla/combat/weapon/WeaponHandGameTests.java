@@ -7,6 +7,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.testing.Cleanup;
+import io.github.izakyl.folkways.core.testing.SharedStateGuard;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.support.Tools;
@@ -71,6 +72,7 @@ public final class WeaponHandGameTests {
     @AfterBatch(batch = "vanilla_weapons")
     public static void afterWeapons(ServerLevel level) {
         level.noSave = previousNoSave;
+        SharedStateGuard.check(level, "vanilla_weapons");
     }
 
     @SubscribeEvent
