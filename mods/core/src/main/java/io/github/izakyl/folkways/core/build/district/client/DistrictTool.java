@@ -208,6 +208,8 @@ final class DistrictTool implements OverheadTools.Handler {
     private UUID selected;
     private Component refusal;
     private long refusedAt;
+    private Component notice;
+    private long noticedAt;
 
     private DistrictTool() {
     }
@@ -367,6 +369,20 @@ final class DistrictTool implements OverheadTools.Handler {
     void refuse(String reason) {
         refusal = reason(reason);
         refusedAt = net.minecraft.Util.getMillis();
+    }
+
+    /**
+     * Tells the player something that went as asked and is still worth saying, such as a state written without the
+     * order its structure asks for; it stands for as long as a refusal does.
+     */
+    void notice(Component message) {
+        notice = message;
+        noticedAt = net.minecraft.Util.getMillis();
+    }
+
+    Optional<Component> notice() {
+        return notice != null && net.minecraft.Util.getMillis() - noticedAt < REFUSAL_MS
+            ? Optional.of(notice) : Optional.empty();
     }
 
     static Component reason(String reason) {
@@ -1304,6 +1320,10 @@ final class DistrictTool implements OverheadTools.Handler {
         if (refused.isPresent()) {
             return Optional.of(refused.get().copy().withStyle(ChatFormatting.RED));
         }
+        Optional<Component> noticed = notice();
+        if (noticed.isPresent()) {
+            return Optional.of(noticed.get().copy().withStyle(ChatFormatting.GOLD));
+        }
         Optional<DistrictData.Kind> kind = kind();
         Component name = kind.map(DistrictData.Kind::title).orElse(Component.empty());
         if (pending != null) {
@@ -1418,6 +1438,7 @@ final class DistrictTool implements OverheadTools.Handler {
         pending = null;
         selected = null;
         refusal = null;
+        notice = null;
         knobs.clear();
         chosen = null;
         root = DistrictActions.Root.BUILD;

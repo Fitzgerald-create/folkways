@@ -1665,6 +1665,8 @@
   "folkways.district.subarea.menu.orders": "Setting this files a build order (%s)",
   "folkways.district.subarea.menu.orders_plain": "Setting this files a build order",
   "folkways.district.subarea.menu.no_orders": "Setting this files no order",
+  "folkways.district.subarea.menu.orders_later": "Setting this writes the state only — no order is filed yet (%s is not wired up)",
+  "folkways.district.subarea.menu.filed_later": "State written — no order is filed yet (%s is not wired up)",
   "folkways.district.subarea.menu.area_range": "Area %s cells · needs %s–%s",
   "folkways.district.subarea.menu.area_open": "Area %s cells · needs at least %s",
   "folkways.district.tool.status.marking": "Marking %s cells",

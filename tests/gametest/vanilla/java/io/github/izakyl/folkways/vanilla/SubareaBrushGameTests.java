@@ -13,11 +13,14 @@ import io.github.izakyl.folkways.core.build.district.Subareas;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
 import io.github.izakyl.folkways.core.parcel.api.SubareaOwner;
 import io.github.izakyl.folkways.core.parcel.api.SubareaSet;
 import io.github.izakyl.folkways.core.testing.Cleanup;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -328,6 +331,56 @@ public final class SubareaBrushGameTests {
             "the state is written");
         helper.assertTrue(Reader.of(fixture.colony.kept(OLD_MARKS)).keys().isEmpty(),
             "neither the brush nor a state write creates the old subdistrict_marks kept bag");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void anOverlongSubareaIdFilesItsOrdersUnderTheShortName(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 4, 2);
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+
+        // An id long enough that the plain name would not fit what a drawing keeps of its name.
+        String id = "subarea-" + "x".repeat(48);
+        ResourceLocation role = ParcelRoles.defaultRole(district.kind());
+        ParcelSettings settings = ParcelSettings.empty().conformedTo(ParcelRoles.require(role).schema());
+        Set<SubareaCell> cells = new HashSet<>();
+        ground.forEach((cell, y) -> cells.add(SubareaCell.of(new BlockPos(cell.x(), y, cell.z()), Direction.UP)));
+        SubareaOwner owner = SubareaOwner.district(district.id());
+        ColonyFront.of(fixture.colony).setSubareas(fixture.level, owner,
+            List.of(new Parcel(id, role, cells, settings, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(owner))));
+        Subareas.forget(fixture.colony, district.id());
+
+        Parcel parcel = Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow();
+        String plain = "subarea:" + district.id() + ":" + id;
+        helper.assertTrue(plain.length() > 64, "the plain name would be cut short by a drawing: " + plain.length());
+        String name = SubareaBuilds.orderName(district.id(), id);
+        helper.assertValueEqual(name, "subarea:" + UUID.nameUUIDFromBytes(
+            (district.id() + "/" + id).getBytes(StandardCharsets.UTF_8)),
+            "an overlong name falls back to the short form");
+        helper.assertTrue(name.length() <= 64, "the short form fits what a drawing keeps: " + name.length());
+
+        BlockPos anchor = parcel.subareaCells().iterator().next().block();
+        List<BlueprintBlock> blocks = List.of(new BlueprintBlock(BlockPos.ZERO, Blocks.AIR.defaultBlockState()));
+        BlueprintVolume volume = BlueprintVolume.around(blocks.stream().map(BlueprintBlock::offset).toList())
+            .orElseThrow();
+        Blueprint blueprint = new Blueprint(UUID.randomUUID(), name, blocks, List.of(), List.of(), volume,
+            fixture.level.getGameTime(), true);
+        helper.assertValueEqual(blueprint.name(), name, "the drawing keeps the whole short name");
+        helper.assertTrue(BuildOrders.fileOnce(fixture.colony, fixture.level, blueprint,
+            WorldPos.of(fixture.level, anchor)), "the order is filed under the short name");
+
+        helper.assertTrue(SubareaStates.underConstruction(fixture.level, fixture.colony, district, parcel),
+            "an order filed under the short name keeps the subarea under construction");
+        List<Parcel> before = stored(fixture, district);
+        SubareaStates.Outcome refused = SubareaStates.apply(fixture.level, fixture.colony, district, id, SHED);
+        helper.assertFalse(refused.applied(), "a subarea under construction refuses a new state");
+        helper.assertValueEqual(refused.reason(), "under_construction", "the refusal names construction");
+        helper.assertTrue(stored(fixture, district).equals(before),
+            "the refusal leaves the subarea unchanged");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow()
+            .kind().isEmpty(), "no state is written while the orders are out");
         helper.succeed();
     }
 

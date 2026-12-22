@@ -14,6 +14,7 @@ import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
 import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.state.api.OperationRegistry;
@@ -359,6 +360,8 @@ final class DistrictDesk {
             state.role().ifPresent(role -> entry.addProperty("role", role.toString()));
             entry.addProperty("build", state.build().isPresent());
             state.build().ifPresent(build -> entry.addProperty("structure", build.structure().toString()));
+            entry.addProperty("files", state.build()
+                .filter(build -> SubareaBuilds.planner(build.structure()).isPresent()).isPresent());
             entry.addProperty("min_cells", state.areaRule().minCells());
             entry.addProperty("max_cells", state.areaRule().maxCells());
             entry.addProperty("auto_split", state.areaRule().autoSplit());
@@ -398,6 +401,10 @@ final class DistrictDesk {
             reply.addProperty("reason", outcome.reason().isEmpty() ? "refused" : outcome.reason());
         }
         reply.addProperty("filed", outcome.filed());
+        Optional<SubareaKindConfig.Build> asks = SubareaKindConfigs.of(state)
+            .flatMap(SubareaKindConfig::build);
+        reply.addProperty("wants", asks.isPresent());
+        asks.ifPresent(build -> reply.addProperty("structure", build.structure().toString()));
         addNearby(reply, player, colony);
         return reply;
     }

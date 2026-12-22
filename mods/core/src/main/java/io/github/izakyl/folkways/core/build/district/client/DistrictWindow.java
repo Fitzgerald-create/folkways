@@ -245,12 +245,15 @@ final class DistrictWindow {
             });
         }
         block.addChildren(press);
-        Component orders = candidate.build()
-            ? candidate.structure()
-                .map(structure -> (Component) Component.translatable(SUBAREA_MENU + "orders",
-                    Component.literal(structure)))
-                .orElseGet(() -> Component.translatable(SUBAREA_MENU + "orders_plain"))
-            : Component.translatable(SUBAREA_MENU + "no_orders");
+        Component orders = !candidate.build()
+            ? Component.translatable(SUBAREA_MENU + "no_orders")
+            : candidate.files()
+                ? candidate.structure()
+                    .map(structure -> (Component) Component.translatable(SUBAREA_MENU + "orders",
+                        Component.literal(structure)))
+                    .orElseGet(() -> Component.translatable(SUBAREA_MENU + "orders_plain"))
+                : Component.translatable(SUBAREA_MENU + "orders_later",
+                    Component.literal(candidate.structure().orElse(candidate.id())));
         block.addChildren(Rows.note(orders));
         Component area = candidate.maxCells() > 0
             ? Component.translatable(SUBAREA_MENU + "area_range", menu.area(), candidate.minCells(),
@@ -282,13 +285,19 @@ final class DistrictWindow {
         args.addProperty("id", district.toString());
         args.addProperty("subarea", subarea);
         args.addProperty("state", state);
-        ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, reply));
+        ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, state, reply));
     }
 
-    private void stateSet(UUID district, JsonObject reply) {
+    private void stateSet(UUID district, String state, JsonObject reply) {
         if (DistrictTool.applied(reply)) {
             ClientDistricts.refresh();
             DistrictTool.TOOL.select(district);
+            // A state that asks for a structure files nothing while no planner builds it, and the player is told so.
+            if (reply.has("wants") && reply.get("wants").getAsBoolean()
+                    && !(reply.has("filed") && reply.get("filed").getAsBoolean())) {
+                DistrictTool.TOOL.notice(Component.translatable(SUBAREA_MENU + "filed_later",
+                    Component.literal(DistrictData.string(reply, "structure", state))));
+            }
             return;
         }
         String reason = DistrictData.string(reply, "reason", "");

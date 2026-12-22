@@ -1665,6 +1665,8 @@
   "folkways.district.subarea.menu.orders": "選擇後會下達建築訂單（%s）",
   "folkways.district.subarea.menu.orders_plain": "選擇後會下達建築訂單",
   "folkways.district.subarea.menu.no_orders": "選擇後不下達訂單",
+  "folkways.district.subarea.menu.orders_later": "本輪只寫狀態，暫不下達訂單（%s 尚未接入）",
+  "folkways.district.subarea.menu.filed_later": "狀態已寫入；本輪暫不下達訂單（%s 尚未接入）",
   "folkways.district.subarea.menu.area_range": "面積 %s 格 · 需要 %s–%s",
   "folkways.district.subarea.menu.area_open": "面積 %s 格 · 至少 %s",
   "folkways.district.tool.status.marking": "標記 %s 格",

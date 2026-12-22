@@ -1665,6 +1665,8 @@
   "folkways.district.subarea.menu.orders": "选择后会下达建筑订单（%s）",
   "folkways.district.subarea.menu.orders_plain": "选择后会下达建筑订单",
   "folkways.district.subarea.menu.no_orders": "选择后不下达订单",
+  "folkways.district.subarea.menu.orders_later": "本轮只写状态，暂不下达订单（%s 尚未接入）",
+  "folkways.district.subarea.menu.filed_later": "状态已写入；本轮暂不下达订单（%s 尚未接入）",
   "folkways.district.subarea.menu.area_range": "面积 %s 格 · 需要 %s–%s",
   "folkways.district.subarea.menu.area_open": "面积 %s 格 · 至少 %s",
   "folkways.district.tool.status.marking": "标记 %s 格",

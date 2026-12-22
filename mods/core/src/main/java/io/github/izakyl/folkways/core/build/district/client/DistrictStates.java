@@ -17,8 +17,8 @@ final class DistrictStates {
 
     /** One state a subarea may be given, as the server lists it. */
     record Candidate(String id, String label, Optional<String> icon, Optional<String> role, boolean build,
-            Optional<String> structure, int minCells, int maxCells, boolean autoSplit, boolean current,
-            boolean disabled, String reason) {
+            boolean files, Optional<String> structure, int minCells, int maxCells, boolean autoSplit,
+            boolean current, boolean disabled, String reason) {
     }
 
     /** The states of one explicit subarea: its area, whether it is under construction, its state and candidates. */
@@ -55,6 +55,7 @@ final class DistrictStates {
             text(entry, "icon"),
             text(entry, "role"),
             entry.has("build") && entry.get("build").getAsBoolean(),
+            entry.has("files") && entry.get("files").getAsBoolean(),
             text(entry, "structure"),
             integer(entry, "min_cells", 0),
             integer(entry, "max_cells", 0),
