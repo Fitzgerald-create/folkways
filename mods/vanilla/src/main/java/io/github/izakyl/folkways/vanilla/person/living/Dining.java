@@ -8,7 +8,12 @@ import io.github.izakyl.folkways.core.inventory.api.Stash;
 import io.github.izakyl.folkways.core.item.api.Containers;
 import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
+import io.github.izakyl.folkways.core.leisure.api.LeisureFamilies;
 import io.github.izakyl.folkways.core.plan.api.Grown;
+import io.github.izakyl.folkways.core.resident.api.Gait;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleClock;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleKind;
 import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.Need;
 import io.github.izakyl.folkways.core.work.api.Node;
@@ -57,6 +62,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.Level;
 
 // Furniture is surveyed once per colony sweep. Food stays in the real table or world block across reloads.
@@ -70,7 +76,9 @@ final class Dining {
     private record ZoneRef(ResourceKey<Level> dimension, UUID id) { }
     private record ZoneSurvey(ZoneKey key, ServerLevel level, BlockWatch.Handle watch) { }
     private final Map<ZoneRef, ZoneSurvey> watches = new HashMap<>();
-    private final Map<ZoneRef, List<Table>> surveyedTables = new HashMap<>();
+    private final Map<ZoneRef, Survey> surveyed = new HashMap<>();
+    private volatile List<Pantry> pantries = List.of();
+    private final Map<UUID, UUID> venues = new ConcurrentHashMap<>();
     private boolean geometryDirty = true;
     private final Map<WorldPos, Servings> servings = new HashMap<>();
     private final Map<WorldPos, UUID> seats = new ConcurrentHashMap<>();
@@ -82,18 +90,33 @@ final class Dining {
     record Seat(BlockPos chair, BlockPos approach) { }
     private static final int MAX_TABLE_CELLS = 128;
     static final int MAX_DINING_ZONE_CELLS = 4096;
-    record Table(ServerLevel level, UUID zone, BlockPos at, ItemSpec food, int target,
+    // A dining venue is a walk and a meal: farther than this, a resident eats what it carries instead.
+    private static final int VENUE_REACH = 48;
+    // How many venue tables one choice may ask the pathfinder about.
+    private static final int VENUE_PROBES = 3;
+    // How long a meal holds its seat and its portion while the resident walks to it.
+    private static final int MEAL_TRAVEL_TICKS = 500;
+    /** The tag a leisure facility family carries to be a place a resident may eat in. */
+    static final ResourceLocation VENUE_TAG = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "dining");
+    /** A dining area's table serves its own menu; a venue's table serves whatever food it really holds. */
+    record Table(ServerLevel level, UUID zone, BlockPos at, Optional<ItemSpec> menu, int target,
                  Set<BlockPos> tops, List<Seat> seats, List<BlockPos> approaches, boolean display, boolean provider) { }
     private static final int PLACED = -1;
     private record Portion(WorldPos at, int slot) { }
-    private record Choice(Table table, Seat seat, int slot, InventorySnapshot.Version version, ItemStack expected) { }
-    private record Servings(InventorySnapshot.Version version, ItemSpec menu, List<Integer> slots) { }
+    private record Choice(Table table, Seat seat, BlockPos source, int slot, InventorySnapshot.Version version,
+                          ItemStack expected) { }
+    /** A storage container inside a dining venue: where a venue meal really takes its food from. */
+    private record Pantry(ServerLevel level, UUID zone, BlockPos at) { }
+    /** What one zone's survey found: the tables it sets, and for a venue the storage it keeps. */
+    private record Survey(List<Table> tables, List<Pantry> pantries) { }
+    private record Servings(InventorySnapshot.Version version, Optional<ItemSpec> menu, List<Integer> slots) { }
     private record ZoneKey(ResourceKey<Level> dimension, UUID id, Set<BlockPos> cells, Optional<ItemSpec> food,
                            Optional<ItemSpec> drink, int target, Set<Long> loaded) { }
     private record Refill(Portion portion, UUID zone, ItemSpec menu, int target) { }
 
     private static Refill refill(Table table, int slot) {
-        return new Refill(new Portion(WorldPos.of(table.level, table.at), slot), table.zone, table.food, table.target);
+        return new Refill(new Portion(WorldPos.of(table.level, table.at), slot), table.zone,
+            table.menu.orElseThrow(() -> new IllegalStateException("a venue table is never restocked")), table.target);
     }
 
     Dining(Colony colony, LivingPresence living) { this(colony, living, new java.util.Random()); }
@@ -131,20 +154,21 @@ final class Dining {
                 return false;
             }
             entry.getValue().watch().close();
-            surveyedTables.remove(entry.getKey());
+            surveyed.remove(entry.getKey());
             return true;
         });
         if (DiningTables.unknownGeometry()) {
-            surveyedTables.clear();
+            surveyed.clear();
         }
         supplies.refresh(server);
         supplies.observe();
         List<Table> found = new ArrayList<>();
+        List<Pantry> foundPantries = new ArrayList<>();
         Set<WorldPos> seen = new HashSet<>();
         for (ColonyView view : colony.views(server)) {
             ServerLevel level = view.level();
             for (ZoneView zone : Fronts.of(colony).zonesIn(level)) {
-                if (!zone.delegation().equals(LivingContent.DINING)) { continue; }
+                if (!dining(zone)) { continue; }
                 ZoneRef ref = new ZoneRef(level.dimension(), zone.id());
                 ZoneKey key = next.stream().filter(candidate -> candidate.dimension().equals(ref.dimension())
                     && candidate.id().equals(ref.id())).findFirst().orElse(null);
@@ -159,22 +183,23 @@ final class Dining {
                     var watch = BlockWatch.immediate(level, shape(zone), DiningTables.geometryInterest(),
                         changes -> invalidate(ref));
                     watches.put(ref, new ZoneSurvey(key, level, watch));
-                    surveyedTables.remove(ref);
+                    surveyed.remove(ref);
                 } else if (!previous.key().equals(key)) {
                     if (!previous.key().cells().equals(key.cells())) {
                         previous.watch().reshape(shape(zone));
                     }
                     watches.put(ref, new ZoneSurvey(key, level, previous.watch()));
-                    surveyedTables.remove(ref);
+                    surveyed.remove(ref);
                 }
-                List<Table> local = surveyedTables.computeIfAbsent(ref, ignored -> survey(level, zone));
+                Survey local = surveyed.computeIfAbsent(ref, ignored -> survey(level, zone));
+                foundPantries.addAll(local.pantries());
                 Set<Set<BlockPos>> rejected = new HashSet<>();
-                for (Table table : local) {
+                for (Table table : local.tables()) {
                     if (seen.contains(WorldPos.of(level, table.at()))) {
                         rejected.add(table.tops());
                     }
                 }
-                for (Table table : local) {
+                for (Table table : local.tables()) {
                     if (!rejected.contains(table.tops()) && seen.add(WorldPos.of(level, table.at()))) {
                         found.add(table);
                     }
@@ -188,6 +213,7 @@ final class Dining {
             }
         }
         tables = List.copyOf(found);
+        pantries = List.copyOf(foundPantries);
         servings.keySet().retainAll(tables.stream().map(table -> WorldPos.of(table.level, table.at)).toList());
         for (ServerLevel level : server.getAllLevels()) {
             colony.inventory().observe(DiningInventory.ID, level, tables.stream()
@@ -198,7 +224,8 @@ final class Dining {
                 .map(table -> WorldPos.of(level, table.at))
                 .sorted(Comparator.comparing(at -> at.toString())).toList(), complete(level));
         }
-        refills.keySet().removeIf(refill -> tables.stream().noneMatch(table -> refill.equals(refill(table, refill.portion.slot))));
+        refills.keySet().removeIf(refill -> tables.stream().filter(table -> table.menu.isPresent())
+            .noneMatch(table -> refill.equals(refill(table, refill.portion.slot))));
     }
 
     private static BlockWatch.Shape shape(ZoneView zone) {
@@ -229,7 +256,7 @@ final class Dining {
     }
 
     private void invalidate(ZoneRef zone) {
-        surveyedTables.remove(zone);
+        surveyed.remove(zone);
         for (Table table : tables) {
             if (table.zone().equals(zone.id()) && table.level().dimension().equals(zone.dimension())) {
                 servings.remove(WorldPos.of(table.level(), table.at()));
@@ -238,11 +265,11 @@ final class Dining {
         geometryDirty = true;
     }
 
-    private List<Table> survey(ServerLevel level, ZoneView zone) {
+    private Survey survey(ServerLevel level, ZoneView zone) {
         List<Table> found = new ArrayList<>();
-        Optional<ItemSpec> food = zone.settings().items(LivingContent.DINING_FOOD.key());
-        if (food.isEmpty()) {
-            return List.of();
+        Optional<ItemSpec> food = menu(zone);
+        if (food.isEmpty() && !venue(zone)) {
+            return new Survey(List.of(), List.of());
         }
         Set<BlockPos> candidates = tableCells(level, zone);
         Set<BlockPos> remaining = new HashSet<>(candidates);
@@ -293,10 +320,30 @@ final class Dining {
                     }
                 }
                 for (BlockPos at : tops) {
-                    found.add(new Table(level, zone.id(), at, food.get(),
-                        Math.clamp(zone.settings().count(LivingContent.DINING_SERVINGS.key()), 1, 4),
-                        tops, seats, List.copyOf(approaches), DiningTables.inventory(level, at).isPresent(),
+                    found.add(new Table(level, zone.id(), at, food, servings(zone), tops, seats,
+                        List.copyOf(approaches), DiningTables.inventory(level, at).isPresent(),
                         Containers.at(level, at).isEmpty()));
+                }
+            }
+        }
+        return new Survey(List.copyOf(found), venue(zone) ? stores(level, zone) : List.of());
+    }
+
+    /**
+     * The storage containers a venue really keeps inside its own zone. A dining table is not one of them: a venue
+     * meal takes its food from the venue's own storage, never from a display and never from a plate. A chest whose
+     * loot table has not rolled yet is left alone, because eating from it would create food out of nothing.
+     */
+    private static List<Pantry> stores(ServerLevel level, ZoneView zone) {
+        if (zone.cells().size() > MAX_DINING_ZONE_CELLS) { return List.of(); }
+        List<Pantry> found = new ArrayList<>();
+        Set<BlockPos> seen = new HashSet<>();
+        for (BlockPos floor : zone.cells()) {
+            for (BlockPos at : List.of(floor, floor.above())) {
+                BlockPos cell = at.immutable();
+                if (!seen.add(cell) || !level.isLoaded(cell) || DiningTables.table(level, cell)) { continue; }
+                if (Containers.at(level, cell).filter(Containers::known).isPresent()) {
+                    found.add(new Pantry(level, zone.id(), cell));
                 }
             }
         }
@@ -310,8 +357,8 @@ final class Dining {
 
     private boolean complete(ServerLevel level) {
         for (ZoneView zone : Fronts.of(colony).zonesIn(level)) {
-            if (!zone.delegation().equals(LivingContent.DINING)) { continue; }
-            if (zone.settings().items(LivingContent.DINING_FOOD.key()).isEmpty()
+            if (!dining(zone)) { continue; }
+            if (!venue(zone) && zone.settings().items(LivingContent.DINING_FOOD.key()).isEmpty()
                     && zone.settings().items(LivingContent.DINING_DRINK.key()).isEmpty()) { continue; }
             for (BlockPos cell : zone.cells()) {
                 if (!level.isLoaded(cell) || !level.isLoaded(cell.above())) { return false; }
@@ -324,7 +371,7 @@ final class Dining {
         List<ZoneKey> result = new ArrayList<>();
         for (ColonyView view : colony.views(server)) {
             for (ZoneView zone : Fronts.of(colony).zonesIn(view.level())) {
-                if (!zone.delegation().equals(LivingContent.DINING)) { continue; }
+                if (!dining(zone)) { continue; }
                 Set<Long> chunks = new HashSet<>();
                 for (BlockPos cell : zone.cells()) {
                     int radius = DiningTables.geometryRadius();
@@ -335,14 +382,47 @@ final class Dining {
                     }
                 }
                 result.add(new ZoneKey(view.level().dimension(), zone.id(), Set.copyOf(zone.cells()),
-                    zone.settings().items(LivingContent.DINING_FOOD.key()),
-                    zone.settings().items(LivingContent.DINING_DRINK.key()),
-                    zone.settings().count(LivingContent.DINING_SERVINGS.key()), Set.copyOf(chunks)));
+                    menu(zone), zone.settings().items(LivingContent.DINING_DRINK.key()),
+                    servings(zone), Set.copyOf(chunks)));
             }
         }
         result.sort(Comparator.comparing((ZoneKey key) -> key.dimension.location().toString())
             .thenComparing(ZoneKey::id));
         return List.copyOf(result);
+    }
+
+    /** A zone a resident may eat in: a dining area, or a public venue whose family is tagged for dining. */
+    private static boolean dining(ZoneView zone) {
+        return zone.delegation().equals(LivingContent.DINING) || venue(zone);
+    }
+
+    /** Whether this zone is a leisure facility the colony holds whose family data is tagged for dining. */
+    private static boolean venue(ZoneView zone) {
+        return LeisureFamilies.of(zone.delegation()).filter(family -> family.implemented())
+            .map(family -> family.tags().contains(VENUE_TAG)).orElse(false);
+    }
+
+    /** What a zone's tables serve: a dining area's own menu, or nothing at all for a venue that keeps none. */
+    private static Optional<ItemSpec> menu(ZoneView zone) {
+        return venue(zone) ? Optional.empty() : zone.settings().items(LivingContent.DINING_FOOD.key());
+    }
+
+    /** How many servings a zone's table is set for; a venue keeps no menu, so it serves only what is there. */
+    private static int servings(ZoneView zone) {
+        return venue(zone) ? 1 : Math.clamp(zone.settings().count(LivingContent.DINING_SERVINGS.key()), 1, 4);
+    }
+
+    /** Whether this table serves this stack: its menu, or any real food at all for a venue that keeps none. */
+    private static boolean onMenu(Table table, ItemStack stack) {
+        return table.menu.map(menu -> Goods.matches(stack, menu)).orElseGet(() -> edible(stack, null));
+    }
+
+    /** Whether this zone still serves the table: its dining menu, or the venue it is for a table that keeps none. */
+    private static boolean serves(ZoneView zone, Table table) {
+        return table.menu.map(menu -> zone.delegation().equals(LivingContent.DINING)
+                && servings(zone) == table.target
+                && zone.settings().items(LivingContent.DINING_FOOD.key()).filter(menu::equals).isPresent())
+            .orElseGet(() -> venue(zone));
     }
 
     private static Set<BlockPos> tableCells(ServerLevel level, ZoneView zone) {
@@ -377,7 +457,8 @@ final class Dining {
         Set<WorldPos> unknown = new HashSet<>();
         var snapshot = colony.inventory().snapshot();
         for (Table table : tables) {
-            if (table.level != view.level() || !current(table)) { continue; }
+            // A venue is never restocked: it serves the food the colony already put on its tables.
+            if (table.menu.isEmpty() || table.level != view.level() || !current(table)) { continue; }
             var display = snapshot.store(WorldPos.of(view.level(), table.at)).orElse(null);
             if (table.display && (display == null || display.state() != InventorySnapshot.State.OBSERVED)) {
                 colony.inventory().ensureObserved(Stash.at(WorldPos.of(view.level(), table.at)));
@@ -419,16 +500,22 @@ final class Dining {
             return Optional.of(new Urge(LivingPresence.EAT, weight, preempts, () -> meal));
         }
         if (unsafe(who.body()) || who.body().isPassenger()) { return Optional.empty(); }
-        List<Choice> available = choices(who, view);
+        List<Choice> available = choices(who, view, weight);
         if (available.isEmpty()) { return Optional.empty(); }
         return Optional.of(new Urge(LivingPresence.EAT, weight, preempts, () -> {
-            List<Choice> current = choices(who, view);
+            List<Choice> current = choices(who, view, weight);
             for (Choice choice : current) {
                 UUID token = UUID.randomUUID();
                 WorldPos seat = WorldPos.of(view.level(), choice.seat.chair);
-                Portion portion = new Portion(WorldPos.of(view.level(), choice.table.at), choice.slot);
+                Portion portion = new Portion(WorldPos.of(view.level(), choice.source), choice.slot);
                 if (seats.putIfAbsent(seat, token) != null) { continue; }
                 if (portions.putIfAbsent(portion, token) != null) { seats.remove(seat, token); continue; }
+                // One meal at a time in any single venue; a dining area keeps the seats it always had.
+                if (choice.table.menu.isEmpty() && venues.putIfAbsent(choice.table.zone(), token) != null) {
+                    seats.remove(seat, token);
+                    portions.remove(portion, token);
+                    continue;
+                }
                 Meal meal = new Meal(token, who, choice);
                 meals.put(token, meal);
                 return meal;
@@ -437,61 +524,177 @@ final class Dining {
         }));
     }
 
-    private List<Choice> choices(Worker who, ColonyView view) {
+    private List<Choice> choices(Worker who, ColonyView view, double weight) {
         if (geometryDirty) { refresh(view.level().getServer()); }
-        List<Choice> choices = new ArrayList<>();
         ServerLevel level = view.level();
         var snapshot = colony.inventory().snapshot();
         BlockPos from = WorldSpaces.at(who.body()).block(level);
+        List<Choice> choices = new ArrayList<>();
         for (Table table : tables) {
-            if (table.level != level || table.tops.stream().noneMatch(at -> at.distSqr(from) <= 16 * 16)
-                    || !current(table)) { continue; }
-            var display = snapshot.store(WorldPos.of(level, table.at)).orElse(null);
-            if (table.display && (display == null || display.state() != InventorySnapshot.State.OBSERVED)) {
-                colony.inventory().ensureObserved(Stash.at(WorldPos.of(level, table.at)));
-                display = null;
-            }
-            List<Integer> candidates = new ArrayList<>();
-            candidates.add(PLACED);
-            if (display != null && table.display) { candidates.addAll(servingSlots(table, display)); }
-            for (int slot : candidates) {
-                if (portions.containsKey(new Portion(WorldPos.of(level, table.at), slot))) { continue; }
-                Optional<DiningFoods.Serving> serving = slot == PLACED
-                    ? serving(table, slot, who) : serving(table, display.slots().get(slot).stackCopy(), who);
-                if (serving.isEmpty() || !living.wouldEat(who.resident().id(), serving.get().food())) { continue; }
-                for (Seat seat : table.seats) {
-                    if (!seats.containsKey(WorldPos.of(level, seat.chair))
-                            && DiningTables.available(level, seat.chair, who.body())) {
-                        choices.add(new Choice(table, seat, slot, slot == PLACED ? null : display.version(),
-                            slot == PLACED ? ItemStack.EMPTY : display.slots().get(slot).stackCopy()));
-                    }
-                }
-            }
+            if (table.level != level || table.menu.isEmpty() || !current(table)) { continue; }
+            // A dining area is where the resident already eats; it stays as close as it always was.
+            if (table.tops.stream().noneMatch(at -> at.distSqr(from) <= 16 * 16)) { continue; }
+            choices.addAll(servings(who, level, snapshot, table, table.seats));
         }
+        choices.addAll(venueChoices(who, view, from, weight));
         choices.sort(Comparator.comparingDouble((Choice choice) -> choice.seat.approach.distSqr(from))
             .thenComparingDouble(choice -> choice.seat.chair.distSqr(from))
             .thenComparingDouble(choice -> choice.table.at.distSqr(choice.seat.chair)));
         return choices;
     }
 
+    /** Every serving this table really holds that this resident would eat, on the seats given. */
+    private List<Choice> servings(Worker who, ServerLevel level, InventorySnapshot snapshot, Table table,
+            List<Seat> offered) {
+        List<Choice> choices = new ArrayList<>();
+        var display = snapshot.store(WorldPos.of(level, table.at)).orElse(null);
+        if (table.display && (display == null || display.state() != InventorySnapshot.State.OBSERVED)) {
+            colony.inventory().ensureObserved(Stash.at(WorldPos.of(level, table.at)));
+            display = null;
+        }
+        List<Integer> candidates = new ArrayList<>();
+        candidates.add(PLACED);
+        if (display != null && table.display) { candidates.addAll(servingSlots(table, display)); }
+        for (int slot : candidates) {
+            if (portions.containsKey(new Portion(WorldPos.of(level, table.at), slot))) { continue; }
+            Optional<DiningFoods.Serving> serving = slot == PLACED
+                ? serving(table, slot, who) : serving(table, display.slots().get(slot).stackCopy(), who);
+            if (serving.isEmpty() || !wouldEat(who, table, serving.get())) { continue; }
+            for (Seat seat : offered) {
+                if (!seats.containsKey(WorldPos.of(level, seat.chair))
+                        && DiningTables.available(level, seat.chair, who.body())) {
+                    choices.add(new Choice(table, seat, table.at, slot, slot == PLACED ? null : display.version(),
+                        slot == PLACED ? ItemStack.EMPTY : display.slots().get(slot).stackCopy()));
+                }
+            }
+        }
+        return choices;
+    }
+
+    /**
+     * The meals on offer at the dining venues the colony holds, nearest first. A venue serves what its own storage
+     * containers really hold: nothing has to be set out on its tables, and nothing is ever restocked for it. A venue
+     * is a destination only in a leisure slot or in the work slot's own fallback, never in the night and never for an
+     * emergency meal, which eats what is at hand instead of setting out early. It is chosen only when the live
+     * navigation really walks to a seat and only when the walk and the meal both fit in what is left of the slot;
+     * without one the resident eats what it carries, exactly as it did before. Nothing is forced and nothing is
+     * moved for it.
+     */
+    private List<Choice> venueChoices(Worker who, ColonyView view, BlockPos from, double weight) {
+        ServerLevel level = view.level();
+        Optional<ScheduleKind> slot = ScheduleGate.now(colony, level, who.resident());
+        if (slot.isEmpty() || slot.get() == ScheduleKind.SLEEP || weight >= Urge.NOW) { return List.of(); }
+        int meal = FolkwaysVanillaConfig.diningMealTicks();
+        int left = ScheduleClock.SLOT_TICKS - (int) Math.floorMod(level.getDayTime(), (long) ScheduleClock.SLOT_TICKS);
+        List<Table> reachable = new ArrayList<>();
+        for (Table table : tables) {
+            if (table.menu.isPresent() || table.level != level || !current(table)) { continue; }
+            double apart = nearest(table, from);
+            if (apart <= VENUE_REACH && Gait.ticksToWalk(apart) + meal <= left) { reachable.add(table); }
+        }
+        reachable.sort(Comparator.comparingDouble((Table table) -> nearest(table, from))
+            .thenComparingLong(table -> table.at.asLong()));
+        List<Choice> choices = new ArrayList<>();
+        int probes = 0;
+        for (Table table : reachable) {
+            if (probes >= VENUE_PROBES) { break; }
+            // One meal at a time in any single venue, and a venue that keeps no storage feeds nobody.
+            if (venues.containsKey(table.zone())) { continue; }
+            List<Pantry> stores = pantries.stream()
+                .filter(pantry -> pantry.level() == level && pantry.zone().equals(table.zone())).toList();
+            if (stores.isEmpty()) { continue; }
+            Optional<Seat> seat = table.seats.stream()
+                .filter(candidate -> !seats.containsKey(WorldPos.of(level, candidate.chair))
+                    && DiningTables.available(level, candidate.chair, who.body()))
+                .min(Comparator.comparingDouble((Seat candidate) -> candidate.approach.distSqr(from)));
+            if (seat.isEmpty()) { continue; }
+            probes++;
+            // The meal holds its seat and portion for a fixed window, so a walk that cannot fit in it is no
+            // destination: the resident would arrive to find its own meal gone.
+            if (!walkable(who, seat.get().approach, Math.min(left - meal, MEAL_TRAVEL_TICKS))) { continue; }
+            choices.addAll(pantryChoices(who, level, table, seat.get(), stores));
+        }
+        return choices;
+    }
+
+    /** Every serving a venue's own storage really holds that this resident would eat, on the seat given. */
+    private List<Choice> pantryChoices(Worker who, ServerLevel level, Table table, Seat seat, List<Pantry> stores) {
+        List<Choice> choices = new ArrayList<>();
+        for (Pantry pantry : stores) {
+            // A chunk that is not loaded offers nothing, and nobody has to observe this store for it to be read.
+            Container stock = Containers.at(level, pantry.at()).orElse(null);
+            if (stock == null || !Containers.known(stock)) { continue; }
+            WorldPos at = WorldPos.of(level, pantry.at());
+            for (int slot = 0; slot < stock.getContainerSize(); slot++) {
+                ItemStack stack = stock.getItem(slot);
+                if (stack.isEmpty() || portions.containsKey(new Portion(at, slot))) { continue; }
+                Optional<DiningFoods.Serving> serving = serving(table, stack, who);
+                if (serving.isEmpty() || !wouldEat(who, table, serving.get())) { continue; }
+                choices.add(new Choice(table, seat, pantry.at(), slot, null, stack.copy()));
+            }
+        }
+        return choices;
+    }
+
+    /** The container a choice really takes its serving from: a table's own display, or a venue's storage. */
+    private static Optional<Container> stock(ServerLevel level, Choice choice) {
+        return choice.source.equals(choice.table.at)
+            ? DiningTables.inventory(level, choice.table.at)
+            : Containers.at(level, choice.source);
+    }
+
+    /** Whether the live navigation really walks to this cell within the ticks given. */
+    private static boolean walkable(Worker who, BlockPos at, int ticks) {
+        Path path = who.body().getNavigation().createPath(Set.of(at), 0);
+        // The probe asks the live navigation; the walk itself starts its own route from scratch.
+        who.body().getNavigation().stop();
+        // A path that only gets as near as it can is no way in: only a route that really ends on the cell counts.
+        if (path == null || !path.canReach() || !path.getEndNode().asBlockPos().equals(at)) { return false; }
+        return Gait.ticksToWalk(length(path)) <= ticks;
+    }
+
+    private static double length(Path path) {
+        double total = 0.0D;
+        for (int index = 1; index < path.getNodeCount(); index++) {
+            total += Math.sqrt(path.getNodePos(index - 1).distSqr(path.getNodePos(index)));
+        }
+        return total;
+    }
+
+    /** How far the nearest seat of this table stands from here. */
+    private static double nearest(Table table, BlockPos from) {
+        return table.seats.stream().mapToDouble(seat -> Math.sqrt(seat.approach.distSqr(from)))
+            .min().orElseGet(() -> Math.sqrt(table.at.distSqr(from)));
+    }
+
+    /**
+     * Whether this resident would eat this serving. A dining area serves its own menu, so only the belly decides;
+     * a venue that keeps no menu serves only what the colony's own food rules allow its residents to eat.
+     */
+    private boolean wouldEat(Worker who, Table table, DiningFoods.Serving serving) {
+        UUID id = who.resident().id();
+        return living.wouldEat(id, serving.food())
+            && (table.menu.isPresent() || living.wouldEat(id, serving.item(), serving.food()));
+    }
+
     private List<Integer> servingSlots(Table table, InventorySnapshot.Store display) {
         WorldPos at = WorldPos.of(table.level, table.at);
         Servings cached = servings.get(at);
-        if (cached != null && cached.version.equals(display.version()) && cached.menu.equals(table.food)) {
+        if (cached != null && cached.version.equals(display.version()) && cached.menu.equals(table.menu)) {
             return cached.slots;
         }
         List<Integer> slots = new ArrayList<>();
         for (int slot = 0; slot < display.slots().size(); slot++) {
             ItemStack stack = display.slots().get(slot).stackCopy();
-            if (!stack.isEmpty() && Goods.matches(stack, table.food)) { slots.add(slot); }
+            if (!stack.isEmpty() && onMenu(table, stack)) { slots.add(slot); }
         }
-        servings.put(at, new Servings(display.version(), table.food, List.copyOf(slots)));
+        servings.put(at, new Servings(display.version(), table.menu, List.copyOf(slots)));
         return slots;
     }
 
     private Optional<DiningFoods.Serving> serving(Table table, ItemStack stack, Worker who) {
         FoodProperties food = stack.isEmpty() ? null : stack.getFoodProperties(who.body());
-        return food == null || !Goods.matches(stack, table.food) ? Optional.empty()
+        return food == null || !onMenu(table, stack) ? Optional.empty()
             : Optional.of(new DiningFoods.Serving(stack.copyWithCount(1), food));
     }
 
@@ -504,20 +707,25 @@ final class Dining {
             .flatMap(display -> serving(table, display.getItem(slot), who));
     }
 
+    /** What this choice really offers right now, read from the container it reserved its portion in. */
+    private Optional<DiningFoods.Serving> serving(Choice choice, Worker who) {
+        if (choice.slot == PLACED) {
+            return placedServing(choice.table);
+        }
+        return stock(choice.table.level, choice)
+            .filter(display -> choice.slot < display.getContainerSize())
+            .flatMap(display -> serving(choice.table, display.getItem(choice.slot), who));
+    }
+
     private boolean current(Table table) {
-        return Fronts.of(colony).zonesIn(table.level).stream().anyMatch(zone -> zone.id().equals(table.zone)
-            && zone.delegation().equals(LivingContent.DINING) && includes(zone, table.at)
-            && Math.clamp(zone.settings().count(LivingContent.DINING_SERVINGS.key()), 1, 4) == table.target
-            && zone.settings().items(LivingContent.DINING_FOOD.key()).filter(table.food::equals).isPresent());
+        return Fronts.of(colony).zonesIn(table.level).stream()
+            .anyMatch(zone -> zone.id().equals(table.zone) && includes(zone, table.at) && serves(zone, table));
     }
 
     private boolean valid(Table table) {
         return table.level.isLoaded(table.at) && DiningTables.table(table.level, table.at)
             && Fronts.of(colony).zonesIn(table.level).stream().anyMatch(zone -> zone.id().equals(table.zone)
-                && zone.delegation().equals(LivingContent.DINING) && includes(zone, table.at)
-                && Math.clamp(zone.settings().count(LivingContent.DINING_SERVINGS.key()), 1, 4) == table.target
-                && zone.settings().items(LivingContent.DINING_FOOD.key()).filter(table.food::equals).isPresent()
-                && sameTops(table, zone));
+                && includes(zone, table.at) && serves(zone, table) && sameTops(table, zone));
     }
 
     private static boolean sameTops(Table table, ZoneView zone) {
@@ -553,14 +761,14 @@ final class Dining {
 
     private static List<ItemSpec> accepted(Table table) {
         boolean display = table.display;
-        return Goods.members(table.food).stream().map(item -> item.getDefaultInstance())
+        return table.menu.map(Goods::members).orElseGet(Set::of).stream().map(item -> item.getDefaultInstance())
             .filter(stack -> display ? edible(stack, null) : DiningFoods.placeable(stack))
             .map(stack -> ItemSpec.of(BuiltInRegistries.ITEM.getKey(stack.getItem()))).toList();
     }
 
     private static Optional<DiningFoods.Serving> placedServing(Table table) {
         return DiningFoods.serving(table.level, table.at.above())
-            .filter(portion -> Goods.matches(portion.item(), table.food));
+            .filter(portion -> onMenu(table, portion.item()));
     }
 
     private static boolean displayFull(Table table, Container display) {
@@ -608,11 +816,13 @@ final class Dining {
         DiningInventory.forget(colony);
         watches.values().forEach(watch -> watch.watch().close());
         watches.clear();
-        surveyedTables.clear();
+        surveyed.clear();
         geometry = List.of();
         geometryDirty = true;
         servings.clear();
         tables = List.of();
+        pantries = List.of();
+        venues.clear();
         refills.clear();
         supplies.clear();
     }
@@ -845,7 +1055,7 @@ final class Dining {
         Meal(UUID token, Worker who, Choice choice) {
             this.token = token; this.who = who; this.choice = choice;
             int duration = FolkwaysVanillaConfig.diningMealTicks();
-            expires = choice.table.level.getGameTime() + 500 + duration;
+            expires = choice.table.level.getGameTime() + MEAL_TRAVEL_TICKS + duration;
             spec = NodeSpec.of(token, LivingContent.ID, WorkSite.at(choice.table.level, choice.table.at),
                 Stances.at(choice.table.level, choice.seat.approach), Workload.Once.of(duration))
                 .effort(WorkEffort.NONE).doing(LivingContent.DINING_EATING).focus(choice.table.at)
@@ -884,25 +1094,25 @@ final class Dining {
             if (finished || refusal(level).isPresent() || eater.body() != who.body()) {
                 finish(); return Outcome.failed(LivingRefusal.NOTHING_TO_EAT);
             }
-            if (choice.version != null) {
-                var current = DiningTables.inventory(level, choice.table.at).orElse(null);
-                if (current == null || choice.slot >= current.getContainerSize()
-                        || !ItemStack.isSameItemSameComponents(current.getItem(choice.slot), choice.expected)) {
-                    colony.inventoryFeedback().stale(Stash.at(WorldPos.of(level, choice.table.at)), choice.version);
-                    finish();
-                    return Outcome.failed(LivingRefusal.NOTHING_TO_EAT);
+            // The serving is taken from whatever really holds it now: a table's own display, or a venue's storage.
+            Container holder = choice.slot == PLACED ? null : stock(level, choice).orElse(null);
+            if (choice.slot != PLACED && (holder == null || choice.slot >= holder.getContainerSize()
+                    || !ItemStack.isSameItemSameComponents(holder.getItem(choice.slot), choice.expected))) {
+                if (choice.version != null) {
+                    colony.inventoryFeedback().stale(Stash.at(WorldPos.of(level, choice.source)), choice.version);
                 }
+                finish();
+                return Outcome.failed(LivingRefusal.NOTHING_TO_EAT);
             }
-            Optional<DiningFoods.Serving> portion = serving(choice.table, choice.slot, eater);
-            if (portion.isEmpty() || !living.wouldEat(eater.resident().id(), portion.get().food())) {
+            Optional<DiningFoods.Serving> portion = serving(choice, eater);
+            if (portion.isEmpty() || !wouldEat(eater, choice.table, portion.get())) {
                 finish(); return Outcome.failed(LivingRefusal.NOTHING_TO_EAT);
             }
             try {
-                Optional<Container> display = DiningTables.inventory(level, choice.table.at);
                 Outcome outcome;
-                if (choice.slot != PLACED && display.isPresent()) {
-                    outcome = EatAction.consume(level, eater, living, display.get(), choice.slot);
-                    colony.inventoryFeedback().changed(Stash.at(WorldPos.of(level, choice.table.at)));
+                if (choice.slot != PLACED) {
+                    outcome = EatAction.consume(level, eater, living, holder, choice.slot);
+                    colony.inventoryFeedback().changed(Stash.at(WorldPos.of(level, choice.source)));
                 } else {
                     List<ItemStack> left = DiningFoods.eat(level, choice.table.at.above(), eater);
                     living.ate(eater.resident().id(), portion.get().food(), portion.get().item(), level.getGameTime());
@@ -924,7 +1134,8 @@ final class Dining {
             if (finished) { return; }
             finished = true;
             seats.remove(WorldPos.of(choice.table.level, choice.seat.chair), token);
-            portions.remove(new Portion(WorldPos.of(choice.table.level, choice.table.at), choice.slot), token);
+            portions.remove(new Portion(WorldPos.of(choice.table.level, choice.source), choice.slot), token);
+            venues.remove(choice.table.zone(), token);
             meals.remove(token, this);
             Runnable stand = () -> {
                 DiningTables.stand(who.body());
