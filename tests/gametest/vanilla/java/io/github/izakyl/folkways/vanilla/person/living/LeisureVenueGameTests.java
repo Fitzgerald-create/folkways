@@ -305,7 +305,9 @@ public final class LeisureVenueGameTests {
         try {
             ColonyZone zoo = stage.venue(stage.home.offset(8, 0, 0), LeisureContent.ZOO);
             ResidentEntity first = stage.resident(stage.home);
-            ResidentEntity second = stage.resident(stage.home.offset(0, 0, 3));
+            // A stroll picks a cell up to six blocks from wherever the resident stands, and near() reads that
+            // against home: standing three off let a legitimate stroll land eight away and fail by chance.
+            ResidentEntity second = stage.resident(stage.home.offset(0, 0, 1));
             clocked(stage.level, 14400, () -> {
                 Node visit = stage.leisure.urge(stage.who(first), stage.view, true).orElseThrow().take().get();
                 helper.assertTrue(stage.inVenue(zoo, visit.spec().site().cell()),
