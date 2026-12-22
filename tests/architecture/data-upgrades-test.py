@@ -43,13 +43,21 @@ class UpgradeBoundaryTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
 
     def step(self):
-        return self.source("upgrade/V3_Rename.java", """
+        path = self.source("upgrade/V3_Rename.java", """
 import net.minecraft.nbt.CompoundTag;
 import io.github.izakyl.folkways.core.base.persist.upgrade.Step;
 public final class V3_Rename implements Step {
     public int target() { return 3; }
 }
 """)
+        self.registrar()
+        return path
+
+    def registrar(self):
+        # A step nobody names never runs, so the checker wants one; the fixture has what the repository has.
+        return self.source("upgrade/Upgrades.java",
+                           "public final class Upgrades { private Upgrades() { } "
+                           "static final Class<?> STEP = V3_Rename.class; }")
 
     def release(self):
         self.git("add", ".")
@@ -127,6 +135,9 @@ public final class V3_Rename implements Step {
     public int target() { return 3; }
 }
 """)
+        (old / "upgrade/Upgrades.java").write_text("""package io.github.izakyl.folkways.upgrade;
+public final class Upgrades { private Upgrades() { } static final Class<?> STEP = V3_Rename.class; }
+""")
         self.release()
         (old / "core").mkdir()
         self.git("mv", str(old / "base"), str(old / "core/base"))
@@ -151,6 +162,12 @@ public final class V3_Rename implements Step {
     def test_retroactive_steps_are_rejected(self):
         self.release()
         self.step()
+        self.check(False)
+
+    def test_a_step_nobody_registers_is_rejected(self):
+        self.step()
+        self.check()
+        (self.root / BASE / "upgrade/Upgrades.java").unlink()
         self.check(False)
 
 
