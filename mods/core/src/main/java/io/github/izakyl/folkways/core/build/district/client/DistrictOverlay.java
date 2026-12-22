@@ -442,11 +442,12 @@ final class DistrictOverlay {
         var hovered = tool.hovered();
         var kind = tool.kind();
         boolean road = tool.roadMarking();
-        if (hovered.isEmpty() || (kind.isEmpty() && !road)) {
+        if (hovered.isEmpty() || (!tool.marking() && !road && kind.isEmpty())) {
             return;
         }
         boolean marking = tool.marking();
-        boolean lined = !marking && !road && kind.get().drawnAsLine();
+        boolean route = road && tool.routeDrawing();
+        boolean lined = (!marking && !road && kind.map(DistrictData.Kind::drawnAsLine).orElse(false)) || route;
         Set<SurfaceCell> next = new HashSet<>();
         if (lined && !tool.points().isEmpty()) {
             next.addAll(Cells.surfaceLine(List.of(tool.points().getLast(), hovered.get()), tool.width()));

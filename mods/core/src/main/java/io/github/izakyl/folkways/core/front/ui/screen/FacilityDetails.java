@@ -22,6 +22,7 @@ import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.api.FacilitySceneryLine;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ui.Pages;
 import io.github.izakyl.folkways.core.front.api.ui.Pane;
@@ -81,6 +82,7 @@ final class FacilityDetails {
 
     // Server side: which facility the window shows, and the snapshot last read for it.
     private UUID selected;
+    private long opened;
     private UUID readFor;
     private long readAt = -PERIOD;
     private boolean force = true;
@@ -88,13 +90,15 @@ final class FacilityDetails {
 
     // Client side: the window and the last snapshot drawn in it.
     private Pane window;
-    private boolean windowShown;
+    private long shownRequest = -1L;
+    private long closedRequest = -1L;
     private UIElement content;
     private Tag lastShown;
 
     /** Asks the detail window to show this facility (server side of a row press). */
     void open(UUID facility) {
         selected = facility;
+        opened++;
         force = true;
     }
 
@@ -114,6 +118,14 @@ final class FacilityDetails {
             frame.preferSize(300, 340);
         }
         window.onDismiss(this::clear);
+        window.onClose(this::closedLocally);
+    }
+
+    /** Remembers the request the player closed locally (Esc), so a stale refresh does not reopen it. */
+    private void closedLocally() {
+        if (shownRequest >= 0L) {
+            closedRequest = shownRequest;
+        }
     }
 
     /** The snapshot of the selected facility, built again only when the selection changed or its second passed. */
@@ -151,6 +163,7 @@ final class FacilityDetails {
         tag.putBoolean(OPEN, true);
         tag.putUUID("colony", colony.id());
         tag.putUUID("id", selected);
+        tag.putLong("request", opened);
         tag.put("title", Pages.text(access, operating.title()));
         tag.put("kindName", Pages.text(access, BookFacilities.kindName(operating)));
         tag.putString("kind", operating.kind().toString());
@@ -246,7 +259,7 @@ final class FacilityDetails {
         if (sceneryWorld.isPresent()) {
             ServerLevel world = sceneryWorld.get();
             try {
-                BlockPos at = world == loaded ? site.block(world) : site.cell();
+                BlockPos at = sceneryAnchor(world, loaded, site, held);
                 tag.putDouble("sceneryLocal",
                     FacilityMetricField.localDisplay(FacilityMetric.SCENERY, world.dimension(), at));
             } catch (RuntimeException unreadable) {
@@ -303,6 +316,25 @@ final class FacilityDetails {
         List<TraitStatus> traits = new ArrayList<>(first.traits());
         traits.addAll(part.traits());
         return new FacilityDetail(scenery, scenerySources, leisure, exhibits, traits);
+    }
+
+    /**
+     * The point the surrounding scenery reading is taken at: the centre of a held zone, as the card's hover reads
+     * it, else the facility's own site cell.
+     */
+    private static BlockPos sceneryAnchor(ServerLevel world, ServerLevel loaded, WorldPos site,
+            HeldFacilities.Held held) {
+        if (world == loaded && held != null) {
+            try {
+                var zone = held.view().zone();
+                if (zone.isPresent() && !zone.get().cells().isEmpty()) {
+                    return FacilityScenerySources.anchor(zone.get().cells());
+                }
+            } catch (RuntimeException unreadable) {
+                // Fall back to the site anchor below.
+            }
+        }
+        return world == loaded ? site.block(world) : site.cell();
     }
 
     /** The loaded world the facility's place can be read in, when there is one. */
@@ -470,22 +502,32 @@ final class FacilityDetails {
         }
         CompoundTag data = tag instanceof CompoundTag compound ? compound : new CompoundTag();
         boolean open = data.getBoolean(OPEN);
-        if (window != null && open != windowShown) {
-            windowShown = open;
-            if (open) {
-                window.open();
-            } else {
+        if (!open) {
+            if (window != null && window.isOpen()) {
                 window.close();
             }
-        }
-        if (!open) {
+            shownRequest = -1L;
+            closedRequest = -1L;
             if (lastShown != null) {
                 lastShown = null;
                 content.clearAllChildren();
             }
             return;
         }
-        if (data.equals(lastShown)) {
+        long request = data.getLong("request");
+        boolean fresh = request != shownRequest;
+        if (fresh) {
+            shownRequest = request;
+            closedRequest = -1L;
+        }
+        if (request == closedRequest) {
+            // The player closed this very request locally; only a new press asks for the window again.
+            return;
+        }
+        if (window != null && (!window.isOpen() || fresh)) {
+            window.open();
+        }
+        if (!fresh && data.equals(lastShown)) {
             return;
         }
         lastShown = data.copy();

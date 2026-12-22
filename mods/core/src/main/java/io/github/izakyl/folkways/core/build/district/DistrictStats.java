@@ -14,6 +14,7 @@ import io.github.izakyl.folkways.core.facility.api.FacilityExtent;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyScopes;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.front.engine.colony.PanelFacilities;
@@ -296,6 +297,10 @@ public final class DistrictStats {
         JsonObject blocked = new JsonObject();
         counts.forEach(blocked::addProperty);
         progress.add("blocked", blocked);
+        int[] subarea = subareaProgress(colony, district, level);
+        progress.addProperty("subarea_orders", subarea[0]);
+        progress.addProperty("subarea_placed", subarea[1]);
+        progress.addProperty("subarea_total", subarea[2]);
         JsonArray maintenance = new JsonArray();
         AutomaticMaintenance.forDistrict(colony, district.id()).forEach(entry -> {
             JsonObject status = new JsonObject();
@@ -306,6 +311,36 @@ public final class DistrictStats {
         });
         return new Status(List.copyOf(lots), progress, maintenance,
             BuildPresence.districtPaused(colony, district.id()) ? "paused" : "build");
+    }
+
+    /** Open subarea orders whose anchor lies on this district's ground: how many, and the cells placed so far. */
+    private static int[] subareaProgress(Colony colony, District district, ServerLevel level) {
+        if (level == null) {
+            return new int[3];
+        }
+        LongSet columns = new LongOpenHashSet();
+        for (SurfaceCell cell : district.cells()) {
+            columns.add(Area.column(cell.x(), cell.z()));
+        }
+        int orders = 0;
+        int placed = 0;
+        int total = 0;
+        for (Commissioning.Order order : Commissioning.source().map(source -> source.orders(colony))
+                .orElse(List.of())) {
+            if (order.cancelling() || !order.name().startsWith("subarea:") || !order.anchor().in(level)) {
+                continue;
+            }
+            BlockPos anchor = order.anchor().block(level);
+            if (!columns.contains(Area.column(anchor.getX(), anchor.getZ()))) {
+                continue;
+            }
+            orders++;
+            if (order.progress().isPresent()) {
+                placed += order.progress().get().placed();
+                total += order.progress().get().total();
+            }
+        }
+        return new int[]{orders, placed, total};
     }
 
     /** The card's answer: the figures of the district {@code id} names, or a refusal. */

@@ -38,6 +38,8 @@ public final class FacilitySceneryLine {
     public static final String LOCAL_KEY = "folkways.card.scenery.local";
     /** The key of the hover line naming the regional 0-100 index. */
     public static final String REGION_KEY = "folkways.card.scenery.region";
+    /** The key of the hover line saying the three readings are separate and never added. */
+    public static final String NOTE_KEY = "folkways.card.scenery.note";
     /** Shown instead of a number when the value cannot be read at all. */
     public static final String UNKNOWN = "—";
 
@@ -78,6 +80,7 @@ public final class FacilitySceneryLine {
         hover.append(Component.literal("\n")).append(Component.translatable(REGION_KEY, index(reading.region())));
         hover.append(Component.literal("\n")).append(Component.translatable(SOURCES_KEY,
             sources(reading.sources())));
+        hover.append(Component.literal("\n")).append(Component.translatable(NOTE_KEY));
         return hover;
     }
 

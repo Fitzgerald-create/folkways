@@ -115,7 +115,8 @@ final class DistrictData {
     }
 
     /** How far realising a district has got, as {@code districts/<id>} reads it; absent on servers that do not say. */
-    record Progress(int lots, int built, int filed, int waitingStreet, Map<String, Integer> blocked, String step) {
+    record Progress(int lots, int built, int filed, int waitingStreet, int subareaOrders, int subareaPlaced,
+            int subareaTotal, Map<String, Integer> blocked, String step) {
 
         int blockedTotal() {
             return blocked.values().stream().mapToInt(Integer::intValue).sum();
@@ -390,7 +391,9 @@ final class DistrictData {
             step = at.has("role") ? string(at, "role", "") : at.has("kind") ? string(at, "kind", "") : at.toString();
         }
         return Optional.of(new Progress(integer(progress, "lots", 0), integer(progress, "built", 0),
-            integer(progress, "filed", 0), integer(progress, "waiting_street", 0), Map.copyOf(blocked), step));
+            integer(progress, "filed", 0), integer(progress, "waiting_street", 0),
+            integer(progress, "subarea_orders", 0), integer(progress, "subarea_placed", 0),
+            integer(progress, "subarea_total", 0), Map.copyOf(blocked), step));
     }
 
     /**

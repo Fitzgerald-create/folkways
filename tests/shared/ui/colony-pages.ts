@@ -9,8 +9,10 @@ export type Page = { name: string; token: string };
  * The book's pages, in the order its navigation lists them: each one's name (id with dots) and its tab's id. They are
  * the book's own; modules show rows on them rather than adding pages.
  */
-export const BOOK_PAGES: Page[] = ["overview", "residents", "metrics", "facilities", "blueprints", "settings", "members", "lessons"]
-  .map(path => ({ name: `folkways_core.${path}`, token: `folkways.tab.${path}` }));
+export const BOOK_PAGES: Page[] = [
+  "overview", "members", "colony_settings", "residents", "schedule", "blueprints", "construction",
+  "facilities", "metrics", "lessons", "settings",
+].map(path => ({ name: `folkways_core.${path}`, token: `folkways.tab.${path}` }));
 
 export async function clickTab(client: MinecraftClient, id: string) {
   for (let attempt = 0; attempt < 64; attempt++) {

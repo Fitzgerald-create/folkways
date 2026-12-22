@@ -85,6 +85,7 @@ public final class FacilitySceneryLineTest {
         assertTrue(hoverKeys.contains(FacilitySceneryLine.REGION_KEY));
         assertTrue(hoverKeys.contains(FacilitySceneryLine.SOURCES_KEY));
         assertTrue(hoverKeys.contains(FacilitySceneryLine.SOURCE_KEY));
+        assertTrue(hoverKeys.contains(FacilitySceneryLine.NOTE_KEY));
         assertEquals("+2.0", argument(hover, FacilitySceneryLine.OWN_KEY));
         assertEquals("35.0/100", argument(hover, FacilitySceneryLine.LOCAL_KEY));
         assertEquals("70.0/100", argument(hover, FacilitySceneryLine.REGION_KEY));

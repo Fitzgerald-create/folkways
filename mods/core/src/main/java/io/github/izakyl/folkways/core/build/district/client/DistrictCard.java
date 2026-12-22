@@ -177,6 +177,11 @@ final class DistrictCard implements Dock.Content {
             stack.addChildren(Rows.note(Component.translatable(KEY + "card.progress", progress.filed(),
                 progress.waitingStreet(), progress.blockedTotal())));
             rows += 2;
+            if (progress.subareaOrders() > 0) {
+                stack.addChildren(Rows.note(Component.translatable(KEY + "card.subarea_orders",
+                    progress.subareaOrders(), progress.subareaPlaced(), progress.subareaTotal())));
+                rows++;
+            }
             for (Map.Entry<String, Integer> blocked : progress.blocked().entrySet()) {
                 stack.addChildren(Rows.note(Component.translatable(KEY + "card.blocked",
                     DistrictTool.reason(blocked.getKey()), blocked.getValue())));

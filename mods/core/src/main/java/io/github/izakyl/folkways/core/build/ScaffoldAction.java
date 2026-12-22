@@ -212,6 +212,9 @@ final class ScaffoldAction extends BuildAction {
             this.pace = pace;
             this.column = List.copyOf(column);
             this.entryPath = entryPath;
+            // An idle resident may already be wandering; end that walk so the approach along the deck starts
+            // at once rather than waiting for the old route to finish somewhere it no longer wants to go.
+            mob.getNavigation().stop();
             entered = overColumn();
             until = mob.level().getGameTime() + 400;
             return true;
@@ -488,9 +491,6 @@ final class ScaffoldAction extends BuildAction {
                 if (exit != null) {
                     waiting |= climbOut(mob, base, cells, exit);
                 }
-                continue;
-            }
-            if (mob != who.body() && !mob.getNavigation().isDone()) {
                 continue;
             }
             Path path = mob.getNavigation().createPath(entry, 0);

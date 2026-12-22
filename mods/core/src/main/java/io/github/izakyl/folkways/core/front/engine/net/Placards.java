@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 
 public final class Placards {
 
-    public static final int MAX_LINES = 12;
+    public static final int MAX_LINES = 24;
     static final int MAX_PLACARDS = 256;
     private static final int MAX_POINTS = 512;
 

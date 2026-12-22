@@ -51,7 +51,7 @@ public final class CardLines {
                 } else {
                     List<Sign> signs = new ArrayList<>();
                     signs.add(new Sign.Word(blocked.component().getString(), WARN));
-                    signs.addAll(Signs.of(blocked.told().get(), WARN));
+                    signs.addAll(signs(blocked.told().get(), WARN, true));
                     drawn.add(new Pictures(signs));
                 }
             }
@@ -104,7 +104,10 @@ public final class CardLines {
             case Line.Said said -> said.notice().component();
             case Line.Literal literal -> Component.literal(literal.text());
             case Line.Text text -> text.component();
-            case Line.Blocked blocked -> blocked.component();
+            case Line.Blocked blocked -> {
+                String tail = blocked.told().map(CardLines::sentenceText).orElse("");
+                yield tail.isEmpty() ? blocked.component() : blocked.component().copy().append(" " + tail);
+            }
             case Line.Chips chips -> {
                 Component joined = Component.empty();
                 for (int at = 0; at < chips.chips().size(); at++) {
@@ -117,6 +120,60 @@ public final class CardLines {
             }
             default -> Component.empty();
         };
+    }
+
+    /** A sentence as signs, naming each ware beside its picture when a line has no room to show only icons. */
+    private static List<Sign> signs(Sentence sentence, int ink, boolean nameWares) {
+        if (!nameWares) {
+            return Signs.of(sentence, ink);
+        }
+        List<Sign> signs = new ArrayList<>();
+        for (Sentence.Token token : sentence.tokens()) {
+            signs.addAll(Signs.of(Sentence.of(token), ink));
+            if (token instanceof Sentence.Token.Ware ware) {
+                String name = wareText(ware);
+                if (!name.isEmpty()) {
+                    signs.add(new Sign.Word(name, ink));
+                }
+            }
+        }
+        return signs;
+    }
+
+    /** The words of a sentence, for a list or a tooltip that shows text rather than pictures. */
+    private static String sentenceText(Sentence sentence) {
+        List<String> parts = new ArrayList<>();
+        for (Sentence.Token token : sentence.tokens()) {
+            String text = switch (token) {
+                case Sentence.Token.Glyph glyph ->
+                    glyph.otherwise().map(notice -> notice.component().getString()).orElse("");
+                case Sentence.Token.Ware ware -> wareText(ware);
+                case Sentence.Token.Plus plus -> "+";
+                case Sentence.Token.Yields yields -> "→";
+                case Sentence.Token.Word word -> word.notice().component().getString();
+            };
+            if (!text.isEmpty()) {
+                parts.add(text);
+            }
+        }
+        return String.join(" ", parts);
+    }
+
+    private static String wareText(Sentence.Token.Ware ware) {
+        Item item = BuiltInRegistries.ITEM.get(ware.item());
+        if (item == Items.AIR) {
+            return "";
+        }
+        ItemStack stack = new ItemStack(item);
+        var level = Minecraft.getInstance().level;
+        if (level != null) {
+            ItemStack seen = ware.stack(level.registryAccess());
+            if (!seen.isEmpty()) {
+                stack = seen;
+            }
+        }
+        String name = stack.getHoverName().getString();
+        return ware.count() > 1L ? name + " ×" + Signs.compact(ware.count()) : name;
     }
 
     private static List<Sign> wares(List<Line.Stack> stacks, int[] unknown) {

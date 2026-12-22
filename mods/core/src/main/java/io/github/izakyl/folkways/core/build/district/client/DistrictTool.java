@@ -1363,16 +1363,18 @@ final class DistrictTool implements OverheadTools.Handler {
             Component brush = Component.translatable(KEY + "status.subarea", this.brush);
             return Optional.of(hovered.map(cell -> withGround(brush, cell)).orElse(brush));
         }
+        if (roadMarking) {
+            Component idle = routeDrawing
+                ? Component.translatable(KEY + "status.route_idle", width)
+                : Component.translatable(KEY + "status.road", brush);
+            return Optional.of(hovered.map(cell -> withGround(idle, cell)).orElse(idle));
+        }
         if (kind.isEmpty()) {
             return Optional.of(Component.translatable(KEY + "no_kinds"));
         }
-        Component idle = roadMarking && routeDrawing
-            ? Component.translatable(KEY + "status.route_idle", width)
-            : roadMarking
-            ? Component.translatable(KEY + "status.road", brush)
-            : kind.get().drawnAsLine()
-                ? Component.translatable(KEY + "status.line", name, width)
-                : Component.translatable(KEY + "status.brush", name, brush);
+        Component idle = kind.get().drawnAsLine()
+            ? Component.translatable(KEY + "status.line", name, width)
+            : Component.translatable(KEY + "status.brush", name, brush);
         return Optional.of(hovered.map(cell -> withGround(idle, cell)).orElse(idle));
     }
 

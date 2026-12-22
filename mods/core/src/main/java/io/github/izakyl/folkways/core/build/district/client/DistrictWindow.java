@@ -232,7 +232,7 @@ final class DistrictWindow {
             page.addChildren(candidateRow(district, menu, candidate));
         }
         dialog.setClickOutsideClose(false);
-        popup = Picker.show(dialog, desk, 320, Math.min(440, 110 + menu.states().size() * 62));
+        popup = Picker.show(dialog, desk, 320, Math.min(260, 120 + menu.states().size() * 42));
     }
 
     private UIElement candidateRow(UUID district, DistrictStates.Menu menu, DistrictStates.Candidate candidate) {
@@ -243,6 +243,7 @@ final class DistrictWindow {
             text = text.append(" · ").append(Component.translatable(SUBAREA_MENU + "current_mark"));
         }
         Button press = new Button().setText(text);
+        press.addClass("folkways_candidate");
         press.layout(layout -> layout.widthPercent(100));
         boolean locked = menu.underConstruction() || candidate.disabled();
         if (locked) {

@@ -48,6 +48,10 @@ public final class DeskTextures {
         rules.add(button("button.folkways_nav.folkways_selected", 0x306BA88A, 0x406BA88A, 0x206BA88A));
         rules.add(button("button.folkways_chrome", 0, 0x18FFFFFF, 0x0CFFFFFF));
         rules.add(button("dialog button", 0, 0x20FFFFFF, 0x0CFFFFFF));
+        rules.add(framedButton("dialog button.folkways_candidate", 0x2EFFFFFF, 0x8CFFFFFF, 0x4DFFFFFF, 0xD9FFFFFF,
+            0x1FFFFFFF, 0x8CFFFFFF));
+        rules.add(framedButton("dialog button.folkways_candidate.__disabled__", 0x12FFFFFF, 0x38FFFFFF,
+            0x12FFFFFF, 0x38FFFFFF, 0x12FFFFFF, 0x38FFFFFF));
         rules.add(button(".__dialog_button-container__ button", 0x14FFFFFF, 0x28FFFFFF, 0x0CFFFFFF));
         for (String selector : List.of("button.folkways_chosen", ".folkways_press.folkways_chosen")) {
             rules.add(selection(selector, Inks.SELECTED));
@@ -61,6 +65,23 @@ public final class DeskTextures {
             PropertyRegistry.BASE_BACKGROUND, color(bed),
             PropertyRegistry.HOVER_BACKGROUND, color(hover),
             PropertyRegistry.PRESSED_BACKGROUND, color(pressed)));
+    }
+
+    private static StyleRule framedButton(String selector, int bed, int frame, int hover, int hoverFrame,
+            int pressed, int pressedFrame) {
+        return new StyleRule(HierarchicalStyleMatcher.parse(".folkways_desk " + selector), Map.of(
+            PropertyRegistry.BASE_BACKGROUND, framed(bed, frame),
+            PropertyRegistry.HOVER_BACKGROUND, framed(hover, hoverFrame),
+            PropertyRegistry.PRESSED_BACKGROUND, framed(pressed, pressedFrame)));
+    }
+
+    private static StyleValue<IGuiTexture> framed(int bed, int frame) {
+        return new StyleValue<>("folkways_core:button_frame/" + bed + "/" + frame) {
+            @Override
+            protected IGuiTexture doCompute(String value) {
+                return new Framed(bed, frame);
+            }
+        };
     }
 
     private static StyleValue<IGuiTexture> color(int color) {
@@ -112,6 +133,39 @@ public final class DeskTextures {
         @Override
         public IGuiTexture copy() {
             return new Selection(bed, line);
+        }
+    }
+
+    private static final class Framed extends TransformTexture {
+
+        private final int bed;
+        private final int frame;
+
+        private Framed(int bed, int frame) {
+            this.bed = bed;
+            this.frame = frame;
+        }
+
+        @Override
+        protected void drawInternal(GuiGraphics graphics, float mouseX, float mouseY, float x, float y,
+                float width, float height, float partialTicks) {
+            int left = Math.round(x);
+            int top = Math.round(y);
+            int right = Math.round(x + width);
+            int bottom = Math.round(y + height);
+            if (right <= left || bottom <= top) {
+                return;
+            }
+            graphics.fill(left, top, right, bottom, bed);
+            graphics.fill(left, top, right, top + 1, frame);
+            graphics.fill(left, bottom - 1, right, bottom, frame);
+            graphics.fill(left, top, left + 1, bottom, frame);
+            graphics.fill(right - 1, top, right, bottom, frame);
+        }
+
+        @Override
+        public IGuiTexture copy() {
+            return new Framed(bed, frame);
         }
     }
 
