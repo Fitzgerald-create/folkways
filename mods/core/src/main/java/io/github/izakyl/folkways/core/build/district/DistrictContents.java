@@ -56,11 +56,11 @@ public final class DistrictContents {
 
         public Content(ResourceLocation kind, ResourceLocation facilityKind, ResourceLocation icon, Stage stage,
                 Lines lines) {
-            this(kind, facilityKind, icon, stage, lines, Category.CONSTRUCTION);
+            this(kind, facilityKind, icon, stage, lines, Category.PUBLIC);
         }
 
         public Content(ResourceLocation kind, ResourceLocation facilityKind, ResourceLocation icon, Stage stage) {
-            this(kind, facilityKind, icon, stage, NO_LINES, Category.CONSTRUCTION);
+            this(kind, facilityKind, icon, stage, NO_LINES, Category.PUBLIC);
         }
     }
 
@@ -68,14 +68,14 @@ public final class DistrictContents {
     private static final Map<ResourceLocation, Content> REGISTERED = new ConcurrentHashMap<>();
 
     static {
-        vanilla("residential", Stage.STANDARD, "grass_block", Category.LIVING);
+        vanilla("residential", Stage.STANDARD, "grass_block", Category.RESIDENTIAL);
         vanilla("road", Stage.STANDARD, "bricks", Category.LOGISTICS);
         vanilla("railway", Stage.STANDARD, "rail", Category.LOGISTICS);
         vanilla("wall", Stage.STANDARD, "stone_bricks", Category.DEFENSE);
-        vanilla("farm", Stage.FIELD, "wheat", Category.FOOD);
-        vanilla("forestry", Stage.FIELD, "oak_sapling", Category.FOOD);
-        vanilla("zoo", Stage.FIELD, "cow_spawn_egg", Category.CONSTRUCTION);
-        vanilla("groundwork", Stage.GROUNDWORK, "dirt", Category.CONSTRUCTION);
+        vanilla("farm", Stage.FIELD, "wheat", Category.PRODUCTION);
+        vanilla("forestry", Stage.FIELD, "oak_sapling", Category.PRODUCTION);
+        vanilla("zoo", Stage.FIELD, "cow_spawn_egg", Category.LEISURE);
+        vanilla("groundwork", Stage.GROUNDWORK, "dirt", Category.PUBLIC);
     }
 
     private DistrictContents() {
@@ -127,7 +127,10 @@ public final class DistrictContents {
             .orElseGet(() -> new Content(kindId, kindId, GRASS, Stage.STANDARD));
     }
 
-    /** The book category a district content is filed under, defaulting to construction for unknown kinds. */
+    /**
+     * The group a district content is filed under: one of the book's five for a build task, and a public tool for
+     * clearing the ground and for kinds that name no group of their own.
+     */
     public static Category category(ResourceLocation kind) {
         return content(kind).category();
     }

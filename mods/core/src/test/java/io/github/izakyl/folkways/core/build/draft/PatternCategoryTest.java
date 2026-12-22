@@ -20,18 +20,25 @@ public final class PatternCategoryTest {
     public void stylesAreFiledUnderBookCategories() {
         assertEquals(Category.LOGISTICS, categoryOf("road", "category = \"logistics\"\n"));
         assertEquals(Category.DEFENSE, categoryOf("city_wall", "category = \"defense\"\n"));
-        assertEquals(Category.FOOD, categoryOf("terraced_field", "category = \"food\"\n"));
-        assertEquals(Category.LIVING, categoryOf("timber/house", ""));
-        assertEquals(Category.FOOD, categoryOf("orchard", ""));
+        assertEquals(Category.PRODUCTION, categoryOf("terraced_field", "category = \"production\"\n"));
+        assertEquals(Category.PRODUCTION, categoryOf("mine", "category = \"production\"\n"));
+        assertEquals(Category.RESIDENTIAL, categoryOf("timber/house", ""));
+        assertEquals(Category.PRODUCTION, categoryOf("orchard", ""));
         assertEquals(Category.LOGISTICS, categoryOf("arch_bridge", ""));
         assertEquals(Category.DEFENSE, categoryOf("rampart", ""));
-        assertEquals(Category.CONSTRUCTION, categoryOf("mine", ""));
-        assertEquals(Category.CONSTRUCTION, categoryOf("mystery", ""));
+        assertEquals(Category.PUBLIC, categoryOf("mine", ""));
+        assertEquals(Category.PUBLIC, categoryOf("mystery", ""));
     }
 
     @Test
     public void unknownDeclaredCategoryFailsThePatternLoad() {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "road");
         assertTrue(Pattern.parse(id, "category = \"not_a_category\"\n" + BODY).isEmpty());
+    }
+
+    @Test
+    public void aCategoryTheBookNoLongerHasFailsThePatternLoad() {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "terraced_field");
+        assertTrue(Pattern.parse(id, "category = \"food\"\n" + BODY).isEmpty());
     }
 }

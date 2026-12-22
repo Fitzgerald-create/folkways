@@ -164,7 +164,7 @@ public final class ForestryContent {
             colony -> colony.service(ID, ForestryPresence.class).map(HoldingKind.class::cast));
         registering.enrollment(ID, new Enrollment(List.of(new Delegation(FORESTRY,
             new Shape.Volume(FolkwaysVanillaConfig.maxForestryCells()), SCHEMA, OAK_SAPLING)
-            .in(Category.FOOD)), Schema.none()));
+            .in(Category.PRODUCTION)), Schema.none()));
     }
 
     public static Vocation trade() {

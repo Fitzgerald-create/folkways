@@ -44,6 +44,6 @@ public final class BlueprintCaptureOffer {
                 return Rows.page().addChildren(Rows.text(Component.translatable("folkways.blueprints.capture.hint")),
                     Rows.row().addChildren(Rows.name(Component.translatable("folkways.blueprints.capture.name")), name),
                     Rows.actions(save));
-            }).in(Category.CONSTRUCTION)));
+            }).in(Category.PUBLIC)));
     }
 }

@@ -111,15 +111,15 @@ public record Pattern(ResourceLocation id, Schema knobs, Face face, Set<String> 
         String name = parts[parts.length - 1];
         if (parts.length > 1 && List.of("timber", "med", "jp", "hui", "nordic", "desert", "tropical")
                 .contains(parts[0])) {
-            return Category.LIVING;
+            return Category.RESIDENTIAL;
         }
         if (name.contains("house") || name.contains("cottage") || name.contains("cabin")
                 || name.equals("mounted_cottage") || name.equals("prefab")) {
-            return Category.LIVING;
+            return Category.RESIDENTIAL;
         }
         if (name.contains("farm") || name.contains("field") || name.contains("pasture")
                 || name.contains("orchard") || name.contains("granary") || name.contains("well")) {
-            return Category.FOOD;
+            return Category.PRODUCTION;
         }
         if (name.contains("road") || name.contains("street") || name.contains("bridge")
                 || name.contains("dock") || name.contains("rail") || name.contains("runway")
@@ -132,7 +132,7 @@ public record Pattern(ResourceLocation id, Schema knobs, Face face, Set<String> 
                 || name.contains("fort")) {
             return Category.DEFENSE;
         }
-        return Category.CONSTRUCTION;
+        return Category.PUBLIC;
     }
 
     public static final int DEFAULT_GRAIN = 8;

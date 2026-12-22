@@ -97,7 +97,7 @@ public final class FishingContent {
             colony -> colony.service(ID, FishingPresence.class).map(HoldingKind.class::cast));
         registering.enrollment(ID,
             new Enrollment(List.of(new Delegation(FISHERY, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("fishing_rod")).in(Category.FOOD)), Schema.none()));
+                ResourceLocation.withDefaultNamespace("fishing_rod")).in(Category.PRODUCTION)), Schema.none()));
     }
 
     static Vocation trade() {

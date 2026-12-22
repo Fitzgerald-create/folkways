@@ -76,21 +76,21 @@ public final class LeisureContent {
         }
         registering.enrollment(ID, new Enrollment(List.of(
             new Delegation(ZOO, new Shape.Volume(cap()), ResourceLocation.withDefaultNamespace("cow_spawn_egg"))
-                .in(Category.CONSTRUCTION),
+                .in(Category.LEISURE),
             new Delegation(AQUARIUM, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("tropical_fish_bucket")).in(Category.CONSTRUCTION),
+                ResourceLocation.withDefaultNamespace("tropical_fish_bucket")).in(Category.LEISURE),
             new Delegation(RESTAURANT, new Shape.Volume(cap()), ResourceLocation.withDefaultNamespace("cake"))
-                .in(Category.CONSTRUCTION),
+                .in(Category.LEISURE),
             new Delegation(PUBLIC_TAVERN, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("honey_bottle")).in(Category.CONSTRUCTION),
+                ResourceLocation.withDefaultNamespace("honey_bottle")).in(Category.LEISURE),
             new Delegation(TEA_HOUSE, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("glass_bottle")).in(Category.CONSTRUCTION),
+                ResourceLocation.withDefaultNamespace("glass_bottle")).in(Category.LEISURE),
             new Delegation(THEATRE, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("jukebox")).in(Category.CONSTRUCTION),
+                ResourceLocation.withDefaultNamespace("jukebox")).in(Category.LEISURE),
             new Delegation(BATHHOUSE, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("water_bucket")).in(Category.CONSTRUCTION),
+                ResourceLocation.withDefaultNamespace("water_bucket")).in(Category.LEISURE),
             new Delegation(FAIRGROUND, new Shape.Volume(cap()),
-                ResourceLocation.withDefaultNamespace("firework_rocket")).in(Category.CONSTRUCTION)),
+                ResourceLocation.withDefaultNamespace("firework_rocket")).in(Category.LEISURE)),
             Schema.none()));
         for (ResourceLocation family : FAMILIES) {
             FacilityCatalog.register(family, FacilityCatalog.Category.LEISURE);

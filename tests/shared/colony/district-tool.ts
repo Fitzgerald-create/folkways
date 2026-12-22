@@ -162,6 +162,75 @@ export async function pressButton(client: MinecraftClient, label: string) {
   await frames(client, 3);
 }
 
+/** The district tool's own rows of buttons as they stand now, each row as the labels its buttons show. */
+export const DISTRICT_TREE = defineTask<void, string[][]>({
+  name: "folkways.districts.tree", side: "client",
+  source: javaTask({
+    body: `
+var type = Class.forName("io.github.izakyl.folkways.core.build.district.client.DistrictTool");
+var field = type.getDeclaredField("TOOL");
+field.setAccessible(true);
+var tool = field.get(null);
+var options = type.getDeclaredMethod("options");
+options.setAccessible(true);
+var rows = new ArrayList<Object>();
+for (Object row : (List<?>) options.invoke(tool)) {
+    var labels = new ArrayList<Object>();
+    for (Object option : (List<?>) row) {
+        var name = option.getClass().getDeclaredMethod("name");
+        name.setAccessible(true);
+        labels.add(((net.minecraft.network.chat.Component) name.invoke(option)).getString());
+    }
+    rows.add(labels);
+}
+return rows;
+`,
+  }),
+});
+
+/**
+ * Presses one of the district tool's own buttons by the label it shows, whichever row it stands in. The band's own
+ * buttons share the names of the tree's groups, so a test that means the tool's button asks the tool for it.
+ */
+export const DISTRICT_PRESS = defineTask<{ label: string }, boolean>({
+  name: "folkways.districts.press", side: "client",
+  source: javaTask({
+    body: `
+var wanted = Args.of(ctx).string("label");
+var type = Class.forName("io.github.izakyl.folkways.core.build.district.client.DistrictTool");
+var field = type.getDeclaredField("TOOL");
+field.setAccessible(true);
+var tool = field.get(null);
+var options = type.getDeclaredMethod("options");
+options.setAccessible(true);
+for (Object row : (List<?>) options.invoke(tool)) {
+    for (Object option : (List<?>) row) {
+        var name = option.getClass().getDeclaredMethod("name");
+        name.setAccessible(true);
+        if (((net.minecraft.network.chat.Component) name.invoke(option)).getString().equals(wanted)) {
+            var pressed = option.getClass().getDeclaredMethod("pressed");
+            pressed.setAccessible(true);
+            ((Runnable) pressed.invoke(option)).run();
+            return true;
+        }
+    }
+}
+throw Fail.notFound("the district tool offers no button labelled " + wanted);
+`,
+  }),
+});
+
+/** The district tool's own rows of buttons, row by row, as the labels they show. */
+export async function toolRows(client: MinecraftClient): Promise<string[][]> {
+  return client.run(DISTRICT_TREE, undefined);
+}
+
+/** Presses one of the district tool's own buttons by the label it shows. */
+export async function pressOption(client: MinecraftClient, label: string) {
+  await client.run(DISTRICT_PRESS, { label });
+  await frames(client, 3);
+}
+
 /** Ctrl and the wheel over the ground: each notch grows the brush, or the line, by a cell on each side. */
 export async function wheelBrush(client: MinecraftClient, at: { x: number; y: number }, notches: number) {
   await input.scroll(client, { at, yOffset: Math.sign(notches), count: Math.abs(notches), modifiers: ["ctrl"] });

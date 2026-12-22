@@ -459,6 +459,24 @@ class DistrictTool {
     throw new Error(`no button matched on the view from above: ${(await this.widgets()).map(one => one.label).join(", ")}`);
   }
 
+  /** The lowest button whose label matches: the tool's own rows hang under the band, which shares group names. */
+  private async buttonBelow(match: (label: string) => boolean): Promise<any> {
+    for (let wait = 0; wait < 40; wait++) {
+      const found = (await this.widgets()).filter(one => match(String(one.label ?? "")));
+      if (found.length) return found.reduce((low, one) => one.y > low.y ? one : low);
+      await sleepMs(150);
+    }
+    throw new Error(`no button matched on the view from above: ${(await this.widgets()).map(one => one.label).join(", ")}`);
+  }
+
+  private async pressBelow(match: (label: string) => boolean, ms = 380) {
+    const widget = await this.buttonBelow(match);
+    await this.view.glide({ x: widget.x + widget.width / 2, y: widget.y + widget.height / 2 }, ms);
+    await sleepMs(160);
+    await this.tap();
+    await sleepMs(260);
+  }
+
   private async press(match: (label: string) => boolean, ms = 380) {
     const widget = await this.button(match);
     await this.view.glide({ x: widget.x + widget.width / 2, y: widget.y + widget.height / 2 }, ms);
@@ -481,7 +499,25 @@ class DistrictTool {
     if (!on.completing) await this.press(label => label === SAYS["folkways.district.tool.option.complete"]);
   }
 
+  /** The group of the build tree a district kind hangs under; clearing the ground is a public tool of its own. */
+  private static readonly GROUPS: Record<Kind, string> = {
+    residential: "folkways.category.residential",
+    farm: "folkways.category.production",
+    forestry: "folkways.category.production",
+    road: "folkways.category.logistics",
+    railway: "folkways.category.logistics",
+    wall: "folkways.category.defense",
+    groundwork: "",
+  };
+
   private async pick(kind: Kind, paint: Paint) {
+    // The tree opens the root first, then the group, and only then shows the kind among that group's leaves.
+    if (kind === "groundwork") {
+      await this.pressBelow(label => label === SAYS["folkways.district.tool.root.clear"]);
+    } else {
+      await this.pressBelow(label => label === SAYS["folkways.district.tool.root.build"]);
+      await this.pressBelow(label => label === SAYS[DistrictTool.GROUPS[kind]]);
+    }
     await this.press(label => label === SAYS[`folkways.district.kind.folkways_vanilla.${kind}`]);
     if (paint.style) await this.choose("style", paint.style);
     if (paint.crop) await this.choose("crop", paint.crop);

@@ -141,7 +141,7 @@ public final class FarmingContent {
         registering.enrollment(ID, new Enrollment(
             List.of(new Delegation(PLOT, new Shape.Volume(FolkwaysVanillaConfig.maxFarmCells()),
                 new Schema(List.of(crop(), harvestMode(), CLEAR_GRASS, CLEAR_FLOWERS, BONE_MEAL_PER_DAY)),
-                ResourceLocation.withDefaultNamespace("wheat")).in(Category.FOOD)),
+                ResourceLocation.withDefaultNamespace("wheat")).in(Category.PRODUCTION)),
             Schema.none()));
     }
 

@@ -53,7 +53,7 @@ public final class HeldBlueprints {
             }
         }));
         Placing.shelve(new Placing.Shelf("folkways.tab.blueprints", ResourceLocation.withDefaultNamespace("map"),
-            HeldBlueprints::pick).in(Category.CONSTRUCTION));
+            HeldBlueprints::pick).in(Category.PUBLIC));
     }
 
     // The same dialog on a screen of its own, which goes back to the view once a blueprint is picked.

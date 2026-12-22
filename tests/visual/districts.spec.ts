@@ -13,7 +13,8 @@ import { commandPos, frames } from "../shared/harness/bw-helpers";
 import { tracePath } from "../shared/harness/out-paths";
 import { launchPair, type E2EPair } from "../shared/harness/pair";
 import {
-  DISTRICT_BRUSH, DISTRICT_CAMERA, DISTRICT_PROJECT, HELD_DISTRICTS, buttonLabels, paintResidentialBlock, pressButton, wheelBrush,
+  DISTRICT_BRUSH, DISTRICT_CAMERA, DISTRICT_PROJECT, HELD_DISTRICTS, buttonLabels, paintResidentialBlock, pressButton,
+  pressOption, toolRows, wheelBrush,
 } from "../shared/colony/district-tool";
 import { RESIZE } from "../shared/combat/rts-fixtures";
 import { newRunId } from "../shared/harness/run-id";
@@ -82,6 +83,8 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
       await frames(client, 3);
     };
     const press = (label: string) => pressButton(client, label);
+    // The tool's own buttons, asked of the tool: the band's own buttons share the names of the tree's groups.
+    const pick = (label: string) => pressOption(client, label);
 
     await tapV(client);
     await screen.waitFor(client, "OverheadScreen", { timeoutMs: 8_000 });
@@ -89,16 +92,21 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     await client.run(QUIET_TOASTS);
     await pressButton(client, "Districts");
     await settle(20);
-    // The tool's settings hang under it as the toolbars above do: the kinds by layer, then how the brush paints.
-    const labels = await buttonLabels(client);
-    for (const label of ["Farm", "Residential", "Road", "Paint", "Erase", "Auto damage control", OVERRIDE]) {
-      expect(labels, `the tool offers ${label}`).toContain(label);
-    }
-    expect(labels, "finishing at once is for creative only").not.toContain(COMPLETE);
-    await press("Residential");
-    expect(await buttonLabels(client)).toContain("Settings");
-    await press("Wall");
-    await press("Settings");
+    // The tool's own buttons hang under it as the toolbars above do: what kind of action is open, the group of a
+    // build task with the leaves the server lists in it, then how the brush paints.
+    const rows = await toolRows(client);
+    expect(rows[0], "what kind of action is open").toEqual(["Build", "Mark", "Clear"]);
+    expect(rows[1], "the colony book's five groups")
+      .toEqual(["Housing", "Production", "Leisure", "Logistics", "Defense"]);
+    expect(rows[2], "only the leaves of the group open are offered").toEqual(["Residential"]);
+    expect(rows[3], "the settings of a build task")
+      .toEqual(["Paint", "Erase", "Settings", "Auto damage control", OVERRIDE]);
+    expect(await buttonLabels(client), "finishing at once is for creative only").not.toContain(COMPLETE);
+    await pick("Residential");
+    expect((await toolRows(client))[3]).toContain("Settings");
+    await pick("Defense");
+    await pick("Wall");
+    await pick("Settings");
     expect(await waitForElement(client, { id: "folkways.district.knob.height" })).toBeTruthy();
     await frames(client, 5);
     await run.shot(client, "01a-wall-settings", {
@@ -107,9 +115,10 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     });
     await clickElement(client, { id: "folkways.district.settings.apply" });
     await settle(5);
-    await press("Road");
+    await pick("Logistics");
+    await pick("Road");
     await settle(5);
-    await press("Settings");
+    await pick("Settings");
     expect(await waitForElement(client, { id: "folkways.district.knob.arch" })).toBeTruthy();
     await frames(client, 5);
     await run.shot(client, "01b-road-settings", {
@@ -118,9 +127,10 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     });
     await clickElement(client, { id: "folkways.district.settings.apply" });
     await settle(5);
-    await press("Residential");
+    await pick("Housing");
+    await pick("Residential");
     await settle(5);
-    await press("Settings");
+    await pick("Settings");
     expect(await waitForElement(client, { id: "folkways.district.knob.style" })).toBeTruthy();
     await frames(client, 5);
     await run.shot(client, "01c-residential-settings", {
@@ -146,8 +156,9 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     await input.move(client, hover);
     await frames(client, 5);
     await run.shot(client, "01-tool-options", {
-      subject: "The district tool picked: its settings hang under it in the view's own buttons, the kinds by layer "
-        + "then Paint or Erase, Settings, Auto damage control and Paint over districts; the brush of 9 outlined on "
+      subject: "The district tool picked: its settings hang under it in the view's own buttons, the action tree "
+        + "of what is open, its group and leaves, then Paint or Erase, Settings, Auto damage control and Paint over "
+        + "districts; the brush of 9 outlined on "
         + "the ground, the status bar naming the kind and brush and the hints saying Ctrl and the wheel size it",
       worldState: { centre, brush: 9 },
       hard: true,
@@ -201,7 +212,7 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     await waitForElement(client, { id: CARD }, { state: "absent", timeoutMs: 8_000 });
 
     // The eraser: the pen set to erase, the brush wheeled down to 3 and dragged in from the district's western end.
-    await press("Erase");
+    await pick("Erase");
     const [eraseFrom, eraseTo] = await onScreen(cell(-4, 0), cell(-11, 0));
     await wheelBrush(client, eraseFrom, -3);
     expect((await client.run(DISTRICT_BRUSH, undefined)).brush, "three notches down make a brush of 3").toBe(3);
@@ -222,10 +233,11 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     });
     await input.button(client, { button: "left", action: "release" });
     await settle(20);
-    await press("Paint");
+    await pick("Paint");
 
     // Farm dragged down past the district's eastern end: by default it stops at the residential district.
-    await press("Farm");
+    await pick("Production");
+    await pick("Farm");
     const [farmFrom, farmTo] = await onScreen(cell(11, -8), cell(11, 8));
     await wheelBrush(client, farmFrom, 2);
     await input.move(client, farmFrom);
@@ -264,9 +276,10 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     // A right of way is set down as a line: a corner clicked at each end, then finished. It runs beside the
     // district's own street, which a road along it would share rather than cross. It cuts through the residential
     // district once Paint over districts is enabled.
-    await press("Road");
+    await pick("Logistics");
+    await pick("Road");
     await waitForButton(client, OVERRIDE, true);
-    await press(OVERRIDE);
+    await pick(OVERRIDE);
     await settle(5);
     await park();
     const [north, south] = await onScreen(cell(5, -9), cell(5, 9));
@@ -334,7 +347,8 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     await pressButton(client, "Districts");
     await settle(10);
     await waitForButton(client, COMPLETE, true);
-    await press("Residential");
+    await pick("Housing");
+    await pick("Residential");
     const creative = { x: at.x, y: at.y, z: at.z + 42 };
     await layFloor(server, { x: creative.x - 30, z: creative.z - 30 },
       { x: creative.x + 30, z: creative.z + 30 }, at.y, "minecraft:grass_block", 6);

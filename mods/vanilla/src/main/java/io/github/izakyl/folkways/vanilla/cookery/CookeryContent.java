@@ -92,9 +92,9 @@ public final class CookeryContent {
             new Delegation(STATION, new Shape.Block(state -> !state.is(net.minecraft.world.level.block.Blocks.COMPOSTER)
                 && !state.is(com.github.ysbbbbbb.kaleidoscopecookery.init.ModBlocks.STOVE.get())
                 && station(state), KitchenStations::anchor),
-                ResourceLocation.fromNamespaceAndPath("kaleidoscope_cookery", "chopping_board")).in(Category.FOOD),
+                ResourceLocation.fromNamespaceAndPath("kaleidoscope_cookery", "chopping_board")).in(Category.PRODUCTION),
             new Delegation(STOVE, new Shape.Point(state -> state.is(com.github.ysbbbbbb.kaleidoscopecookery.init.ModBlocks.STOVE.get())),
-                ResourceLocation.fromNamespaceAndPath("kaleidoscope_cookery", "stove")).in(Category.FOOD)),
+                ResourceLocation.fromNamespaceAndPath("kaleidoscope_cookery", "stove")).in(Category.PRODUCTION)),
             new Schema(List.of(
                 new Schema.Setting.Flag("wear_farmer_armor", "folkways.settings.cookery.wear_farmer_armor",
                     ResourceLocation.fromNamespaceAndPath("kaleidoscope_cookery", "farmer_chest_plate"), false),

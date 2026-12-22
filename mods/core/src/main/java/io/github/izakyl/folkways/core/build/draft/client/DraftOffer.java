@@ -43,11 +43,11 @@ public final class DraftOffer {
         event.enqueueWork(() -> {
             BoxOffers.register(new BoxOffers.Offer(ID, DraftPanel.TOKEN, ResourceLocation.withDefaultNamespace("paper"),
                 (min, max, taking) -> DraftPanel.body(new Hint.Zone(min, max), DraftOffer::send, taking))
-                .in(Category.CONSTRUCTION));
+                .in(Category.PUBLIC));
             PathOffers.register(new PathOffers.Offer(ALONG, DraftPanel.TOKEN,
                 ResourceLocation.withDefaultNamespace("paper"),
                 (points, radii, taking) -> DraftPanel.body(new Hint.Path(points, radii), DraftOffer::send, taking))
-                .in(Category.CONSTRUCTION));
+                .in(Category.PUBLIC));
         });
     }
 

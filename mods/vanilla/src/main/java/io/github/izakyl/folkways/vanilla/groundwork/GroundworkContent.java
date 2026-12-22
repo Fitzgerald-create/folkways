@@ -80,7 +80,7 @@ public final class GroundworkContent {
                 work(HAUL, "chest", false),
                 work(FORAGE, "sweet_berries", false),
                 Schema.Setting.Items.oneBlock(BLOCK, "folkways.settings.fill_block", icon("dirt"), icon("dirt")))),
-            icon("iron_shovel")).in(Category.CONSTRUCTION))));
+            icon("iron_shovel")).in(Category.PUBLIC))));
     }
 
     private static final Workload.Haste HAULING_HASTE = Workload.Haste.of(Vocations.HAULING);

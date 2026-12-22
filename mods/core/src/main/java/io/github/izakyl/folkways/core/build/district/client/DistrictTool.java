@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.draft.client.KnobValues;
+import io.github.izakyl.folkways.core.front.api.Category;
 import io.github.izakyl.folkways.core.front.api.ui.Cue;
 import io.github.izakyl.folkways.core.front.api.ui.OverheadTools;
 import io.github.izakyl.folkways.core.front.client.Overhead;
@@ -20,6 +21,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -27,14 +29,17 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The district tool of the view from above. A kind is picked among the buttons hanging under the tool and
- * configured in its settings window; then a drag paints its cells with a round brush whose size Ctrl and the wheel change, and a drag with Shift
+ * The district tool of the view from above, whose buttons are an action tree: a build task picked from the colony
+ * book's five groups, a mark, or a public tool such as clearing the ground. Under a build task a kind is picked among
+ * the leaves of the open group and configured in its settings window; then a drag paints its cells with a round brush
+ * whose size Ctrl and the wheel change, and a drag with Shift
  * erases them, or, for a right of way, clicks set down the corners of a line of the width chosen. A stroke started on
  * a district of the same kind carries on that district; anywhere else it begins a new one. Base painting stops at
  * other base districts unless set to take their ground; rights of way always cut them. While it is drawn the server
  * is asked what it would plan, and once let go it is painted; what is already built on the way is told to be confirmed first. In
- * creative, what is painted may be finished at once rather than filed as work. Ctrl and a click picks a district to
- * show its card.
+ * creative, what is painted may be finished at once rather than filed as work. A mark draws no order: it marks road,
+ * as a freehand stroke or as a route set point by point, or marks a subarea inside a district. Ctrl and a click picks
+ * a district to show its card.
  */
 final class DistrictTool implements OverheadTools.Handler {
 
@@ -154,7 +159,15 @@ final class DistrictTool implements OverheadTools.Handler {
     private int brush = 3;
     private int width = 3;
     private boolean erasing;
-    /** Whether the brush paints or erases manual subdistrict marks inside a district instead of district cells. */
+    /**
+     * The action tree: what kind of action is open, the group a build task is picked from, which mark is drawn and
+     * how a road mark is laid down.
+     */
+    private DistrictActions.Root root = DistrictActions.Root.BUILD;
+    private Category group = DistrictActions.groups().getFirst();
+    private DistrictActions.Mark action = DistrictActions.Mark.ROADS;
+    private DistrictActions.Input input = DistrictActions.Input.FREEHAND;
+    /** Whether the brush paints or erases manual subarea marks inside a district instead of district cells. */
     private boolean marking;
     /** Whether the brush paints or erases manual road marks anywhere on the ground instead of district cells. */
     private boolean roadMarking;
@@ -202,12 +215,11 @@ final class DistrictTool implements OverheadTools.Handler {
     // --------------------------------------------------------------------------------------------- what is chosen
 
     Optional<DistrictData.Kind> kind() {
-        List<DistrictData.Kind> kinds = ClientDistricts.kinds();
-        Optional<DistrictData.Kind> found = kinds.stream().filter(kind -> kind.id().equals(chosen)).findFirst();
-        if (found.isEmpty() && !kinds.isEmpty()) {
-            // A base kind to begin with, the first of them as the server lists them.
-            DistrictData.Kind first = kinds.stream()
-                .min(java.util.Comparator.comparingInt(kind -> kind.layer().ordinal())).orElseThrow();
+        List<DistrictData.Kind> offered = DistrictActions.leaves(ClientDistricts.kinds(), root, group);
+        Optional<DistrictData.Kind> found = offered.stream().filter(kind -> kind.id().equals(chosen)).findFirst();
+        if (found.isEmpty() && !offered.isEmpty()) {
+            // The first leaf of what is open to begin with, as the server lists them.
+            DistrictData.Kind first = offered.getFirst();
             chosen = first.id();
             return Optional.of(first);
         }
@@ -283,40 +295,56 @@ final class DistrictTool implements OverheadTools.Handler {
         return marking;
     }
 
-    void toggleMarking() {
-        marking = !marking;
-        if (marking) {
-            roadMarking = false;
-            routeDrawing = false;
-        }
-        dropDrawing();
-    }
-
     boolean roadMarking() {
         return roadMarking;
-    }
-
-    void toggleRoadMarking() {
-        roadMarking = !roadMarking;
-        if (roadMarking) {
-            marking = false;
-        } else {
-            routeDrawing = false;
-        }
-        dropDrawing();
     }
 
     boolean routeDrawing() {
         return routeDrawing;
     }
 
-    void toggleRouteDrawing() {
-        routeDrawing = !routeDrawing;
-        if (routeDrawing) {
-            roadMarking = true;
-            marking = false;
+    /** What the open action draws, for the three ways the tool paints that are not a district. */
+    private void sync() {
+        marking = root == DistrictActions.Root.MARK && action == DistrictActions.Mark.SUBAREAS;
+        roadMarking = root == DistrictActions.Root.MARK && action == DistrictActions.Mark.ROADS;
+        routeDrawing = roadMarking && input == DistrictActions.Input.ROUTE;
+    }
+
+    /** Opens a kind of action: a build task, a mark, or a public tool. */
+    void root(DistrictActions.Root next) {
+        if (root != next) {
+            root = next;
+            DistrictWindow.WINDOW.closeAllPopups();
+            sync();
+            dropDrawing();
         }
-        dropDrawing();
+    }
+
+    /** Opens a group of the build tree, with the leaves the server lists in it. */
+    void group(Category next) {
+        if (!group.equals(next)) {
+            group = next;
+            DistrictWindow.WINDOW.closeAllPopups();
+            dropDrawing();
+        }
+    }
+
+    /** Opens one of the two marks: road, or a subarea inside a district. */
+    void action(DistrictActions.Mark next) {
+        if (action != next) {
+            action = next;
+            sync();
+            dropDrawing();
+        }
+    }
+
+    /** Opens how a road mark is laid down: a freehand stroke, or a route set point by point. */
+    void input(DistrictActions.Input next) {
+        if (input != next) {
+            input = next;
+            sync();
+            dropDrawing();
+        }
     }
 
     void erasing(boolean erase) {
@@ -417,7 +445,8 @@ final class DistrictTool implements OverheadTools.Handler {
             return Set.of();
         }
         Optional<DistrictData.Kind> kind = kind();
-        if (kind.isEmpty() || kind.get().layer() == DistrictData.Layer.RIGHT_OF_WAY) {
+        if (root != DistrictActions.Root.MARK
+            && (kind.isEmpty() || kind.get().layer() == DistrictData.Layer.RIGHT_OF_WAY)) {
             return Set.of();
         }
         Set<Long> cells = new java.util.LinkedHashSet<>(brushColumns);
@@ -1110,57 +1139,127 @@ final class DistrictTool implements OverheadTools.Handler {
     }
 
     /**
-     * The kinds by layer in a row, then how the brush paints: the left button's pen, a settings window, and
-     * whether damage is mended, other districts are painted over, and, in creative, the paint finished at once.
+     * The action tree as rows under the tool: what kind of action is open, then the group of a build task with the
+     * leaves it holds, or the mark with how a road mark is laid down, or the public tools, and last the settings that
+     * belong to what is open.
      */
     @Override
     public List<List<OverheadTools.Option>> options() {
         List<DistrictData.Kind> kinds = ClientDistricts.kinds();
-        if (kinds.isEmpty()) {
-            return List.of();
-        }
-        Optional<DistrictData.Kind> picked = kind();
-        List<OverheadTools.Option> chosen = new ArrayList<>();
-        for (DistrictData.Layer layer : DistrictData.Layer.values()) {
-            boolean first = true;
-            for (DistrictData.Kind each : kinds.stream().filter(kind -> kind.layer() == layer).toList()) {
-                OverheadTools.Option option = OverheadTools.Option.of(each.title(), icon(each),
-                    () -> each.id().equals(chosen()), () -> choose(each.id())).tip(layer.title());
-                chosen.add(first && !chosen.isEmpty() ? option.setApart() : option);
-                first = false;
+        List<List<OverheadTools.Option>> rows = new ArrayList<>();
+        rows.add(roots());
+        List<DistrictData.Kind> leaves = DistrictActions.leaves(kinds, root, group);
+        switch (root) {
+            case BUILD -> {
+                rows.add(groups());
+                if (!leaves.isEmpty()) {
+                    rows.add(leaves(leaves));
+                }
+            }
+            case MARK -> {
+                rows.add(marks());
+                if (action == DistrictActions.Mark.ROADS) {
+                    rows.add(inputs());
+                }
+            }
+            case CLEAR -> {
+                if (!leaves.isEmpty()) {
+                    rows.add(leaves(leaves));
+                }
             }
         }
+        rows.add(settings());
+        return List.copyOf(rows);
+    }
+
+    /** What kind of action is open: a build task, a mark, or a public tool of its own. */
+    private List<OverheadTools.Option> roots() {
+        return List.of(
+            OverheadTools.Option.of(Component.translatable(KEY + "root.build"), new ItemStack(Items.BRICKS),
+                () -> root == DistrictActions.Root.BUILD, () -> root(DistrictActions.Root.BUILD))
+                .tip(Component.translatable(KEY + "root.build.tip")),
+            OverheadTools.Option.of(Component.translatable(KEY + "root.mark"), new ItemStack(Items.MAP),
+                () -> root == DistrictActions.Root.MARK, () -> root(DistrictActions.Root.MARK))
+                .tip(Component.translatable(KEY + "root.mark.tip")),
+            OverheadTools.Option.of(Component.translatable(KEY + "root.clear"), new ItemStack(Items.IRON_SHOVEL),
+                () -> root == DistrictActions.Root.CLEAR, () -> root(DistrictActions.Root.CLEAR))
+                .tip(Component.translatable(KEY + "root.clear.tip")));
+    }
+
+    /** The build tree's groups, the colony book's own five in the book's order. */
+    private List<OverheadTools.Option> groups() {
+        List<OverheadTools.Option> options = new ArrayList<>();
+        for (Category category : DistrictActions.groups()) {
+            options.add(OverheadTools.Option.of(Component.translatable(category.nameKey()),
+                new ItemStack(BuiltInRegistries.ITEM.get(category.icon())),
+                () -> group.equals(category), () -> group(category))
+                .tip(Component.translatable(KEY + "group.tip")));
+        }
+        return options;
+    }
+
+    /** The leaves of what is open: the kinds the server lists there, and nothing that has no district of its own. */
+    private List<OverheadTools.Option> leaves(List<DistrictData.Kind> kinds) {
+        List<OverheadTools.Option> options = new ArrayList<>();
+        for (DistrictData.Kind each : kinds) {
+            options.add(OverheadTools.Option.of(each.title(), icon(each),
+                () -> each.id().equals(chosen()), () -> choose(each.id())));
+        }
+        return options;
+    }
+
+    /** The two marks: road, and a subarea inside a district. */
+    private List<OverheadTools.Option> marks() {
+        return List.of(
+            OverheadTools.Option.of(Component.translatable(KEY + "action.mark_roads"), new ItemStack(Items.DIRT_PATH),
+                () -> action == DistrictActions.Mark.ROADS, () -> action(DistrictActions.Mark.ROADS))
+                .tip(Component.translatable(KEY + "action.mark_roads.tip")),
+            OverheadTools.Option.of(Component.translatable(KEY + "action.subarea_brush"), new ItemStack(Items.BRUSH),
+                () -> action == DistrictActions.Mark.SUBAREAS, () -> action(DistrictActions.Mark.SUBAREAS))
+                .tip(Component.translatable(KEY + "action.subarea_brush.tip")));
+    }
+
+    /** How a road mark is laid down, within the one action: a freehand stroke, or a route set point by point. */
+    private List<OverheadTools.Option> inputs() {
+        return List.of(
+            OverheadTools.Option.of(Component.translatable(KEY + "input.freehand"), ItemStack.EMPTY,
+                () -> input == DistrictActions.Input.FREEHAND, () -> input(DistrictActions.Input.FREEHAND))
+                .tip(Component.translatable(KEY + "input.freehand.tip")),
+            OverheadTools.Option.of(Component.translatable(KEY + "input.route"), ItemStack.EMPTY,
+                () -> input == DistrictActions.Input.ROUTE, () -> input(DistrictActions.Input.ROUTE))
+                .tip(Component.translatable(KEY + "input.route.tip")));
+    }
+
+    /**
+     * How the brush paints what is open: the left button's pen, and for a build task its settings window, whether
+     * damage is mended, other districts are painted over, and, in creative, the paint finished at once.
+     */
+    private List<OverheadTools.Option> settings() {
+        Optional<DistrictData.Kind> picked = kind();
         List<OverheadTools.Option> how = new ArrayList<>();
-        how.add(OverheadTools.Option.of(Component.translatable("folkways.district.pen.paint"), ItemStack.EMPTY,
-            () -> !erasing, () -> erasing(false)));
-        how.add(OverheadTools.Option.of(Component.translatable("folkways.district.pen.erase"), ItemStack.EMPTY,
-            () -> erasing, () -> erasing(true)).tip(Component.translatable(KEY + "option.erase.tip")));
-        how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.mark_subdistricts"), ItemStack.EMPTY,
-            this::marking, this::toggleMarking).tip(Component.translatable(KEY + "option.mark_subdistricts.tip")));
-        how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.mark_roads"), ItemStack.EMPTY,
-            this::roadMarking, this::toggleRoadMarking).tip(Component.translatable(KEY + "option.mark_roads.tip")));
-        how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.draw_route"), ItemStack.EMPTY,
-            () -> roadMarking && routeDrawing, this::toggleRouteDrawing)
-            .tip(Component.translatable(KEY + "option.draw_route.tip")));
-        if (picked.isPresent()) {
-            how.add(OverheadTools.Option.of(Component.translatable("folkways.district.knobs"), ItemStack.EMPTY,
-                () -> false, () -> kind().ifPresent(kind -> DistrictWindow.WINDOW.settings(kind, knobs(kind),
-                    values -> knobs.put(kind.id(), values)))).setApart());
+        for (DistrictActions.Setting setting : DistrictActions.settings(root, picked.isPresent(), creative())) {
+            switch (setting) {
+                case PAINT -> how.add(OverheadTools.Option.of(Component.translatable("folkways.district.pen.paint"),
+                    ItemStack.EMPTY, () -> !erasing, () -> erasing(false)));
+                case ERASE -> how.add(OverheadTools.Option.of(Component.translatable("folkways.district.pen.erase"),
+                    ItemStack.EMPTY, () -> erasing, () -> erasing(true))
+                    .tip(Component.translatable(KEY + "option.erase.tip")));
+                case KNOBS -> how.add(OverheadTools.Option.of(Component.translatable("folkways.district.knobs"),
+                    ItemStack.EMPTY, () -> false, () -> kind().ifPresent(kind -> DistrictWindow.WINDOW.settings(kind,
+                        knobs(kind), values -> knobs.put(kind.id(), values)))).setApart());
+                case DAMAGE_CONTROL -> how.add(OverheadTools.Option.of(
+                    Component.translatable(KEY + "option.damage_control"), ItemStack.EMPTY,
+                    this::autoDamageControl, this::toggleDamageControl)
+                    .tip(Component.translatable(KEY + "option.damage_control.tip")).setApart());
+                case OVERRIDE -> how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.override"),
+                    ItemStack.EMPTY, this::overriding, this::toggleOverriding)
+                    .tip(Component.translatable(KEY + "option.override.tip")));
+                case COMPLETE -> how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.complete"),
+                    ItemStack.EMPTY, this::completing, this::toggleCompleting)
+                    .tip(Component.translatable(KEY + "option.complete.tip")));
+            }
         }
-        how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.damage_control"), ItemStack.EMPTY,
-            this::autoDamageControl, this::toggleDamageControl)
-            .tip(Component.translatable(KEY + "option.damage_control.tip")).setApart());
-        if (picked.isPresent()) {
-            how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.override"), ItemStack.EMPTY,
-                this::overriding, this::toggleOverriding)
-                .tip(Component.translatable(KEY + "option.override.tip")));
-        }
-        if (creative()) {
-            how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.complete"), ItemStack.EMPTY,
-                this::completing, this::toggleCompleting)
-                .tip(Component.translatable(KEY + "option.complete.tip")));
-        }
-        return List.of(chosen, how);
+        return how;
     }
 
     private ResourceLocation chosen() {
@@ -1199,10 +1298,7 @@ final class DistrictTool implements OverheadTools.Handler {
             return Optional.of(refused.get().copy().withStyle(ChatFormatting.RED));
         }
         Optional<DistrictData.Kind> kind = kind();
-        if (kind.isEmpty()) {
-            return Optional.of(Component.translatable(KEY + "no_kinds"));
-        }
-        Component name = kind.get().title();
+        Component name = kind.map(DistrictData.Kind::title).orElse(Component.empty());
         if (pending != null) {
             return Optional.of(Component.translatable(KEY + "status.conflict", name, pending.conflicts().size())
                 .withStyle(ChatFormatting.GOLD));
@@ -1235,6 +1331,13 @@ final class DistrictTool implements OverheadTools.Handler {
             int lots = seen.map(shown -> shown.plans().stream().mapToInt(plan -> plan.lots().size()).sum()).orElse(0);
             return Optional.of(lots == 0 ? told
                 : told.copy().append(" · ").append(Component.translatable(KEY + "status.lots", lots)));
+        }
+        if (marking) {
+            Component brush = Component.translatable(KEY + "status.subarea", this.brush);
+            return Optional.of(hovered.map(cell -> withGround(brush, cell)).orElse(brush));
+        }
+        if (kind.isEmpty()) {
+            return Optional.of(Component.translatable(KEY + "no_kinds"));
         }
         Component idle = roadMarking && routeDrawing
             ? Component.translatable(KEY + "status.route_idle", width)
@@ -1310,6 +1413,11 @@ final class DistrictTool implements OverheadTools.Handler {
         refusal = null;
         knobs.clear();
         chosen = null;
+        root = DistrictActions.Root.BUILD;
+        group = DistrictActions.groups().getFirst();
+        action = DistrictActions.Mark.ROADS;
+        input = DistrictActions.Input.FREEHAND;
+        sync();
         inspected = Set.of();
         brushColumns = Set.of();
         ClientGround.reset();

@@ -60,7 +60,12 @@ final class DistrictData {
     record Settings(Schema schema, Map<String, Face> faces) {
     }
 
-    record Kind(ResourceLocation id, Layer layer, boolean hasLots, Settings defaults, Map<String, Settings> variants) {
+    /**
+     * A district kind as the server tells it: what it is, how it is drawn, its settings, and the group of the
+     * action tree it belongs to. The group is null when the server names none; such a kind is a public tool.
+     */
+    record Kind(ResourceLocation id, Layer layer, boolean hasLots, Settings defaults, Map<String, Settings> variants,
+            ResourceLocation group) {
 
         Schema knobs() {
             return defaults.schema();
@@ -162,9 +167,16 @@ final class DistrictData {
             }
             kinds.add(new Kind(id, Layer.of(string(kind, "layer", "base")), !array(kind, "roles").isEmpty(),
                 schema(array(kind, "knobs")),
-                Map.copyOf(variants)));
+                Map.copyOf(variants),
+                group(kind)));
         }
         return List.copyOf(kinds);
+    }
+
+    /** The group of the action tree a kind is filed under, or null when the server names none. */
+    private static ResourceLocation group(JsonObject kind) {
+        String written = string(kind, "group", "");
+        return written.isEmpty() ? null : ResourceLocation.tryParse(written);
     }
 
     private static Settings schema(JsonArray settings) {

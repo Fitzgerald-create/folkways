@@ -290,10 +290,10 @@ public final class LivingContent {
         }));
         registering.enrollment(ID, new Enrollment(
             List.of(new Delegation(BED, new Shape.Block(Housing::isBed, Housing::sleepingCell),
-                ResourceLocation.withDefaultNamespace("red_bed")).in(Category.LIVING),
+                ResourceLocation.withDefaultNamespace("red_bed")).in(Category.RESIDENTIAL),
                 new Delegation(DINING, new Shape.Volume(4096), new Schema(List.of(DINING_FOOD, DINING_SERVINGS, DINING_DRINK)),
                     ResourceLocation.withDefaultNamespace("cake"), () -> DiningTables.anyTable() ? Optional.empty()
-                        : Optional.of(Component.translatable("folkways.dining.requires_tables"))).in(Category.LIVING)),
+                        : Optional.of(Component.translatable("folkways.dining.requires_tables"))).in(Category.RESIDENTIAL)),
             new Schema(List.of(SHIFT, FOOD_MODE, FOOD_SAFETY, FOOD))));
     }
 

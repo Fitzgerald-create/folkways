@@ -9,8 +9,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * What part of the colony's life something the book draws serves: its food, its homes, moving its goods, its defence,
- * its building. The view from above groups its drawing tools by these, and the book's picker lists a drawn shape's
+ * What part of the colony's life something the book draws serves: its housing, its production, its leisure, moving
+ * its goods, its defence, or a public tool that serves no group of its own. The view from above groups its drawing
+ * tools by these, the district tool's build tree reads the same five, and the book's picker lists a drawn shape's
  * candidates under them. A {@link Delegation}, an offer or a shelf names its category by id; one that names none, or
  * one never registered, falls under {@link #OTHER}. Modules may register categories of their own during setup.
  */
@@ -19,12 +20,19 @@ public record Category(ResourceLocation id, String nameKey, ResourceLocation ico
     /** Taking blocks, animals and residents into the colony: the book's pointing, and what takes a box in at once. */
     public static final Category TAKING = new Category(ResourceLocation.fromNamespaceAndPath("folkways_core", "taking"),
         "folkways.category.taking", ResourceLocation.fromNamespaceAndPath("folkways_core", "colony_book"), 0);
-    public static final Category FOOD = core("food", "wheat", 10);
-    public static final Category LIVING = core("living", "red_bed", 20);
-    public static final Category LOGISTICS = core("logistics", "chest_minecart", 30);
-    public static final Category DEFENSE = core("defense", "shield", 40);
-    public static final Category CONSTRUCTION = core("construction", "scaffolding", 50);
-    public static final Category DISTRICTS = core("districts", "filled_map", 60);
+    /**
+     * The five groups a build task belongs to, in the order the colony book lists them: housing, production,
+     * leisure, logistics and defence. The district tool's build tree reads these very categories, so the book and
+     * the tree never keep a classification of their own.
+     */
+    public static final Category RESIDENTIAL = core("residential", "red_bed", 10);
+    public static final Category PRODUCTION = core("production", "iron_hoe", 20);
+    public static final Category LEISURE = core("leisure", "jukebox", 30);
+    public static final Category LOGISTICS = core("logistics", "chest_minecart", 40);
+    public static final Category DEFENSE = core("defense", "shield", 50);
+    /** A tool of no facility group of its own, as clearing the ground is. */
+    public static final Category PUBLIC = core("public", "iron_shovel", 60);
+    public static final Category DISTRICTS = core("districts", "filled_map", 70);
     public static final Category OTHER = core("other", "paper", 1000);
     /**
      * What a shape drawn can be handed to from its inspector alone, as to the assistant: it stands in no group of the
@@ -35,7 +43,7 @@ public record Category(ResourceLocation id, String nameKey, ResourceLocation ico
     private static final Map<ResourceLocation, Category> KNOWN = new ConcurrentHashMap<>();
 
     static {
-        for (Category known : List.of(TAKING, FOOD, LIVING, LOGISTICS, DEFENSE, CONSTRUCTION,
+        for (Category known : List.of(TAKING, RESIDENTIAL, PRODUCTION, LEISURE, LOGISTICS, DEFENSE, PUBLIC,
                 DISTRICTS, OTHER, INSPECTOR)) {
             KNOWN.put(known.id(), known);
         }

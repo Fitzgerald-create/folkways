@@ -72,14 +72,14 @@ test("zone cards on camera", async ({}, testInfo) => {
     await screen.waitFor(client, "OverheadScreen");
     const catalog = ponderCatalog("en_us");
     // Vanilla furniture tags keep the dining tool available without an optional table mod.
-    const living = (await screen.widgets(client)).find(widget =>
-      widget.label === catalog["folkways.category.living"]);
-    expect(living?.enabled, "Home & living is available").toBe(true);
-    await screen.clickWidget(client, { label: catalog["folkways.category.living"] });
+    const housing = (await screen.widgets(client)).find(widget =>
+      widget.label === catalog["folkways.category.residential"]);
+    expect(housing?.enabled, "Housing is available").toBe(true);
+    await screen.clickWidget(client, { label: catalog["folkways.category.residential"] });
     await frames(client, 5);
     const dining = (await screen.widgets(client)).find(widget =>
       widget.label === catalog["folkways.delegation.folkways_vanilla.dining"]);
-    expect(dining, "Home & living lists the dining tool").toBeDefined();
+    expect(dining, "Housing lists the dining tool").toBeDefined();
     expect(dining!.enabled).toBe(true);
     expect(dining!.tooltip).not.toContain(catalog["folkways.dining.requires_tables"]);
     await input.move(client, { x: dining!.x + dining!.width / 2, y: dining!.y + dining!.height / 2 });

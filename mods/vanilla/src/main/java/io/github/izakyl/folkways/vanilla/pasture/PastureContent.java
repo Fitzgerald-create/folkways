@@ -134,7 +134,7 @@ public final class PastureContent {
             colony -> colony.service(ID, PasturePresence.class).map(PasturePresence::apiaryHolding));
         registering.enrollment(ID, new Enrollment(List.of(pen(),
             new Delegation(APIARY, new Shape.Volume(FolkwaysVanillaConfig.maxPastureCells()),
-                new Schema(List.of(PRODUCT)), ResourceLocation.withDefaultNamespace("beehive")).in(Category.FOOD)),
+                new Schema(List.of(PRODUCT)), ResourceLocation.withDefaultNamespace("beehive")).in(Category.PRODUCTION)),
             Schema.none()));
     }
 
@@ -144,6 +144,6 @@ public final class PastureContent {
 
     private static Delegation pen() {
         return new Delegation(PASTURE, new Shape.Volume(FolkwaysVanillaConfig.maxPastureCells()),
-            new Schema(List.of(ANIMAL, TARGET, SHEAR)), ResourceLocation.withDefaultNamespace("lead")).in(Category.FOOD);
+            new Schema(List.of(ANIMAL, TARGET, SHEAR)), ResourceLocation.withDefaultNamespace("lead")).in(Category.PRODUCTION);
     }
 }

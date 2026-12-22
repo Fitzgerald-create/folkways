@@ -1,5 +1,5 @@
 load("folkways_vanilla:materials.star", "EARTH", "FENCES", "GATES", "LAMPS", "MASONRY", "STONE_STAIRS", "offer")
-category = "food"
+category = "production"
 
 accepts = ["zone"]
 knobs = [

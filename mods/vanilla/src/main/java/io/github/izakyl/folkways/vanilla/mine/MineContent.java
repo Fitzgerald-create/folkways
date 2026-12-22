@@ -56,6 +56,6 @@ public final class MineContent {
             colony -> colony.service(ID, MinePresence.class).map(HoldingKind.class::cast));
         registering.enrollment(ID, new Enrollment(List.of(new Delegation(ID,
             new Shape.Volume(FolkwaysVanillaConfig.maxMineCells()), Schema.none(), ICON)
-            .in(Category.CONSTRUCTION)), Schema.none()));
+            .in(Category.PRODUCTION)), Schema.none()));
     }
 }

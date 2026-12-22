@@ -4,8 +4,8 @@ import { clickElement, waitForElement } from "../ldlib2";
 import { tryCommand, waitForGroundedPlayer, type Vec } from "../shared/colony/colony-founding";
 import { BIND_COLONY, runColonyTask } from "../shared/colony/colony-tasks";
 import {
-  DISTRICT_BRUSH, DISTRICT_CAMERA, DISTRICT_PROJECT, HELD_DISTRICTS, buttonLabels, paintResidentialBlock, pressButton, wheelBrush,
-  type HeldDistrict,
+  DISTRICT_BRUSH, DISTRICT_CAMERA, DISTRICT_PROJECT, HELD_DISTRICTS, buttonLabels, paintResidentialBlock, pressButton,
+  pressOption, toolRows, wheelBrush, type HeldDistrict,
 } from "../shared/colony/district-tool";
 import { layFloor, tapV } from "../shared/combat/overhead";
 import { BUDGET } from "../shared/harness/budgets";
@@ -73,15 +73,30 @@ test("view from above: the district tool paints, stops at or paints over other d
     await client.run(DISTRICT_CAMERA, { at: centre, yaw: 0, pitch: 62, distance: 24 });
     await pressButton(client, "Districts");
     await settle();
-    // The tool's settings are buttons of the view under it: the kinds, the pen and how what is painted meets others.
-    const labels = await buttonLabels(client);
-    for (const label of ["Residential", "Farm", "Forestry", "Road", "Paint", "Erase", "Auto damage control",
-      OVERRIDE]) {
-      expect(labels, `the tool offers ${label}`).toContain(label);
-    }
-    expect(labels, "finishing at once is for creative only").not.toContain(COMPLETE);
-    await pressButton(client, "Residential");
-    await pressButton(client, "Auto damage control");
+    // The tool's settings are buttons of the view under it, as an action tree: what kind of action is open, the
+    // group of a build task with the leaves the server lists in it, and how what is painted meets others.
+    const rows = await toolRows(client);
+    expect(rows[0], "what kind of action is open").toEqual(["Build", "Mark", "Clear"]);
+    expect(rows[1], "a build task is picked from the colony book's five groups")
+      .toEqual(["Housing", "Production", "Leisure", "Logistics", "Defense"]);
+    expect(rows[2], "only the leaves of the group open are offered").toEqual(["Residential"]);
+    expect(rows[3], "the settings of a build task")
+      .toEqual(["Paint", "Erase", "Settings", "Auto damage control", OVERRIDE]);
+    expect(await buttonLabels(client), "finishing at once is for creative only").not.toContain(COMPLETE);
+    // A mark draws no order: its two actions, how a road mark is laid down, and a pen alone.
+    await pressOption(client, "Mark");
+    const marks = await toolRows(client);
+    expect(marks[1], "the marks there are").toEqual(["Mark roads", "Subarea brush"]);
+    expect(marks[2], "a road mark is laid down freehand or as a route").toEqual(["Freehand", "Route"]);
+    expect(marks[3], "a mark is drawn with a pen alone").toEqual(["Paint", "Erase"]);
+    await pressOption(client, "Subarea brush");
+    expect((await toolRows(client))[2], "a subarea brush has no input of its own").toEqual(["Paint", "Erase"]);
+    // Clearing the ground is a public tool of its own, in no group of the build tree.
+    await pressOption(client, "Clear");
+    expect((await toolRows(client))[1], "the public tools").toEqual(["Clearing"]);
+    await pressOption(client, "Build");
+    await pressOption(client, "Residential");
+    await pressOption(client, "Auto damage control");
 
     // Ctrl and the wheel size the brush a cell each side a notch, from 3 to 15.
     const seen = await client.run(DISTRICT_PROJECT, { points: [centre.x + 0.5, centre.y, centre.z + 0.5] });
@@ -106,7 +121,8 @@ test("view from above: the district tool paints, stops at or paints over other d
     await dab(spot(0));
     await putCardAway();
     const residential = only(await held(), /residential$/);
-    await pressButton(client, "Farm");
+    await pressOption(client, "Production");
+    await pressOption(client, "Farm");
     await dab(spot(9));
     await putCardAway();
     const blocked = await held();
@@ -118,8 +134,9 @@ test("view from above: the district tool paints, stops at or paints over other d
       .toBe(residential.columns.length);
 
     // Set to paint over districts, forestry dabbed over the other side takes that ground from it.
-    await pressButton(client, OVERRIDE);
-    await pressButton(client, "Forestry");
+    await pressOption(client, OVERRIDE);
+    await pressOption(client, "Production");
+    await pressOption(client, "Forestry");
     await dab(spot(-9));
     await putCardAway();
     const overridden = await held();
@@ -129,11 +146,13 @@ test("view from above: the district tool paints, stops at or paints over other d
     expect(shared(forestry, residential).length, "the forestry took residential ground").toBeGreaterThan(0);
     expect(shared(forestry, cut), "no ground is held twice").toEqual([]);
     expect(cut.columns.length, "the residential district gave ground up").toBeLessThan(residential.columns.length);
-    await pressButton(client, OVERRIDE);
+    await pressOption(client, OVERRIDE);
 
-    await pressButton(client, "Road");
+    await pressOption(client, "Logistics");
+    await pressOption(client, "Road");
     await waitForButton(client, OVERRIDE, true);
-    await pressButton(client, "Residential");
+    await pressOption(client, "Housing");
+    await pressOption(client, "Residential");
     await waitForButton(client, OVERRIDE, true);
 
     // In creative the tool offers to finish what is painted at once; it starts on. Turned off, the paint is only
@@ -141,8 +160,9 @@ test("view from above: the district tool paints, stops at or paints over other d
     await tryCommand(server, `gamemode creative ${grounded.name}`);
     await settle(5);
     await waitForButton(client, COMPLETE, true);
-    await pressButton(client, "Residential");
-    await pressButton(client, COMPLETE);
+    await pressOption(client, "Housing");
+    await pressOption(client, "Residential");
+    await pressOption(client, COMPLETE);
     const before = new Set((await held()).map(district => district.id));
     await dab(spot(26));
     await putCardAway();
@@ -154,7 +174,7 @@ test("view from above: the district tool paints, stops at or paints over other d
     expect(filedNow.built, "filed as work, nothing is raised by itself").toBe(0);
 
     // Turned on, what is painted is raised at once.
-    await pressButton(client, COMPLETE);
+    await pressOption(client, COMPLETE);
     const known = new Set((await held()).map(district => district.id));
     const creative = { x: at.x, y: at.y, z: at.z + 42 };
     await layFloor(server, { x: creative.x - 30, z: creative.z - 30 },

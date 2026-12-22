@@ -102,6 +102,7 @@ final class DistrictDesk {
                 JsonObject entry = new JsonObject();
                 entry.addProperty("id", kind.id().toString());
                 entry.addProperty("layer", kind.layer().name().toLowerCase(Locale.ROOT));
+                entry.addProperty("group", DistrictContents.category(kind.id()).id().toString());
                 String style = DistrictSettings.style(kind, new net.minecraft.nbt.CompoundTag());
                 entry.add("knobs", schema(kind, style));
                 JsonObject variants = new JsonObject();
