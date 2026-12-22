@@ -957,7 +957,7 @@ public final class DistrictGrowthGameTests {
                 "lots in the south of the hillside");
             PerfBudget.gate(helper, "largeResidentialPlanningBudget", elapsed, elapsed, elapsed,
                 1_000_000_000L, 1_000_000_000L);
-            PerfBudget.check(helper, "largeResidentialInitialPaint", initialElapsed, initialElapsed, initialElapsed,
+            PerfBudget.gate(helper, "largeResidentialInitialPaint", initialElapsed, initialElapsed, initialElapsed,
                 1_000_000_000L, 1_000_000_000L);
             Districts.delete(colony, id);
             var road = DistrictKinds.find(ResourceLocation.parse("folkways_vanilla:road")).orElseThrow();
@@ -974,7 +974,7 @@ public final class DistrictGrowthGameTests {
             Districts.paintSurfaces(level, colony, UUID.randomUUID(), road, new CompoundTag(), 9,
                 route, false, false, true, "");
             long roadElapsed = System.nanoTime() - start;
-            PerfBudget.check(helper, "longRoadPlanningBudget", roadElapsed, roadElapsed, roadElapsed,
+            PerfBudget.gate(helper, "longRoadPlanningBudget", roadElapsed, roadElapsed, roadElapsed,
                 500_000_000L, 500_000_000L);
             CompoundTag med = new CompoundTag();
             med.putString("style", "pattern:med");
