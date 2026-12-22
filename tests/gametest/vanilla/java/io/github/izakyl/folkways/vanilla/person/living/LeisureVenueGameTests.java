@@ -146,7 +146,9 @@ public final class LeisureVenueGameTests {
     public static void aVenueBeyondWalkingDistanceLeavesTheResidentStrollingNearby(GameTestHelper helper) {
         Stage stage = new Stage(helper);
         try {
-            BlockPos far = stage.home.offset(80, 0, 0);
+            // Straight up over this test's own footprint: beyond walking reach without placing a platform in a
+            // neighbouring structure, where it would cover another test's ground.
+            BlockPos far = stage.home.offset(-1, 80, 0);
             stage.floor(far.offset(-1, -1, -1), far.offset(1, -1, 1));
             ColonyZone distant = stage.venue(far, LeisureContent.AQUARIUM);
             helper.assertTrue(stage.level.isLoaded(far), "the far venue is loaded, so distance is what turns it down");

@@ -140,7 +140,7 @@ final class Leisure {
                 // it stands, exactly as it did before.
                 Optional<Spot> venue = venue(who, view);
                 BlockPos at = venue.map(Spot::at)
-                    .orElseGet(() -> walkTo(level, WorldSpaces.at(who.body()).block(level)));
+                    .orElseGet(() -> walkTo(who, level, WorldSpaces.at(who.body()).block(level)));
                 if (at != null) {
                     boolean garden = !level.getBlockState(at.below()).isAir()
                         && BlockPos.betweenClosedStream(at.offset(-2, 0, -2), at.offset(2, 1, 2))
@@ -266,10 +266,14 @@ final class Leisure {
         return null;
     }
 
-    private static BlockPos walkTo(ServerLevel level, BlockPos from) {
+    private static BlockPos walkTo(Worker who, ServerLevel level, BlockPos from) {
         for (int i = 0; i < 12; i++) {
             BlockPos at = from.offset(level.random.nextInt(13) - 6, level.random.nextInt(3) - 1, level.random.nextInt(13) - 6);
-            if (level.isLoaded(at) && Footing.withFeetAt(level, at) && level.getFluidState(at).isEmpty()) { return at; }
+            if (!level.isLoaded(at) || !Footing.withFeetAt(level, at) || !level.getFluidState(at).isEmpty()) { continue; }
+            Path path = who.body().getNavigation().createPath(Set.of(at), 0);
+            // The probe asks the live navigation; the stroll itself starts its own route from scratch.
+            who.body().getNavigation().stop();
+            if (path != null && path.canReach() && path.getEndNode().asBlockPos().equals(at)) { return at; }
         }
         return null;
     }
