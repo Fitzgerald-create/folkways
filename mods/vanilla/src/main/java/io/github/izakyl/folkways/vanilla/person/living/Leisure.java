@@ -18,8 +18,16 @@ import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.world.api.WorldSpaces;
 import io.github.izakyl.folkways.core.effect.Stats;
 import io.github.izakyl.folkways.core.colony.charter.Charters;
+import io.github.izakyl.folkways.core.front.api.Fronts;
+import io.github.izakyl.folkways.core.front.api.ZoneView;
+import io.github.izakyl.folkways.core.resident.api.Gait;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleClock;
+import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.vanilla.combat.ThreatMap;
+import io.github.izakyl.folkways.vanilla.leisure.LeisureContent;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,16 +45,26 @@ import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.entity.animal.Parrot;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.level.pathfinder.Path;
 
 // Reservations live only while actions do. Cancellation and unloading release reservations.
 final class Leisure {
     static final ResourceLocation URGE = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "leisure");
+    // A venue is a walk and a stay: farther than this, a resident stays in its own neighbourhood.
+    private static final int VENUE_REACH = 48;
+    // How long a resident lingers once it is there, as long as the local activities.
+    private static final int VENUE_STAY = 400;
+    // How many venues one choice may ask the pathfinder about.
+    private static final int VENUE_PROBES = 3;
     private final Colony colony;
     private final LivingPresence living;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Map<UUID, UUID> pets = new HashMap<>();
     private final Map<WorldPos, UUID> positions = new HashMap<>();
     private final Map<UUID, Long> nextTry = new HashMap<>();
+    // Which venue each resident is visiting, and the slot it last went out in.
+    private final Map<UUID, UUID> visiting = new HashMap<>();
+    private final Map<UUID, Long> venueSlots = new HashMap<>();
 
     Leisure(Colony colony, LivingPresence living) { this.colony = colony; this.living = living; }
 
@@ -118,13 +136,17 @@ final class Leisure {
                     break;
                 }
             } else {
-                BlockPos at = walkTo(level, WorldSpaces.at(who.body()).block(level));
+                // A public venue the colony already holds comes first; without one the resident strolls where
+                // it stands, exactly as it did before.
+                Optional<Spot> venue = venue(who, view);
+                BlockPos at = venue.map(Spot::at)
+                    .orElseGet(() -> walkTo(level, WorldSpaces.at(who.body()).block(level)));
                 if (at != null) {
                     boolean garden = !level.getBlockState(at.below()).isAir()
                         && BlockPos.betweenClosedStream(at.offset(-2, 0, -2), at.offset(2, 1, 2))
                             .anyMatch(pos -> level.getBlockState(pos).is(BlockTags.FLOWERS));
                     selected = new Session(garden ? "relaxing" : "strolling", 400, garden ? 15 : 8,
-                        null, at, now + 1000, restBreak);
+                        null, at, now + 1000 + venue.map(Spot::walkTicks).orElse(0), restBreak);
                 }
             }
         }
@@ -134,6 +156,106 @@ final class Leisure {
         positions.put(WorldPos.of(level, selected.at), id);
         sessions.put(id, selected);
         return new Activity(id, selected, level);
+    }
+
+    /** Where a venue visit goes, and how long the walk there is thought to take. */
+    private record Spot(BlockPos at, int walkTicks) { }
+
+    /** A venue of the colony's own that this resident could go to, nearest first. */
+    private record Candidate(ZoneView zone, BlockPos at, double apart) { }
+
+    /**
+     * A public leisure venue the colony already holds that this resident can walk to and stay in before its slot
+     * ends: one visit per slot, one resident per venue, a loaded cell to stand on and a path that is really there.
+     * Empty when there is none, and the resident strolls where it stands instead; nothing is ever forced and
+     * nothing is ever moved for it.
+     */
+    private Optional<Spot> venue(Worker who, ColonyView view) {
+        ServerLevel level = view.level();
+        UUID id = who.resident().id();
+        // Only a resident whose day is scheduled goes out to a venue; a world that keeps no schedule is left to
+        // the rules it had.
+        if (ScheduleGate.now(colony, level, who.resident()).isEmpty()) {
+            return Optional.empty();
+        }
+        long slot = ScheduleClock.absoluteSlot(level.getDayTime());
+        if (venueSlots.getOrDefault(id, Long.MIN_VALUE) == slot) {
+            return Optional.empty();
+        }
+        int left = ScheduleClock.SLOT_TICKS
+            - (int) Math.floorMod(level.getDayTime(), (long) ScheduleClock.SLOT_TICKS);
+        BlockPos here = WorldSpaces.at(who.body()).block(level);
+        List<Candidate> candidates = new ArrayList<>();
+        for (ZoneView zone : Fronts.of(colony).zonesIn(level)) {
+            if (zone.cells().isEmpty() || !LeisureContent.FAMILIES.contains(zone.delegation())
+                    || visiting.containsValue(zone.id())) {
+                continue;
+            }
+            BlockPos at = standing(level, zone, here);
+            if (at == null) {
+                continue;
+            }
+            double apart = Math.sqrt(here.distSqr(at));
+            if (apart <= VENUE_REACH) {
+                candidates.add(new Candidate(zone, at, apart));
+            }
+        }
+        candidates.sort(Comparator.comparingDouble(Candidate::apart).thenComparing(candidate -> candidate.zone().id()));
+        int probes = 0;
+        for (Candidate candidate : candidates) {
+            if (probes >= VENUE_PROBES) {
+                break;
+            }
+            if (Gait.ticksToWalk(candidate.apart()) + VENUE_STAY > left) {
+                continue;
+            }
+            probes++;
+            Path path = who.body().getNavigation().createPath(Set.of(candidate.at()), 0);
+            // The probe asks the live navigation; the walk itself starts its own route from scratch.
+            who.body().getNavigation().stop();
+            // A path that only gets as near as it can is no way in: the resident would stand outside the
+            // wall for the whole visit, so only a route that really ends on the venue cell counts.
+            if (path == null || !path.canReach() || !path.getEndNode().asBlockPos().equals(candidate.at())) {
+                continue;
+            }
+            int walk = Gait.ticksToWalk(length(path));
+            if (walk + VENUE_STAY > left) {
+                continue;
+            }
+            venueSlots.put(id, slot);
+            visiting.put(id, candidate.zone().id());
+            return Optional.of(new Spot(candidate.at(), walk));
+        }
+        return Optional.empty();
+    }
+
+    /** The loaded cell of this venue nearest the resident that a body can stand on and nobody has taken. */
+    private BlockPos standing(ServerLevel level, ZoneView zone, BlockPos here) {
+        BlockPos best = null;
+        double nearest = Double.MAX_VALUE;
+        for (BlockPos cell : zone.cells()) {
+            for (BlockPos feet : List.of(cell, cell.above())) {
+                if (!level.isLoaded(feet) || !Footing.withFeetAt(level, feet)
+                        || !level.getFluidState(feet).isEmpty()
+                        || positions.containsKey(WorldPos.of(level, feet))) {
+                    continue;
+                }
+                double apart = here.distSqr(feet);
+                if (apart < nearest) {
+                    nearest = apart;
+                    best = feet.immutable();
+                }
+            }
+        }
+        return best;
+    }
+
+    private static double length(Path path) {
+        double total = 0.0D;
+        for (int index = 1; index < path.getNodeCount(); index++) {
+            total += Math.sqrt(path.getNodePos(index - 1).distSqr(path.getNodePos(index)));
+        }
+        return total;
     }
 
     private static BlockPos beside(ServerLevel level, BlockPos at) {
@@ -155,9 +277,12 @@ final class Leisure {
     void retain(Set<UUID> residents) {
         for (UUID id : List.copyOf(sessions.keySet())) { if (!residents.contains(id)) { cancel(id); } }
         nextTry.keySet().retainAll(residents);
+        visiting.keySet().retainAll(residents);
+        venueSlots.keySet().retainAll(residents);
     }
 
     void cancel(UUID id) {
+        visiting.remove(id);
         positions.values().removeIf(id::equals);
         Session session = sessions.remove(id);
         if (session == null) { return; }
@@ -165,7 +290,10 @@ final class Leisure {
         if (session.pet != null) { pets.remove(session.pet); }
     }
 
-    void clear() { sessions.clear(); pets.clear(); positions.clear(); nextTry.clear(); }
+    void clear() {
+        sessions.clear(); pets.clear(); positions.clear(); nextTry.clear();
+        visiting.clear(); venueSlots.clear();
+    }
 
     private static final class Session {
         final String kind;
