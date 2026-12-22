@@ -11,6 +11,7 @@ public final class FolkwaysClientConfig {
     private static final ModConfigSpec.BooleanValue OVERLAYS_WITHOUT_BOOK;
     private static final ModConfigSpec.BooleanValue EDGE_SCROLL_CAMERA;
     private static final ModConfigSpec.BooleanValue SHOW_STREET_CROWD;
+    private static final ModConfigSpec.BooleanValue LIFE_PRESET_HINT_SEEN;
 
     public static final ModConfigSpec SPEC;
 
@@ -55,6 +56,13 @@ public final class FolkwaysClientConfig {
             BUILDER.translation("folkways.settings.show_street_crowd")
             .comment("Draw the street crowd walkers over the world for the colony you act for.")
             .define("showStreetCrowd", true);
+        BUILDER.pop();
+
+        BUILDER.push("settings");
+        LIFE_PRESET_HINT_SEEN =
+            BUILDER.comment("Whether the one line on the game settings page that says which experience tier is in",
+                "force, and that it can be switched there, has already been shown.")
+            .define("lifePresetHintSeen", false);
         BUILDER.pop();
 
         SPEC = BUILDER.build();
@@ -108,6 +116,16 @@ public final class FolkwaysClientConfig {
 
     public static void streetCrowd(boolean on) {
         SHOW_STREET_CROWD.set(on);
+        SPEC.save();
+    }
+
+    /** Whether the one-line experience tier hint has already been shown on the game settings page. */
+    public static boolean lifePresetHintSeen() {
+        return SPEC.isLoaded() && LIFE_PRESET_HINT_SEEN.get();
+    }
+
+    public static void lifePresetHintSeen(boolean seen) {
+        LIFE_PRESET_HINT_SEEN.set(seen);
         SPEC.save();
     }
 

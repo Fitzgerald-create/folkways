@@ -306,12 +306,21 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-统一设施指标读取层的调参文件放在 `data/<ns>/folkways/metric/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityMetricSettings.diagnostics()`（诊断码 `invalid_metric_config`）中并跳过。引擎输出 `LEISURE` 与 `SCENERY` 两个互相独立的指标，共用同一套推导与同一份配置；共享字段均可省略：`local_radius`（默认 16，即一个道路分段，使道路旁的设施能覆盖该分段的采样点；设为 0 回到安静档，只读取同一锚点上的来源）、`local_top_n`（整数，默认 1）、`distance_exponent`（默认 1）、`repeat_decay`（0–1，默认 0，同一来源家族只计最强一个）、`diversity_weight`（默认 0）与 `display_scale`（默认 100，0–1 的值按 ×100 展示）。可选 `ceilings` 按指标 id 配置正数上限：`leisure` 默认 100，`scenery` 未显式设置时继续跟随 W11 设施效果配置的风景上限。读取值按指标从显式发布的来源按需推导（生产设施来自 `folkways_core:scenery` 效果键；场馆证据与词条按指标分入），在来源或配置变化前按指标缓存，不写入存档。同一来源 id 可在两个指标表中各自独立存在，互不覆盖。
+生活预设档位是玩家选择殖民地「有多热闹」的唯一入口：在游戏设置页切换安静 / 生活 / 繁华，存为 `folkways_core-server.toml` 的 `[living] lifePreset`，默认生活。档位不是第二套系统、也不自带数值，它只决定一组既有字段在数据包未写出该字段时取什么值，因此每个字段仍可被数据包单独覆盖。档位决定的是街道人流层的 `base_density` 与 `scenery_weight`、共享指标字段 `local_radius`，以及 `folkways/metric/mood.json` 的 `scenery` 与 `leisure` 两个心情来源：
+
+| 档位 | `base_density` | `scenery_weight` | `local_radius` | `scenery` 心情 | `leisure` 心情 |
+|---|---|---|---|---|---|
+| 安静 `quiet` | 0 | 0 | 0 | 关闭 | 关闭 |
+| 生活 `life`（默认） | 0.4 | 100 | 16 | 开启，强度 5.0，指数 0.0–0.1 | 开启，强度 3.0，指数 0.0–0.1 |
+| 繁华 `bustling` | 1.0 | 100 | 16 | 同生活 | 同生活 |
+
+任何档位都不会打开关系摩擦、Exclusive 挂钩、居民话题或偏好，也不依赖 Talk：它们各自保持自己数据文件写的内容。切换档位会用上一次数据包重载留下的文件重新解析，不留残留，切回安静即完全恢复安静档的取值。繁华档让每段道路无论旁边风景如何都出行人，直到人流层自身的分段与行人预算上限（256 / 128），绘制成本更高；重新选择生活档即可直接回退。首次打开游戏设置页时会提示当前是哪个档位以及可以切换。
+
+统一设施指标读取层的调参文件放在 `data/<ns>/folkways/metric/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityMetricSettings.diagnostics()`（诊断码 `invalid_metric_config`）中并跳过。引擎输出 `LEISURE` 与 `SCENERY` 两个互相独立的指标，共用同一套推导与同一份配置；共享字段均可省略：`local_radius`（生活档与繁华档为 16，即一个道路分段，使道路旁的设施能覆盖该分段的采样点；安静档为 0，只读取同一锚点上的来源；数据包未写出时由生活预设档位决定）、`local_top_n`（整数，默认 1）、`distance_exponent`（默认 1）、`repeat_decay`（0–1，默认 0，同一来源家族只计最强一个）、`diversity_weight`（默认 0）与 `display_scale`（默认 100，0–1 的值按 ×100 展示）。可选 `ceilings` 按指标 id 配置正数上限：`leisure` 默认 100，`scenery` 未显式设置时继续跟随 W11 设施效果配置的风景上限。读取值按指标从显式发布的来源按需推导（生产设施来自 `folkways_core:scenery` 效果键；场馆证据与词条按指标分入），在来源或配置变化前按指标缓存，不写入存档。同一来源 id 可在两个指标表中各自独立存在，互不覆盖。
 
 ```json
 {
   "schema_version": 1,
-  "local_radius": 16.0,
   "local_top_n": 1,
   "distance_exponent": 1.0,
   "repeat_decay": 0.0,
@@ -323,15 +332,13 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-街道人流调参文件放在 `data/<ns>/folkways/street_crowd/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `StreetCrowdSettings.diagnostics()` 中并跳过。该计划只读取既有 W37 路线几何、已建成道路自身的标记与街区图集街道，风景只读取统一 W46 `FacilityMetricField` 的 `SCENERY` 指标；不修改居民寻路图、工作、产出或风景值。所有字段均可省略，随包默认取低档：`base_density` 0.4（低于 16 格分段出现 1 个行人所需的 0.5，裸街保持安静）、`min_density` 0、`max_density` 1、`scenery_weight` 100（把该分段的局部风景读数换算成它承载的行人）、`footfall_weight` 0、`width_bonus` 0、`tier_bonus` `{}`、`environment_enabled` false 且 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 均为 1、`scenery_samples` 1、`footfall_enabled` true 且 `footfall_radius` 0、`footfall_cap` 1、`segment_length` 16（8–16）、`reduced_ratio` 0.5、`max_segments` 256、`max_walkers` 128、`render_distance` 64。把 `base_density` 与 `scenery_weight` 设回 0 即回到安静档，任何调参都不会产生行人。每段密度为 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P`，其中 `P` 对 NORMAL 为 1、REDUCED 为 `reduced_ratio`、NONE 为 0，`target = round(density × 该段长度 / 16)`。每条派生道路或街区都有卡片，其 `street_crowd` 选项把 NORMAL、REDUCED 或 NONE 存入殖民地稀疏策略袋；在路线几何出现前就已建成的旧道路仍会列出并标明不可解析原因，但不绘制行人。
+街道人流调参文件放在 `data/<ns>/folkways/street_crowd/config.json`，随数据包重载；校验失败的文件会记录日志、保留在 `StreetCrowdSettings.diagnostics()` 中并跳过。该计划只读取既有 W37 路线几何、已建成道路自身的标记与街区图集街道，风景只读取统一 W46 `FacilityMetricField` 的 `SCENERY` 指标；不修改居民寻路图、工作、产出或风景值。所有字段均可省略；数据包未写出的字段跟随生活预设档位，其余字段保持各自默认：`base_density`（生活档 0.4，低于 16 格分段出现 1 个行人所需的 0.5，裸街保持安静；繁华档 1.0；安静档 0）、`min_density` 0、`max_density` 1、`scenery_weight`（生活档与繁华档 100，把该分段的局部风景读数换算成它承载的行人；安静档 0）、`footfall_weight` 0、`width_bonus` 0、`tier_bonus` `{}`、`environment_enabled` false 且 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 均为 1、`scenery_samples` 1、`footfall_enabled` true 且 `footfall_radius` 0、`footfall_cap` 1、`segment_length` 16（8–16）、`reduced_ratio` 0.5、`max_segments` 256、`max_walkers` 128、`render_distance` 64。选择安静档即把 `base_density` 与 `scenery_weight` 设回 0，任何调参都不会产生行人。每段密度为 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P`，其中 `P` 对 NORMAL 为 1、REDUCED 为 `reduced_ratio`、NONE 为 0，`target = round(density × 该段长度 / 16)`。每条派生道路或街区都有卡片，其 `street_crowd` 选项把 NORMAL、REDUCED 或 NONE 存入殖民地稀疏策略袋；在路线几何出现前就已建成的旧道路仍会列出并标明不可解析原因，但不绘制行人。
 
 ```json
 {
   "schema_version": 1,
-  "base_density": 0.4,
   "min_density": 0.0,
   "max_density": 1.0,
-  "scenery_weight": 100.0,
   "footfall_weight": 0.0,
   "segment_length": 16,
   "reduced_ratio": 0.5,
@@ -362,7 +369,17 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 }
 ```
 
-指标心情来源的调参文件放在 `data/<ns>/folkways/metric/mood.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityMetricMoodSettings.diagnostics()`（诊断码 `invalid_metric_mood_config`）中并跳过。顶层 `leisure` 与 `scenery` 两个对象分别独立配置两个指标的心情原因，字段相同且均可省略，两个指标各自带自己的随包档位：`scope`（只能是 `region`，使用区域/聚落指标指数而非局部值）、`enabled`、`strength`（最大心情加成点数，非负）与 `index_min`、`index_max`（将指标指数线性映射到 0..strength，并钳制在区间内）。随包 `scenery` 档默认开启且强度低（`enabled` true、`strength` 5.0、`index_min` 0.0、`index_max` 0.1），因此区域风景指数变化会改变居民心情；随包 `leisure` 档保持安静（`enabled` false、`strength` 0.0、`index_min` 0.0、`index_max` 1.0）。把某个指标的 `enabled` 设为 false 或 `strength` 设为 0 即彻底关闭该原因。来源只在既有心情刷新节奏读取已缓存的区域指标指数，不新增扫描器；心情贡献只取非负值（轻微正面，无默认惩罚），关闭或没有数据时返回 0 且不触碰心情。两个原因保留为独立的 `scenery` 与 `leisure_venue`，不合并成一个数值；`leisure_venue` 不与居民个人 `leisure` 原因冲突。只读的 `SceneryQualitySignal`（core 风景读取层 API）只读取 `SCENERY` 指标，仅为未来居民素质系统预留，不落盘、不参与任何结算。`LeisureFamilies` 只读取 `folkways/leisure/` 目录；心情调参位于独立的 `folkways/metric/mood.json`，不会被解析为休闲家族。
+指标心情来源的调参文件放在 `data/<ns>/folkways/metric/mood.json`，随数据包重载；校验失败的文件会记录日志、保留在 `FacilityMetricMoodSettings.diagnostics()`（诊断码 `invalid_metric_mood_config`）中并跳过。顶层 `leisure` 与 `scenery` 两个对象分别独立配置两个指标的心情原因，字段相同且均可省略：`scope`（只能是 `region`，使用区域/聚落指标指数而非局部值）、`enabled`、`strength`（最大心情加成点数，非负）与 `index_min`、`index_max`（将指标指数线性映射到 0..strength，并钳制在区间内）。数据包未写出的字段跟随生活预设档位：生活档与繁华档的 `scenery` 开启且强度低（`enabled` true、`strength` 5.0、`index_min` 0.0、`index_max` 0.1），因此区域风景指数变化会改变居民心情，`leisure` 开启且更温和（`enabled` true、`strength` 3.0、`index_min` 0.0、`index_max` 0.1）；安静档两者都关闭（`enabled` false、`strength` 0.0、`index_min` 0.0、`index_max` 1.0）。随包文件不写出这些字段，由当前档位决定。把某个指标的 `enabled` 设为 false 或 `strength` 设为 0 即彻底关闭该原因。来源只在既有心情刷新节奏读取已缓存的区域指标指数，不新增扫描器；心情贡献只取非负值（轻微正面，无默认惩罚），关闭或没有数据时返回 0 且不触碰心情。两个原因保留为独立的 `scenery` 与 `leisure_venue`，不合并成一个数值；`leisure_venue` 不与居民个人 `leisure` 原因冲突。只读的 `SceneryQualitySignal`（core 风景读取层 API）只读取 `SCENERY` 指标，仅为未来居民素质系统预留，不落盘、不参与任何结算。`LeisureFamilies` 只读取 `folkways/leisure/` 目录；心情调参位于独立的 `folkways/metric/mood.json`，不会被解析为休闲家族。
+
+随包文件不写出任何档位字段，由生活预设决定：
+
+```json
+{
+  "schema_version": 1
+}
+```
+
+数据包写出某个字段时该字段在任何档位下都保持自己的值；整对写出即钉住安静档的取值：
 
 ```json
 {
@@ -528,6 +545,8 @@ Folkways 还会读取 `c:foods`、`c:tools` 和 `c:tools/melee_weapon`。
 - `folkways_vanilla-create-server.toml`
 - `folkways_core-tacz-server.toml`
 - `folkways_core-chiselsandbits-server.toml`
+
+`[living] lifePreset` 选择生活预设档位（`QUIET`、`LIFE` 或 `BUSTLING`，默认 `LIFE`）；同一开关也在游戏设置页，且数据包写出它所决定的字段时以数据包的值为准。
 
 施工限制（`[blueprints]`）、建造工的 `perks.buildingHaste`、铺装路面速度 `navigation.fastWalkMultiplier` 以及 `[districts]` 下的区划表面设置位于
 `folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。`buildings.tierLevels` 把空间 0–4 评分档映射为对外 0–2 设施等级（默认 0/0/1/1/2），`buildings.levelOutputBonuses` 设置各等级的主产出数量加成（默认 0 / +10% / +20%，与词条共同受主产出 +40% 上限约束）。`[quality]` 设置各设施等级的精品概率基线（`levelBaselines`，默认 0.5% / 2% / 5%）、设施侧概率词条增量上限（`facilityBonusCap`，默认 +10 个百分点）以及所有来源合计上限（`totalCap`，默认 25%）。

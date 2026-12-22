@@ -174,8 +174,11 @@ public final class FacilityMetricMoodGameTests {
                 "the shipped scenery tier is enabled at a non-zero strength: " + shipped);
             helper.assertTrue(FacilityMetricMoodSource.amount(region, shipped) > 0,
                 "the shipped scenery tier already turns this region index into mood points");
-            helper.assertValueEqual(FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.quiet(), "leisure still ships quiet");
+            FacilityMetricMoodSettings leisureTier = FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE);
+            helper.assertTrue(leisureTier.enabled() && leisureTier.strength() > 0.0D,
+                "the shipped life tier turns the leisure venue source on at a small strength: " + leisureTier);
+            helper.assertTrue(leisureTier.strength() < shipped.strength(),
+                "the leisure venue source stays the milder of the two: " + leisureTier + " vs " + shipped);
             helper.assertValueEqual(FacilityMetricMoodSource.amount(region,
                 new FacilityMetricMoodSettings(true, "region", 0.0D, 0.0D, 1.0D)), 0, "zero strength yields zero");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(0.0D, strong), 0, "zero index yields zero");
@@ -254,8 +257,10 @@ public final class FacilityMetricMoodGameTests {
                 "weaker strength lowers the leisure mood contribution: " + weakAmount + " vs " + strongAmount);
             helper.assertValueEqual(FacilityMetricMoodSource.amount(region, FacilityMetricMoodSettings.quiet()), 0,
                 "the quiet tier yields zero");
-            helper.assertValueEqual(FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.quiet(), "leisure ships quiet");
+            FacilityMetricMoodSettings leisureTier = FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE);
+            helper.assertTrue(leisureTier.enabled() && leisureTier.strength() > 0.0D
+                    && FacilityMetricMoodSource.amount(region, leisureTier) > 0,
+                "the shipped life tier already turns this leisure region index into mood points: " + leisureTier);
             helper.assertValueEqual(FacilityMetricMoodSource.amount(region,
                 new FacilityMetricMoodSettings(true, "region", 0.0D, 0.0D, 1.0D)), 0, "zero strength yields zero");
             helper.assertValueEqual(FacilityMetricMoodSource.amount(0.0D, strong), 0, "zero index yields zero");
@@ -391,7 +396,8 @@ public final class FacilityMetricMoodGameTests {
                 "the shipped scenery tier is enabled at the low strength: " + sceneryDefaults);
             helper.assertValueEqual(FacilityMetricMoodSettings.parse("test",
                 JsonParser.parseString("{}").getAsJsonObject(), FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.quiet(), "omitted fields keep leisure quiet");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                "omitted fields keep the leisure tier of the chosen experience tier");
             FacilityMetricMoodSettings parsed = FacilityMetricMoodSettings.parse("test", JsonParser.parseString(
                 "{\"schema_version\":1,\"enabled\":true,\"scope\":\"region\",\"strength\":4.0,"
                     + "\"index_min\":0.25,\"index_max\":0.75}").getAsJsonObject(), FacilityMetric.SCENERY);
@@ -438,8 +444,8 @@ public final class FacilityMetricMoodGameTests {
             helper.assertTrue(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).enabled(),
                 "partial root enables the present metric");
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.LEISURE),
-                FacilityMetricMoodSettings.quiet(),
-                "an omitted leisure section stays quiet");
+                FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
+                "an omitted leisure section follows the chosen experience tier");
             helper.assertTrue(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY).strength() == 3.0D,
                 "a partial scenery section keeps the strength it names");
 
@@ -464,7 +470,7 @@ public final class FacilityMetricMoodGameTests {
             FacilityMetricMoodSettings.reload(helper.getLevel().getServer().getResourceManager());
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.LEISURE),
                 FacilityMetricMoodSettings.defaults(FacilityMetric.LEISURE),
-                "bundled metric mood config keeps leisure quiet");
+                "bundled metric mood config names no tier field and follows the life tier");
             helper.assertValueEqual(FacilityMetricMoodSettings.current(FacilityMetric.SCENERY),
                 FacilityMetricMoodSettings.defaults(FacilityMetric.SCENERY),
                 "bundled metric mood config ships the low scenery tier");

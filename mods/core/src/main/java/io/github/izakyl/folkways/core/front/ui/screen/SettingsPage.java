@@ -15,6 +15,7 @@ import io.github.izakyl.folkways.core.FolkwaysClientConfig;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.support.Tools;
@@ -55,6 +56,9 @@ public final class SettingsPage implements Draw {
 
     static final int CONTROL_MIN = 28;
 
+    /** The key the game settings page sends a chosen experience tier under. */
+    private static final String PRESET_KEY = "folkways_core:life_preset";
+
     public sealed interface Scope {
 
         record AtColony(ResourceLocation scope) implements Scope {
@@ -81,18 +85,17 @@ public final class SettingsPage implements Draw {
 
         // Game-wide switches belong to the world and are saved in its server configuration.
         List<GameToggle> gameSettings = UiRegistrations.settings();
-        if (!gameSettings.isEmpty()) {
-            UIElement gameTable = Rows.table();
-            for (GameToggle setting : gameSettings) {
-                Toggle toggle = ScreenControls.tick();
-                toggle.bind(DataBindingBuilder.bool(() -> setting.read().getAsBoolean(),
-                    on -> setting.write().accept(on)).build());
-                Component tip = setting.tooltipKey().map(key -> (Component) Component.translatable(key)).orElse(null);
-                gameTable.addChildren(toggleRow(setting.labelKey(),
-                    Component.translatable(setting.labelKey()), toggle, tip));
-            }
-            content.addChildren(Rows.heading(Component.translatable("folkways.book.settings.game")), gameTable);
+        UIElement gameTable = Rows.table();
+        lifePreset(gameTable);
+        for (GameToggle setting : gameSettings) {
+            Toggle toggle = ScreenControls.tick();
+            toggle.bind(DataBindingBuilder.bool(() -> setting.read().getAsBoolean(),
+                on -> setting.write().accept(on)).build());
+            Component tip = setting.tooltipKey().map(key -> (Component) Component.translatable(key)).orElse(null);
+            gameTable.addChildren(toggleRow(setting.labelKey(),
+                Component.translatable(setting.labelKey()), toggle, tip));
         }
+        content.addChildren(Rows.heading(Component.translatable("folkways.book.settings.game")), gameTable);
 
         UIElement table = Rows.table();
         Button resetLayout = new Button()
@@ -158,6 +161,62 @@ public final class SettingsPage implements Draw {
         UIElement page = Rows.page().addChildren(scroller);
         page.layout(layout -> layout.flexGrow(1).flexShrink(1).minHeight(0));
         return page;
+    }
+
+    /**
+     * The experience tier row: quiet, life and bustling side by side, the tier in force pressed in. A tier only says
+     * which value a group of already existing switches and numbers takes when a data pack does not name that field
+     * itself, so nothing here is a switch of its own and every single field stays overridable. Under the row stands
+     * what the bustling tier costs, shown only while it is chosen, and once only the one line that says which tier
+     * is in force and that it can be switched here.
+     */
+    private static void lifePreset(UIElement table) {
+        Label hint = Rows.name(Component.empty());
+        hint.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+        UIElement hintRow = Rows.row().addChildren(Rows.icon(new ItemStack(Items.PAPER)), hint);
+        hintRow.layout(layout -> layout.heightAuto().minHeight(Rows.ROW_HEIGHT));
+        hintRow.setDisplay(false);
+
+        List<Picker.Row> rows = Stream.of(LifePreset.values())
+            .map(preset -> new Picker.Row(preset.id().toString(),
+                Component.translatable(preset.translationKey()), ItemStack.EMPTY))
+            .toList();
+        Segments segments = new Segments("folkways.settings.life_preset", rows,
+            LifePreset.current().id().toString(), key -> {
+            });
+
+        Label note = Rows.name(Component.translatable("folkways.settings.life_preset.bustling_cost"));
+        note.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true));
+        UIElement noteRow = Rows.row().addChildren(Rows.icon(new ItemStack(Items.PAPER)), note);
+        noteRow.layout(layout -> layout.heightAuto().minHeight(Rows.ROW_HEIGHT));
+        noteRow.setDisplay(false);
+
+        segments.addSyncValue(DataBindingBuilder.stringS2C(() -> LifePreset.current().id().toString())
+            .onSyncReceived(key -> {
+                segments.mark(key);
+                noteRow.setDisplay(LifePreset.BUSTLING.id().toString().equals(key));
+                if (LDLib2.isRemote() && !FolkwaysClientConfig.lifePresetHintSeen()) {
+                    ResourceLocation named = ResourceLocation.tryParse(key);
+                    LifePreset shown = named == null ? LifePreset.current()
+                        : LifePreset.of(named).orElse(LifePreset.current());
+                    hint.setText(Component.translatable("folkways.settings.life_preset.hint",
+                        Component.translatable(shown.translationKey())));
+                    hintRow.setDisplay(true);
+                    FolkwaysClientConfig.lifePresetHintSeen(true);
+                }
+            }).build().getSyncValue());
+        Picker.Asking asking = new Picker.Asking(segments, (key, option) -> {
+            if (key.equals(PRESET_KEY)) {
+                LifePreset.of(option).ifPresent(LifePreset::select);
+            }
+        });
+        segments.onPick(key -> asking.ask(PRESET_KEY, ResourceLocation.parse(key)));
+
+        UIElement name = Rows.name(Component.translatable("folkways.settings.life_preset"));
+        Component tip = Component.translatable("folkways.settings.life_preset.tooltip");
+        name.style(style -> style.tooltips(tip));
+        segments.style(style -> style.tooltips(tip));
+        table.addChildren(hintRow, Rows.row().addChildren(Rows.icon(ItemStack.EMPTY), name, segments), noteRow);
     }
 
     // A setting row whose icon and name answer a click as its box does: the row is the switch, not only its corner.

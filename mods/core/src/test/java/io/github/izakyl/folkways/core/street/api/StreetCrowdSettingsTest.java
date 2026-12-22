@@ -12,7 +12,7 @@ import org.junit.Test;
 public final class StreetCrowdSettingsTest {
 
     @Test
-    public void defaultsAreTheShippedLowTier() {
+    public void defaultsAreTheShippedLifeTier() {
         StreetCrowdSettings settings = StreetCrowdSettings.defaults();
         assertEquals(0.4D, settings.baseDensity(), 0.0D);
         assertEquals(0.0D, settings.minDensity(), 0.0D);

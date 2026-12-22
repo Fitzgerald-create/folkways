@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,12 +16,13 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
  * Reloadable tuning of the street crowd layer: {@code data/<namespace>/folkways/street_crowd/config.json}. Every
- * weight, bound and budget the plan uses lives here. The shipped tier is deliberately low: a small base density that
- * rounds to no walker on its own, and a scenery weight that turns the local scenery reading of a road segment into
- * the walkers it carries, so a street beside a decorated facility shows people while a bare street stays quiet.
- * Footfall, width and tier bonuses stay at zero and the environment stays off (ratio 1). Setting
- * {@code base_density} and {@code scenery_weight} back to 0 returns the layer to its quiet tier, where no tuning
- * produces no walkers at all.
+ * weight, bound and budget the plan uses lives here. {@code base_density} and {@code scenery_weight} are the two
+ * fields the game's experience tier ({@link LifePreset}) decides when no config file names them: at the shipped
+ * life tier that is a small base density that rounds to no walker on its own and a scenery weight that turns the
+ * local scenery reading of a road segment into the walkers it carries, so a street beside a decorated facility
+ * shows people while a bare street stays quiet. Footfall, width and tier bonuses stay at zero and the environment
+ * stays off (ratio 1). Naming {@code base_density} and {@code scenery_weight} in a config file always wins over the
+ * tier, and a config file that names neither follows whichever tier is chosen.
  */
 public record StreetCrowdSettings(double baseDensity, double minDensity, double maxDensity, double sceneryWeight,
         double footfallWeight, int segmentLength, double reducedRatio, int scenerySamples, boolean footfallEnabled,
@@ -32,15 +34,8 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
     public static final String CONFIG_ID = "config";
     public static final int SCHEMA_VERSION = 1;
 
-    /** Below the 0.5 a 16 block segment needs for one walker, so a bare street stays quiet by default. */
-    public static final double DEFAULT_BASE_DENSITY = 0.4D;
     public static final double DEFAULT_MIN_DENSITY = 0.0D;
     public static final double DEFAULT_MAX_DENSITY = 1.0D;
-    /**
-     * Multiplies the 0-1 local scenery reading of a segment into its density: every 0.01 of reading (one scenery
-     * point at the sample point of a 100 point ceiling) doubles the base density.
-     */
-    public static final double DEFAULT_SCENERY_WEIGHT = 100.0D;
     public static final double DEFAULT_FOOTFALL_WEIGHT = 0.0D;
     public static final int DEFAULT_SEGMENT_LENGTH = 16;
     public static final double DEFAULT_REDUCED_RATIO = 0.5D;
@@ -72,9 +67,19 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
         }
     }
 
+    /** One config file the last reload read, kept so a change of experience tier can be read again. */
+    private record Source(String id, JsonObject json) {
+    }
+
     private static volatile StreetCrowdSettings current = defaults();
     private static volatile List<Diagnostic> diagnostics = List.of();
+    private static volatile List<Source> sources = List.of();
+    private static volatile List<Diagnostic> unreadable = List.of();
     private static volatile long revision = 0L;
+
+    static {
+        LifePreset.onChange(StreetCrowdSettings::reapply);
+    }
 
     public StreetCrowdSettings {
         finiteNonNegative("base_density", baseDensity);
@@ -125,9 +130,11 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
         finiteNonNegative("render_distance", renderDistance);
     }
 
+    /** The settings of a game whose config file names nothing: the two tier fields follow the chosen tier. */
     public static StreetCrowdSettings defaults() {
-        return new StreetCrowdSettings(DEFAULT_BASE_DENSITY, DEFAULT_MIN_DENSITY, DEFAULT_MAX_DENSITY,
-            DEFAULT_SCENERY_WEIGHT, DEFAULT_FOOTFALL_WEIGHT, DEFAULT_SEGMENT_LENGTH, DEFAULT_REDUCED_RATIO,
+        LifePreset preset = LifePreset.current();
+        return new StreetCrowdSettings(preset.streetBaseDensity(), DEFAULT_MIN_DENSITY, DEFAULT_MAX_DENSITY,
+            preset.streetSceneryWeight(), DEFAULT_FOOTFALL_WEIGHT, DEFAULT_SEGMENT_LENGTH, DEFAULT_REDUCED_RATIO,
             DEFAULT_SCENERY_SAMPLES, DEFAULT_FOOTFALL_ENABLED, DEFAULT_FOOTFALL_RADIUS, DEFAULT_FOOTFALL_CAP,
             DEFAULT_WIDTH_BONUS, Map.of(), DEFAULT_ENVIRONMENT_ENABLED, DEFAULT_DAY_RATIO, DEFAULT_NIGHT_RATIO,
             DEFAULT_RAIN_RATIO, DEFAULT_SNOW_RATIO, DEFAULT_MAX_SEGMENTS, DEFAULT_MAX_WALKERS,
@@ -150,8 +157,8 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
     /** Replaces the active settings from the data-pack config; invalid files keep the last valid settings. */
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
-        StreetCrowdSettings loaded = defaults();
-        List<Diagnostic> issues = new ArrayList<>();
+        List<Source> read = new ArrayList<>();
+        List<Diagnostic> failed = new ArrayList<>();
         String suffix = "/" + CONFIG_ID + ".json";
         Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> files = new TreeMap<>();
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
@@ -162,11 +169,33 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
                 if (!root.isJsonObject()) {
                     throw new IllegalArgumentException("street crowd config must be a JSON object");
                 }
-                loaded = parse(entry.getKey().toString(), root.getAsJsonObject());
+                read.add(new Source(entry.getKey().toString(), root.getAsJsonObject()));
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
-                issues.add(new Diagnostic(entry.getKey().toString(), "invalid_street_crowd_config", message));
+                failed.add(new Diagnostic(entry.getKey().toString(), "invalid_street_crowd_config", message));
                 LogUtils.getLogger().warn("Invalid street crowd config {}: {}", entry.getKey(), message);
+            }
+        }
+        sources = List.copyOf(read);
+        unreadable = List.copyOf(failed);
+        apply(sources);
+    }
+
+    /** Reads the files the last reload kept again, so a change of experience tier takes effect at once. */
+    public static void reapply() {
+        apply(sources);
+    }
+
+    private static void apply(List<Source> read) {
+        StreetCrowdSettings loaded = defaults();
+        List<Diagnostic> issues = new ArrayList<>(unreadable);
+        for (Source source : read) {
+            try {
+                loaded = parse(source.id(), source.json());
+            } catch (Exception failure) {
+                String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+                issues.add(new Diagnostic(source.id(), "invalid_street_crowd_config", message));
+                LogUtils.getLogger().warn("Invalid street crowd config {}: {}", source.id(), message);
             }
         }
         current = loaded;
@@ -174,7 +203,7 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
         revision++;
     }
 
-    /** Parses one config object; omitted fields keep their conservative defaults. */
+    /** Parses one config object; omitted fields keep their conservative defaults, the two tier fields the tier. */
     public static StreetCrowdSettings parse(String source, JsonObject json) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(json, "json");
@@ -187,11 +216,12 @@ public record StreetCrowdSettings(double baseDensity, double minDensity, double 
                 != SCHEMA_VERSION) {
             throw new IllegalArgumentException(source + " supports schema_version " + SCHEMA_VERSION + " only");
         }
+        LifePreset preset = LifePreset.current();
         return new StreetCrowdSettings(
-            number(json, "base_density", DEFAULT_BASE_DENSITY, source),
+            number(json, "base_density", preset.streetBaseDensity(), source),
             number(json, "min_density", DEFAULT_MIN_DENSITY, source),
             number(json, "max_density", DEFAULT_MAX_DENSITY, source),
-            number(json, "scenery_weight", DEFAULT_SCENERY_WEIGHT, source),
+            number(json, "scenery_weight", preset.streetSceneryWeight(), source),
             number(json, "footfall_weight", DEFAULT_FOOTFALL_WEIGHT, source),
             integer(json, "segment_length", DEFAULT_SEGMENT_LENGTH, source),
             number(json, "reduced_ratio", DEFAULT_REDUCED_RATIO, source),

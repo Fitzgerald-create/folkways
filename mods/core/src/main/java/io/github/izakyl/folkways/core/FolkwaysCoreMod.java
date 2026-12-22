@@ -44,6 +44,7 @@ import io.github.izakyl.folkways.core.library.LibraryCommand;
 import io.github.izakyl.folkways.core.library.LooseFolder;
 import io.github.izakyl.folkways.core.library.Shelves;
 import io.github.izakyl.folkways.core.plan.api.WorkshopRecipes;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.output.api.OutputProfiles;
 import io.github.izakyl.folkways.core.plan.internal.Refinements;
@@ -246,6 +247,9 @@ public final class FolkwaysCoreMod {
         modBus.addListener(LooseFolder::addPackFinder);
         modBus.addListener(ModConfigEvent.Loading.class, event -> PerkPool.regrant());
         modBus.addListener(ModConfigEvent.Reloading.class, event -> PerkPool.regrant());
+        // The experience tier lives in the server config; taking it makes every reader read its files again.
+        modBus.addListener(ModConfigEvent.Loading.class, event -> loadLifePreset(event));
+        modBus.addListener(ModConfigEvent.Reloading.class, event -> loadLifePreset(event));
         NeoForge.EVENT_BUS.addListener(LibraryCommand::registerCommands);
         NeoForge.EVENT_BUS.addListener(this::onServerStarting);
         NeoForge.EVENT_BUS.addListener(PlayerLoggedInEvent.class,
@@ -282,6 +286,12 @@ public final class FolkwaysCoreMod {
         });
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);
+    }
+
+    private static void loadLifePreset(ModConfigEvent event) {
+        if (event.getConfig().getSpec() == FolkwaysConfig.SPEC) {
+            LifePreset.load(FolkwaysConfig.lifePreset());
+        }
     }
 
     private static void fitTheShell(IEventBus modBus) {

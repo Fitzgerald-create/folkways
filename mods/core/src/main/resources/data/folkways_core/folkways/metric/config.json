@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "local_radius": 16.0,
   "local_top_n": 1,
   "distance_exponent": 1.0,
   "repeat_decay": 0.0,

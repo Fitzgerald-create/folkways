@@ -246,8 +246,8 @@ public final class StreetCrowdGameTests {
         for (StreetCrowdPlan.SegmentPlan segment : conservativeRoad.segments()) {
             helper.assertTrue(Math.abs(segment.length() - 12.0D) < 1.0E-6D,
                 "the segment keeps the sampled route length");
-            helper.assertTrue(Math.abs(segment.density() - StreetCrowdSettings.DEFAULT_BASE_DENSITY) < 1.0E-6D,
-                "the shipped low tier keeps a bare street at its base density");
+            helper.assertTrue(Math.abs(segment.density() - defaults.baseDensity()) < 1.0E-6D,
+                "the shipped life tier keeps a bare street at its base density");
             helper.assertValueEqual(segment.target(), 0,
                 "the shipped low tier alone carries no walker on a bare street");
         }

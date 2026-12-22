@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetricSettings;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -19,9 +20,11 @@ import net.minecraft.server.packs.resources.ResourceManager;
 /**
  * Reloadable tuning for the generic regional mood read, loaded once from
  * {@code data/<namespace>/folkways/metric/mood.json}. Each metric keeps its own independent block with its own master
- * switch, scope, strength and index range. The shipped scenery tier is on at a low strength over the low part of the
- * regional index range, so the scenery a colony builds really moves resident mood; every other metric ships quiet
- * (off, zero strength). Any config file can put a metric back to the quiet tier with {@code enabled: false} or
+ * switch, scope, strength and index range, and every field a block omits is decided by the game's experience tier
+ * ({@link LifePreset}): at the shipped life tier both the scenery and the leisure venue source are on at a small
+ * strength over the low part of the regional index range, so the scenery and venues a colony builds really move
+ * resident mood; at the quiet tier both are off at zero strength. A config file that names a field always wins over
+ * the tier, so any file can still put a metric back to the quiet tier with {@code enabled: false} or
  * {@code strength: 0}. The only supported scope is the regional / colony metric index, never a local value.
  */
 public record FacilityMetricMoodSettings(boolean enabled, String scope, double strength, double indexMin,
@@ -40,16 +43,6 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
     static final double QUIET_INDEX_MIN = 0.0D;
     static final double QUIET_INDEX_MAX = 1.0D;
 
-    /**
-     * The shipped scenery tier: the regional scenery index feeds resident mood at a low strength, read over the low
-     * part of the index range. A regional index of 0.01 (one scenery point in the whole dimension) already adds one
-     * mood point, and the contribution is full at {@link #DEFAULT_SCENERY_INDEX_MAX} and above.
-     */
-    static final boolean DEFAULT_SCENERY_ENABLED = true;
-    static final double DEFAULT_SCENERY_STRENGTH = 5.0D;
-    static final double DEFAULT_SCENERY_INDEX_MIN = 0.0D;
-    static final double DEFAULT_SCENERY_INDEX_MAX = 0.1D;
-
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "leisure", "scenery");
     private static final Set<String> METRIC_KEYS = Set.of("schema_version", "enabled", "scope", "strength",
         "index_min", "index_max");
@@ -63,8 +56,18 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
         }
     }
 
+    /** One config file the last reload read, kept so a change of experience tier can be read again. */
+    private record Source(String id, JsonObject json) {
+    }
+
     private static volatile Map<FacilityMetric, FacilityMetricMoodSettings> current = defaultsAll();
     private static volatile List<Diagnostic> diagnostics = List.of();
+    private static volatile List<Source> sources = List.of();
+    private static volatile List<Diagnostic> unreadable = List.of();
+
+    static {
+        LifePreset.onChange(FacilityMetricMoodSettings::reapply);
+    }
 
     public FacilityMetricMoodSettings {
         Objects.requireNonNull(scope, "scope");
@@ -82,13 +85,13 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
         }
     }
 
-    /** The shipped tuning of one metric: scenery is on at its low tier, every other metric stays quiet. */
+    /** The tuning of one metric at the chosen experience tier, used for every field a config file omits. */
     static FacilityMetricMoodSettings defaults(FacilityMetric metric) {
         Objects.requireNonNull(metric, "metric");
-        return metric == FacilityMetric.SCENERY
-            ? new FacilityMetricMoodSettings(DEFAULT_SCENERY_ENABLED, DEFAULT_SCOPE, DEFAULT_SCENERY_STRENGTH,
-                DEFAULT_SCENERY_INDEX_MIN, DEFAULT_SCENERY_INDEX_MAX)
-            : quiet();
+        LifePreset.Mood mood = metric == FacilityMetric.SCENERY
+            ? LifePreset.current().sceneryMood() : LifePreset.current().leisureMood();
+        return new FacilityMetricMoodSettings(mood.enabled(), DEFAULT_SCOPE, mood.strength(), mood.indexMin(),
+            mood.indexMax());
     }
 
     /** The quiet tier of one metric, which a config file can always fall back to. */
@@ -122,6 +125,8 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
     static void reset() {
         current = defaultsAll();
         diagnostics = List.of();
+        sources = List.of();
+        unreadable = List.of();
     }
 
     static List<Diagnostic> diagnostics() {
@@ -131,8 +136,8 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
     /** Replaces the active tuning from the data packs; invalid files are skipped and reported in diagnostics. */
     public static void reload(ResourceManager resources) {
         Objects.requireNonNull(resources, "resources");
-        Map<FacilityMetric, FacilityMetricMoodSettings> loaded = defaultsAll();
-        List<Diagnostic> issues = new ArrayList<>();
+        List<Source> read = new ArrayList<>();
+        List<Diagnostic> failed = new ArrayList<>();
         String suffix = "/" + CONFIG_ID + ".json";
         Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> files = new TreeMap<>();
         resources.listResources(FOLDER, path -> path.getPath().startsWith(FOLDER + "/")
@@ -143,11 +148,33 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
                 if (!root.isJsonObject()) {
                     throw new IllegalArgumentException("metric mood config must be a JSON object");
                 }
-                loaded = parseRoot(entry.getKey().toString(), root.getAsJsonObject());
+                read.add(new Source(entry.getKey().toString(), root.getAsJsonObject()));
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
-                issues.add(new Diagnostic(entry.getKey().toString(), "invalid_metric_mood_config", message));
+                failed.add(new Diagnostic(entry.getKey().toString(), "invalid_metric_mood_config", message));
                 LogUtils.getLogger().warn("Invalid metric mood config {}: {}", entry.getKey(), message);
+            }
+        }
+        sources = List.copyOf(read);
+        unreadable = List.copyOf(failed);
+        apply(sources);
+    }
+
+    /** Reads the files the last reload kept again, so a change of experience tier takes effect at once. */
+    public static void reapply() {
+        apply(sources);
+    }
+
+    private static void apply(List<Source> read) {
+        Map<FacilityMetric, FacilityMetricMoodSettings> loaded = defaultsAll();
+        List<Diagnostic> issues = new ArrayList<>(unreadable);
+        for (Source source : read) {
+            try {
+                loaded = parseRoot(source.id(), source.json());
+            } catch (Exception failure) {
+                String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+                issues.add(new Diagnostic(source.id(), "invalid_metric_mood_config", message));
+                LogUtils.getLogger().warn("Invalid metric mood config {}: {}", source.id(), message);
             }
         }
         current = Map.copyOf(loaded);
@@ -181,7 +208,7 @@ public record FacilityMetricMoodSettings(boolean enabled, String scope, double s
         return Map.copyOf(parsed);
     }
 
-    /** Parses one metric tuning object; omitted fields keep that metric's shipped tier. */
+    /** Parses one metric tuning object; omitted fields keep that metric's tier value. */
     static FacilityMetricMoodSettings parse(String source, JsonObject json, FacilityMetric metric) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(json, "json");

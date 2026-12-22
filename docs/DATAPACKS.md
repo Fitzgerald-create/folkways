@@ -434,11 +434,30 @@ and tilling for its drill, saw, harvester and plough on matching parcel roles.
 }
 ```
 
+The life preset is the one place a player picks how busy the colony feels: quiet, life or bustling, on the game
+settings page, stored as `[living] lifePreset` in `folkways_core-server.toml` and defaulting to life. A preset is not a
+second system and holds no numbers of its own; it only says which value a group of already existing fields takes when
+no data pack names that field itself, so every single field stays overridable as before. The fields it decides are the
+street crowd layer's `base_density` and `scenery_weight`, the shared metric `local_radius` and the `scenery` and
+`leisure` mood sources of `folkways/metric/mood.json`:
+
+| Preset | `base_density` | `scenery_weight` | `local_radius` | `scenery` mood | `leisure` mood |
+|---|---|---|---|---|---|
+| `quiet` | 0 | 0 | 0 | off | off |
+| `life` (default) | 0.4 | 100 | 16 | on, strength 5.0 over index 0.0–0.1 | on, strength 3.0 over index 0.0–0.1 |
+| `bustling` | 1.0 | 100 | 16 | as life | as life |
+
+No preset ever switches relationship friction, the Exclusive hook, resident topics or preferences on, and none depends
+on Talk: those keep whatever their own data files say. Changing the preset re-reads the files the last data pack reload
+kept, so nothing is left behind and going back to quiet restores the quiet values exactly. Bustling makes every road
+segment carry walkers whatever scenery stands beside it, up to the layer's own segment and walker budget (256 / 128),
+so it costs more to draw; picking life again drops straight back. The first time the game settings page opens it says
+which preset is in force and that it can be changed.
+
 Facility metric tuning for the unified read layer lives at `data/<ns>/folkways/metric/config.json` and reloads with
 data packs; invalid files are logged, reported in `FacilityMetricSettings.diagnostics()` (code
 `invalid_metric_config`) and skipped. The engine produces two independent metrics, `LEISURE` and `SCENERY`, with one
-shared derivation and one shared config; shared fields are `local_radius` (default 16: one road segment, so a facility beside a road reaches that segment's sample points; 0
-returns to the quiet tier where only a source at the same anchor counts), `local_top_n` (integer, default 1), `distance_exponent` (default 1), `repeat_decay` (0–1, default 0: only the
+shared derivation and one shared config; shared fields are `local_radius` (16 at the life and bustling tiers: one road segment, so a facility beside a road reaches that segment's sample points; 0 at the quiet tier, where only a source at the same anchor counts; when no data pack names it the life preset decides), `local_top_n` (integer, default 1), `distance_exponent` (default 1), `repeat_decay` (0–1, default 0: only the
 strongest source of one family counts), `diversity_weight` (default 0) and `display_scale` (default 100: a 0–1 value
 is shown as value × 100). Optional `ceilings` maps a metric id to its positive ceiling: `leisure` defaults to 100
 and `scenery` keeps following the configured W11 facility scenery cap unless explicitly set. Readings are derived on
@@ -450,7 +469,6 @@ metric.
 ```json
 {
   "schema_version": 1,
-  "local_radius": 16.0,
   "local_top_n": 1,
   "distance_exponent": 1.0,
   "repeat_decay": 0.0,
@@ -465,14 +483,15 @@ metric.
 Street crowd tuning lives at `data/<ns>/folkways/street_crowd/config.json` and reloads with data packs; invalid files
 are logged, reported in `StreetCrowdSettings.diagnostics()` and skipped. The plan reads only the existing W37 route
 geometry, built roads' own marks and street districts' atlas streets, and reads only the unified
-`FacilityMetricField` `SCENERY` metric for scenery; it never edits resident way graphs, jobs, production or scenery. Every field is optional and the shipped
-defaults are the shipped low tier: `base_density` 0.4 (below the 0.5 a 16 block segment needs for one walker, so a
-bare street stays quiet), `min_density` 0, `max_density` 1, `scenery_weight` 100 (turns the local scenery reading of
-a segment into the walkers it carries), `footfall_weight` 0, `width_bonus` 0, `tier_bonus` `{}`, `environment_enabled` false with
+`FacilityMetricField` `SCENERY` metric for scenery; it never edits resident way graphs, jobs, production or scenery. Every field is optional; a field no data pack names follows the life preset, and every other field keeps its own
+default: `base_density` (0.4 at the life tier, below the 0.5 a 16 block segment needs for one walker, so a bare
+street stays quiet; 1.0 at the bustling tier; 0 at the quiet tier), `min_density` 0, `max_density` 1,
+`scenery_weight` (100 at the life and bustling tiers: it turns the local scenery reading of a segment into the
+walkers it carries; 0 at the quiet tier), `footfall_weight` 0, `width_bonus` 0, `tier_bonus` `{}`, `environment_enabled` false with
 `day_ratio`/`night_ratio`/`rain_ratio`/`snow_ratio` 1, `scenery_samples` 1, `footfall_enabled` true with
 `footfall_radius` 0 and `footfall_cap` 1, `segment_length` 16 (8–16), `reduced_ratio` 0.5, `max_segments` 256,
-`max_walkers` 128 and `render_distance` 64. Setting `base_density` and `scenery_weight` back to 0 returns the layer
-to its quiet tier, where no tuning produces no walkers at all. Per segment the density is
+`max_walkers` 128 and `render_distance` 64. The quiet life preset sets `base_density` and `scenery_weight` back to
+0, where no tuning produces a walker at all. Per segment the density is
 `clamp(base_density × widthFactor × (1 + scenery_weight × S + footfall_weight × F), min, max) × E × P` where `P` is
 1 for NORMAL, `reduced_ratio` for REDUCED and 0 for NONE, and `target = round(density × segment_length_of_segment / 16)`.
 Every derived road or street district gets a card whose `street_crowd` choice stores NORMAL, REDUCED or NONE in the
@@ -482,10 +501,8 @@ no walkers.
 ```json
 {
   "schema_version": 1,
-  "base_density": 0.4,
   "min_density": 0.0,
   "max_density": 1.0,
-  "scenery_weight": 100.0,
   "footfall_weight": 0.0,
   "segment_length": 16,
   "reduced_ratio": 0.5,
@@ -525,12 +542,14 @@ candidates further. Existing saved policies are kept when this setting changes.
 Metric mood source tuning lives at `data/<ns>/folkways/metric/mood.json` and reloads with data packs; invalid files
 are logged, reported in `FacilityMetricMoodSettings.diagnostics()` (code `invalid_metric_mood_config`) and skipped.
 Top-level `leisure` and `scenery` objects independently configure the two metric mood reasons with the same fields;
-every field is optional and each metric keeps its own shipped tier: `scope` (only `region`: the regional/colony
-metric index, never a local value), `enabled`, `strength` (the maximum mood points, non-negative) and `index_min` /
-`index_max` (the index interval linearly mapped onto 0..strength and clamped to that interval). The shipped scenery
-tier is on at a low strength (`enabled` true, `strength` 5.0, `index_min` 0.0, `index_max` 0.1), so a change in the
-regional scenery index changes resident mood; the shipped leisure tier stays quiet (`enabled` false, `strength` 0.0,
-`index_min` 0.0, `index_max` 1.0). Setting a metric's `enabled` to false or its `strength` to 0 turns that reason off
+every field is optional: `scope` (only `region`: the regional/colony metric index, never a local value), `enabled`,
+`strength` (the maximum mood points, non-negative) and `index_min` / `index_max` (the index interval linearly mapped
+onto 0..strength and clamped to that interval). A field no data pack names follows the life preset: at the life and
+bustling tiers the scenery source is on at a low strength (`enabled` true, `strength` 5.0, `index_min` 0.0,
+`index_max` 0.1), so a change in the regional scenery index changes resident mood, and the leisure source is on
+milder (`enabled` true, `strength` 3.0, `index_min` 0.0, `index_max` 0.1); at the quiet tier both are off
+(`enabled` false, `strength` 0.0, `index_min` 0.0, `index_max` 1.0). The bundled file names none of these fields, so
+the preset in force decides. Setting a metric's `enabled` to false or its `strength` to 0 turns that reason off
 completely. The source reads only the cached regional index at the existing mood
 refresh cadence, adds no scanner, contributes only non-negative (mild positive, no default penalty) points, and
 returns zero without touching mood when disabled or without data. The two reasons stay separate — `scenery` and
@@ -538,6 +557,16 @@ returns zero without touching mood when disabled or without data. The two reason
 `leisure` reason. The read-only `SceneryQualitySignal` in the core scenery API reads only the `SCENERY` metric and
 is reserved for a future resident quality system: it is never saved and takes part in no settlement.
 `LeisureFamilies` loads only the `folkways/leisure/` folder; the mood config lives apart at `folkways/metric/mood.json` and is never parsed as a leisure family.
+
+The bundled file names no tier field at all, so the life preset decides:
+
+```json
+{
+  "schema_version": 1
+}
+```
+
+A data pack that names a field keeps it whatever the preset is; naming the whole pair pins the quiet values:
 
 ```json
 {
@@ -887,6 +916,9 @@ Server settings live in each world's `serverconfig/`:
 - `folkways_vanilla-create-server.toml`
 - `folkways_core-tacz-server.toml`
 - `folkways_core-chiselsandbits-server.toml`
+
+`[living] lifePreset` chooses the life preset (`QUIET`, `LIFE` or `BUSTLING`, default `LIFE`); the same choice is on
+the game settings page, and a data pack that names one of the fields it decides keeps its own value.
 
 Construction limits (`[blueprints]`), the builder's `perks.buildingHaste`, the paving speed
 `navigation.fastWalkMultiplier` and the district surface settings under `[districts]` are in

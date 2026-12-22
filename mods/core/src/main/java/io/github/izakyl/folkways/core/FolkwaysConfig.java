@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core;
 
 import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
+import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +27,8 @@ public final class FolkwaysConfig {
             && level.doubleValue() <= FacilityLevels.MAX_LEVEL;
 
     private static final ModConfigSpec.EnumValue<Mode> MODE;
+
+    private static final ModConfigSpec.EnumValue<LifePreset> LIFE_PRESET;
 
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> ASCETIC_APPETITE;
 
@@ -234,6 +237,16 @@ public final class FolkwaysConfig {
             .defineInRange("totalCap", 0.25D, 0.0D, 1.0D);
         BUILDER.pop();
 
+        BUILDER.push("living");
+        LIFE_PRESET = BUILDER
+            .comment("The experience tier the whole game runs on: QUIET, LIFE or BUSTLING. A tier only says which",
+                "value the street crowd layer's base_density and scenery_weight, the shared metric local_radius",
+                "and the two regional mood sources take when a data pack does not name that field itself, so every",
+                "single field stays overridable by data/<namespace>/folkways/... . The game settings page switches",
+                "it; LIFE is the shipped tier.")
+            .defineEnum("lifePreset", LifePreset.DEFAULT);
+        BUILDER.pop();
+
         SPEC = BUILDER.build();
     }
 
@@ -255,6 +268,20 @@ public final class FolkwaysConfig {
 
     public static Mode mode() {
         return read(MODE);
+    }
+
+    /** The experience tier named in the server config; the game settings page switches it. */
+    public static LifePreset lifePreset() {
+        return read(LIFE_PRESET);
+    }
+
+    /** Saves the chosen experience tier in the server config. */
+    public static void setLifePreset(LifePreset preset) {
+        if (!SPEC.isLoaded() || read(LIFE_PRESET) == preset) {
+            return;
+        }
+        LIFE_PRESET.set(preset);
+        SPEC.save();
     }
 
     public static int solveThreads() {
