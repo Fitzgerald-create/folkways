@@ -44,11 +44,13 @@ public final class DistrictSubareaFormTest {
         shed.addProperty("current_style", "garden");
         shed.addProperty("current_style_label", "folkways.farm.style.garden");
         shed.addProperty("missing_structure", true);
+        shed.addProperty("under_construction", true);
         parts.add(shed);
         JsonObject unset = subarea("subarea-2", 9, 7, 2);
         unset.addProperty("current_style", "garden");
         unset.addProperty("current_style_label", "folkways.farm.style.garden");
         unset.addProperty("missing_structure", false);
+        unset.addProperty("under_construction", false);
         parts.add(unset);
         JsonObject legacy = subarea("auto-1", 4, 8, 8);
         parts.add(legacy);
@@ -66,6 +68,7 @@ public final class DistrictSubareaFormTest {
         assertEquals(Optional.of("garden"), shedPart.currentStyle());
         assertEquals(Optional.of("folkways.farm.style.garden"), shedPart.currentStyleLabel());
         assertTrue("the roof gap flag is read", shedPart.missingStructure());
+        assertTrue("the under-construction flag is read", shedPart.underConstruction());
 
         DistrictData.Subarea unsetPart = plan.subareas().get(1);
         assertTrue(unsetPart.kind().isEmpty());
@@ -73,11 +76,13 @@ public final class DistrictSubareaFormTest {
         assertEquals(Optional.of("garden"), unsetPart.currentStyle());
         assertEquals(Optional.of("folkways.farm.style.garden"), unsetPart.currentStyleLabel());
         assertFalse(unsetPart.missingStructure());
+        assertFalse(unsetPart.underConstruction());
 
         DistrictData.Subarea legacyPart = plan.subareas().get(2);
         assertTrue("an older server leaves the current form empty", legacyPart.currentStyle().isEmpty());
         assertTrue(legacyPart.currentStyleLabel().isEmpty());
         assertFalse(legacyPart.missingStructure());
+        assertFalse("an older server leaves the subarea not under construction", legacyPart.underConstruction());
     }
 
     @Test
@@ -92,6 +97,8 @@ public final class DistrictSubareaFormTest {
         reply.addProperty("current_style", "garden");
         reply.addProperty("current_style_label", "folkways.farm.style.garden");
         reply.addProperty("missing_structure", true);
+        reply.addProperty("stale", true);
+        reply.addProperty("replaces_structure", true);
         JsonArray states = new JsonArray();
         JsonObject shed = new JsonObject();
         shed.addProperty("id", "folkways_vanilla:farm.shed");
@@ -112,6 +119,8 @@ public final class DistrictSubareaFormTest {
         assertEquals(Optional.of("garden"), menu.currentStyle());
         assertEquals(Optional.of("folkways.farm.style.garden"), menu.currentStyleLabel());
         assertTrue(menu.missingStructure());
+        assertTrue("the stale configuration flag is read", menu.stale());
+        assertTrue("the replaces-structure flag is read", menu.replacesStructure());
         assertEquals(1, menu.states().size());
         assertEquals("folkways_vanilla:farm.shed", menu.states().getFirst().id());
         assertTrue(menu.states().getFirst().build());
@@ -126,6 +135,8 @@ public final class DistrictSubareaFormTest {
         assertTrue(bare.currentStyle().isEmpty());
         assertTrue(bare.currentStyleLabel().isEmpty());
         assertFalse(bare.missingStructure());
+        assertFalse("an older server leaves the stale flag false", bare.stale());
+        assertFalse("an older server leaves the replaces-structure flag false", bare.replacesStructure());
 
         JsonObject refused = new JsonObject();
         refused.addProperty("applied", false);
@@ -136,5 +147,7 @@ public final class DistrictSubareaFormTest {
         assertTrue(none.currentStyle().isEmpty());
         assertTrue(none.currentStyleLabel().isEmpty());
         assertFalse(none.missingStructure());
+        assertFalse(none.stale());
+        assertFalse(none.replacesStructure());
     }
 }

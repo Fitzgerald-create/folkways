@@ -27,11 +27,12 @@ final class DistrictStates {
      */
     record Menu(boolean applied, String reason, String subarea, int area, boolean underConstruction,
             Optional<String> state, List<Candidate> states, Optional<String> currentStyle,
-            Optional<String> currentStyleLabel, boolean missingStructure) {
+            Optional<String> currentStyleLabel, boolean missingStructure, boolean stale,
+            boolean replacesStructure) {
 
         static Menu refused(String reason) {
             return new Menu(false, reason, "", 0, false, Optional.empty(), List.of(),
-                Optional.empty(), Optional.empty(), false);
+                Optional.empty(), Optional.empty(), false, false, false);
         }
     }
 
@@ -52,9 +53,13 @@ final class DistrictStates {
             && reply.get("missing_structure").isJsonPrimitive()
             && reply.get("missing_structure").getAsBoolean();
         return new Menu(true, "", string(reply, "subarea", ""), integer(reply, "area", 0),
-            reply.has("under_construction") && reply.get("under_construction").getAsBoolean(),
-            text(reply, "state"), List.copyOf(states), text(reply, "current_style"),
-            text(reply, "current_style_label"), missingStructure);
+            flag(reply, "under_construction"), text(reply, "state"), List.copyOf(states),
+            text(reply, "current_style"), text(reply, "current_style_label"), missingStructure,
+            flag(reply, "stale"), flag(reply, "replaces_structure"));
+    }
+
+    private static boolean flag(JsonObject object, String key) {
+        return object.has(key) && object.get(key).isJsonPrimitive() && object.get(key).getAsBoolean();
     }
 
     private static Candidate candidate(JsonObject entry) {

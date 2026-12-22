@@ -113,7 +113,8 @@ final class DistrictCard implements Dock.Content {
             plan.lots().stream().map(lot -> lot.role() + "/" + lot.state()).toList(),
             plan.subareas().stream().map(sub -> sub.id() + "/" + sub.area() + "/" + sub.kind().orElse(null)
                 + "/" + sub.kindLabel() + "/" + sub.currentStyle().orElse("") + "/"
-                + sub.currentStyleLabel().orElse("") + "/" + sub.missingStructure()).toList(),
+                + sub.currentStyleLabel().orElse("") + "/" + sub.missingStructure() + "/"
+                + sub.underConstruction()).toList(),
             ClientDistricts.acts(), creative(), plan.maintenance(), plan.lotGap());
         if (!signature.equals(drawn)) {
             drawn = signature;
@@ -271,6 +272,10 @@ final class DistrictCard implements Dock.Content {
         if (subarea.missingStructure()) {
             entry = entry.copy().append(Component.literal(" · "))
                 .append(Component.translatable("folkways.district.subdistrict.missing_structure"));
+        }
+        if (subarea.underConstruction()) {
+            entry = entry.copy().append(Component.literal(" · "))
+                .append(Component.translatable("folkways.district.subdistrict.under_construction"));
         }
         return entry;
     }

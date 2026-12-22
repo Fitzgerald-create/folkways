@@ -313,34 +313,12 @@ public final class DistrictStats {
             BuildPresence.districtPaused(colony, district.id()) ? "paused" : "build");
     }
 
-    /** Open subarea orders whose anchor lies on this district's ground: how many, and the cells placed so far. */
+    /** Open subarea orders of this district by their source: how many, and the cells placed so far. */
     private static int[] subareaProgress(Colony colony, District district, ServerLevel level) {
         if (level == null) {
             return new int[3];
         }
-        LongSet columns = new LongOpenHashSet();
-        for (SurfaceCell cell : district.cells()) {
-            columns.add(Area.column(cell.x(), cell.z()));
-        }
-        int orders = 0;
-        int placed = 0;
-        int total = 0;
-        for (Commissioning.Order order : Commissioning.source().map(source -> source.orders(colony))
-                .orElse(List.of())) {
-            if (order.cancelling() || !order.name().startsWith("subarea:") || !order.anchor().in(level)) {
-                continue;
-            }
-            BlockPos anchor = order.anchor().block(level);
-            if (!columns.contains(Area.column(anchor.getX(), anchor.getZ()))) {
-                continue;
-            }
-            orders++;
-            if (order.progress().isPresent()) {
-                placed += order.progress().get().placed();
-                total += order.progress().get().total();
-            }
-        }
-        return new int[]{orders, placed, total};
+        return io.github.izakyl.folkways.core.build.BuildOrders.subareaProgress(colony, level, district.id());
     }
 
     /** The card's answer: the figures of the district {@code id} names, or a refusal. */

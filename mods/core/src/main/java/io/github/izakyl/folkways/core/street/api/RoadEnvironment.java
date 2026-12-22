@@ -3,6 +3,7 @@ package io.github.izakyl.folkways.core.street.api;
 import io.github.izakyl.folkways.core.build.Building;
 import io.github.izakyl.folkways.core.build.Buildings;
 import io.github.izakyl.folkways.core.build.RoadGrades;
+import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
 import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.metric.api.FacilityMetric;
@@ -113,7 +114,7 @@ public final class RoadEnvironment {
         double radiusSqr = radius * radius;
         List<Building> found = new ArrayList<>();
         for (Building building : Buildings.all(colony)) {
-            if (!building.anchor().in(level)) {
+            if (!building.anchor().in(level) || SubareaBuilds.isSubareaBuilding(building.source())) {
                 continue;
             }
             BlockPos anchor = building.anchor().block(level);

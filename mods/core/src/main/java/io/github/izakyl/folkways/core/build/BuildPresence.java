@@ -3,6 +3,7 @@ package io.github.izakyl.folkways.core.build;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.district.DistrictReach;
+import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
 import io.github.izakyl.folkways.core.facility.api.FacilityDeclarations;
 import io.github.izakyl.folkways.core.base.persist.HouseFreezes;
 import io.github.izakyl.folkways.core.base.persist.Reader;
@@ -455,6 +456,11 @@ public final class BuildPresence implements GhostSource {
     }
 
     Optional<BlueprintBuildOrder> fileOnce(ServerLevel level, Blueprint blueprint, BlockPos anchor, String source) {
+        return fileOnce(level, blueprint, anchor, source, Set.of());
+    }
+
+    Optional<BlueprintBuildOrder> fileOnce(ServerLevel level, Blueprint blueprint, BlockPos anchor, String source,
+            Set<UUID> after) {
         if (!blueprint.confirmed() || book.full()) {
             return Optional.empty();
         }
@@ -465,6 +471,9 @@ public final class BuildPresence implements GhostSource {
         filed.ifPresent(order -> {
             if (!source.isEmpty()) {
                 book.source(order.id(), source, Direction.NORTH);
+            }
+            if (after != null && !after.isEmpty()) {
+                book.following(order.id(), after);
             }
             spend("");
             keep();
@@ -963,28 +972,41 @@ public final class BuildPresence implements GhostSource {
     private void finish(UUID order) {
         book.allBuildOrders().stream().filter(filed -> filed.id().equals(order)).findFirst()
             .filter(filed -> !cancelled.contains(order)
-                && (!book.isSingleUse(filed.blueprintId()) || drafted.containsKey(order)))
+                && (!book.isSingleUse(filed.blueprintId()) || drafted.containsKey(order)
+                    || SubareaBuilds.isSubareaBuilding(filed.source())))
             .ifPresent(filed -> {
-                Drafted recipe = drafted.get(order);
-                CompoundTag settings = recipe == null ? new CompoundTag() : recipe.settings();
-                CompoundTag placed = book.blueprint(filed.blueprintId())
-                    .map(blueprint -> DistrictDemolition.placed(settings, blueprint)).orElse(settings);
-                Optional<Hint.Path> route = recipe != null && recipe.hint() instanceof Hint.Path path
-                    ? Optional.of(path) : Optional.empty();
-                Building building = new Building(order,
-                    recipe == null ? filed.source() : "pattern:" + recipe.pattern(), placed, filed.name(), filed.anchor(),
-                    recipe == null ? filed.facing() : recipe.facing(), List.copyOf(sites.get(order).metCells()),
-                    recipe == null ? Marks.EMPTY : recipe.marks().moved(filed.anchor().cell()),
-                    filed.anchor().level(server).orElseThrow().getGameTime(), route);
-                Building completed = Buildings.completed(colony, building,
-                    recipe == null ? Optional.empty() : recipe.source());
-                if (filed.autoDamageControl()) {
-                    filed.anchor().level(server).ifPresent(level -> book.blueprint(filed.blueprintId())
-                        .ifPresent(blueprint -> Buildings.maintain(colony, level, blueprint,
-                            filed.anchor().block(level), completed, true)));
+                if (SubareaBuilds.isSubareaBuilding(filed.source())) {
+                    // A subarea's structure is recorded for its demolition and configuration comparison only:
+                    // no script, topic, maintenance or player notice belongs to this internal record.
+                    book.blueprint(filed.blueprintId()).ifPresent(blueprint -> {
+                        CompoundTag placed = DistrictDemolition.placed(new CompoundTag(), blueprint);
+                        Building building = new Building(order, filed.source(), placed, filed.name(), filed.anchor(),
+                            filed.facing(), List.copyOf(sites.get(order).metCells()), Marks.EMPTY,
+                            filed.anchor().level(server).orElseThrow().getGameTime());
+                        Buildings.record(colony, building);
+                    });
+                } else {
+                    Drafted recipe = drafted.get(order);
+                    CompoundTag settings = recipe == null ? new CompoundTag() : recipe.settings();
+                    CompoundTag placed = book.blueprint(filed.blueprintId())
+                        .map(blueprint -> DistrictDemolition.placed(settings, blueprint)).orElse(settings);
+                    Optional<Hint.Path> route = recipe != null && recipe.hint() instanceof Hint.Path path
+                        ? Optional.of(path) : Optional.empty();
+                    Building building = new Building(order,
+                        recipe == null ? filed.source() : "pattern:" + recipe.pattern(), placed, filed.name(), filed.anchor(),
+                        recipe == null ? filed.facing() : recipe.facing(), List.copyOf(sites.get(order).metCells()),
+                        recipe == null ? Marks.EMPTY : recipe.marks().moved(filed.anchor().cell()),
+                        filed.anchor().level(server).orElseThrow().getGameTime(), route);
+                    Building completed = Buildings.completed(colony, building,
+                        recipe == null ? Optional.empty() : recipe.source());
+                    if (filed.autoDamageControl()) {
+                        filed.anchor().level(server).ifPresent(level -> book.blueprint(filed.blueprintId())
+                            .ifPresent(blueprint -> Buildings.maintain(colony, level, blueprint,
+                                filed.anchor().block(level), completed, true)));
+                    }
+                    filed.playerId().map(server.getPlayerList()::getPlayer).ifPresent(player ->
+                        notifyBuilt(player, completed));
                 }
-                filed.playerId().map(server.getPlayerList()::getPlayer).ifPresent(player ->
-                    notifyBuilt(player, completed));
             });
         refund(order);
         TemporaryScaffolds scaffolds = temporary.remove(order);
@@ -1167,9 +1189,115 @@ public final class BuildPresence implements GhostSource {
         if (!filed(id) || cancelled.contains(id)) {
             return false;
         }
+        BlueprintBuildOrder order = book.allBuildOrders().stream().filter(one -> one.id().equals(id))
+            .findFirst().orElse(null);
+        if (order != null && SubareaBuilds.isSubareaSource(order.source())) {
+            return false;
+        }
         cancel(id);
         keep();
         return true;
+    }
+
+    int freeOrders() {
+        return BlueprintBook.MAX_BUILD_ORDERS - book.allBuildOrders().size();
+    }
+
+    // Takes back an order filed earlier in the same state change without a cancelled cleanup pass.
+    void discard(UUID id) {
+        Optional<BlueprintBuildOrder> order = book.allBuildOrders().stream().filter(one -> one.id().equals(id))
+            .findFirst();
+        refund(id);
+        cancelled.remove(id);
+        Districts.unfile(colony, id);
+        BuildSite staged = opening.remove(id);
+        if (staged != null) {
+            staged.close();
+        }
+        BuildSite site = sites.remove(id);
+        if (site != null) {
+            site.close();
+        }
+        TemporaryScaffolds scaffolds = temporary.remove(id);
+        if (scaffolds != null) {
+            scaffolds.close();
+        }
+        order.ifPresent(found -> preparing.remove(found.blueprintId()));
+        demolitionStates.remove(id);
+        drafted.remove(id);
+        payloadFailures.remove(id);
+        payloadRetryAt.remove(id);
+        owed.remove(id);
+        met.remove(id);
+        joined.remove(id);
+        untallied.remove(id);
+        rebuildMarked.remove(id);
+        caches.remove(id);
+        book.removeBuildOrder(id);
+        keep();
+    }
+
+    List<SubareaBuilds.OpenOrder> openOrders(ServerLevel level) {
+        List<SubareaBuilds.OpenOrder> open = new ArrayList<>();
+        for (BlueprintBuildOrder order : book.allBuildOrders()) {
+            if (cancelled.contains(order.id()) || !order.anchor().in(level)) {
+                continue;
+            }
+            Blueprint blueprint = book.blueprint(order.blueprintId()).orElse(null);
+            open.add(new SubareaBuilds.OpenOrder(order.source(),
+                blueprint == null ? null : blueprint.name(), order.anchor(), blueprint));
+        }
+        return List.copyOf(open);
+    }
+
+    int[] subareaProgress(ServerLevel level, UUID district) {
+        String build = SubareaBuilds.BUILD_PREFIX + district + ":";
+        String demolition = SubareaBuilds.DEMOLITION_PREFIX + district + ":";
+        int orders = 0;
+        int placed = 0;
+        int total = 0;
+        for (BlueprintBuildOrder order : book.allBuildOrders()) {
+            if (cancelled.contains(order.id()) || !order.anchor().in(level)) {
+                continue;
+            }
+            if (!order.source().startsWith(build) && !order.source().startsWith(demolition)) {
+                continue;
+            }
+            orders++;
+            BuildSite site = sites.get(order.id());
+            Optional<BuildOrderView> progress = site == null ? Optional.empty() : site.progress();
+            if (progress.isPresent()) {
+                placed += progress.get().placed();
+                total += progress.get().total();
+            }
+        }
+        return new int[]{orders, placed, total};
+    }
+
+    /**
+     * Internal cleanup when a district is deleted: cancels its subarea orders and removes its subarea building
+     * records. The player-facing cancel order refuses subarea orders; this is the district's own teardown.
+     */
+    public static void cancelSubareaOrders(Colony colony, UUID district) {
+        if (colony == null || district == null) {
+            return;
+        }
+        colony.service(BuildContent.ID, BuildPresence.class).ifPresent(presence -> {
+            String build = SubareaBuilds.BUILD_PREFIX + district + ":";
+            String demolition = SubareaBuilds.DEMOLITION_PREFIX + district + ":";
+            List<UUID> orders = presence.book.allBuildOrders().stream()
+                .filter(order -> order.source().startsWith(build) || order.source().startsWith(demolition))
+                .map(BlueprintBuildOrder::id).toList();
+            for (UUID id : orders) {
+                if (!presence.cancelled.contains(id)) {
+                    presence.cancel(id);
+                }
+            }
+            for (Building building : SubareaBuilds.records(colony, district)) {
+                Buildings.delete(colony, building);
+            }
+            presence.keep();
+        });
     }
 
     Optional<ListedFacility> operation(UUID id) {
@@ -1218,19 +1346,21 @@ public final class BuildPresence implements GhostSource {
         private final UUID id;
         private final WorldPos anchor;
         private final String name;
+        private final boolean subarea;
 
         OrderFacility(BlueprintBuildOrder order) {
-            this(order.id(), order.anchor(), order.name());
+            this(order.id(), order.anchor(), order.name(), SubareaBuilds.isSubareaSource(order.source()));
         }
 
         OrderFacility(AutomaticMaintenance.Status status) {
-            this(status.id(), status.anchor(), status.name());
+            this(status.id(), status.anchor(), status.name(), false);
         }
 
-        private OrderFacility(UUID id, WorldPos anchor, String name) {
+        private OrderFacility(UUID id, WorldPos anchor, String name, boolean subarea) {
             this.id = id;
             this.anchor = anchor;
             this.name = name;
+            this.subarea = subarea;
         }
 
         @Override
@@ -1268,7 +1398,7 @@ public final class BuildPresence implements GhostSource {
                         Map.of(), Optional.of(new Card.Label("folkways.action.close", true)))),
                     List.of(), List.of(), Card.Places.ON_TOP);
             }
-            if (cancelled.contains(id())) {
+            if (cancelled.contains(id()) || subarea) {
                 return ListedFacility.super.card();
             }
             return new Card(List.of(new Card.Element.Lines(),
@@ -1290,6 +1420,7 @@ public final class BuildPresence implements GhostSource {
                 return List.of(Line.text(Component.translatable("folkways.page.build.cleanup")));
             }
             List<Line> lines = new ArrayList<>();
+            lines.add(Line.text(Component.translatable("folkways.build.under_construction")));
             if (rebuildMarked.contains(id())) {
                 lines.add(Line.text(Component.translatable("folkways.build.rebuild_marked")));
             }

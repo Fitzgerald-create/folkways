@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import io.github.izakyl.folkways.core.build.Building;
 import io.github.izakyl.folkways.core.build.Buildings;
+import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
 import io.github.izakyl.folkways.core.colony.api.Claim;
 import io.github.izakyl.folkways.core.facility.api.FacilityExtent;
 import io.github.izakyl.folkways.core.front.api.Delegation;
@@ -134,7 +135,8 @@ public final class GroundStatePaths {
     }
 
     private static Building building(StateContext context, String id) {
-        return Buildings.all(context.colony()).stream().filter(record -> record.id().equals(buildingId(id)))
+        return Buildings.all(context.colony()).stream().filter(record -> record.id().equals(buildingId(id))
+                && !SubareaBuilds.isSubareaBuilding(record.source()))
                 .findFirst().orElseThrow(() -> new OperationRegistry.Refused("unknown_building"));
     }
 
@@ -266,6 +268,9 @@ public final class GroundStatePaths {
             }
         }
         for (Building record : Buildings.all(context.colony())) {
+            if (SubareaBuilds.isSubareaBuilding(record.source())) {
+                continue;
+            }
             String path = "buildings/" + record.id();
             JsonObject summary = new JsonObject();
             summary.addProperty("source", record.source());

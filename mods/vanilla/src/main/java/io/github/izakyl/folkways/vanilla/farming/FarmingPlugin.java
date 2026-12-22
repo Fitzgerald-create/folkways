@@ -2,6 +2,9 @@ package io.github.izakyl.folkways.vanilla.farming;
 
 import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
 import io.github.izakyl.folkways.core.build.district.SubareaStyles;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import net.minecraft.server.level.ServerLevel;
 import io.github.izakyl.folkways.core.extension.api.Declaring;
 import io.github.izakyl.folkways.core.front.api.Registering;
 import net.neoforged.bus.api.IEventBus;
@@ -14,7 +17,19 @@ public final class FarmingPlugin {
 
     public static void install(IEventBus modBus) {
         FarmStyles.installSource();
-        SubareaBuilds.register(ShedFramePlanner.STRUCTURE, ShedFramePlanner::plan);
+        SubareaBuilds.register(ShedFramePlanner.STRUCTURE, new SubareaBuilds.Planner() {
+            @Override
+            public SubareaBuilds.Draft plan(ServerLevel level, Parcel subarea, SubareaKindConfig state,
+                    String orderName) {
+                return ShedFramePlanner.plan(level, subarea, state, orderName);
+            }
+
+            @Override
+            public SubareaBuilds.Draft shape(ServerLevel level, Parcel subarea, SubareaKindConfig state,
+                    String orderName) {
+                return ShedFramePlanner.shape(level, subarea, state, orderName);
+            }
+        });
         SubareaStyles.register(FarmStyles.PROFILE, FarmStyles::subareaStyle);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::grown);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::loaded);

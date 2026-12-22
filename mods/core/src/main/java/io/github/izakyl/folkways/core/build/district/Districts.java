@@ -152,6 +152,7 @@ public final class Districts {
         AutomaticMaintenance.dropDistrict(colony, district.id());
         BuildPresence.cancelDistrictOrders(colony, district.filed().values().stream()
             .map(District.Filing::order).collect(java.util.stream.Collectors.toSet()));
+        BuildPresence.cancelSubareaOrders(colony, district.id());
         removeField(colony, district);
         DistrictGroundwork.eraseZones(colony, district.id());
     }

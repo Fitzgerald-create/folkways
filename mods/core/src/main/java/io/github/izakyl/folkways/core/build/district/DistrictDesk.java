@@ -345,11 +345,16 @@ final class DistrictDesk {
         }
         Parcel subarea = held.get();
         boolean building = SubareaStates.underConstruction(level, colony, district, subarea);
+        boolean rebuilding = SubareaBuilds.rebuilding(colony, district.id(), subarea);
+        // Shape comparison happens only here, when the menu is opened, and never while orders are still out.
+        boolean stale = !building && SubareaBuilds.stale(level, colony, district.id(), subarea);
         JsonObject reply = new JsonObject();
         reply.addProperty("applied", true);
         reply.addProperty("subarea", subarea.id());
         reply.addProperty("area", Subareas.area(subarea));
         reply.addProperty("under_construction", building);
+        reply.addProperty("stale", stale);
+        reply.addProperty("replaces_structure", SubareaBuilds.record(colony, district.id(), subarea.id()).isPresent());
         subarea.kind().ifPresent(kind -> reply.addProperty("state", kind.toString()));
         subarea.kind().flatMap(SubareaKindConfigs::of)
             .ifPresent(config -> reply.addProperty("kind_label", config.label()));
@@ -371,7 +376,7 @@ final class DistrictDesk {
             entry.addProperty("rectangle_only", state.rectangleOnly());
             entry.addProperty("current", subarea.kind().filter(state.id()::equals).isPresent());
             String reason = building ? "under_construction"
-                : SubareaStates.refused(level, colony, district, subarea, state).orElse("");
+                : SubareaStates.refused(level, colony, district, subarea, state, rebuilding).orElse("");
             entry.addProperty("disabled", !reason.isEmpty());
             entry.addProperty("reason", reason);
             states.add(entry);
@@ -397,8 +402,10 @@ final class DistrictDesk {
         if (state == null) {
             return refusal("invalid_arguments");
         }
+        boolean rebuild = body.has("rebuild") && body.get("rebuild").isJsonPrimitive()
+            && body.get("rebuild").getAsBoolean();
         SubareaStates.Outcome outcome = SubareaStates.apply(level, colony, district,
-            body.get("subarea").getAsString(), state);
+            body.get("subarea").getAsString(), state, rebuild);
         JsonObject reply = new JsonObject();
         reply.addProperty("applied", outcome.applied());
         if (!outcome.applied()) {
@@ -528,6 +535,8 @@ final class DistrictDesk {
                 Math.abs(cell.x() - px) <= NEARBY && Math.abs(cell.z() - pz) <= NEARBY))
             .toList();
         JsonArray districts = new JsonArray();
+        ServerLevel nearbyLevel = player.serverLevel();
+        List<SubareaBuilds.OpenOrder> openOrders = SubareaBuilds.openOrders(colony, nearbyLevel);
         for (District district : near) {
             JsonObject view = new JsonObject();
             view.addProperty("id", district.id().toString());
@@ -556,9 +565,10 @@ final class DistrictDesk {
                 crossings.add(cell.z());
             });
             view.add("crossings", crossings);
-            Subareas.Listing listing = Subareas.of(player.serverLevel(), colony, district);
+            Subareas.Listing listing = Subareas.of(nearbyLevel, colony, district);
             JsonArray subareas = new JsonArray();
             if (listing.divided()) {
+                SubareaBuilds.Activity activity = SubareaBuilds.activity(district.id(), openOrders);
                 for (Parcel subarea : listing.subareas()) {
                     JsonObject entry = new JsonObject();
                     entry.addProperty("id", subarea.id());
@@ -569,7 +579,8 @@ final class DistrictDesk {
                     subarea.kind().ifPresent(kind -> entry.addProperty("kind", kind.toString()));
                     subarea.kind().flatMap(SubareaKindConfigs::of)
                         .ifPresent(config -> entry.addProperty("kind_label", config.label()));
-                    addForm(entry, SubareaStyles.read(player.serverLevel(), district, subarea));
+                    addForm(entry, SubareaStyles.read(nearbyLevel, district, subarea));
+                    entry.addProperty("under_construction", activity.underConstruction(nearbyLevel, subarea));
                     Set<Cell> columns = new TreeSet<>();
                     JsonArray subareaSurfaces = new JsonArray();
                     JsonArray blocks = new JsonArray();

@@ -490,6 +490,11 @@ public final class SharedStateGuard {
         end(level, "slot_reload");
     }
 
+    @AfterBatch(batch = "subarea_construction")
+    public static void afterSubareaConstruction(ServerLevel level) {
+        end(level, "subarea_construction");
+    }
+
     @AfterBatch(batch = "tower_maximum")
     public static void afterTowerMaximum(ServerLevel level) {
         end(level, "tower_maximum");

@@ -43,6 +43,17 @@ public final class ShedFramePlanner {
 
     public static SubareaBuilds.Draft plan(ServerLevel level, Parcel subarea, SubareaKindConfig state,
             String orderName) {
+        return build(level, subarea, state, orderName, true);
+    }
+
+    /** Plans the same frame shape without reading the world, so an old structure never blocks a rebuild. */
+    public static SubareaBuilds.Draft shape(ServerLevel level, Parcel subarea, SubareaKindConfig state,
+            String orderName) {
+        return build(level, subarea, state, orderName, false);
+    }
+
+    private static SubareaBuilds.Draft build(ServerLevel level, Parcel subarea, SubareaKindConfig state,
+            String orderName, boolean strict) {
         if (level == null || subarea == null || state == null || orderName == null) {
             return SubareaBuilds.Draft.refused("invalid_arguments");
         }
@@ -106,13 +117,15 @@ public final class ShedFramePlanner {
             blocks.add(new BlueprintBlock(offset.above(roofOffset), roof));
         }
         BlockPos anchorPos = new BlockPos(minX, groundY, minZ);
-        for (BlueprintBlock block : blocks) {
-            BlockPos world = anchorPos.offset(block.offset());
-            if (!level.hasChunkAt(world)) {
-                return SubareaBuilds.Draft.refused("not_loaded");
-            }
-            if (!level.getBlockState(world).isAir()) {
-                return SubareaBuilds.Draft.refused("structure_blocked");
+        if (strict) {
+            for (BlueprintBlock block : blocks) {
+                BlockPos world = anchorPos.offset(block.offset());
+                if (!level.hasChunkAt(world)) {
+                    return SubareaBuilds.Draft.refused("not_loaded");
+                }
+                if (!level.getBlockState(world).isAir()) {
+                    return SubareaBuilds.Draft.refused("structure_blocked");
+                }
             }
         }
         Optional<BlueprintVolume> volume = BlueprintVolume.around(

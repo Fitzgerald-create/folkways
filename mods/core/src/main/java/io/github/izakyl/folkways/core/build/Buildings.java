@@ -74,6 +74,11 @@ public final class Buildings {
         return completed(colony, building, Optional.empty());
     }
 
+    /** Records a building without running scripts, topics, maintenance or notices (internal subarea structures). */
+    public static void record(Colony colony, Building building) {
+        put(colony, building);
+    }
+
     static Building completed(Colony colony, Building building, Optional<String> inline) {
         if (inline.isPresent()) {
             var settings = building.settings().copy();

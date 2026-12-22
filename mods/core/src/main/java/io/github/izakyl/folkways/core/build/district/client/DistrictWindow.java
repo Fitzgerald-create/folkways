@@ -228,11 +228,28 @@ final class DistrictWindow {
             page.addChildren(Rows.text(Component.translatable(SUBAREA_MENU + "under_construction")
                 .withStyle(ChatFormatting.GOLD)));
         }
+        if (menu.stale()) {
+            page.addChildren(Rows.text(Component.translatable(SUBAREA_MENU + "stale")
+                .withStyle(ChatFormatting.GOLD)));
+            Button rebuild = new Button().setText(Component.translatable(SUBAREA_MENU + "rebuild"));
+            rebuild.addClass("folkways_candidate");
+            rebuild.layout(layout -> layout.widthPercent(100));
+            if (menu.underConstruction() || menu.state().isEmpty()) {
+                rebuild.setActive(false);
+            } else {
+                rebuild.setOnClick(event -> {
+                    closeAllPopups();
+                    setState(district, menu.subarea(), menu.state().get(), true);
+                });
+            }
+            page.addChildren(rebuild);
+        }
         for (DistrictStates.Candidate candidate : menu.states()) {
             page.addChildren(candidateRow(district, menu, candidate));
         }
         dialog.setClickOutsideClose(false);
-        popup = Picker.show(dialog, desk, 320, Math.min(260, 120 + menu.states().size() * 42));
+        int extra = menu.stale() ? 46 : 0;
+        popup = Picker.show(dialog, desk, 320, Math.min(320, 120 + menu.states().size() * 42 + extra));
     }
 
     private UIElement candidateRow(UUID district, DistrictStates.Menu menu, DistrictStates.Candidate candidate) {
@@ -274,6 +291,9 @@ final class DistrictWindow {
             block.addChildren(Rows.note(Component.translatable(SUBAREA_MENU + "area_auto_split",
                 candidate.maxCells())));
         }
+        if (menu.replacesStructure() && !candidate.current()) {
+            block.addChildren(Rows.note(Component.translatable(SUBAREA_MENU + "demolish_first")));
+        }
         if (candidate.disabled() && !candidate.reason().isEmpty()) {
             block.addChildren(Rows.note(DistrictTool.reason(candidate.reason())));
         }
@@ -292,6 +312,10 @@ final class DistrictWindow {
     }
 
     private void setState(UUID district, String subarea, String state) {
+        setState(district, subarea, state, false);
+    }
+
+    private void setState(UUID district, String subarea, String state, boolean rebuild) {
         if (desk == null) {
             return;
         }
@@ -299,6 +323,9 @@ final class DistrictWindow {
         args.addProperty("id", district.toString());
         args.addProperty("subarea", subarea);
         args.addProperty("state", state);
+        if (rebuild) {
+            args.addProperty("rebuild", true);
+        }
         ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, state, reply));
     }
 

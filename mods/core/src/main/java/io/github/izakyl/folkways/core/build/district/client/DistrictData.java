@@ -132,7 +132,8 @@ final class DistrictData {
      */
     record Subarea(String id, boolean explicit, ResourceLocation role, Optional<ResourceLocation> kind,
             String kindLabel, int area, Set<Long> cells, Set<SurfaceCell> surfaces,
-            Optional<String> currentStyle, Optional<String> currentStyleLabel, boolean missingStructure) {
+            Optional<String> currentStyle, Optional<String> currentStyleLabel, boolean missingStructure,
+            boolean underConstruction) {
     }
 
     /** The least lot a kind that plans lots asks of its ground, and the street width it lays. */
@@ -326,9 +327,13 @@ final class DistrictData {
             boolean missingStructure = entry.has("missing_structure")
                 && entry.get("missing_structure").isJsonPrimitive()
                 && entry.get("missing_structure").getAsBoolean();
+            boolean underConstruction = entry.has("under_construction")
+                && entry.get("under_construction").isJsonPrimitive()
+                && entry.get("under_construction").getAsBoolean();
             subareas.add(new Subarea(subareaId, explicit, role, subareaKind, kindLabel,
                 integer(entry, "area", cells.size()), cells, Set.copyOf(covers),
-                text(entry, "current_style"), text(entry, "current_style_label"), missingStructure));
+                text(entry, "current_style"), text(entry, "current_style_label"), missingStructure,
+                underConstruction));
         }
         Optional<LotRule> lotRule = Optional.empty();
         if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {

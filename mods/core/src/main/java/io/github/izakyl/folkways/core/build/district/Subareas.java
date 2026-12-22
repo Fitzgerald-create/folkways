@@ -664,6 +664,29 @@ public final class Subareas {
         return commit(level, colony, district, store, list);
     }
 
+    /** The explicit records stored now, for restoring them whole when a state change is taken back. */
+    static List<Parcel> stored(ServerLevel level, Colony colony, District district) {
+        try {
+            return List.copyOf(store(level, colony, district).current());
+        } catch (ParcelRefused refused) {
+            return List.of();
+        }
+    }
+
+    /** Writes a previously stored list of explicit records back, as when a state change is rolled back. */
+    static Outcome restore(ServerLevel level, Colony colony, District district, List<Parcel> previous) {
+        if (level == null || colony == null || district == null || previous == null) {
+            return Outcome.refused("invalid_arguments");
+        }
+        Store store;
+        try {
+            store = store(level, colony, district);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        return commit(level, colony, district, store, previous);
+    }
+
     private static Set<SubareaCell> cellsOf(Store store, Set<Cell> piece) {
         Set<SubareaCell> cells = new LinkedHashSet<>();
         piece.forEach(column -> cells.addAll(store.columns().getOrDefault(column, Set.of())));

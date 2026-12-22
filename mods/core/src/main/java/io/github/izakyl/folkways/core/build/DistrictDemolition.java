@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.build;
 
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
+import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.world.api.ChangeCauses;
@@ -47,6 +48,10 @@ public final class DistrictDemolition {
         List<Removal> removals = new ArrayList<>();
         for (Building building : Buildings.all(colony)) {
             if (!building.anchor().in(level) || building.cells().isEmpty()) {
+                continue;
+            }
+            // A subarea's own structure is replaced only by its subarea's state change, never by a way passing over.
+            if (SubareaBuilds.isSubareaBuilding(building.source())) {
                 continue;
             }
             String role = building.settings().getString("district:role");
@@ -139,7 +144,7 @@ public final class DistrictDemolition {
         return result;
     }
 
-    private static Map<BlockPos, BlockState> placed(ServerLevel level, Building building) {
+    public static Map<BlockPos, BlockState> placed(ServerLevel level, Building building) {
         Map<BlockPos, BlockState> result = new HashMap<>();
         for (var tag : building.settings().getList("district:placed", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) tag;

@@ -393,16 +393,19 @@ public final class DistrictFacilities {
                 return List.of();
             }
             List<Parcel> parts = listing.subareas();
+            SubareaBuilds.Activity activity = SubareaBuilds.activity(district.id(),
+                SubareaBuilds.openOrders(colony, level));
             List<Line> lines = new ArrayList<>(parts.size());
             for (int index = 0; index < parts.size(); index++) {
                 Parcel part = parts.get(index);
                 lines.add(Line.text(subdistrictEntry(part, index + 1,
-                    SubareaStyles.read(level, district, part))));
+                    SubareaStyles.read(level, district, part), activity.underConstruction(level, part))));
             }
             return List.copyOf(lines);
         }
 
-        private static Component subdistrictEntry(Parcel part, int number, SubareaStyles.Reading form) {
+        private static Component subdistrictEntry(Parcel part, int number, SubareaStyles.Reading form,
+                boolean underConstruction) {
             Component target = part.kind().flatMap(SubareaKindConfigs::of)
                 .map(SubareaKindConfig::label)
                 .<Component>map(Component::translatable)
@@ -417,6 +420,10 @@ public final class DistrictFacilities {
             if (form.missingStructure()) {
                 entry = entry.copy().append(Component.literal(" · "))
                     .append(Component.translatable("folkways.district.subdistrict.missing_structure"));
+            }
+            if (underConstruction) {
+                entry = entry.copy().append(Component.literal(" · "))
+                    .append(Component.translatable("folkways.district.subdistrict.under_construction"));
             }
             return entry;
         }
