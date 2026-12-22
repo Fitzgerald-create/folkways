@@ -36,6 +36,7 @@ public final class SubareaKindConfigsTest {
           "role": "folkways_core:crop_plot",
           "settings": {"speed": 2.5, "enabled": true, "mode": "fast"},
           "area_rule": {"min_cells": 4, "max_cells": 95, "auto_split": true},
+          "rectangle_only": true,
           "build": {
             "structure": "folkways_test:frame",
             "parameters": {"height": "5"}
@@ -134,6 +135,7 @@ public final class SubareaKindConfigsTest {
         assertEquals(new Value.Real(2.5D), config.settings().get("speed"));
         assertEquals(new Value.Text("fast"), config.settings().get("mode"));
         assertEquals(new SubareaKindConfig.AreaRule(4, 95, true), config.areaRule());
+        assertTrue("rectangle_only is read from the data pack", config.rectangleOnly());
         SubareaKindConfig.Build build = config.build().orElseThrow();
         assertEquals(id("folkways_test", "frame"), build.structure());
         assertEquals(Map.of("height", "5"), build.parameters());
@@ -157,6 +159,7 @@ public final class SubareaKindConfigsTest {
         assertTrue(config.role().isEmpty());
         assertTrue(config.settings().isEmpty());
         assertEquals(SubareaKindConfig.AreaRule.ANY, config.areaRule());
+        assertFalse("a state without rectangle_only takes any shape", config.rectangleOnly());
         assertTrue(config.build().isEmpty());
         assertEquals(SubareaKindConfig.CurrentStyle.NONE, config.currentStyle());
     }

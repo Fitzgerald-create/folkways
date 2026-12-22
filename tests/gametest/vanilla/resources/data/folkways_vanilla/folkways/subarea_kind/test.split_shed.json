@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "parent_facility": "folkways_vanilla:test_split_farm",
+  "parent_category": "folkways_core:production",
+  "label": "folkways.subarea.state.farm.shed",
+  "icon": "minecraft:glass",
+  "rectangle_only": true,
+  "area_rule": {
+    "min_cells": 0,
+    "max_cells": 1,
+    "auto_split": true
+  },
+  "build": {
+    "structure": "folkways_vanilla:shed_frame",
+    "parameters": {
+      "post_height": "1",
+      "post_spacing": "1",
+      "roof_height": "1"
+    }
+  }
+}

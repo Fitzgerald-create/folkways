@@ -106,6 +106,18 @@ public final class Subareas {
         return listing;
     }
 
+    /** The number of ground columns in the district, the unit its area is limited in. */
+    public static int groundColumns(ServerLevel level, Colony colony, District district) {
+        if (level == null || colony == null || district == null) {
+            return 0;
+        }
+        try {
+            return store(level, colony, district).ground().size();
+        } catch (ParcelRefused refused) {
+            return 0;
+        }
+    }
+
     /** The ground columns a subarea covers, the unit its area is counted in. */
     public static int area(Parcel parcel) {
         if (parcel == null) {
@@ -594,6 +606,60 @@ public final class Subareas {
         List<Parcel> list = new ArrayList<>(store.current().size());
         for (Parcel parcel : store.current()) {
             list.add(parcel.id().equals(next.id()) ? next : parcel);
+        }
+        return commit(level, colony, district, store, list);
+    }
+
+    /**
+     * Replaces one explicit subarea with several records covering exactly the same cells, or refuses and changes
+     * nothing. The whole replacement is checked by the same writer as every other subarea change, so the unified
+     * limit, bounds and overlap rules hold for the set as a whole.
+     */
+    public static Outcome replace(ServerLevel level, Colony colony, District district, String originalId,
+            List<Parcel> replacements) {
+        if (level == null || colony == null || district == null || originalId == null || originalId.isBlank()
+                || replacements == null || replacements.isEmpty()) {
+            return Outcome.refused("invalid_arguments");
+        }
+        Store store;
+        try {
+            store = store(level, colony, district);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        Optional<Parcel> held = store.current().stream().filter(parcel -> parcel.id().equals(originalId))
+            .findFirst();
+        if (held.isEmpty()) {
+            return Outcome.refused("unknown_subarea");
+        }
+        Set<SubareaCell> originalCells = held.get().subareaCells();
+        Set<SubareaCell> covered = new HashSet<>();
+        Set<String> replacementIds = new HashSet<>();
+        for (Parcel parcel : replacements) {
+            if (parcel == null || !replacementIds.add(parcel.id())) {
+                return Outcome.refused("invalid_arguments");
+            }
+            for (SubareaCell cell : parcel.subareaCells()) {
+                if (!covered.add(cell)) {
+                    return Outcome.refused("invalid_arguments");
+                }
+            }
+        }
+        if (!covered.equals(originalCells)) {
+            return Outcome.refused("invalid_arguments");
+        }
+        for (Parcel parcel : store.current()) {
+            if (!parcel.id().equals(originalId) && replacementIds.contains(parcel.id())) {
+                return Outcome.refused("refused");
+            }
+        }
+        List<Parcel> list = new ArrayList<>(store.current().size() + replacements.size() - 1);
+        for (Parcel parcel : store.current()) {
+            if (parcel.id().equals(originalId)) {
+                list.addAll(replacements);
+            } else {
+                list.add(parcel);
+            }
         }
         return commit(level, colony, district, store, list);
     }

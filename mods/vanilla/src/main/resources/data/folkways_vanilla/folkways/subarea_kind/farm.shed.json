@@ -4,6 +4,7 @@
   "parent_category": "folkways_core:production",
   "label": "folkways.subarea.state.farm.shed",
   "icon": "minecraft:glass",
+  "rectangle_only": true,
   "area_rule": {
     "min_cells": 0,
     "max_cells": 0,

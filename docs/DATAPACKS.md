@@ -86,6 +86,14 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
   and mark their entrance with the label `entry`.
 - A base kind may declare `generators = {"home": "house_generator", ...}` to draw new level-ground lots of those roles with a house generator instead of the role's fixed pattern; fixed roles and older or mounted lots keep their patterns.
 
+**`subarea_kind`** (`.json`)
+- Subarea states live at `data/<ns>/folkways/subarea_kind/<name>.json` (id `<ns>:<name>`), load on world start and `/reload`, and are reported in `SubareaKindConfigs.diagnostics()` when skipped. A file must name a `parent_facility`, a `parent_category`, or both: a facility's own states replace the category's candidates, and a category's states apply only when the facility declares none. `schema_version` (optional, default 1) must be 1, `label` is required, and unknown top-level keys reject the file.
+- Optional fields: `icon`, `role` (parcel role applied with the state), `settings` (plain values merged into the subarea's settings), `area_rule`, `rectangle_only` (default false), `build`, and `current_style` (`profile` and up to eight `metrics`).
+- `area_rule` counts ground columns: `min_cells` (default 0), `max_cells` (default 0, meaning no upper bound) and `auto_split` (default false). With `auto_split` true, ground over `max_cells` is split into four-neighbour connected pieces, each within `min_cells`–`max_cells`; the first piece keeps the original subarea id, the rest become new `subarea-N` ids, every piece takes the same state, and the change is refused whole when no such split exists or the unified limit of 64 subareas per owner would be passed. The district itself may hold at most `districts.maxDistrictCells` ground columns (default 4096); a state on a larger district is refused with `zone_too_large` and nothing is written or truncated.
+- `rectangle_only` true accepts only a subarea whose ground columns fill their bounding rectangle completely; a hole, missing corner or L-shape is refused with `not_rectangle`.
+- `build` names a `structure` and optional string `parameters`, handed to the planner registered for that structure in code. `folkways_vanilla:shed_frame` is the only shipped planner: oak log posts stand on the perimeter every `post_spacing` cells (corners and far edges always included) and rise `post_height` blocks from the ground's column top, and a roof sits at ground + 1 + `roof_height` with an oak plank border and glass inside. All parameters default to 5 and must be positive integers with `post_height <= roof_height`. All columns must share one ground height, and every planned cell must be loaded air; otherwise the state is refused whole and nothing is written, filed or changed in the world. Orders are filed only after the state is written, named `subarea:<district>:<subarea>` (or a UUID-based fallback when longer than 64 characters). A state naming a structure with no registered planner writes the state without filing an order.
+- The shipped states are `farm.field`, `farm.garden` (at most 95 columns, auto-split), `farm.shed` (`rectangle_only`, `shed_frame`) and `farm.storage`.
+
 **`piece`** (`.nbt`)
 - Vanilla structure files, compressed or plain, up to 8 MiB each.
 - Patterns use them as `template("ns:name", ...)`.
@@ -960,7 +968,8 @@ the integration they belong to is installed and enabled
 the game settings page, and a data pack that names one of the fields it decides keeps its own value.
 
 Construction limits (`[blueprints]`), the builder's `perks.buildingHaste`, the paving speed
-`navigation.fastWalkMultiplier` and the district surface settings under `[districts]` are in
+`navigation.fastWalkMultiplier` and the district settings under `[districts]` (including `maxDistrictCells`, default
+4096 ground columns, the largest district whose subareas may be given a state) are in
 `folkways_core-server.toml`. `buildings.scripts` chooses which completed-building scripts run (`ALL`, `SERVER` or
 `OFF`), and `[scripts]` caps the memory each Starlark run may allocate. `buildings.tierLevels` maps space grade
 tiers 0–4 to the external 0–2 facility level (default 0/0/1/1/2), and `buildings.levelOutputBonuses` sets the

@@ -60,6 +60,14 @@
 - 建筑样式可静态声明 `footprint(width=(a,b), depth=(c,d), front="street")`，并以标签 `entry` 标记入口。
 - 基础种类可用 `generators = {"home": "house_generator", ...}` 声明这些角色的新建平地地块改由住宅生成器绘制，而不是该角色的固定样式；固定角色及旧地块、挂载地块仍保持原样式。
 
+**`subarea_kind`（`.json`）**
+- 子区状态放在 `data/<ns>/folkways/subarea_kind/<name>.json`（ID 为 `<ns>:<name>`），随世界加载和 `/reload` 重载；校验失败被跳过的文件会记录日志并保留在 `SubareaKindConfigs.diagnostics()` 中。文件必须给出 `parent_facility`、`parent_category` 或两者：设施自己声明的状态会取代大类候选，只有设施没有自己的状态时才使用大类候选。`schema_version`（可选，默认 1）必须为 1，`label` 必填，未知顶层键会拒绝整个文件。
+- 可选字段：`icon`、`role`（随状态写入的子区角色）、`settings`（合并进子区设置的普通值）、`area_rule`、`rectangle_only`（默认 false）、`build` 与 `current_style`（`profile` 及至多 8 个 `metrics`）。
+- `area_rule` 按地面列数计：`min_cells`（默认 0）、`max_cells`（默认 0，表示不设上限）与 `auto_split`（默认 false）。`auto_split` 为 true 时，超过 `max_cells` 的地面会按四邻居拆成若干连通块，每块都须落在 `min_cells`–`max_cells` 之间；首块保留原子区 ID，其余生成新的 `subarea-N` ID，所有块继承同一状态；无法这样拆分或含隐式默认子区会超过统一上限 64 时整次原子拒绝。总区自身至多容纳 `districts.maxDistrictCells` 个地面列（默认 4096），更大的总区设置状态会被 `zone_too_large` 拒绝，不写入也不截断。
+- `rectangle_only` 为 true 时只接受地面列恰好填满其包围矩形的子区；空洞、缺角或 L 形都会以 `not_rectangle` 拒绝。
+- `build` 声明 `structure` 与可选字符串 `parameters`，交给代码中为该结构注册的规划器。随包唯一规划器是 `folkways_vanilla:shed_frame`：沿子区边框每隔 `post_spacing` 格（角点与最远边必设）在地面柱顶以上立 `post_height` 根橡木原木支柱，棚顶层位于地面 + 1 + `roof_height`，边框用橡木木板、内部用玻璃。三个参数默认均为 5，必须是正整数且 `post_height <= roof_height`。所有列地面高度必须一致，所有规划格必须已加载且为空气；否则整次状态写入被拒绝，不写入状态、不下单、不改动世界。订单只在该状态写入后才下达，订单名为 `subarea:<district>:<subarea>`（超过 64 字符时改用基于 UUID 的回退名）。声明了结构但还没有注册规划器的状态只写状态、不下单。
+- 随包状态为 `farm.field`、`farm.garden`（至多 95 列，自动拆分）、`farm.shed`（`rectangle_only`、`shed_frame`）与 `farm.storage`。
+
 **`piece`（`.nbt`）**
 - 原版结构文件，压缩或未压缩均可，每个上限 8 MiB。
 - 样式通过 `template("ns:name", ...)` 使用构件。
@@ -573,7 +581,7 @@ Folkways 还会读取 `c:foods`、`c:tools` 和 `c:tools/melee_weapon`。
 
 `[living] lifePreset` 选择生活预设档位（`QUIET`、`LIFE` 或 `BUSTLING`，默认 `LIFE`）；同一开关也在游戏设置页，且数据包写出它所决定的字段时以数据包的值为准。
 
-施工限制（`[blueprints]`）、建造工的 `perks.buildingHaste`、铺装路面速度 `navigation.fastWalkMultiplier` 以及 `[districts]` 下的区划表面设置位于
+施工限制（`[blueprints]`）、建造工的 `perks.buildingHaste`、铺装路面速度 `navigation.fastWalkMultiplier` 以及 `[districts]` 下的区划设置（含 `maxDistrictCells`，默认 4096 个地面列，即允许给子区设置状态的最大总区面积）位于
 `folkways_core-server.toml`。`buildings.scripts` 选择执行哪些建筑建成后脚本（`ALL`、`SERVER` 或 `OFF`），`[scripts]` 限制每次 Starlark 运行可分配的内存。`buildings.tierLevels` 把空间 0–4 评分档映射为对外 0–2 设施等级（默认 0/0/1/1/2），`buildings.levelOutputBonuses` 设置各等级的主产出数量加成（默认 0 / +10% / +20%，与词条共同受主产出 +40% 上限约束）。`[quality]` 设置各设施等级的精品概率基线（`levelBaselines`，默认 0.5% / 2% / 5%）、设施侧概率词条增量上限（`facilityBonusCap`，默认 +10 个百分点）以及所有来源合计上限（`totalCap`，默认 25%）。
 
 ### `folkways_vanilla-server.toml`

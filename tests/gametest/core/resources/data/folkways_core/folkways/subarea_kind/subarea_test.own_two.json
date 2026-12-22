@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
   "parent_facility": "folkways_core:subarea_test_facility",
-  "label": "folkways.subarea.test.own_two"
+  "label": "folkways.subarea.test.own_two",
+  "rectangle_only": true
 }

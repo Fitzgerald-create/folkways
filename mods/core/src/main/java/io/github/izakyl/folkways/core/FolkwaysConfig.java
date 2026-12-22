@@ -56,6 +56,7 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.IntValue SURFACE_SMOOTHING_RADIUS;
     private static final ModConfigSpec.DoubleValue SURFACE_CURVATURE_DEGREES;
     private static final ModConfigSpec.IntValue SUBDISTRICT_MIN_CELLS;
+    private static final ModConfigSpec.IntValue MAX_DISTRICT_CELLS;
 
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> PREMIUM_LEVEL_BASELINES;
     private static final ModConfigSpec.DoubleValue PREMIUM_FACILITY_BONUS_CAP;
@@ -190,6 +191,10 @@ public final class FolkwaysConfig {
                 "Smaller pieces fold into the neighbouring subdistrict they share the longest edge with, or are",
                 "dropped when they touch none. Explicit subareas are never folded or dropped.")
             .defineInRange("subdistrictMinCells", 4, 1, 4096);
+        MAX_DISTRICT_CELLS = BUILDER
+            .comment("Largest district, in ground columns, whose subareas may be given a state.",
+                "A district larger than this is refused with a clear message and nothing is written or truncated.")
+            .defineInRange("maxDistrictCells", 4096, 1, 262144);
         BUILDER.pop();
 
         BUILDER.push("buildings");
@@ -360,6 +365,10 @@ public final class FolkwaysConfig {
 
     public static int subdistrictMinCells() {
         return read(SUBDISTRICT_MIN_CELLS);
+    }
+
+    public static int maxDistrictCells() {
+        return read(MAX_DISTRICT_CELLS);
     }
 
     /** The configured premium chance baselines and caps; falls back to the defaults if the list is empty. */

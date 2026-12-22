@@ -27,7 +27,7 @@ public final class SubareaKindConfigs {
     public static final int SCHEMA_VERSION = 1;
 
     private static final Set<String> ROOT_KEYS = Set.of("schema_version", "parent_facility", "parent_category",
-        "label", "icon", "role", "settings", "area_rule", "build", "current_style");
+        "label", "icon", "role", "settings", "area_rule", "rectangle_only", "build", "current_style");
     private static final Set<String> AREA_KEYS = Set.of("min_cells", "max_cells", "auto_split");
     private static final Set<String> BUILD_KEYS = Set.of("structure", "parameters");
     private static final Set<String> STYLE_KEYS = Set.of("profile", "metrics");
@@ -130,9 +130,11 @@ public final class SubareaKindConfigs {
         if (json.has("schema_version") && json.get("schema_version").getAsInt() != SCHEMA_VERSION) {
             throw new IllegalArgumentException(id + " declares a schema version this build does not read");
         }
+        boolean rectangleOnly = json.has("rectangle_only") && json.get("rectangle_only").isJsonPrimitive()
+            && json.get("rectangle_only").getAsBoolean();
         return new SubareaKindConfig(id, optional(json, "parent_facility"), optional(json, "parent_category"),
             text(json, "label"), optional(json, "icon"), optional(json, "role"), settings(json),
-            areaRule(id, json), build(id, json), currentStyle(id, json));
+            areaRule(id, json), rectangleOnly, build(id, json), currentStyle(id, json));
     }
 
     private static Optional<ResourceLocation> optional(JsonObject json, String key) {

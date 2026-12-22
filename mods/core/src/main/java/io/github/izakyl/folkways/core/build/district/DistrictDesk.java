@@ -365,6 +365,7 @@ final class DistrictDesk {
             entry.addProperty("min_cells", state.areaRule().minCells());
             entry.addProperty("max_cells", state.areaRule().maxCells());
             entry.addProperty("auto_split", state.areaRule().autoSplit());
+            entry.addProperty("rectangle_only", state.rectangleOnly());
             entry.addProperty("current", subarea.kind().filter(state.id()::equals).isPresent());
             String reason = building ? "under_construction"
                 : SubareaStates.refused(level, colony, district, subarea, state).orElse("");
@@ -401,9 +402,12 @@ final class DistrictDesk {
             reply.addProperty("reason", outcome.reason().isEmpty() ? "refused" : outcome.reason());
         }
         reply.addProperty("filed", outcome.filed());
+        reply.addProperty("split", outcome.split());
         Optional<SubareaKindConfig.Build> asks = SubareaKindConfigs.of(state)
             .flatMap(SubareaKindConfig::build);
         reply.addProperty("wants", asks.isPresent());
+        reply.addProperty("files", asks
+            .filter(build -> SubareaBuilds.planner(build.structure()).isPresent()).isPresent());
         asks.ifPresent(build -> reply.addProperty("structure", build.structure().toString()));
         addNearby(reply, player, colony);
         return reply;

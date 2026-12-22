@@ -15,8 +15,8 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record SubareaKindConfig(ResourceLocation id, Optional<ResourceLocation> parentFacility,
         Optional<ResourceLocation> parentCategory, String label, Optional<ResourceLocation> icon,
-        Optional<ResourceLocation> role, Map<String, Value> settings, AreaRule areaRule, Optional<Build> build,
-        CurrentStyle currentStyle) {
+        Optional<ResourceLocation> role, Map<String, Value> settings, AreaRule areaRule, boolean rectangleOnly,
+        Optional<Build> build, CurrentStyle currentStyle) {
 
     public SubareaKindConfig {
         Objects.requireNonNull(id, "id");

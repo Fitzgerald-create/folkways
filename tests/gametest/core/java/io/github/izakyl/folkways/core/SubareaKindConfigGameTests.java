@@ -67,6 +67,10 @@ public final class SubareaKindConfigGameTests {
             "the testing subarea states load cleanly: " + SubareaKindConfigs.diagnostics());
         helper.assertValueEqual(ids(SubareaKindConfigs.candidates(FACILITY, CATEGORY)),
             List.of(OWN_ONE, OWN_TWO), "a facility offers only the states its own files declare, in id order");
+        helper.assertTrue(SubareaKindConfigs.of(OWN_TWO).orElseThrow().rectangleOnly(),
+            "the data pack carries the rectangle-only shape rule");
+        helper.assertTrue(!SubareaKindConfigs.of(OWN_ONE).orElseThrow().rectangleOnly(),
+            "a state without the key takes any shape");
         helper.assertTrue(!SubareaKindConfigs.candidates(FACILITY, CATEGORY).stream()
             .anyMatch(state -> state.id().equals(CATEGORY_FALLBACK)),
             "the category fallback is not merged into the facility's own states");

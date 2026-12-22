@@ -257,16 +257,30 @@ public final class SubareaBrushGameTests {
             .orElseThrow()), 96, "the brushed subarea holds ninety-six columns");
 
         SubareaStates.Outcome garden = SubareaStates.apply(fixture.level, fixture.colony, bigDistrict, bigId, GARDEN);
-        helper.assertFalse(garden.applied(), "garden over ninety-five columns is refused");
-        helper.assertValueEqual(garden.reason(), "area_needs_split",
-            "splitting belongs to W88, so the refusal names the needed split");
+        helper.assertTrue(garden.applied(), "garden over ninety-five columns splits automatically: " + garden.reason());
+        helper.assertValueEqual(garden.split(), 2, "ninety-six columns split into two garden subareas");
+        helper.assertFalse(garden.filed(), "a garden files no build order");
+        List<Parcel> split = stored(fixture, bigDistrict);
+        helper.assertValueEqual(split.size(), 2, "both garden pieces are stored as explicit subareas");
+        for (Parcel piece : split) {
+            helper.assertValueEqual(piece.kind(), Optional.of(GARDEN), "every piece takes the garden state");
+            helper.assertTrue(Subareas.area(piece) <= 95, "no piece passes the garden bound");
+        }
+        helper.assertValueEqual(split.stream().mapToInt(Subareas::area).sum(), 96,
+            "the split keeps every column exactly once");
         helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, bigDistrict, bigId).orElseThrow()
-            .kind().isEmpty(), "the refused garden state writes nothing");
+            .kind().filter(GARDEN::equals).isPresent(), "the first piece keeps the original id");
 
-        SubareaStates.Outcome shed = SubareaStates.apply(fixture.level, fixture.colony, bigDistrict, bigId, SHED);
+        District shedDistrict = synthetic(fixture, UUID.randomUUID(), bigGround);
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, shedDistrict, bigCells, false, null)
+            .applied(), "the ninety-six column shed subarea is brushed");
+        String shedId = stored(fixture, shedDistrict).getFirst().id();
+        SubareaStates.Outcome shed = SubareaStates.apply(fixture.level, fixture.colony, shedDistrict, shedId, SHED);
         helper.assertTrue(shed.applied(), "shed has no upper bound and accepts ninety-six columns: " + shed.reason());
-        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, bigDistrict, bigId).orElseThrow()
+        helper.assertValueEqual(shed.split(), 1, "a shed is never split by area");
+        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, shedDistrict, shedId).orElseThrow()
             .kind(), Optional.of(SHED), "shed is written on the large subarea");
+        helper.assertTrue(shed.filed(), "the shed structure files its build order");
 
         Map<Cell, Integer> smallGround = flat(fixture, 0, 0, 4, 2);
         District smallDistrict = synthetic(fixture, UUID.randomUUID(), smallGround);

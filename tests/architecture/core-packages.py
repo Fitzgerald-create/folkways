@@ -33,6 +33,7 @@ BUILD_API = {
     "build.district.DistrictPlan",
     "build.district.Districts",
     "build.district.FieldFence",
+    "build.district.SubareaBuilds",
 }
 # Native adapter entry points used by Vanilla gameplay.
 NATIVE_ADAPTER_API = {

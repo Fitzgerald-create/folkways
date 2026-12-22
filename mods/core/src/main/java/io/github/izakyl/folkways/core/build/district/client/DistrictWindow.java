@@ -260,6 +260,10 @@ final class DistrictWindow {
                 candidate.maxCells())
             : Component.translatable(SUBAREA_MENU + "area_open", menu.area(), candidate.minCells());
         block.addChildren(Rows.note(area));
+        if (candidate.autoSplit() && candidate.maxCells() > 0 && menu.area() > candidate.maxCells()) {
+            block.addChildren(Rows.note(Component.translatable(SUBAREA_MENU + "area_auto_split",
+                candidate.maxCells())));
+        }
         if (candidate.disabled() && !candidate.reason().isEmpty()) {
             block.addChildren(Rows.note(DistrictTool.reason(candidate.reason())));
         }
@@ -292,11 +296,19 @@ final class DistrictWindow {
         if (DistrictTool.applied(reply)) {
             ClientDistricts.refresh();
             DistrictTool.TOOL.select(district);
+            int split = DistrictData.integer(reply, "split", 1);
+            if (split > 1) {
+                DistrictTool.TOOL.notice(Component.translatable(SUBAREA_MENU + "split_done", split));
+                return;
+            }
             // A state that asks for a structure files nothing while no planner builds it, and the player is told so.
             if (reply.has("wants") && reply.get("wants").getAsBoolean()
                     && !(reply.has("filed") && reply.get("filed").getAsBoolean())) {
-                DistrictTool.TOOL.notice(Component.translatable(SUBAREA_MENU + "filed_later",
-                    Component.literal(DistrictData.string(reply, "structure", state))));
+                boolean files = reply.has("files") && reply.get("files").getAsBoolean();
+                DistrictTool.TOOL.notice(files
+                    ? Component.translatable("folkways.district.reason.not_filed")
+                    : Component.translatable(SUBAREA_MENU + "filed_later",
+                        Component.literal(DistrictData.string(reply, "structure", state))));
             }
             return;
         }
