@@ -1,0 +1,383 @@
+package io.github.izakyl.folkways.vanilla;
+
+import io.github.izakyl.folkways.core.base.persist.Reader;
+import io.github.izakyl.folkways.core.build.Blueprint;
+import io.github.izakyl.folkways.core.build.BlueprintBlock;
+import io.github.izakyl.folkways.core.build.BlueprintVolume;
+import io.github.izakyl.folkways.core.build.BuildOrders;
+import io.github.izakyl.folkways.core.build.district.District;
+import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
+import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
+import io.github.izakyl.folkways.core.build.district.SubareaStates;
+import io.github.izakyl.folkways.core.build.district.Subareas;
+import io.github.izakyl.folkways.core.build.district.SurfaceCell;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
+import io.github.izakyl.folkways.core.parcel.api.SubareaOwner;
+import io.github.izakyl.folkways.core.parcel.api.SubareaSet;
+import io.github.izakyl.folkways.core.testing.Cleanup;
+import io.github.izakyl.folkways.core.world.api.WorldPos;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * W87: the subarea brush draws geometric subareas and nothing else, every refusal writes nothing, subarea states
+ * come from the data pack and the state of a subarea under construction cannot be changed.
+ */
+@EventBusSubscriber(modid = FolkwaysVanillaMod.ID, bus = EventBusSubscriber.Bus.MOD)
+@GameTestHolder(FolkwaysVanillaMod.ID)
+@PrefixGameTestTemplate(false)
+public final class SubareaBrushGameTests {
+
+    private static final ResourceLocation FARM = ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "farm");
+    private static final ResourceLocation SHED =
+        ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "farm.shed");
+    private static final ResourceLocation GARDEN =
+        ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "farm.garden");
+    private static final ResourceLocation FIELD =
+        ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "farm.field");
+    private static final ResourceLocation OLD_MARKS =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "subdistrict_marks");
+
+    @SubscribeEvent
+    public static void register(RegisterGameTestsEvent event) {
+        event.register(SubareaBrushGameTests.class);
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushRefusesStrokeOutsideDistrictAndWritesNothing(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 3));
+
+        Set<Cell> stroke = new HashSet<>();
+        stroke.add(column(fixture, 1, 1));
+        stroke.add(column(fixture, 9, 1));
+        Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, stroke, false, null);
+        helper.assertFalse(outcome.applied(), "a stroke reaching outside the district is refused");
+        helper.assertValueEqual(outcome.reason(), "outside_district", "the refusal names the missing ground");
+        helper.assertTrue(stored(fixture, district).isEmpty(), "the refused stroke creates no subarea");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, "subarea-1").isEmpty(),
+            "no subarea record was written");
+        helper.assertFalse(Subareas.of(fixture.level, fixture.colony, district).explicit(),
+            "the district still has no explicit subareas");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushRefusesStrokeOverlappingAnotherSubareaAndWritesNothing(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
+
+        Set<Cell> first = new HashSet<>();
+        first.add(column(fixture, 0, 0));
+        first.add(column(fixture, 1, 0));
+        Subareas.Outcome applied = Subareas.brush(fixture.level, fixture.colony, district, first, false, null);
+        helper.assertTrue(applied.applied(), "the first stroke paints one subarea: " + applied.reason());
+        List<Parcel> before = stored(fixture, district);
+        helper.assertValueEqual(before.size(), 1, "one explicit subarea was written");
+        String id = before.getFirst().id();
+
+        Set<Cell> crossing = new HashSet<>();
+        crossing.add(column(fixture, 1, 0));
+        crossing.add(column(fixture, 2, 0));
+        Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, crossing, false, null);
+        helper.assertFalse(outcome.applied(), "a stroke over another subarea is refused");
+        helper.assertValueEqual(outcome.reason(), "overlaps_subarea", "the refusal names the overlap");
+        helper.assertTrue(stored(fixture, district).equals(before),
+            "the refused stroke leaves the stored subarea unchanged");
+        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow()
+            .subareaCells().size(), 2, "the existing subarea keeps its two cells");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, "subarea-2").isEmpty(),
+            "no second subarea was written");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2400)
+    public static void brushRefusesStrokePastTheUnifiedLimitWithoutPartialWrites(GameTestHelper helper) {
+        var fixture = openFixture(helper, 16, 8);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 13, 5);
+        helper.assertValueEqual(ground.size(), 65, "the test ground holds sixty-five columns");
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+        List<Cell> order = ground.keySet().stream().sorted().toList();
+
+        for (int index = 0; index < 63; index++) {
+            Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district,
+                Set.of(order.get(index)), false, null);
+            helper.assertTrue(outcome.applied(), "explicit subarea " + index + " is accepted: " + outcome.reason());
+        }
+        List<Parcel> allowed = stored(fixture, district);
+        helper.assertValueEqual(allowed.size(), 63, "sixty-three explicit subareas fit with the implicit rest");
+        Subareas.Listing before = Subareas.of(fixture.level, fixture.colony, district);
+        helper.assertValueEqual(before.count(), 64, "sixty-three explicit groups plus the implicit rest");
+        helper.assertValueEqual(before.areas().stream().mapToInt(Integer::intValue).sum(), 65,
+            "every ground column is accounted for");
+
+        Subareas.Outcome refused = Subareas.brush(fixture.level, fixture.colony, district,
+            Set.of(order.get(63)), false, null);
+        helper.assertFalse(refused.applied(), "a sixty-fifth subarea is refused");
+        helper.assertValueEqual(refused.reason(), "too_many_subareas", "the refusal names the unified limit");
+        helper.assertTrue(stored(fixture, district).equals(allowed),
+            "the refused stroke leaves the stored subareas unchanged");
+        Subareas.forget(fixture.colony, district.id());
+        Subareas.Listing after = Subareas.of(fixture.level, fixture.colony, district);
+        helper.assertValueEqual(after.count(), 64, "the refused stroke loses no subarea");
+        helper.assertValueEqual(after.areas().stream().mapToInt(Integer::intValue).sum(), 65,
+            "the refused stroke loses no ground column");
+        Parcel rest = after.subareas().stream().filter(parcel -> parcel.id().equals(SubareaSet.DEFAULT_ID))
+            .findFirst().orElseThrow();
+        helper.assertValueEqual(Subareas.area(rest), 2, "the implicit rest keeps its two unassigned columns");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, "subarea-64").isEmpty(),
+            "no half-written sixty-fourth subarea exists");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushMakesOneSubareaPerConnectedPieceAndSetsNoState(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
+
+        Set<Cell> stroke = new HashSet<>();
+        stroke.add(column(fixture, 0, 0));
+        stroke.add(column(fixture, 2, 0));
+        Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, stroke, false, null);
+        helper.assertTrue(outcome.applied(), "the disconnected stroke is applied: " + outcome.reason());
+
+        List<Parcel> records = stored(fixture, district);
+        helper.assertValueEqual(records.size(), 2, "each connected piece becomes its own subarea");
+        helper.assertTrue(!records.get(0).id().equals(records.get(1).id()), "the two subareas have distinct ids");
+        Set<Cell> covered = new HashSet<>();
+        for (Parcel parcel : records) {
+            helper.assertTrue(parcel.kind().isEmpty(), "the brush never writes a state");
+            helper.assertValueEqual(Subareas.area(parcel), 1, "each piece keeps its own single column");
+            covered.addAll(columns(parcel));
+        }
+        helper.assertTrue(covered.equals(stroke), "the two subareas cover exactly the brushed columns");
+        helper.assertTrue(Subareas.of(fixture.level, fixture.colony, district).explicit(),
+            "the district is now divided by explicit records");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushExtendsExistingSubareaWithoutTouchingItsState(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
+
+        Set<Cell> first = new HashSet<>();
+        first.add(column(fixture, 0, 0));
+        first.add(column(fixture, 1, 0));
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, first, false, null).applied(),
+            "the first stroke is applied");
+        String id = stored(fixture, district).getFirst().id();
+
+        SubareaStates.Outcome applied = SubareaStates.apply(fixture.level, fixture.colony, district, id, SHED);
+        helper.assertTrue(applied.applied(), "the shed state is set on the subarea: " + applied.reason());
+        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow()
+            .kind(), Optional.of(SHED), "the state is written into the subarea");
+
+        Set<Cell> extension = Set.of(column(fixture, 2, 0));
+        Subareas.Outcome grown = Subareas.brush(fixture.level, fixture.colony, district, extension, false, id);
+        helper.assertTrue(grown.applied(), "the brush grows the existing subarea: " + grown.reason());
+        Parcel after = Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow();
+        helper.assertValueEqual(after.kind(), Optional.of(SHED), "growing a subarea leaves its state as it stands");
+        helper.assertValueEqual(Subareas.area(after), 3, "the subarea grew by the brushed column");
+        helper.assertTrue(columns(after).contains(column(fixture, 2, 0)), "the new column joined the subarea");
+        helper.assertValueEqual(stored(fixture, district).size(), 1, "no second subarea was created");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void farmCandidatesComeFromTheDataPack(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 2, 1));
+
+        List<String> ids = SubareaStates.candidates(district).stream()
+            .map(state -> state.id().toString()).toList();
+        List<String> expected = List.of("folkways_vanilla:farm.field", "folkways_vanilla:farm.garden",
+            "folkways_vanilla:farm.shed", "folkways_vanilla:farm.storage");
+        helper.assertTrue(ids.equals(expected), "farm states are exactly the four data files, in id order: " + ids);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void settingAStateWritesItIntoTheUnifiedSubarea(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
+
+        Set<Cell> stroke = new HashSet<>();
+        stroke.add(column(fixture, 0, 0));
+        stroke.add(column(fixture, 1, 0));
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, stroke, false, null).applied(),
+            "the subarea is brushed");
+        String id = stored(fixture, district).getFirst().id();
+
+        SubareaStates.Outcome outcome = SubareaStates.apply(fixture.level, fixture.colony, district, id, SHED);
+        helper.assertTrue(outcome.applied(), "the selected state is written: " + outcome.reason());
+        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow()
+            .kind(), Optional.of(SHED), "the explicit subarea carries the state");
+        Optional<Parcel> listed = Subareas.of(fixture.level, fixture.colony, district).subareas().stream()
+            .filter(parcel -> parcel.id().equals(id)).findFirst();
+        helper.assertTrue(listed.isPresent(), "the subarea is listed in the unified listing");
+        helper.assertValueEqual(listed.get().kind(), Optional.of(SHED),
+            "the unified parcel's kind equals the state's id");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void areaRulesRefuseOrAllowAccordingToTheConfiguredBounds(GameTestHelper helper) {
+        var fixture = openFixture(helper, 16, 12);
+        Map<Cell, Integer> bigGround = flat(fixture, 0, 0, 12, 8);
+        helper.assertValueEqual(bigGround.size(), 96, "the large test ground is ninety-six columns");
+        District bigDistrict = synthetic(fixture, UUID.randomUUID(), bigGround);
+        Set<Cell> bigCells = new HashSet<>(bigGround.keySet());
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, bigDistrict, bigCells, false, null).applied(),
+            "the ninety-six column subarea is brushed");
+        String bigId = stored(fixture, bigDistrict).getFirst().id();
+        helper.assertValueEqual(Subareas.area(Subareas.explicit(fixture.level, fixture.colony, bigDistrict, bigId)
+            .orElseThrow()), 96, "the brushed subarea holds ninety-six columns");
+
+        SubareaStates.Outcome garden = SubareaStates.apply(fixture.level, fixture.colony, bigDistrict, bigId, GARDEN);
+        helper.assertFalse(garden.applied(), "garden over ninety-five columns is refused");
+        helper.assertValueEqual(garden.reason(), "area_needs_split",
+            "splitting belongs to W88, so the refusal names the needed split");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, bigDistrict, bigId).orElseThrow()
+            .kind().isEmpty(), "the refused garden state writes nothing");
+
+        SubareaStates.Outcome shed = SubareaStates.apply(fixture.level, fixture.colony, bigDistrict, bigId, SHED);
+        helper.assertTrue(shed.applied(), "shed has no upper bound and accepts ninety-six columns: " + shed.reason());
+        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, bigDistrict, bigId).orElseThrow()
+            .kind(), Optional.of(SHED), "shed is written on the large subarea");
+
+        Map<Cell, Integer> smallGround = flat(fixture, 0, 0, 4, 2);
+        District smallDistrict = synthetic(fixture, UUID.randomUUID(), smallGround);
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, smallDistrict,
+            new HashSet<>(smallGround.keySet()), false, null).applied(), "the eight column subarea is brushed");
+        String smallId = stored(fixture, smallDistrict).getFirst().id();
+        SubareaStates.Outcome field = SubareaStates.apply(fixture.level, fixture.colony, smallDistrict, smallId,
+            FIELD);
+        helper.assertFalse(field.applied(), "field under ninety-six columns is refused");
+        helper.assertValueEqual(field.reason(), "area_too_small", "the refusal names the shortfall");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, smallDistrict, smallId).orElseThrow()
+            .kind().isEmpty(), "the refused field state writes nothing");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void openOrdersKeepASubareaFromChangingState(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 4, 2);
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district,
+            new HashSet<>(ground.keySet()), false, null).applied(), "the subarea is brushed");
+        String id = stored(fixture, district).getFirst().id();
+        Parcel parcel = Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow();
+        BlockPos anchor = parcel.subareaCells().iterator().next().block();
+
+        List<BlueprintBlock> blocks = List.of(new BlueprintBlock(BlockPos.ZERO, Blocks.AIR.defaultBlockState()));
+        BlueprintVolume volume = BlueprintVolume.around(blocks.stream().map(BlueprintBlock::offset).toList())
+            .orElseThrow();
+        String name = SubareaBuilds.orderName(district.id(), parcel.id());
+        helper.assertValueEqual(name, "subarea:" + district.id() + ":" + parcel.id(),
+            "a subarea's order name names the district and the subarea");
+        helper.assertTrue(name.length() <= 64,
+            "an order name fits what a drawing keeps of its name, so it is found again: " + name.length());
+        Blueprint blueprint = new Blueprint(UUID.randomUUID(), name, blocks, List.of(), List.of(), volume,
+            fixture.level.getGameTime(), true);
+        helper.assertTrue(BuildOrders.fileOnce(fixture.colony, fixture.level, blueprint,
+            WorldPos.of(fixture.level, anchor)), "the test order is filed under the subarea's order name");
+        helper.assertTrue(SubareaStates.underConstruction(fixture.level, fixture.colony, district, parcel),
+            "an open order keeps the subarea under construction");
+
+        List<Parcel> before = stored(fixture, district);
+        SubareaStates.Outcome refused = SubareaStates.apply(fixture.level, fixture.colony, district, id, SHED);
+        helper.assertFalse(refused.applied(), "a subarea under construction refuses a new state");
+        helper.assertValueEqual(refused.reason(), "under_construction", "the refusal names construction");
+        helper.assertTrue(stored(fixture, district).equals(before),
+            "the refusal leaves the subarea unchanged");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow()
+            .kind().isEmpty(), "no state is written while the orders are out");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushAndStateWriteNeverTouchTheOldMarksBag(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 4, 2);
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district,
+            Set.of(column(fixture, 0, 0), column(fixture, 1, 0)), false, null).applied(), "the subarea is brushed");
+        String id = stored(fixture, district).getFirst().id();
+        helper.assertTrue(SubareaStates.apply(fixture.level, fixture.colony, district, id, SHED).applied(),
+            "the state is written");
+        helper.assertTrue(Reader.of(fixture.colony.kept(OLD_MARKS)).keys().isEmpty(),
+            "neither the brush nor a state write creates the old subdistrict_marks kept bag");
+        helper.succeed();
+    }
+
+    // ------------------------------------------------------------------------------------------------ fixtures
+
+    private static DistrictGrowthGameTests.Fixture openFixture(GameTestHelper helper, int width, int depth) {
+        var fixture = new DistrictGrowthGameTests.Fixture(helper, width, depth);
+        Cleanup.on(helper, fixture::close);
+        Cleanup.on(helper, Subareas::forgetAll);
+        return fixture;
+    }
+
+    private static District synthetic(DistrictGrowthGameTests.Fixture fixture, UUID id, Map<Cell, Integer> ground) {
+        Set<SurfaceCell> cells = new HashSet<>();
+        ground.forEach((cell, y) -> cells.add(new SurfaceCell(new BlockPos(cell.x(), y, cell.z()), Direction.UP)));
+        return new District(id, FARM, fixture.level.dimension().location(), new CompoundTag(), 0L, cells,
+            null, 0, null, Map.of(), Map.of(), false, false);
+    }
+
+    private static Cell column(DistrictGrowthGameTests.Fixture fixture, int x, int z) {
+        return new Cell(fixture.origin.getX() + x, fixture.origin.getZ() + z);
+    }
+
+    private static Set<Cell> rect(DistrictGrowthGameTests.Fixture fixture, int x, int z, int width, int depth) {
+        Set<Cell> cells = new HashSet<>();
+        for (int a = x; a < x + width; a++) {
+            for (int b = z; b < z + depth; b++) {
+                cells.add(column(fixture, a, b));
+            }
+        }
+        return cells;
+    }
+
+    private static Map<Cell, Integer> flat(DistrictGrowthGameTests.Fixture fixture, int x, int z, int width,
+            int depth) {
+        Map<Cell, Integer> ground = new HashMap<>();
+        rect(fixture, x, z, width, depth).forEach(cell -> ground.put(cell, fixture.origin.getY() - 1));
+        return ground;
+    }
+
+    private static List<Parcel> stored(DistrictGrowthGameTests.Fixture fixture, District district) {
+        return ColonyFront.of(fixture.colony).subareas(fixture.level, SubareaOwner.district(district.id()));
+    }
+
+    private static Set<Cell> columns(Parcel parcel) {
+        Set<Cell> columns = new HashSet<>();
+        for (SubareaCell cell : parcel.subareaCells()) {
+            columns.add(new Cell(cell.block().getX(), cell.block().getZ()));
+        }
+        return columns;
+    }
+
+}

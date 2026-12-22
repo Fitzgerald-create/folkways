@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "parent_facility": "folkways_vanilla:farm",
+  "parent_category": "folkways_core:production",
+  "label": "folkways.subarea.state.farm.garden",
+  "icon": "minecraft:carrot",
+  "area_rule": {
+    "min_cells": 0,
+    "max_cells": 95,
+    "auto_split": true
+  },
+  "current_style": {
+    "profile": "folkways_vanilla:farm",
+    "metrics": ["canopy_ratio", "crop_cells"]
+  }
+}

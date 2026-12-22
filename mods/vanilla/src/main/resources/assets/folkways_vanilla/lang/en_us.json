@@ -2000,5 +2000,9 @@
   "folkways.facility_text.reply.3": "Is that so.",
   "folkways.facility_text.reply.4": "No wonder.",
   "folkways.facility_text.reply.5": "Sounds like things really have changed over there lately.",
-  "folkways.facility_text.reply.6": "I think so too."
+  "folkways.facility_text.reply.6": "I think so too.",
+  "folkways.subarea.state.farm.shed": "Shed",
+  "folkways.subarea.state.farm.garden": "Garden",
+  "folkways.subarea.state.farm.field": "Field",
+  "folkways.subarea.state.farm.storage": "Storage"
 }

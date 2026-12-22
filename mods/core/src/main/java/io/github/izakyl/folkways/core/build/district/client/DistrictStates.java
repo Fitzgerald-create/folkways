@@ -1,0 +1,84 @@
+package io.github.izakyl.folkways.core.build.district.client;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * What the server tells of the states an explicit subarea may be given, read from the reply of the
+ * {@code subarea_states} question. The candidates and their labels all come from the server; nothing is named here.
+ */
+final class DistrictStates {
+
+    private DistrictStates() {
+    }
+
+    /** One state a subarea may be given, as the server lists it. */
+    record Candidate(String id, String label, Optional<String> icon, Optional<String> role, boolean build,
+            Optional<String> structure, int minCells, int maxCells, boolean autoSplit, boolean current,
+            boolean disabled, String reason) {
+    }
+
+    /** The states of one explicit subarea: its area, whether it is under construction, its state and candidates. */
+    record Menu(boolean applied, String reason, String subarea, int area, boolean underConstruction,
+            Optional<String> state, List<Candidate> states) {
+
+        static Menu refused(String reason) {
+            return new Menu(false, reason, "", 0, false, Optional.empty(), List.of());
+        }
+    }
+
+    static Menu menu(JsonObject reply) {
+        if (!reply.has("applied") || !reply.get("applied").getAsBoolean()) {
+            return Menu.refused(string(reply, "reason", "refused"));
+        }
+        List<Candidate> states = new ArrayList<>();
+        JsonElement array = reply.get("states");
+        if (array != null && array.isJsonArray()) {
+            array.getAsJsonArray().forEach(element -> {
+                if (element.isJsonObject()) {
+                    states.add(candidate(element.getAsJsonObject()));
+                }
+            });
+        }
+        return new Menu(true, "", string(reply, "subarea", ""), integer(reply, "area", 0),
+            reply.has("under_construction") && reply.get("under_construction").getAsBoolean(),
+            text(reply, "state"), List.copyOf(states));
+    }
+
+    private static Candidate candidate(JsonObject entry) {
+        return new Candidate(
+            string(entry, "id", ""),
+            string(entry, "label", ""),
+            text(entry, "icon"),
+            text(entry, "role"),
+            entry.has("build") && entry.get("build").getAsBoolean(),
+            text(entry, "structure"),
+            integer(entry, "min_cells", 0),
+            integer(entry, "max_cells", 0),
+            entry.has("auto_split") && entry.get("auto_split").getAsBoolean(),
+            entry.has("current") && entry.get("current").getAsBoolean(),
+            entry.has("disabled") && entry.get("disabled").getAsBoolean(),
+            string(entry, "reason", ""));
+    }
+
+    private static Optional<String> text(JsonObject object, String key) {
+        return object.has(key) && object.get(key).isJsonPrimitive()
+            ? Optional.of(object.get(key).getAsString()) : Optional.empty();
+    }
+
+    private static String string(JsonObject object, String key, String fallback) {
+        return text(object, key).orElse(fallback);
+    }
+
+    private static int integer(JsonObject object, String key, int fallback) {
+        try {
+            return object.has(key) && object.get(key).isJsonPrimitive()
+                ? object.get(key).getAsInt() : fallback;
+        } catch (RuntimeException unreadable) {
+            return fallback;
+        }
+    }
+}

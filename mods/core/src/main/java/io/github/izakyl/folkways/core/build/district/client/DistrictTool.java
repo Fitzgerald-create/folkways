@@ -564,7 +564,13 @@ final class DistrictTool implements OverheadTools.Handler {
                     mark = null;
                     revision++;
                 } else {
-                    OverheadTools.deselect();
+                    Optional<ClientDistricts.SubareaHit> subarea = ClientDistricts.subareaAt(cell);
+                    if (subarea.isPresent()) {
+                        DistrictWindow.WINDOW.states(subarea.get().district().id().orElseThrow(),
+                            subarea.get().subarea().id());
+                    } else {
+                        OverheadTools.deselect();
+                    }
                 }
                 return true;
             }
@@ -1105,6 +1111,7 @@ final class DistrictTool implements OverheadTools.Handler {
         }
         if (marking) {
             cues.add(Cue.of(KEY + "hint.mark", Cue.Key.CLICK, Cue.Key.DRAG));
+            cues.add(Cue.of(KEY + "hint.state_menu", Cue.Key.CLICK));
             cues.add(Cue.of(KEY + "hint.erase", Cue.Key.SNEAK, Cue.Key.CLICK, Cue.Key.DRAG));
             cues.add(Cue.of(KEY + "hint.brush", Cue.Key.MODIFIER, Cue.Key.WHEEL));
             return cues;

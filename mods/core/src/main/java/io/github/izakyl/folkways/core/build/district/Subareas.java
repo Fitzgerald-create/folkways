@@ -382,6 +382,262 @@ public final class Subareas {
         return held;
     }
 
+    // ------------------------------------------------------------------------------------------ the brush
+
+    /** What a brush stroke or a state change did, and why it was refused. */
+    public record Outcome(boolean applied, String reason) {
+
+        public static Outcome done() {
+            return new Outcome(true, "");
+        }
+
+        public static Outcome refused(String reason) {
+            return new Outcome(false, reason);
+        }
+    }
+
+    /** Where a district's subareas are kept: its columns and ground, and the explicit records stored for it. */
+    private record Store(ColonyFront front, ColonyZone zone, SubareaOwner owner,
+            Map<Cell, Set<SubareaCell>> columns, Map<Cell, Integer> ground, Set<SubareaCell> bounds,
+            List<Parcel> current, ResourceLocation defaultRole, ParcelSettings defaultSettings) {
+    }
+
+    private static Store store(ServerLevel level, Colony colony, District district) {
+        ColonyFront front = ColonyFront.of(colony);
+        ColonyZone zone = zoneOf(colony, district);
+        Map<Cell, Set<SubareaCell>> columns;
+        Map<Cell, Integer> ground;
+        List<Parcel> current;
+        SubareaOwner owner;
+        ResourceLocation defaultRole;
+        ParcelSettings defaultSettings;
+        if (zone != null) {
+            columns = zoneColumns(zone);
+            ground = heights(columns);
+            ZoneParts parts = zone.parts();
+            owner = SubareaOwner.heldZone(zone.id());
+            current = List.copyOf(parts.explicitParcels());
+            defaultRole = parts.defaultRole();
+            defaultSettings = parts.defaultSettings();
+        } else {
+            columns = districtColumns(district);
+            ground = districtGround(district);
+            owner = SubareaOwner.district(district.id());
+            defaultRole = ParcelRoles.defaultRole(district.kind());
+            defaultSettings = ParcelSettings.empty();
+            current = clipParcels(front.subareas(level, owner), flatten(columns));
+        }
+        return new Store(front, zone, owner, columns, ground, flatten(columns), current, defaultRole,
+            defaultSettings);
+    }
+
+    /**
+     * Writes the explicit records of a district, or refuses and leaves what is stored as it was: the records are
+     * checked as a whole before anything is written, so a stroke that would break a rule changes nothing at all.
+     */
+    private static Outcome commit(ServerLevel level, Colony colony, District district, Store store,
+            List<Parcel> next) {
+        try {
+            if (store.zone() != null) {
+                ZoneParts parts = store.zone().parts();
+                ZoneParts rebuilt = ZoneParts.of(store.zone().id(), store.zone().delegation(),
+                    store.zone().cells(), parts.defaultSettings(), parts.defaultRole(), next);
+                store.front().setSubareas(level, store.owner(), rebuilt.explicitParcels());
+            } else {
+                SubareaSet set = SubareaSet.of(store.owner(), store.defaultRole(), store.defaultSettings(),
+                    store.bounds(), next);
+                store.front().setSubareas(level, store.owner(), set.explicitParcels());
+            }
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        forget(colony, district.id());
+        return Outcome.done();
+    }
+
+    private static String reasonOf(ParcelRefused refused) {
+        return switch (refused.reason()) {
+            case TOO_MANY -> "too_many_subareas";
+            case OUT_OF_BOUNDS -> "outside_district";
+            case OVERLAP -> "overlaps_subarea";
+            default -> "refused";
+        };
+    }
+
+    /**
+     * Draws geometric subareas on the ground of a district, and nothing else: a stroke never writes a state. Every
+     * cell asked for must lie on the district's ground and none may belong to another subarea, so a stroke that
+     * leaves the district, crosses another subarea or would take the owner past the unified limit is refused whole
+     * and paints nothing. Each connected piece of a stroke becomes a subarea of its own, with no state set; a stroke
+     * that begins on an existing subarea grows that subarea and leaves its state as it stands.
+     */
+    public static Outcome brush(ServerLevel level, Colony colony, District district, Set<Cell> cells, boolean erase,
+            String subareaId) {
+        if (level == null || colony == null || district == null || cells == null || cells.isEmpty()) {
+            return Outcome.refused("invalid_arguments");
+        }
+        Store store;
+        try {
+            store = store(level, colony, district);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        Set<Cell> inside = new LinkedHashSet<>();
+        for (Cell cell : cells) {
+            if (!store.ground().containsKey(cell)) {
+                return Outcome.refused("outside_district");
+            }
+            inside.add(cell);
+        }
+        Set<BlockPos> paintedBlocks = new HashSet<>();
+        for (Cell cell : inside) {
+            for (SubareaCell each : store.columns().getOrDefault(cell, Set.of())) {
+                paintedBlocks.add(each.block());
+            }
+        }
+        if (erase) {
+            boolean touched = store.current().stream().anyMatch(parcel -> parcel.subareaCells().stream()
+                .anyMatch(cell -> paintedBlocks.contains(cell.block())));
+            if (!touched) {
+                return Outcome.refused("nothing_to_erase");
+            }
+            List<Parcel> next = new ArrayList<>(store.current().size());
+            for (Parcel parcel : store.current()) {
+                Set<SubareaCell> kept = new LinkedHashSet<>();
+                for (SubareaCell cell : parcel.subareaCells()) {
+                    if (!paintedBlocks.contains(cell.block())) {
+                        kept.add(cell);
+                    }
+                }
+                if (kept.isEmpty()) {
+                    continue;
+                }
+                next.add(kept.size() == parcel.subareaCells().size() ? parcel
+                    : new Parcel(parcel.id(), parcel.role(), kept, parcel.settings(), parcel.name(),
+                        parcel.parentParcel(), parcel.kind(), Optional.of(store.owner())));
+            }
+            return commit(level, colony, district, store, next);
+        }
+        String wanted = subareaId == null || subareaId.isBlank() ? null : subareaId;
+        Parcel target = wanted == null ? null
+            : store.current().stream().filter(parcel -> parcel.id().equals(wanted)).findFirst().orElse(null);
+        for (Parcel parcel : store.current()) {
+            if (target != null && parcel.id().equals(target.id())) {
+                continue;
+            }
+            for (SubareaCell cell : parcel.subareaCells()) {
+                if (paintedBlocks.contains(cell.block())) {
+                    return Outcome.refused("overlaps_subarea");
+                }
+            }
+        }
+        List<Parcel> next = new ArrayList<>(store.current());
+        List<Set<Cell>> pieces = strokes(inside);
+        if (target == null) {
+            for (Set<Cell> piece : pieces) {
+                next.add(fresh(next, cellsOf(store, piece), store));
+            }
+            return commit(level, colony, district, store, next);
+        }
+        Set<Cell> targetColumns = new HashSet<>();
+        for (SubareaCell cell : target.subareaCells()) {
+            targetColumns.add(new Cell(cell.block().getX(), cell.block().getZ()));
+        }
+        Set<SubareaCell> grown = new LinkedHashSet<>(target.subareaCells());
+        for (Set<Cell> piece : pieces) {
+            boolean touches = piece.stream().anyMatch(column -> targetColumns.contains(column)
+                || Direction.Plane.HORIZONTAL.stream()
+                    .anyMatch(side -> targetColumns.contains(column.move(side))));
+            if (touches) {
+                grown.addAll(cellsOf(store, piece));
+            } else {
+                next.add(fresh(next, cellsOf(store, piece), store));
+            }
+        }
+        for (int index = 0; index < next.size(); index++) {
+            if (next.get(index).id().equals(target.id())) {
+                next.set(index, new Parcel(target.id(), target.role(), grown, target.settings(), target.name(),
+                    target.parentParcel(), target.kind(), Optional.of(store.owner())));
+                break;
+            }
+        }
+        return commit(level, colony, district, store, next);
+    }
+
+    /** The explicit subarea of that id, when the district holds one. */
+    public static Optional<Parcel> explicit(ServerLevel level, Colony colony, District district, String id) {
+        if (level == null || colony == null || district == null || id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return store(level, colony, district).current().stream()
+                .filter(parcel -> parcel.id().equals(id)).findFirst();
+        } catch (ParcelRefused refused) {
+            return Optional.empty();
+        }
+    }
+
+    /** Replaces one explicit subarea of a district with the record given, or refuses and changes nothing. */
+    public static Outcome restate(ServerLevel level, Colony colony, District district, Parcel next) {
+        if (level == null || colony == null || district == null || next == null) {
+            return Outcome.refused("invalid_arguments");
+        }
+        Store store;
+        try {
+            store = store(level, colony, district);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        if (store.current().stream().noneMatch(parcel -> parcel.id().equals(next.id()))) {
+            return Outcome.refused("unknown_subarea");
+        }
+        List<Parcel> list = new ArrayList<>(store.current().size());
+        for (Parcel parcel : store.current()) {
+            list.add(parcel.id().equals(next.id()) ? next : parcel);
+        }
+        return commit(level, colony, district, store, list);
+    }
+
+    private static Set<SubareaCell> cellsOf(Store store, Set<Cell> piece) {
+        Set<SubareaCell> cells = new LinkedHashSet<>();
+        piece.forEach(column -> cells.addAll(store.columns().getOrDefault(column, Set.of())));
+        return cells;
+    }
+
+    /** A new subarea of no state, taking the district's default role and settings. */
+    private static Parcel fresh(List<Parcel> used, Set<SubareaCell> cells, Store store) {
+        ParcelRole role = ParcelRoles.require(store.defaultRole());
+        return new Parcel(freshId(used), store.defaultRole(), cells,
+            store.defaultSettings().conformedTo(role.schema()), Optional.empty(), Optional.empty(),
+            Optional.empty(), Optional.of(store.owner()));
+    }
+
+    /** The connected pieces of a stroke, each of which becomes a subarea of its own. */
+    private static List<Set<Cell>> strokes(Set<Cell> columns) {
+        Set<Cell> seen = new HashSet<>();
+        List<Set<Cell>> pieces = new ArrayList<>();
+        for (Cell start : new TreeSet<>(columns)) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            Set<Cell> piece = new LinkedHashSet<>();
+            ArrayDeque<Cell> pending = new ArrayDeque<>();
+            pending.add(start);
+            while (!pending.isEmpty()) {
+                Cell at = pending.removeFirst();
+                piece.add(at);
+                for (Direction side : Direction.Plane.HORIZONTAL) {
+                    Cell next = at.move(side);
+                    if (columns.contains(next) && seen.add(next)) {
+                        pending.add(next);
+                    }
+                }
+            }
+            pieces.add(piece);
+        }
+        return pieces;
+    }
+
     // ----------------------------------------------------------------------------------------------- the split
 
     private static Listing derive(ServerLevel level, Map<Cell, Integer> heights,

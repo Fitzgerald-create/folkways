@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "parent_category": "folkways_core:subarea_test_category",
+  "label": "folkways.subarea.test.category_fallback"
+}

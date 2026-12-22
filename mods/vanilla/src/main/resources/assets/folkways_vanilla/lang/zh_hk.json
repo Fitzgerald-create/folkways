@@ -2000,5 +2000,9 @@
   "folkways.facility_text.reply.3": "這樣啊。",
   "folkways.facility_text.reply.4": "怪不得。",
   "folkways.facility_text.reply.5": "聽起來最近那邊確實有些變化。",
-  "folkways.facility_text.reply.6": "我也這麼覺得。"
+  "folkways.facility_text.reply.6": "我也這麼覺得。",
+  "folkways.subarea.state.farm.shed": "棚區",
+  "folkways.subarea.state.farm.garden": "園地",
+  "folkways.subarea.state.farm.field": "田野",
+  "folkways.subarea.state.farm.storage": "倉儲"
 }

@@ -99,6 +99,21 @@ public final class ClientDistricts {
             .findFirst();
     }
 
+    /** A district and the explicit subarea of it that holds a ground cell. */
+    record SubareaHit(DistrictData.Plan district, DistrictData.Subarea subarea) {
+    }
+
+    /** The explicit subarea whose cells hold that cell, with the district it belongs to. */
+    static Optional<SubareaHit> subareaAt(io.github.izakyl.folkways.core.build.district.SurfaceCell cell) {
+        long column = Cells.of(cell.x(), cell.z());
+        return at(cell).filter(plan -> plan.id().isPresent())
+            .flatMap(plan -> plan.subareas().stream()
+                .filter(DistrictData.Subarea::explicit)
+                .filter(subarea -> subarea.cells().contains(column))
+                .map(subarea -> new SubareaHit(plan, subarea))
+                .findFirst());
+    }
+
     static Optional<UUID> colony() {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.player == null ? Optional.empty() : Books.heldColony(minecraft.player);

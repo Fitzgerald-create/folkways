@@ -266,6 +266,8 @@ public final class FolkwaysCoreMod {
         NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
             event.addListener((ResourceManagerReloadListener) OutputProfiles::reload);
             event.addListener((ResourceManagerReloadListener) BuildingProfiles::reload);
+            event.addListener((ResourceManagerReloadListener)
+                io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.feed.api.FeedProfiles::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.machine.api.MachineRules::reload);
             event.addListener((ResourceManagerReloadListener) io.github.izakyl.folkways.core.processing.api.ProcessingProfiles::reload);

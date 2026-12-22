@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.district.client;
 
+import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -22,10 +23,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -163,6 +166,133 @@ final class DistrictWindow {
         dialog.addButton(apply);
         dialog.setClickOutsideClose(false);
         popup = Picker.show(dialog, desk, 300, Math.min(440, 80 + editor.settings.schema().settings().size() * 25));
+    }
+
+    private static final String SUBAREA_MENU = "folkways.district.subarea.menu.";
+
+    /**
+     * Opens the state menu of an explicit subarea: what state it is in, what states the server offers and why a
+     * candidate cannot be taken. The candidates and their labels all come from the server.
+     */
+    void states(UUID district, String subarea) {
+        if (desk == null) {
+            return;
+        }
+        closeAllPopups();
+        JsonObject args = new JsonObject();
+        args.addProperty("id", district.toString());
+        args.addProperty("subarea", subarea);
+        ClientDistricts.ask("subarea_states", args, reply -> statesAsked(district, reply));
+    }
+
+    private void statesAsked(UUID district, JsonObject reply) {
+        DistrictStates.Menu menu = DistrictStates.menu(reply);
+        if (!menu.applied()) {
+            DistrictTool.TOOL.refuse(menu.reason());
+            return;
+        }
+        if (desk == null) {
+            return;
+        }
+        openStates(district, menu);
+    }
+
+    private void openStates(UUID district, DistrictStates.Menu menu) {
+        Dialog dialog = new Dialog();
+        Tokens.name(dialog, "folkways.district.states");
+        dialog.titleBar.addChildren(new Label().setText(Component.translatable(SUBAREA_MENU + "title")));
+        UIElement page = Rows.page().layout(layout -> layout.gapAll(1).paddingAll(3));
+        ScrollerView scroll = Rows.fills(Rows.box());
+        scroll.layout(layout -> layout.widthPercent(100).minWidth(0));
+        scroll.addScrollViewChild(page);
+        UIElement column = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.COLUMN)
+            .flexGrow(1).flexShrink(1).minWidth(0).minHeight(0)).addChildren(scroll);
+        UIElement body = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.ROW)
+            .widthPercent(100).heightPercent(100).gapAll(Rows.GAP)).addChildren(column);
+        dialog.addContent(body);
+
+        Component current = menu.state()
+            .map(state -> stateName(state, menu.states()))
+            .orElseGet(() -> Component.translatable(SUBAREA_MENU + "unset"));
+        page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "current"), current));
+        if (menu.underConstruction()) {
+            page.addChildren(Rows.text(Component.translatable(SUBAREA_MENU + "under_construction")
+                .withStyle(ChatFormatting.GOLD)));
+        }
+        for (DistrictStates.Candidate candidate : menu.states()) {
+            page.addChildren(candidateRow(district, menu, candidate));
+        }
+        dialog.setClickOutsideClose(false);
+        popup = Picker.show(dialog, desk, 320, Math.min(440, 110 + menu.states().size() * 62));
+    }
+
+    private UIElement candidateRow(UUID district, DistrictStates.Menu menu, DistrictStates.Candidate candidate) {
+        UIElement block = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.COLUMN)
+            .widthPercent(100).gapAll(1));
+        MutableComponent text = stateLabel(candidate).copy();
+        if (candidate.current()) {
+            text = text.append(" · ").append(Component.translatable(SUBAREA_MENU + "current_mark"));
+        }
+        Button press = new Button().setText(text);
+        press.layout(layout -> layout.widthPercent(100));
+        boolean locked = menu.underConstruction() || candidate.disabled();
+        if (locked) {
+            press.setActive(false);
+        } else {
+            press.setOnClick(event -> {
+                closeAllPopups();
+                setState(district, menu.subarea(), candidate.id());
+            });
+        }
+        block.addChildren(press);
+        Component orders = candidate.build()
+            ? candidate.structure()
+                .map(structure -> (Component) Component.translatable(SUBAREA_MENU + "orders",
+                    Component.literal(structure)))
+                .orElseGet(() -> Component.translatable(SUBAREA_MENU + "orders_plain"))
+            : Component.translatable(SUBAREA_MENU + "no_orders");
+        block.addChildren(Rows.note(orders));
+        Component area = candidate.maxCells() > 0
+            ? Component.translatable(SUBAREA_MENU + "area_range", menu.area(), candidate.minCells(),
+                candidate.maxCells())
+            : Component.translatable(SUBAREA_MENU + "area_open", menu.area(), candidate.minCells());
+        block.addChildren(Rows.note(area));
+        if (candidate.disabled() && !candidate.reason().isEmpty()) {
+            block.addChildren(Rows.note(DistrictTool.reason(candidate.reason())));
+        }
+        return block;
+    }
+
+    private static Component stateLabel(DistrictStates.Candidate candidate) {
+        return candidate.label().isEmpty() ? Component.literal(candidate.id())
+            : Component.translatable(candidate.label());
+    }
+
+    private static Component stateName(String state, List<DistrictStates.Candidate> candidates) {
+        return candidates.stream().filter(candidate -> candidate.id().equals(state))
+            .map(DistrictWindow::stateLabel).findFirst()
+            .orElseGet(() -> Component.literal(state));
+    }
+
+    private void setState(UUID district, String subarea, String state) {
+        if (desk == null) {
+            return;
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("id", district.toString());
+        args.addProperty("subarea", subarea);
+        args.addProperty("state", state);
+        ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, reply));
+    }
+
+    private void stateSet(UUID district, JsonObject reply) {
+        if (DistrictTool.applied(reply)) {
+            ClientDistricts.refresh();
+            DistrictTool.TOOL.select(district);
+            return;
+        }
+        String reason = DistrictData.string(reply, "reason", "");
+        DistrictTool.TOOL.refuse(reason.isEmpty() ? "refused" : reason);
     }
 
     private boolean popupOpen() {

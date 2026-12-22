@@ -13,7 +13,7 @@ import io.github.izakyl.folkways.core.front.api.Books;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
-import io.github.izakyl.folkways.core.parcel.api.ParcelRefused;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
 import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.state.api.OperationRegistry;
@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -75,6 +76,8 @@ final class DistrictDesk {
             case "paint" -> paint(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
             case "act" -> act(player, colony.get(), body).thenAccept(reply -> answer(player, ask, reply));
             case "subarea" -> answer(player, ask, subarea(player, colony.get(), body));
+            case "subarea_states" -> answer(player, ask, subareaStates(player, colony.get(), body));
+            case "subarea_state" -> answer(player, ask, subareaState(player, colony.get(), body));
             case "roads" -> answer(player, ask, roads(player, colony.get(), body));
             default -> answer(player, ask, refusal("invalid_arguments"));
         }
@@ -312,22 +315,106 @@ final class DistrictDesk {
         if (body.has("subarea") && body.get("subarea").isJsonPrimitive()) {
             subarea = body.get("subarea").getAsString();
         }
-        boolean applied;
-        try {
-            applied = Subareas.paint(level, colony, district, cells, erase, subarea);
-        } catch (ParcelRefused refused) {
-            if (refused.reason() == ParcelRefused.Reason.TOO_MANY) {
-                return refusal("too_many_subareas");
-            }
-            return refusal("refused");
-        }
+        Subareas.Outcome outcome = Subareas.brush(level, colony, district, cells, erase, subarea);
         JsonObject reply = new JsonObject();
-        reply.addProperty("applied", applied);
-        if (!applied) {
-            reply.addProperty("reason", "not_in_district");
+        reply.addProperty("applied", outcome.applied());
+        if (!outcome.applied()) {
+            reply.addProperty("reason", outcome.reason().isEmpty() ? "refused" : outcome.reason());
         }
         addNearby(reply, player, colony);
         return reply;
+    }
+
+    /** The states an explicit subarea may be given, as the configuration of its parent facility offers them. */
+    private static JsonObject subareaStates(ServerPlayer player, Colony colony, JsonObject body) {
+        if (!body.has("id") || !body.has("subarea")) {
+            return refusal("invalid_arguments");
+        }
+        District district = district(colony, body);
+        if (district == null) {
+            return refusal("unknown_district");
+        }
+        ServerLevel level = levelOf(player, district);
+        if (level == null) {
+            return refusal("invalid_arguments");
+        }
+        Optional<Parcel> held = Subareas.explicit(level, colony, district, body.get("subarea").getAsString());
+        if (held.isEmpty()) {
+            return refusal("unknown_subarea");
+        }
+        Parcel subarea = held.get();
+        boolean building = SubareaStates.underConstruction(level, colony, district, subarea);
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", true);
+        reply.addProperty("subarea", subarea.id());
+        reply.addProperty("area", Subareas.area(subarea));
+        reply.addProperty("under_construction", building);
+        subarea.kind().ifPresent(kind -> reply.addProperty("state", kind.toString()));
+        JsonArray states = new JsonArray();
+        for (SubareaKindConfig state : SubareaStates.candidates(district)) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("id", state.id().toString());
+            entry.addProperty("label", state.label());
+            state.icon().ifPresent(icon -> entry.addProperty("icon", icon.toString()));
+            state.role().ifPresent(role -> entry.addProperty("role", role.toString()));
+            entry.addProperty("build", state.build().isPresent());
+            state.build().ifPresent(build -> entry.addProperty("structure", build.structure().toString()));
+            entry.addProperty("min_cells", state.areaRule().minCells());
+            entry.addProperty("max_cells", state.areaRule().maxCells());
+            entry.addProperty("auto_split", state.areaRule().autoSplit());
+            entry.addProperty("current", subarea.kind().filter(state.id()::equals).isPresent());
+            String reason = building ? "under_construction"
+                : SubareaStates.refused(level, colony, district, subarea, state).orElse("");
+            entry.addProperty("disabled", !reason.isEmpty());
+            entry.addProperty("reason", reason);
+            states.add(entry);
+        }
+        reply.add("states", states);
+        return reply;
+    }
+
+    /** Writes a state into an explicit subarea, as the right-click menu asks. */
+    private static JsonObject subareaState(ServerPlayer player, Colony colony, JsonObject body) {
+        if (!body.has("id") || !body.has("subarea") || !body.has("state")) {
+            return refusal("invalid_arguments");
+        }
+        District district = district(colony, body);
+        if (district == null) {
+            return refusal("unknown_district");
+        }
+        ServerLevel level = levelOf(player, district);
+        if (level == null) {
+            return refusal("invalid_arguments");
+        }
+        ResourceLocation state = ResourceLocation.tryParse(body.get("state").getAsString());
+        if (state == null) {
+            return refusal("invalid_arguments");
+        }
+        SubareaStates.Outcome outcome = SubareaStates.apply(level, colony, district,
+            body.get("subarea").getAsString(), state);
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", outcome.applied());
+        if (!outcome.applied()) {
+            reply.addProperty("reason", outcome.reason().isEmpty() ? "refused" : outcome.reason());
+        }
+        reply.addProperty("filed", outcome.filed());
+        addNearby(reply, player, colony);
+        return reply;
+    }
+
+    private static District district(Colony colony, JsonObject body) {
+        java.util.UUID id;
+        try {
+            id = java.util.UUID.fromString(body.get("id").getAsString());
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+        return Districts.all(colony).stream().filter(record -> record.id().equals(id)).findFirst().orElse(null);
+    }
+
+    private static ServerLevel levelOf(ServerPlayer player, District district) {
+        return player.getServer() == null ? null
+            : player.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, district.dimension()));
     }
 
     // ------------------------------------------------------------------------------------------------ road marks
