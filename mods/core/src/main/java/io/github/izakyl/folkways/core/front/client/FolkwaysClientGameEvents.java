@@ -90,6 +90,12 @@ public final class FolkwaysClientGameEvents {
         Minecraft minecraft = Minecraft.getInstance();
         if (event.getNewScreen() instanceof PauseScreen && minecraft.screen == null && !Overhead.on()
                 && minecraft.player != null) {
+            if (ZoneSubareas.active()) {
+                event.setCanceled(true);
+                ZoneSubareas.reset();
+                Draft.say(Component.translatable("folkways.zone.subareas.closed"));
+                return;
+            }
             if (PathNodeEditor.active()) {
                 event.setCanceled(true);
                 PathNodeEditor.cancel();
@@ -128,6 +134,7 @@ public final class FolkwaysClientGameEvents {
         ShapePreview.showConfirmation(List.of());
         HeldPlacement.clear();
         PathNodeEditor.reset();
+        ZoneSubareas.reset();
         StreetCrowdClient.reset();
         CurrentColony.forgetOnClient();
     }
@@ -142,6 +149,7 @@ public final class FolkwaysClientGameEvents {
         OverheadTools.marks().forEach(marks -> marks.tick(colony));
         ColonyHighlightState.tick();
         ZoneSelection.tick();
+        ZoneSubareas.tick();
         PathSelection.tick();
         ShapePreview.tick();
         HeldPlacement.tick();
@@ -169,6 +177,9 @@ public final class FolkwaysClientGameEvents {
         if (book.isEmpty()) {
             return false;
         }
+        if (ZoneSubareas.active()) {
+            return ZoneSubareas.handleLeftClick();
+        }
         if (PathNodeEditor.active()) {
             return PathNodeEditor.click(minecraft);
         }
@@ -191,6 +202,9 @@ public final class FolkwaysClientGameEvents {
         Optional<HeldBook> book = HeldBook.bound(minecraft.player);
         if (book.isEmpty()) {
             return false;
+        }
+        if (ZoneSubareas.active()) {
+            return ZoneSubareas.handleUse();
         }
         if (PathNodeEditor.active()) {
             PathNodeEditor.confirm();
@@ -250,6 +264,12 @@ public final class FolkwaysClientGameEvents {
         if (!event.isUseItem() || minecraft.screen != null || minecraft.player == null) {
             return;
         }
+        if (ZoneSubareas.active()) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            ZoneSubareas.handleUse();
+            return;
+        }
         Optional<HeldBook> book = HeldBook.bound(minecraft.player);
         if (book.isEmpty() || book.get().hand() != event.getHand()) {
             return;
@@ -272,6 +292,9 @@ public final class FolkwaysClientGameEvents {
 
     /** The wheel turned with the book in hand: with sneak it turns the gesture, with the other keys it adjusts. */
     static boolean scroll(Minecraft minecraft, double delta) {
+        if (ZoneSubareas.active()) {
+            return ZoneSubareas.handleScroll(delta);
+        }
         if (PathNodeEditor.active() && PathNodeEditor.scroll(delta)) {
             return true;
         }
@@ -327,6 +350,7 @@ public final class FolkwaysClientGameEvents {
         }
         ColonyLookState.renderField(event);
         ZoneSelection.render(event);
+        ZoneSubareas.render(event);
         PathSelection.render(event);
         PathNodeEditor.render(event);
         ShapePreview.render(event);

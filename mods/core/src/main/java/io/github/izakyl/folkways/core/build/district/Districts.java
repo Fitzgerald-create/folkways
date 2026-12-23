@@ -324,19 +324,21 @@ public final class Districts {
                         revised.terrain(), kept, realize.equals("print"), maintenance);
                     records.set(records.indexOf(before), revised);
                     save(colony, records);
+                    // A field whose settings changed its fence style gives up the outline it no longer wants.
+                    FieldFence.retire(level, List.of(before), List.of(revised));
                     syncField(level, colony, revised);
                     if (DistrictGroundwork.groundwork(kind)) {
                         if (realize.equals("print")) {
                             DistrictGroundwork.print(level, colony, revised, report);
                         }
-                    } else if (!realize.equals("print") || !FieldFence.fenced(kind)) {
+                    } else if (!realize.equals("print") || !FieldFence.fenced(kind, revised)) {
                         DistrictGrowth.generate(level, colony, revised, realize.equals("print"), maintenance, report);
                     }
                 }
             }
             if (!preview && !erase && realize.equals("print")) {
                 completeField(level, colony, revised, brush);
-                if (FieldFence.fenced(kind)) {
+                if (FieldFence.fenced(kind, revised)) {
                     DistrictGrowth.generate(level, colony, revised, true, maintenance, report);
                 }
             }
@@ -582,7 +584,7 @@ public final class Districts {
             // A field's gates face the roads beside it, so a road laid or moved past a field opens its fence.
             for (District field : records) {
                 if (!revised.contains(field) && field.dimension().equals(dimension)
-                        && FieldFence.fenced(DistrictKinds.find(field.kind()).orElse(null))
+                        && FieldFence.fenced(DistrictKinds.find(field.kind()).orElse(null), field)
                         && revised.stream().anyMatch(other -> near(field, other))) {
                     syncField(level, colony, field);
                     DistrictGrowth.generate(level, colony, field, field.print(), field.maintenance(), report);

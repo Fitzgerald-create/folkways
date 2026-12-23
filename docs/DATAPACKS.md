@@ -81,6 +81,10 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
   are its `district_*` patterns.
 - A base kind may instead declare `field = "namespace:zone_kind"`: one zone facility over the painted floor, with
   matching knobs as its parameters, optionally fenced by a `fence` pattern with a `street` gate crossing.
+- A field kind may offer a `fence` choice knob whose options are the ids of the patterns that draw its outline;
+  `folkways_core:none` leaves the field open, with no outline and no gates. A kind without the knob, and a district
+  painted before the knob existed, use the kind's own `fence` pattern. The farm kind offers
+  `folkways_vanilla:district_field_fence`, `folkways_vanilla:district_field_wall` and `folkways_core:none`.
 - Vanilla provides residential, farm, forestry, road, wall, clearing and (with Create) railway kinds.
 - Building patterns can declare a static `footprint(width=(a,b), depth=(c,d), front="street")`
   and mark their entrance with the label `entry`.
@@ -93,6 +97,8 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
 - `rectangle_only` true accepts only a subarea whose ground columns fill their bounding rectangle completely; a hole, missing corner or L-shape is refused with `not_rectangle`.
 - `build` names a `structure` and optional string `parameters`, handed to the planner registered for that structure in code. `folkways_vanilla:shed_frame` is the only shipped planner: oak log posts stand on the perimeter every `post_spacing` cells (corners and far edges always included) and rise `post_height` blocks from the ground's column top, and a roof sits at ground + 1 + `roof_height` with an oak plank border and glass inside. All parameters default to 5 and must be positive integers with `post_height <= roof_height`. All columns must share one ground height, and every planned cell must be loaded air; otherwise the state is refused whole and nothing is written, filed or changed in the world. Orders are filed only after the state is written, named `subarea:<district>:<subarea>` (or a UUID-based fallback when longer than 64 characters). A state naming a structure with no registered planner writes the state without filing an order.
 - The shipped states are `farm.field`, `farm.garden` (at most 95 columns, auto-split), `farm.shed` (`rectangle_only`, `shed_frame`) and `farm.storage`.
+- Painting a farm district builds its outline alone; the ground is worked subarea by subarea. In Creative, a painter who asked for work to be finished at once has a farm subarea's ground tilled, sown and watered as its state is set; otherwise residents work it. Ground a farm leaves undivided is not worked at all: residents farm explicit subareas only.
+- A zone held under the book takes subareas the same way, from the Subareas control on its card: each is given a role only, never a state.
 
 **`piece`** (`.nbt`)
 - Vanilla structure files, compressed or plain, up to 8 MiB each.

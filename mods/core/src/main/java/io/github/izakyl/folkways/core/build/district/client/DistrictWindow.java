@@ -345,6 +345,10 @@ final class DistrictWindow {
         if (rebuild) {
             args.addProperty("rebuild", true);
         }
+        // A creative painter who asked for work to be finished at once has this subarea's ground finished at once too.
+        if (DistrictTool.creative() && DistrictTool.TOOL.completing()) {
+            args.addProperty("realize", "print");
+        }
         ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, state, reply));
     }
 

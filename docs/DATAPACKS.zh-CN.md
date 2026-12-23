@@ -56,6 +56,7 @@
 - 基础种类可以用 `street` 指定街巷样式，用 `mounted_roles`、`mounted_lots`、`mounted_streets` 设置崖壁和天花板上的地块与街道，
   用 `grading` 处理太陡的地块，并可设置地块参数 `irregularity`。Vanilla 的默认值是它的 `district_*` 样式。
 - 基础种类可改用 `field = "namespace:zone_kind"`：在涂抹的地面上建一个区域设施，同名参数传给设施，可选用 `fence` 样式和 `street` 栅栏门交叉围起来。
+- 农田类种类可以提供一个 `fence` 选择旋钮，选项是绘制轮廓的样式 id；`folkways_core:none` 表示不设轮廓、不留栅栏门。没有该旋钮的种类，以及旋钮出现之前涂抹的区划，沿用种类自身的 `fence` 样式。农场种类提供 `folkways_vanilla:district_field_fence`、`folkways_vanilla:district_field_wall` 与 `folkways_core:none`。
 - 原版模块提供居民区、农场、林场、道路、城墙、清场以及（安装 Create 时的）铁路种类。
 - 建筑样式可静态声明 `footprint(width=(a,b), depth=(c,d), front="street")`，并以标签 `entry` 标记入口。
 - 基础种类可用 `generators = {"home": "house_generator", ...}` 声明这些角色的新建平地地块改由住宅生成器绘制，而不是该角色的固定样式；固定角色及旧地块、挂载地块仍保持原样式。
@@ -67,6 +68,8 @@
 - `rectangle_only` 为 true 时只接受地面列恰好填满其包围矩形的子区；空洞、缺角或 L 形都会以 `not_rectangle` 拒绝。
 - `build` 声明 `structure` 与可选字符串 `parameters`，交给代码中为该结构注册的规划器。随包唯一规划器是 `folkways_vanilla:shed_frame`：沿子区边框每隔 `post_spacing` 格（角点与最远边必设）在地面柱顶以上立 `post_height` 根橡木原木支柱，棚顶层位于地面 + 1 + `roof_height`，边框用橡木木板、内部用玻璃。三个参数默认均为 5，必须是正整数且 `post_height <= roof_height`。所有列地面高度必须一致，所有规划格必须已加载且为空气；否则整次状态写入被拒绝，不写入状态、不下单、不改动世界。订单只在该状态写入后才下达，订单名为 `subarea:<district>:<subarea>`（超过 64 字符时改用基于 UUID 的回退名）。声明了结构但还没有注册规划器的状态只写状态、不下单。
 - 随包状态为 `farm.field`、`farm.garden`（至多 95 列，自动拆分）、`farm.shed`（`rectangle_only`、`shed_frame`）与 `farm.storage`。
+- 涂抹农场区划只建轮廓，地面按子区逐块耕作。创造模式下，选择了「立即完成」的玩家给农场子区设定状态时，该子区的地面会立刻翻耕、播种并灌水；否则由居民耕作。没有划入子区的地面完全不耕作：居民只耕种显式子区。
+- 用手册划出的持有区也以同样方式划分子区，入口是卡片上的「子区」：每块只给角色，不设状态。
 
 **`piece`（`.nbt`）**
 - 原版结构文件，压缩或未压缩均可，每个上限 8 MiB。

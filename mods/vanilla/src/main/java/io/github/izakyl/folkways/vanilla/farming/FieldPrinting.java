@@ -2,7 +2,6 @@ package io.github.izakyl.folkways.vanilla.farming;
 
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
-import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.world.api.Loaded;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,7 +26,12 @@ final class FieldPrinting {
     private FieldPrinting() {
     }
 
-    static void complete(ServerLevel level, ZoneView zone, Set<BlockPos> painted, Crop crop, Set<Cell> fence) {
+    /**
+     * Tills, irrigates and sows {@code painted}, which stands inside {@code plotCells}: the cells of the one
+     * subarea being worked, so a stand never reaches across into ground this subarea does not hold.
+     */
+    static void complete(ServerLevel level, Set<BlockPos> painted, Set<BlockPos> plotCells, Crop crop, Set<Cell> fence,
+            Tillage.Clearing clearing) {
         if (!(crop.block() instanceof CropBlock) && !(crop.block() instanceof SweetBerryBushBlock)
                 && !(crop.habit() instanceof Habit.Tree)) {
             return;
@@ -36,8 +40,6 @@ final class FieldPrinting {
             .filter(cell -> !Facilities.protectedAt(level, cell) && !Facilities.protectedAt(level, cell.above()))
             .sorted().toList();
         Set<BlockPos> allowed = new HashSet<>(ground);
-        Tillage.Clearing clearing = new Tillage.Clearing(zone.settings().flag(FarmingContent.CLEAR_GRASS.key()),
-            zone.settings().flag(FarmingContent.CLEAR_FLOWERS.key()));
         if (crop.needsFarmland()) {
             Set<BlockPos> tilled = new HashSet<>();
             for (BlockPos cell : ground) {
@@ -55,7 +57,7 @@ final class FieldPrinting {
             irrigate(level, ground, tilled);
         }
 
-        Plot plot = Plot.of(zone.cells());
+        Plot plot = Plot.of(plotCells);
         Set<BlockPos> sown = new HashSet<>();
         List<BlockPos> trees = new ArrayList<>();
         int treeCount = 0;

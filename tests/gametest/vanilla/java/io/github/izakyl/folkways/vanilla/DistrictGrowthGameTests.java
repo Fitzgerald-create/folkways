@@ -18,6 +18,13 @@ import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Lot;
 import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.build.district.FieldFence;
+import io.github.izakyl.folkways.core.build.district.SubareaStates;
+import io.github.izakyl.folkways.core.build.district.Subareas;
+import io.github.izakyl.folkways.core.front.engine.Enrollments;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
+import io.github.izakyl.folkways.core.parcel.api.SubareaSet;
 import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.colony.api.Claimed;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
@@ -50,6 +57,7 @@ import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -515,8 +523,12 @@ public final class DistrictGrowthGameTests {
 
         Set<BlockPos> cells = new HashSet<>(ground);
         cells.addAll(List.of(water, path, fence));
-        ColonyFront.of(fixture.colony).putZone(fixture.level, UUID.randomUUID(), FarmingContent.PLOT,
-            cells, ColonySettings.empty());
+        UUID zoneId = UUID.randomUUID();
+        ColonyFront front = ColonyFront.of(fixture.colony);
+        front.putZone(fixture.level, zoneId, FarmingContent.PLOT, cells, ColonySettings.empty());
+        // A farm is worked subarea by subarea: the whole ground stands as one explicit crop plot for the resident.
+        helper.assertTrue(front.addParcel(fixture.level, zoneId, new Parcel("field", ParcelRoles.CROP_PLOT, cells,
+            ParcelSettings.empty(), Optional.empty())).isPresent(), "the ground is marked as a crop plot");
         fixture.resident.pack().setItem(0, new ItemStack(Items.IRON_HOE));
         fixture.resident.pack().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 64));
         fixture.resident.pack().setItem(2, new ItemStack(Items.BREAD, 64));
@@ -539,30 +551,109 @@ public final class DistrictGrowthGameTests {
 
     @GameTest(template = "empty_large", templateNamespace = "folkways_core")
     public static void completeFarmPlantsAndGrowsCrops(GameTestHelper helper) {
-        var fixture = new Fixture(helper, 16, 16);
+        var fixture = new Fixture(helper, 18, 18);
         try {
             BlockPos water = fixture.origin.offset(4, -1, 4);
             fixture.level.setBlockAndUpdate(water, Blocks.WATER.defaultBlockState());
-            var district = fixture.paint(UUID.randomUUID(), "farm", fixture.rect(1, 1, 14, 14),
+            var district = fixture.paint(UUID.randomUUID(), "farm", fixture.rect(1, 1, 16, 16),
                 crop("carrots"), "print");
             assertField(fixture, district, "carrots");
-            int planted = 0;
-            int ripe = 0;
             for (SurfaceCell cell : district.cells()) {
-                var soil = fixture.level.getBlockState(cell.block());
-                var crop = fixture.level.getBlockState(cell.block().above());
-                if (crop.is(Blocks.CARROTS)) {
-                    helper.assertTrue(soil.is(Blocks.FARMLAND), "carrots grow on farmland");
-                    helper.assertValueEqual(soil.getValue(FarmBlock.MOISTURE), 7, "hydrated farmland");
-                    planted++;
-                    if (((CropBlock) Blocks.CARROTS).isMaxAge(crop)) {
-                        ripe++;
+                helper.assertTrue(fixture.level.getBlockState(cell.block().above()).isAir(),
+                    "painting a farm builds its outline alone: nothing is sown");
+                helper.assertFalse(fixture.level.getBlockState(cell.block()).is(Blocks.FARMLAND),
+                    "painting a farm tills nothing");
+            }
+            // The ground is worked subarea by subarea: a subarea given the field state is finished at once.
+            var zone = ColonyFront.of(fixture.colony).zone(district.id()).orElseThrow();
+            int minX = zone.cells().stream().mapToInt(BlockPos::getX).min().orElseThrow();
+            int maxX = zone.cells().stream().mapToInt(BlockPos::getX).max().orElseThrow();
+            int minZ = zone.cells().stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+            int maxZ = zone.cells().stream().mapToInt(BlockPos::getZ).max().orElseThrow();
+            Set<Cell> held = zone.cells().stream().map(at -> new Cell(at.getX(), at.getZ()))
+                .collect(Collectors.toSet());
+            Set<Cell> inside = new HashSet<>();
+            for (int x = minX + 2; x <= maxX - 2; x++) {
+                for (int z = minZ + 2; z <= maxZ - 2; z++) {
+                    if (held.contains(new Cell(x, z))) {
+                        inside.add(new Cell(x, z));
                     }
                 }
             }
-            helper.assertTrue(planted > 100, "most of the field is planted");
+            helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, inside, false, null).applied(),
+                "brush a subarea inside the farm");
+            var field = ResourceLocation.fromNamespaceAndPath(FolkwaysVanillaMod.ID, "farm.field");
+            for (Parcel parcel : Subareas.of(fixture.level, fixture.colony, district).subareas()) {
+                if (!parcel.id().equals(SubareaSet.DEFAULT_ID)) {
+                    helper.assertTrue(SubareaStates.apply(fixture.level, fixture.colony, district, parcel.id(), field)
+                        .applied(), "the subarea takes the field state");
+                }
+            }
+            List<Parcel> fields = Subareas.of(fixture.level, fixture.colony, district).subareas().stream()
+                .filter(parcel -> parcel.kind().filter(field::equals).isPresent()).toList();
+            helper.assertFalse(fields.isEmpty(), "a subarea is a field");
+            Enrollments.kinds(fixture.colony, FarmingContent.PLOT)
+                .forEach(holding -> holding.completeSubareas(fixture.level, zone, fields));
+            int planted = 0;
+            int ripe = 0;
+            for (Parcel parcel : fields) {
+                for (BlockPos ground : parcel.cells()) {
+                    var soil = fixture.level.getBlockState(ground);
+                    var crop = fixture.level.getBlockState(ground.above());
+                    if (crop.is(Blocks.CARROTS)) {
+                        helper.assertTrue(soil.is(Blocks.FARMLAND), "carrots grow on farmland");
+                        helper.assertValueEqual(soil.getValue(FarmBlock.MOISTURE), 7, "hydrated farmland");
+                        planted++;
+                        if (((CropBlock) Blocks.CARROTS).isMaxAge(crop)) {
+                            ripe++;
+                        }
+                    }
+                }
+            }
+            helper.assertTrue(planted > 100, "most of the subarea is planted");
             helper.assertTrue(ripe > 0 && ripe < planted, "a mixture of crop ages");
             helper.assertTrue(fixture.level.getBlockState(water).is(Blocks.WATER), "existing water stays");
+            for (SurfaceCell cell : district.cells()) {
+                if (!fields.stream().anyMatch(parcel -> parcel.cells().contains(cell.block()))) {
+                    helper.assertTrue(fixture.level.getBlockState(cell.block().above()).isAir(),
+                        "ground outside the subareas stays bare");
+                }
+            }
+            helper.succeed();
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core")
+    public static void farmOutlineIsThePaintersChoice(GameTestHelper helper) {
+        var fixture = new Fixture(helper, 12, 12);
+        try {
+            CompoundTag open = crop("wheat");
+            open.putString(FieldFence.STYLE, FieldFence.NONE);
+            var bare = fixture.paint(UUID.randomUUID(), "farm", fixture.rect(0, 0, 5, 5), open, "print");
+            helper.assertTrue(FieldFence.ring(bare).isEmpty(), "no outline is drawn");
+            for (SurfaceCell cell : bare.cells()) {
+                helper.assertTrue(fixture.level.getBlockState(fixture.at(cell.column())).isAir(),
+                    "an open field stands without a fence");
+            }
+            var zone = ColonyFront.of(fixture.colony).zone(bare.id()).orElseThrow();
+            helper.assertValueEqual(zone.cells().size(), bare.cells().size(), "an open field keeps all its ground");
+
+            CompoundTag walled = crop("wheat");
+            walled.putString(FieldFence.STYLE, "folkways_vanilla:district_field_wall");
+            var stone = fixture.paint(UUID.randomUUID(), "farm", fixture.rect(6, 0, 5, 5), walled, "print");
+            Set<Cell> ring = FieldFence.ring(stone);
+            helper.assertFalse(ring.isEmpty(), "a walled field has an outline");
+            Set<Cell> gateways = FieldFence.gates(fixture.level, fixture.colony, stone).stream()
+                .flatMap(gate -> gate.cells().stream()).collect(Collectors.toSet());
+            for (Cell cell : ring) {
+                if (gateways.contains(cell)) {
+                    continue;
+                }
+                helper.assertTrue(fixture.level.getBlockState(fixture.at(cell)).is(Blocks.STONE_BRICK_WALL),
+                    "the outline is a stone wall at " + cell);
+            }
             helper.succeed();
         } finally {
             fixture.close();

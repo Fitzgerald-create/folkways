@@ -3,6 +3,8 @@ package io.github.izakyl.folkways.core.build.district;
 import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.front.api.Delegation;
+import io.github.izakyl.folkways.core.front.engine.Enrollments;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
@@ -11,6 +13,8 @@ import io.github.izakyl.folkways.core.parcel.api.ParcelRole;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
 import io.github.izakyl.folkways.core.parcel.api.SubareaOwner;
 import io.github.izakyl.folkways.core.parcel.api.SubareaSet;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
@@ -411,7 +415,7 @@ public final class Subareas {
     /** Where a district's subareas are kept: its columns and ground, and the explicit records stored for it. */
     private record Store(ColonyFront front, ColonyZone zone, SubareaOwner owner,
             Map<Cell, Set<SubareaCell>> columns, Map<Cell, Integer> ground, Set<SubareaCell> bounds,
-            List<Parcel> current, ResourceLocation defaultRole, ParcelSettings defaultSettings) {
+            List<Parcel> current, ResourceLocation defaultRole, ParcelSettings defaultSettings, UUID district) {
     }
 
     private static Store store(ServerLevel level, Colony colony, District district) {
@@ -440,15 +444,23 @@ public final class Subareas {
             current = clipParcels(front.subareas(level, owner), flatten(columns));
         }
         return new Store(front, zone, owner, columns, ground, flatten(columns), current, defaultRole,
-            defaultSettings);
+            defaultSettings, district.id());
+    }
+
+    /** Where a held zone's subareas are kept: its columns and ground, and the explicit records stored for it. */
+    private static Store zoneStore(ColonyFront front, ColonyZone zone) {
+        Map<Cell, Set<SubareaCell>> columns = zoneColumns(zone);
+        ZoneParts parts = zone.parts();
+        return new Store(front, zone, SubareaOwner.heldZone(zone.id()), columns, heights(columns),
+            flatten(columns), List.copyOf(parts.explicitParcels()), parts.defaultRole(), parts.defaultSettings(),
+            null);
     }
 
     /**
      * Writes the explicit records of a district, or refuses and leaves what is stored as it was: the records are
      * checked as a whole before anything is written, so a stroke that would break a rule changes nothing at all.
      */
-    private static Outcome commit(ServerLevel level, Colony colony, District district, Store store,
-            List<Parcel> next) {
+    private static Outcome commit(ServerLevel level, Colony colony, Store store, List<Parcel> next) {
         try {
             if (store.zone() != null) {
                 ZoneParts parts = store.zone().parts();
@@ -463,7 +475,9 @@ public final class Subareas {
         } catch (ParcelRefused refused) {
             return Outcome.refused(reasonOf(refused));
         }
-        forget(colony, district.id());
+        if (store.district() != null) {
+            forget(colony, store.district());
+        }
         return Outcome.done();
     }
 
@@ -494,6 +508,30 @@ public final class Subareas {
         } catch (ParcelRefused refused) {
             return Outcome.refused(reasonOf(refused));
         }
+        return brush(level, colony, store, cells, erase, subareaId);
+    }
+
+    /**
+     * Draws geometric subareas on the ground of a held zone, by the same rules as a district's: every cell asked for
+     * must lie on the zone's ground and none may belong to another subarea, so a stroke that leaves the zone, crosses
+     * another subarea or would take the owner past the unified limit is refused whole and paints nothing.
+     */
+    public static Outcome brush(ServerLevel level, Colony colony, ColonyZone zone, Set<Cell> cells, boolean erase,
+            String subareaId) {
+        if (level == null || colony == null || zone == null || cells == null || cells.isEmpty()) {
+            return Outcome.refused("invalid_arguments");
+        }
+        Store store;
+        try {
+            store = zoneStore(ColonyFront.of(colony), zone);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        return brush(level, colony, store, cells, erase, subareaId);
+    }
+
+    private static Outcome brush(ServerLevel level, Colony colony, Store store, Set<Cell> cells, boolean erase,
+            String subareaId) {
         Set<Cell> inside = new LinkedHashSet<>();
         for (Cell cell : cells) {
             if (!store.ground().containsKey(cell)) {
@@ -528,7 +566,7 @@ public final class Subareas {
                     : new Parcel(parcel.id(), parcel.role(), kept, parcel.settings(), parcel.name(),
                         parcel.parentParcel(), parcel.kind(), Optional.of(store.owner())));
             }
-            return commit(level, colony, district, store, next);
+            return commit(level, colony, store, next);
         }
         String wanted = subareaId == null || subareaId.isBlank() ? null : subareaId;
         Parcel target = wanted == null ? null
@@ -549,7 +587,7 @@ public final class Subareas {
             for (Set<Cell> piece : pieces) {
                 next.add(fresh(next, cellsOf(store, piece), store));
             }
-            return commit(level, colony, district, store, next);
+            return commit(level, colony, store, next);
         }
         Set<Cell> targetColumns = new HashSet<>();
         for (SubareaCell cell : target.subareaCells()) {
@@ -573,7 +611,7 @@ public final class Subareas {
                 break;
             }
         }
-        return commit(level, colony, district, store, next);
+        return commit(level, colony, store, next);
     }
 
     /** The explicit subarea of that id, when the district holds one. */
@@ -587,6 +625,75 @@ public final class Subareas {
         } catch (ParcelRefused refused) {
             return Optional.empty();
         }
+    }
+
+    /** The explicit subareas of a held zone, in the order they were drawn. */
+    public static List<Parcel> explicit(ColonyZone zone) {
+        return zone == null ? List.of() : List.copyOf(zone.parts().explicitParcels());
+    }
+
+    /** The explicit subarea of that id, when the held zone holds one. */
+    public static Optional<Parcel> explicit(ColonyZone zone, String id) {
+        if (zone == null || id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        return zone.parts().explicitParcels().stream().filter(parcel -> parcel.id().equals(id)).findFirst();
+    }
+
+    /**
+     * Gives one explicit subarea of a held zone another role, or refuses and changes nothing: a role no parcel role
+     * registry knows, a subarea the zone does not hold and a role it already has are all refused.
+     */
+    public static Outcome role(ServerLevel level, Colony colony, ColonyZone zone, String subareaId,
+            ResourceLocation role) {
+        if (level == null || colony == null || zone == null || subareaId == null || subareaId.isBlank()
+                || role == null) {
+            return Outcome.refused("invalid_arguments");
+        }
+        ParcelRole wanted;
+        try {
+            wanted = ParcelRoles.require(role);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused("unknown_role");
+        }
+        Store store;
+        try {
+            store = zoneStore(ColonyFront.of(colony), zone);
+        } catch (ParcelRefused refused) {
+            return Outcome.refused(reasonOf(refused));
+        }
+        Parcel held = store.current().stream().filter(parcel -> parcel.id().equals(subareaId)).findFirst().orElse(null);
+        if (held == null) {
+            return Outcome.refused("unknown_subarea");
+        }
+        if (held.role().equals(role)) {
+            return Outcome.refused("same_role");
+        }
+        Parcel next = new Parcel(held.id(), role, held.subareaCells(),
+            held.settings().conformedTo(wanted.schema()), held.name(), held.parentParcel(), held.kind(),
+            held.owner());
+        List<Parcel> list = new ArrayList<>(store.current().size());
+        for (Parcel parcel : store.current()) {
+            list.add(parcel.id().equals(subareaId) ? next : parcel);
+        }
+        return commit(level, colony, store, list);
+    }
+
+    /**
+     * The roles a held zone's subareas may take: the role its delegation gives an undivided zone, then the roles the
+     * subarea states declared for that delegation ask for. A delegation no data pack speaks of offers its own role.
+     */
+    public static List<ResourceLocation> roles(ColonyZone zone) {
+        if (zone == null) {
+            return List.of();
+        }
+        List<ResourceLocation> roles = new ArrayList<>();
+        roles.add(zone.parts().defaultRole());
+        ResourceLocation category = Enrollments.delegation(zone.delegation()).map(Delegation::category).orElse(null);
+        for (SubareaKindConfig state : SubareaKindConfigs.candidates(zone.delegation(), category)) {
+            state.role().filter(role -> !roles.contains(role)).ifPresent(roles::add);
+        }
+        return List.copyOf(roles);
     }
 
     /** Replaces one explicit subarea of a district with the record given, or refuses and changes nothing. */
@@ -607,7 +714,7 @@ public final class Subareas {
         for (Parcel parcel : store.current()) {
             list.add(parcel.id().equals(next.id()) ? next : parcel);
         }
-        return commit(level, colony, district, store, list);
+        return commit(level, colony, store, list);
     }
 
     /**
@@ -661,7 +768,7 @@ public final class Subareas {
                 list.add(parcel);
             }
         }
-        return commit(level, colony, district, store, list);
+        return commit(level, colony, store, list);
     }
 
     /** The explicit records stored now, for restoring them whole when a state change is taken back. */
@@ -684,7 +791,7 @@ public final class Subareas {
         } catch (ParcelRefused refused) {
             return Outcome.refused(reasonOf(refused));
         }
-        return commit(level, colony, district, store, previous);
+        return commit(level, colony, store, previous);
     }
 
     private static Set<SubareaCell> cellsOf(Store store, Set<Cell> piece) {

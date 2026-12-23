@@ -8,6 +8,7 @@ import io.github.izakyl.folkways.core.facility.api.DefinedFacilities;
 import io.github.izakyl.folkways.core.facility.api.Contribution;
 import io.github.izakyl.folkways.core.facility.api.FacilityExtent;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.work.api.Stall;
 import java.util.List;
@@ -31,6 +32,13 @@ public interface HoldingKind {
 
     /** Immediately realizes painted ground of a district field in Creative mode. */
     default void completeField(ServerLevel level, ZoneView zone, Set<BlockPos> painted) {
+    }
+
+    /**
+     * Immediately realizes the ground of subareas that were just given a state, in Creative mode: the field's
+     * own work, which a whole painted field no longer does by itself.
+     */
+    default void completeSubareas(ServerLevel level, ZoneView zone, List<Parcel> subareas) {
     }
 
     /** The physical body this kind adds to the held facility. */

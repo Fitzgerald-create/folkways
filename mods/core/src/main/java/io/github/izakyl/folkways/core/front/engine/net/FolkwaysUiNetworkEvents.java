@@ -25,6 +25,7 @@ import io.github.izakyl.folkways.core.front.client.ColonyLookState;
 import io.github.izakyl.folkways.core.front.client.PathNodeEditor;
 import io.github.izakyl.folkways.core.front.client.StreetCrowdClient;
 import io.github.izakyl.folkways.core.front.client.ZoneSelection;
+import io.github.izakyl.folkways.core.front.client.ZoneSubareas;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdPlans;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSettings;
 import io.github.izakyl.folkways.core.street.api.StreetCrowdSnapshot;
@@ -47,6 +48,7 @@ import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.front.engine.colony.LaborDebug;
 import io.github.izakyl.folkways.core.front.engine.colony.MemberToggle;
 import io.github.izakyl.folkways.core.front.engine.colony.PathEdits;
+import io.github.izakyl.folkways.core.front.engine.colony.ZoneDesk;
 import io.github.izakyl.folkways.core.front.engine.colony.ZoneDrafts;
 import io.github.izakyl.folkways.core.front.engine.item.ColonyBookItem;
 import io.github.izakyl.folkways.core.front.ui.screen.ColonyShell;
@@ -186,6 +188,13 @@ public final class FolkwaysUiNetworkEvents {
             }));
         registrar.playToClient(StreetCrowdPacket.TYPE, StreetCrowdPacket.STREAM_CODEC,
             (packet, context) -> onClient(context, () -> StreetCrowdClient.heard(packet)));
+
+        registrar.playToServer(ZonePackets.Ask.TYPE, ZonePackets.Ask.STREAM_CODEC,
+            asPlayer((packet, player) -> ZoneDesk.asked(player, packet)));
+        registrar.playToClient(ZonePackets.Answer.TYPE, ZonePackets.Answer.STREAM_CODEC,
+            (packet, context) -> onClient(context, () -> ZoneSubareas.answered(packet)));
+        registrar.playToClient(OpenZoneSubareasPacket.TYPE, OpenZoneSubareasPacket.STREAM_CODEC,
+            (packet, context) -> onClient(context, () -> ZoneSubareas.open(packet)));
     }
 
     private static <T extends CustomPacketPayload> IPayloadHandler<T> asPlayer(BiConsumer<T, ServerPlayer> work) {

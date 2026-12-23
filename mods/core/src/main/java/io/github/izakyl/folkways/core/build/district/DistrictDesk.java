@@ -10,6 +10,8 @@ import io.github.izakyl.folkways.core.build.draft.Face;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.api.Books;
+import io.github.izakyl.folkways.core.front.engine.Enrollments;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
@@ -410,6 +412,12 @@ final class DistrictDesk {
             && body.get("rebuild").getAsBoolean();
         SubareaStates.Outcome outcome = SubareaStates.apply(level, colony, district,
             body.get("subarea").getAsString(), state, rebuild);
+        // A player has a subarea's ground finished at once only in creative, as Build now is.
+        String realize = body.has("realize") && body.get("realize").isJsonPrimitive()
+            ? body.get("realize").getAsString() : "";
+        if (outcome.applied() && realize.equals("print") && player.isCreative()) {
+            completeSubareas(level, colony, district, state);
+        }
         JsonObject reply = new JsonObject();
         reply.addProperty("applied", outcome.applied());
         if (!outcome.applied()) {
@@ -425,6 +433,21 @@ final class DistrictDesk {
         asks.ifPresent(build -> reply.addProperty("structure", build.structure().toString()));
         addNearby(reply, player, colony);
         return reply;
+    }
+
+    /** Asks the field's own kinds to realize at once the subareas that just took this state. */
+    private static void completeSubareas(ServerLevel level, Colony colony, District district, ResourceLocation state) {
+        DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
+        if (kind == null || kind.field() == null) {
+            return;
+        }
+        List<Parcel> written = Subareas.of(level, colony, district).subareas().stream()
+            .filter(parcel -> parcel.kind().filter(state::equals).isPresent()).toList();
+        if (written.isEmpty()) {
+            return;
+        }
+        ColonyFront.of(colony).zone(district.id()).ifPresent(zone -> Enrollments.kinds(colony, kind.field())
+            .forEach(holding -> holding.completeSubareas(level, zone, written)));
     }
 
     /**

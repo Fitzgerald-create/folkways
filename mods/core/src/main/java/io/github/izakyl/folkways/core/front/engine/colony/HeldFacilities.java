@@ -24,7 +24,9 @@ import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.ZoneRing;
 import io.github.izakyl.folkways.core.front.engine.Enrollments;
+import io.github.izakyl.folkways.core.build.district.Districts;
 import io.github.izakyl.folkways.core.front.engine.net.EditPathPacket;
+import io.github.izakyl.folkways.core.front.engine.net.OpenZoneSubareasPacket;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -55,6 +57,9 @@ public final class HeldFacilities {
 
     /** The routine a held line offers: opening its nodes for editing. */
     public static final String EDIT_NODES = "edit_nodes";
+
+    /** The routine a held zone offers: drawing the subareas on its ground. */
+    public static final String SUBAREAS = "subareas";
 
     private HeldFacilities() {
     }
@@ -261,9 +266,28 @@ public final class HeldFacilities {
                 elements.add(new Card.Element.Button(EDIT_NODES, Optional.of(ResourceLocation.withDefaultNamespace("string")),
                     Map.of(), Optional.of(new Card.Label("folkways.path.edit", true)), false));
             }
+            if (offersSubareas()) {
+                elements.add(new Card.Element.Button(SUBAREAS,
+                    Optional.of(ResourceLocation.withDefaultNamespace("brush")),
+                    Map.of(), Optional.of(new Card.Label("folkways.zone.subareas", true)), false));
+            }
             elements.add(new Card.Element.Button(RELEASE, Optional.empty(), Map.of(),
                 Optional.of(new Card.Label("folkways.selection.release", true)), true));
             return new Card(elements, List.of(), List.of(), Card.Places.ON_TOP);
+        }
+
+        /**
+         * Whether the book may draw subareas on this holding: a held zone of its own, and not the held zone a
+         * district already draws its own subareas on.
+         */
+        private boolean offersSubareas() {
+            if (!(holding.what() instanceof Claimed.Area)) {
+                return false;
+            }
+            if (ColonyFront.of(colony).zone(holding.id()).isEmpty()) {
+                return false;
+            }
+            return Districts.all(colony).stream().noneMatch(district -> district.id().equals(holding.id()));
         }
 
         @Override
@@ -344,6 +368,15 @@ public final class HeldFacilities {
                     return List.of();
                 }
                 return List.of(new DefinedFacilities.Problem("routine", "refused", routine));
+            }
+            if (routine.equals(SUBAREAS)) {
+                boolean here = ColonyFront.of(colony).zonesIn(by.serverLevel()).stream()
+                    .anyMatch(zone -> zone.id().equals(holding.id()));
+                if (!here || !offersSubareas()) {
+                    return List.of(new DefinedFacilities.Problem("routine", "refused", routine));
+                }
+                PacketDistributor.sendToPlayer(by, new OpenZoneSubareasPacket(colony.id(), holding.id()));
+                return List.of();
             }
             if (routine.equals(RELEASE) && holding.what().singleCell().isPresent()) {
                 colony.release(holding.id(), ClaimRelease.LET_GO);

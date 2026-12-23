@@ -1,7 +1,5 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
-import io.github.izakyl.folkways.core.front.api.Settings;
-import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.testing.Proxies;
 import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.world.api.Stances;
@@ -294,14 +292,8 @@ public final class TillageGameTests {
         place(level, rooted.above(), Blocks.SNOW.defaultBlockState());
         place(level, coarse.south(), Blocks.WATER.defaultBlockState());
         Set<BlockPos> cells = Set.of(coarse, rooted);
-        Settings settings = Proxies.of(Settings.class, (proxy, method, args) -> true);
-        ZoneView zone = Proxies.of(ZoneView.class, (proxy, method, args) -> switch (method.getName()) {
-            case "cells" -> cells;
-            case "settings" -> settings;
-            default -> throw new AssertionError(method.getName());
-        });
         Crop crop = Crop.of(level, coarse, ResourceLocation.withDefaultNamespace("wheat")).orElseThrow();
-        FieldPrinting.complete(level, zone, cells, crop, Set.of());
+        FieldPrinting.complete(level, cells, cells, crop, Set.of(), Tillage.Clearing.ALL);
         for (BlockPos ground : cells) {
             helper.assertTrue(level.getBlockState(ground).is(Blocks.FARMLAND), "the print finishes tilling");
             helper.assertTrue(level.getBlockState(ground.above()).is(Blocks.WHEAT), "the turned soil is planted");
