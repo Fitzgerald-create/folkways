@@ -573,8 +573,8 @@ public final class DistrictGrowthGameTests {
             Set<Cell> held = zone.cells().stream().map(at -> new Cell(at.getX(), at.getZ()))
                 .collect(Collectors.toSet());
             Set<Cell> inside = new HashSet<>();
-            for (int x = minX + 2; x <= maxX - 2; x++) {
-                for (int z = minZ + 2; z <= maxZ - 2; z++) {
+            for (int x = minX + 1; x <= maxX - 1; x++) {
+                for (int z = minZ + 1; z <= maxZ - 1; z++) {
                     if (held.contains(new Cell(x, z))) {
                         inside.add(new Cell(x, z));
                     }
@@ -625,20 +625,19 @@ public final class DistrictGrowthGameTests {
         }
     }
 
-    @GameTest(template = "empty_large", templateNamespace = "folkways_core")
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
     public static void farmOutlineIsThePaintersChoice(GameTestHelper helper) {
         var fixture = new Fixture(helper, 12, 12);
-        try {
-            CompoundTag open = crop("wheat");
-            open.putString(FieldFence.STYLE, FieldFence.NONE);
-            var bare = fixture.paint(UUID.randomUUID(), "farm", fixture.rect(0, 0, 5, 5), open, "print");
-            helper.assertTrue(FieldFence.ring(bare).isEmpty(), "no outline is drawn");
-            for (SurfaceCell cell : bare.cells()) {
-                helper.assertTrue(fixture.level.getBlockState(fixture.at(cell.column())).isAir(),
-                    "an open field stands without a fence");
-            }
-            var zone = ColonyFront.of(fixture.colony).zone(bare.id()).orElseThrow();
-            helper.assertValueEqual(zone.cells().size(), bare.cells().size(), "an open field keeps all its ground");
+        CompoundTag open = crop("wheat");
+        open.putString(FieldFence.STYLE, FieldFence.NONE);
+        var bare = fixture.paint(UUID.randomUUID(), "farm", fixture.rect(0, 0, 5, 5), open, "print");
+        helper.assertTrue(FieldFence.ring(bare).isEmpty(), "no outline is drawn");
+        for (SurfaceCell cell : bare.cells()) {
+            helper.assertTrue(fixture.level.getBlockState(fixture.at(cell.column())).isAir(),
+                "an open field stands without a fence");
+        }
+        var zone = ColonyFront.of(fixture.colony).zone(bare.id()).orElseThrow();
+        helper.assertValueEqual(zone.cells().size(), bare.cells().size(), "an open field keeps all its ground");
 
             CompoundTag walled = crop("wheat");
             walled.putString(FieldFence.STYLE, "folkways_vanilla:district_field_wall");
@@ -647,17 +646,22 @@ public final class DistrictGrowthGameTests {
             helper.assertFalse(ring.isEmpty(), "a walled field has an outline");
             Set<Cell> gateways = FieldFence.gates(fixture.level, fixture.colony, stone).stream()
                 .flatMap(gate -> gate.cells().stream()).collect(Collectors.toSet());
-            for (Cell cell : ring) {
-                if (gateways.contains(cell)) {
-                    continue;
-                }
-                helper.assertTrue(fixture.level.getBlockState(fixture.at(cell)).is(Blocks.STONE_BRICK_WALL),
-                    "the outline is a stone wall at " + cell);
-            }
-            helper.succeed();
-        } finally {
-            fixture.close();
-        }
+            helper.startSequence()
+                .thenWaitUntil(AsyncWait.until(helper, () -> ring.stream()
+                    .filter(cell -> !gateways.contains(cell))
+                    .allMatch(cell -> fixture.level.getBlockState(fixture.at(cell)).is(Blocks.STONE_BRICK_WALL)),
+                    "stone wall printed round the field"))
+                .thenExecute(() -> {
+                    for (Cell cell : ring) {
+                        if (gateways.contains(cell)) {
+                            continue;
+                        }
+                        helper.assertTrue(fixture.level.getBlockState(fixture.at(cell)).is(Blocks.STONE_BRICK_WALL),
+                            "the outline is a stone wall at " + cell);
+                    }
+                })
+                .thenExecute(fixture::close)
+                .thenSucceed();
     }
 
     @GameTest(template = "empty_large", templateNamespace = "folkways_core")

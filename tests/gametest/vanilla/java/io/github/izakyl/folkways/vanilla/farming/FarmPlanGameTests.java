@@ -229,7 +229,16 @@ public final class FarmPlanGameTests {
     public static void mixedPlansAssignStripesAndCheckerCells(GameTestHelper helper) throws Exception {
         ServerLevel level = helper.getLevel();
         BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1));
-        clearArea(level, origin, 2, 3);
+        // Clear the whole ground and standing space this fixture uses, inside its own template, so no neighbour's
+        // leftover floor can take a cell's footing away.
+        for (int x = -1; x <= 9; x++) {
+            for (int z = -1; z <= 3; z++) {
+                BlockPos floor = origin.offset(x, 0, z);
+                level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(floor.above(2), Blocks.AIR.defaultBlockState());
+            }
+        }
         Set<BlockPos> westCells = new LinkedHashSet<>();
         Set<BlockPos> eastCells = new LinkedHashSet<>();
         for (int x = 0; x < 4; x++) {
