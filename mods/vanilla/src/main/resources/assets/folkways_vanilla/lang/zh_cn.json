@@ -2037,5 +2037,6 @@
   "folkways.forestry.work.fell_tree": "伐树",
   "folkways.forestry.work.buck_logs": "造材",
   "folkways.forestry.work.haul_log": "运材",
-  "folkways.forestry.work.plant_sapling": "栽苗"
+  "folkways.forestry.work.plant_sapling": "栽苗",
+  "folkways.subarea.state.farm.fallow": "休耕畦"
 }

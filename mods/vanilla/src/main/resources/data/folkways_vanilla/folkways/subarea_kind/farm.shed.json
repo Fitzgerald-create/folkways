@@ -3,6 +3,7 @@
   "parent_facility": "folkways_vanilla:farm",
   "parent_category": "folkways_core:production",
   "label": "folkways.subarea.state.farm.shed",
+  "role": "folkways_core:crop_plot",
   "icon": "minecraft:glass",
   "rectangle_only": true,
   "area_rule": {

@@ -2037,5 +2037,6 @@
   "folkways.forestry.work.fell_tree": "Tree felling",
   "folkways.forestry.work.buck_logs": "Log bucking",
   "folkways.forestry.work.haul_log": "Log hauling",
-  "folkways.forestry.work.plant_sapling": "Sapling planting"
+  "folkways.forestry.work.plant_sapling": "Sapling planting",
+  "folkways.subarea.state.farm.fallow": "Fallow bed"
 }

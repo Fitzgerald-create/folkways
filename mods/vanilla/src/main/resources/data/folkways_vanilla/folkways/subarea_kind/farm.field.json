@@ -3,6 +3,7 @@
   "parent_facility": "folkways_vanilla:farm",
   "parent_category": "folkways_core:production",
   "label": "folkways.subarea.state.farm.field",
+  "role": "folkways_core:crop_plot",
   "icon": "minecraft:wheat",
   "area_rule": {
     "min_cells": 96,

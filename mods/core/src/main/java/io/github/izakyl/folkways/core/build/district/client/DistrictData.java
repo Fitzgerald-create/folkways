@@ -133,7 +133,23 @@ final class DistrictData {
     record Subarea(String id, boolean explicit, ResourceLocation role, Optional<ResourceLocation> kind,
             String kindLabel, int area, Set<Long> cells, Set<SurfaceCell> surfaces,
             Optional<String> currentStyle, Optional<String> currentStyleLabel, boolean missingStructure,
-            boolean underConstruction) {
+            boolean underConstruction, Optional<CropPlan> cropPlan) {
+    }
+
+    /**
+     * One parcel's crop plan as the server tells it: its kind, ordered crops, rotation group, trigger and period,
+     * whether it was stored or derived, the rotation cycle and progress, and the crop growing now (or that it rests).
+     */
+    record CropPlan(String parcel, boolean stored, String kind, List<String> crops, int group, String trigger,
+            int period, int cycle, int progress, int offset, Optional<String> growing, boolean resting) {
+
+        boolean rotation() {
+            return "ROTATION".equals(kind);
+        }
+
+        boolean fallow() {
+            return "FALLOW".equals(kind) || resting;
+        }
     }
 
     /** The least lot a kind that plans lots asks of its ground, and the street width it lays. */
@@ -144,7 +160,8 @@ final class DistrictData {
     record Plan(Optional<UUID> id, ResourceLocation kind, Layer layer, CompoundTag knobs, Set<Long> cells,
             Set<SurfaceCell> surfaces, Set<SurfaceCell> excluded, List<Lot> lots, Set<Long> streets,
             Set<Long> connections, Set<Long> crossings, List<Subarea> subareas, String realize,
-            Optional<Progress> progress, List<Maintenance> maintenance, Optional<LotRule> lotRule, String lotGap) {
+            Optional<Progress> progress, List<Maintenance> maintenance, Optional<LotRule> lotRule, String lotGap,
+            Optional<CropPlan> cropPlan) {
 
         boolean covers(int x, int z) {
             long cell = Cells.of(x, z);
@@ -333,7 +350,7 @@ final class DistrictData {
             subareas.add(new Subarea(subareaId, explicit, role, subareaKind, kindLabel,
                 integer(entry, "area", cells.size()), cells, Set.copyOf(covers),
                 text(entry, "current_style"), text(entry, "current_style_label"), missingStructure,
-                underConstruction));
+                underConstruction, cropPlan(entry.get("crop_plan"))));
         }
         Optional<LotRule> lotRule = Optional.empty();
         if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {
@@ -346,7 +363,8 @@ final class DistrictData {
             surfaceCells, surfaces(view.get("excluded")), List.copyOf(lots),
             cells(view.get("streets")), cells(view.get("connections")), cells(view.get("crossings")),
             List.copyOf(subareas), string(view, "realize", ""), progress(view.get("progress")),
-            List.copyOf(maintenance), lotRule, string(view, "lotGap", "")));
+            List.copyOf(maintenance), lotRule, string(view, "lotGap", ""),
+            cropPlan(view.get("crop_plan"))));
     }
 
     private static Optional<Lot> lotOf(JsonElement element) {
@@ -459,6 +477,40 @@ final class DistrictData {
             return Optional.empty();
         }
         return Optional.of(Cells.of(x, Integer.parseInt(numbers.group())));
+    }
+
+    /** Reads a parcel's crop plan from a reply; an older server that sends none leaves it empty. */
+    static Optional<CropPlan> cropPlan(JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return Optional.empty();
+        }
+        JsonObject object = element.getAsJsonObject();
+        String kind = string(object, "kind", "");
+        if (kind.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new CropPlan(string(object, "parcel", ""), flag(object, "stored"), kind,
+            crops(object.get("crops")), integer(object, "group", 0), string(object, "trigger", "HARVEST"),
+            integer(object, "period", 1), integer(object, "cycle", 0), integer(object, "progress", 0),
+            integer(object, "offset", 0), text(object, "growing"), flag(object, "resting")));
+    }
+
+    /** Reads a list of resource ids, such as the crops a host accepts or a plan plants. */
+    static List<String> crops(JsonElement element) {
+        List<String> read = new ArrayList<>();
+        if (element != null && element.isJsonArray()) {
+            for (JsonElement entry : element.getAsJsonArray()) {
+                if (entry.isJsonPrimitive()) {
+                    read.add(entry.getAsString());
+                }
+            }
+        }
+        return List.copyOf(read);
+    }
+
+    private static boolean flag(JsonObject object, String key) {
+        JsonElement element = object.get(key);
+        return element != null && element.isJsonPrimitive() && element.getAsBoolean();
     }
 
     static Optional<UUID> uuid(String written) {

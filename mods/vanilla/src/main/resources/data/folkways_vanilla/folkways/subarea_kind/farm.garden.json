@@ -3,6 +3,7 @@
   "parent_facility": "folkways_vanilla:farm",
   "parent_category": "folkways_core:production",
   "label": "folkways.subarea.state.farm.garden",
+  "role": "folkways_core:crop_plot",
   "icon": "minecraft:carrot",
   "area_rule": {
     "min_cells": 0,

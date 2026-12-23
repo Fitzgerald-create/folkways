@@ -11,6 +11,7 @@ import io.github.izakyl.folkways.core.front.api.ui.Dock;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
 import io.github.izakyl.folkways.core.front.api.ui.TwoStep;
+import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -115,7 +116,8 @@ final class DistrictCard implements Dock.Content {
                 + "/" + sub.kindLabel() + "/" + sub.currentStyle().orElse("") + "/"
                 + sub.currentStyleLabel().orElse("") + "/" + sub.missingStructure() + "/"
                 + sub.underConstruction()).toList(),
-            ClientDistricts.acts(), creative(), plan.maintenance(), plan.lotGap());
+            ClientDistricts.acts(), creative(), plan.maintenance(), plan.lotGap(), plan.cropPlan(),
+            plan.subareas().stream().map(DistrictData.Subarea::cropPlan).toList());
         if (!signature.equals(drawn)) {
             drawn = signature;
             holder.clearAllChildren();
@@ -150,6 +152,21 @@ final class DistrictCard implements Dock.Content {
                 rule.minWidth(), rule.minDepth(), rule.streetWidth())));
             rows++;
         }
+        if (plan.cropPlan().isPresent()) {
+            DistrictData.CropPlan cropPlan = plan.cropPlan().get();
+            stack.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "title"),
+                DistrictPlans.summary(cropPlan)));
+            rows++;
+            DistrictPlans.progress(cropPlan).ifPresent(line -> stack.addChildren(Rows.note(line)));
+            if (DistrictPlans.progress(cropPlan).isPresent()) {
+                rows++;
+            }
+            Button edit = new Button().setText(Component.translatable(DistrictPlans.KEY + "edit"));
+            Tokens.name(edit, DistrictPlans.KEY + "edit");
+            edit.setOnClick(event -> DistrictWindow.WINDOW.plan(id, ZoneParts.DEFAULT_ID));
+            stack.addChildren(edit);
+            rows += 2;
+        }
         if (!plan.subareas().isEmpty()) {
             stack.addChildren(Rows.figure(Component.translatable(KEY + "subdistrict.card"),
                 Component.translatable(KEY + "subdistrict.card.value", plan.subareas().size(),
@@ -159,6 +176,22 @@ final class DistrictCard implements Dock.Content {
             for (DistrictData.Subarea subarea : plan.subareas()) {
                 stack.addChildren(Rows.note(subdistrictEntry(++number, subarea)));
                 rows++;
+                if (subarea.cropPlan().isPresent()) {
+                    DistrictData.CropPlan cropPlan = subarea.cropPlan().get();
+                    stack.addChildren(Rows.note(Component.translatable(KEY + "subdistrict.plan",
+                        DistrictPlans.summary(cropPlan))));
+                    rows++;
+                    if (DistrictPlans.progress(cropPlan).isPresent()) {
+                        stack.addChildren(Rows.note(DistrictPlans.progress(cropPlan).get()));
+                        rows++;
+                    }
+                    Button edit = new Button().setText(Component.translatable(KEY + "subdistrict.plan.edit",
+                        number));
+                    Tokens.name(edit, KEY + "subdistrict.plan.edit." + subarea.id());
+                    edit.setOnClick(event -> DistrictWindow.WINDOW.plan(id, subarea.id()));
+                    stack.addChildren(edit);
+                    rows++;
+                }
             }
         }
         if (!plan.realize().isEmpty()) {

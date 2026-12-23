@@ -42,6 +42,7 @@ public final class SubareaKindConfigGameTests {
     private static final ResourceLocation TEST_KIND =
         ResourceLocation.fromNamespaceAndPath("folkways_core", "subarea_test_kind");
     private static final List<ResourceLocation> FARM_STATES = List.of(
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.fallow"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.field"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.garden"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.shed"),

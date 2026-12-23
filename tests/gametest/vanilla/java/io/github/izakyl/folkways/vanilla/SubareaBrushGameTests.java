@@ -213,9 +213,9 @@ public final class SubareaBrushGameTests {
 
         List<String> ids = SubareaStates.candidates(district).stream()
             .map(state -> state.id().toString()).toList();
-        List<String> expected = List.of("folkways_vanilla:farm.field", "folkways_vanilla:farm.garden",
-            "folkways_vanilla:farm.shed", "folkways_vanilla:farm.storage");
-        helper.assertTrue(ids.equals(expected), "farm states are exactly the four data files, in id order: " + ids);
+        List<String> expected = List.of("folkways_vanilla:farm.fallow", "folkways_vanilla:farm.field",
+            "folkways_vanilla:farm.garden", "folkways_vanilla:farm.shed", "folkways_vanilla:farm.storage");
+        helper.assertTrue(ids.equals(expected), "farm states are exactly the five data files, in id order: " + ids);
         helper.succeed();
     }
 

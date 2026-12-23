@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "parent_facility": "folkways_vanilla:farm",
+  "parent_category": "folkways_core:production",
+  "label": "folkways.subarea.state.farm.fallow",
+  "role": "folkways_core:fallow",
+  "icon": "minecraft:dirt",
+  "area_rule": {
+    "min_cells": 0,
+    "max_cells": 0,
+    "auto_split": false
+  }
+}

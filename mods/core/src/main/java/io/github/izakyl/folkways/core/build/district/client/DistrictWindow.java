@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.build.district.client;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -8,6 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import io.github.izakyl.folkways.core.build.draft.client.KnobValues;
 import io.github.izakyl.folkways.core.front.api.ui.Picker;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
@@ -16,7 +18,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import io.github.izakyl.folkways.core.front.api.ui.Dock;
 import io.github.izakyl.folkways.core.front.api.ui.OverheadTools;
 import io.github.izakyl.folkways.core.front.ui.screen.DeskTextures;
+import io.github.izakyl.folkways.core.parcel.api.CropPlan;
+import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -220,6 +225,20 @@ final class DistrictWindow {
                 .orElseGet(() -> Component.literal(style)))
             .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
         page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "current_style"), form));
+        menu.cropPlan().ifPresent(plan -> {
+            page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "title"),
+                DistrictPlans.summary(plan)));
+            DistrictPlans.progress(plan).ifPresent(line -> page.addChildren(Rows.note(line)));
+            Button edit = new Button().setText(Component.translatable(DistrictPlans.KEY + "edit"));
+            Tokens.name(edit, "folkways.district.plan.edit");
+            edit.addClass("folkways_candidate");
+            edit.layout(layout -> layout.widthPercent(100));
+            edit.setOnClick(event -> {
+                closeAllPopups();
+                plan(district, menu.subarea());
+            });
+            page.addChildren(edit);
+        });
         if (menu.missingStructure()) {
             page.addChildren(Rows.text(Component.translatable("folkways.district.subdistrict.missing_structure")
                 .withStyle(ChatFormatting.GOLD)));
@@ -248,8 +267,8 @@ final class DistrictWindow {
             page.addChildren(candidateRow(district, menu, candidate));
         }
         dialog.setClickOutsideClose(false);
-        int extra = menu.stale() ? 46 : 0;
-        popup = Picker.show(dialog, desk, 320, Math.min(320, 120 + menu.states().size() * 42 + extra));
+        int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0);
+        popup = Picker.show(dialog, desk, 320, Math.min(360, 120 + menu.states().size() * 42 + extra));
     }
 
     private UIElement candidateRow(UUID district, DistrictStates.Menu menu, DistrictStates.Candidate candidate) {
@@ -347,6 +366,359 @@ final class DistrictWindow {
                     : Component.translatable(SUBAREA_MENU + "filed_later",
                         Component.literal(DistrictData.string(reply, "structure", state))));
             }
+            return;
+        }
+        String reason = DistrictData.string(reply, "reason", "");
+        DistrictTool.TOOL.refuse(reason.isEmpty() ? "refused" : reason);
+    }
+
+    // ------------------------------------------------------------------------------------------------ crop plans
+
+    /** Asks the server for a parcel's plan and the crops it accepts, then opens the plan editor on the answer. */
+    void plan(UUID district, String subarea) {
+        if (desk == null) {
+            return;
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("id", district.toString());
+        args.addProperty("subarea", subarea);
+        args.addProperty("action", "get");
+        ClientDistricts.ask("subarea_plan", args, reply -> planAsked(district, subarea, reply));
+    }
+
+    private void planAsked(UUID district, String subarea, JsonObject reply) {
+        if (!DistrictTool.applied(reply)) {
+            DistrictTool.TOOL.refuse(DistrictData.string(reply, "reason", "not_planable"));
+            return;
+        }
+        Optional<DistrictData.CropPlan> plan = DistrictData.cropPlan(reply.get("crop_plan"));
+        if (desk == null) {
+            return;
+        }
+        if (plan.isEmpty()) {
+            DistrictTool.TOOL.refuse("not_planable");
+            return;
+        }
+        openPlan(district, subarea, plan.get(), DistrictData.crops(reply.get("crops")));
+    }
+
+    /**
+     * The crop plan editor: the plan a parcel follows now, the kind chosen among single, striped or checker mix,
+     * fallow, rotation and nursery, the ordered crops (a rotation may add a resting step), the rotation trigger,
+     * period and group. Apply stores the plan, clear hands the parcel back to its role and settings.
+     */
+    private void openPlan(UUID district, String subarea, DistrictData.CropPlan current, List<String> catalogue) {
+        Dialog dialog = new Dialog();
+        Tokens.name(dialog, "folkways.district.plan");
+        dialog.titleBar.addChildren(new Label().setText(Component.translatable(DistrictPlans.KEY + "title")));
+        UIElement page = Rows.page().layout(layout -> layout.gapAll(1).paddingAll(3));
+        ScrollerView scroll = Rows.fills(Rows.box());
+        scroll.layout(layout -> layout.widthPercent(100).minWidth(0));
+        scroll.addScrollViewChild(page);
+        UIElement column = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.COLUMN)
+            .flexGrow(1).flexShrink(1).minWidth(0).minHeight(0)).addChildren(scroll);
+        UIElement body = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.ROW)
+            .widthPercent(100).heightPercent(100).gapAll(Rows.GAP)).addChildren(column);
+        dialog.addContent(body);
+
+        class Editor {
+            CropPlan.Kind kind = kindOf(current.kind());
+            List<ResourceLocation> crops = cropsOf(current.crops());
+            CropPlan.Trigger trigger = "DAYS".equals(current.trigger())
+                ? CropPlan.Trigger.DAYS : CropPlan.Trigger.HARVEST;
+            int period = Math.max(1, Math.min(CropPlan.MAX_PERIOD, current.period()));
+            int group = Math.max(0, Math.min(CropPlan.MAX_GROUP, current.group()));
+            Runnable refresh = () -> { };
+
+            CropPlan built() {
+                boolean rotation = kind == CropPlan.Kind.ROTATION;
+                return new CropPlan(kind, crops, rotation ? group : 0,
+                    rotation ? trigger : CropPlan.Trigger.HARVEST, rotation ? period : 1);
+            }
+
+            boolean valid() {
+                try {
+                    built();
+                    return true;
+                } catch (IllegalArgumentException unfinished) {
+                    return false;
+                }
+            }
+
+            void changed() {
+                refresh.run();
+            }
+
+            void rebuild() {
+                page.clearAllChildren();
+                page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "parcel"),
+                    ZoneParts.DEFAULT_ID.equals(subarea) ? Component.translatable(DistrictPlans.KEY + "parcel_all")
+                        : Component.literal(subarea)));
+                page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "current"),
+                    DistrictPlans.summary(current)));
+                DistrictPlans.progress(current).ifPresent(line -> page.addChildren(Rows.note(line)));
+                page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "kind")));
+                UIElement kinds = Rows.row().layout(layout -> layout.flexWrap(dev.vfyjxf.taffy.style.FlexWrap.WRAP)
+                    .heightAuto().gapAll(2));
+                for (CropPlan.Kind option : CropPlan.Kind.values()) {
+                    Button press = new Button().setText(kindLabel(option));
+                    if (option == kind) {
+                        press.setText(kindLabel(option).copy().append(" · ")
+                            .append(Component.translatable(SUBAREA_MENU + "current_mark")));
+                    }
+                    press.setOnClick(event -> {
+                        if (kind == option) {
+                            return;
+                        }
+                        kind = option;
+                        if (kind == CropPlan.Kind.FALLOW) {
+                            crops.clear();
+                        }
+                        if (kind == CropPlan.Kind.SINGLE || kind == CropPlan.Kind.NURSERY) {
+                            while (crops.size() > 1) {
+                                crops.removeLast();
+                            }
+                        }
+                        rebuild();
+                    });
+                    kinds.addChildren(press);
+                }
+                page.addChildren(kinds);
+                if (kind == CropPlan.Kind.FALLOW) {
+                    page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "fallow_note")));
+                } else {
+                    page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "crops")));
+                    for (int index = 0; index < crops.size(); index++) {
+                        final int at = index;
+                        ResourceLocation crop = crops.get(index);
+                        UIElement row = Rows.row();
+                        row.addChildren(Rows.icon(DistrictPlans.cropIcon(crop.toString())));
+                        row.addChildren(Rows.name(DistrictPlans.cropName(crop.toString())));
+                        Button change = new Button().setText(Component.translatable(DistrictPlans.KEY + "change"));
+                        change.setOnClick(event -> {
+                            List<ResourceLocation> others = new ArrayList<>(crops);
+                            others.remove(at);
+                            pickCrop(change, kind, others, catalogue, picked -> {
+                                crops.set(at, picked);
+                                rebuild();
+                            });
+                        });
+                        row.addChildren(change);
+                        if (crops.size() > 1) {
+                            Button up = new Button().setText(Component.literal("↑"));
+                            up.setActive(at > 0);
+                            up.setOnClick(event -> {
+                                ResourceLocation held = crops.get(at);
+                                crops.set(at, crops.get(at - 1));
+                                crops.set(at - 1, held);
+                                rebuild();
+                            });
+                            Button down = new Button().setText(Component.literal("↓"));
+                            down.setActive(at < crops.size() - 1);
+                            down.setOnClick(event -> {
+                                ResourceLocation held = crops.get(at);
+                                crops.set(at, crops.get(at + 1));
+                                crops.set(at + 1, held);
+                                rebuild();
+                            });
+                            Button remove = new Button().setText(Component.literal("×"));
+                            remove.setOnClick(event -> {
+                                crops.remove(at);
+                                rebuild();
+                            });
+                            row.addChildren(up, down, remove);
+                        }
+                        page.addChildren(row);
+                    }
+                    int least = kind == CropPlan.Kind.MIX_STRIPES || kind == CropPlan.Kind.MIX_CHECKER ? 2 : 1;
+                    if (crops.size() < CropPlan.MAX_CROPS) {
+                        Button add = new Button().setText(Component.translatable(DistrictPlans.KEY + "add_crop"));
+                        add.setOnClick(event -> pickCrop(add, kind, crops, catalogue, picked -> {
+                            crops.add(picked);
+                            rebuild();
+                        }));
+                        page.addChildren(add);
+                    }
+                    if (crops.size() < least) {
+                        page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY
+                            + (least == 2 ? "need_two" : "need_one"))));
+                    }
+                    if (kind == CropPlan.Kind.ROTATION) {
+                        page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "rotation")));
+                        UIElement triggers = Rows.row();
+                        for (CropPlan.Trigger option : CropPlan.Trigger.values()) {
+                            Button press = new Button().setText(DistrictPlans.triggerName(option.name()));
+                            if (option == trigger) {
+                                press.setText(DistrictPlans.triggerName(option.name()).copy().append(" · ")
+                                    .append(Component.translatable(SUBAREA_MENU + "current_mark")));
+                            }
+                            press.setOnClick(event -> {
+                                trigger = option;
+                                rebuild();
+                            });
+                            triggers.addChildren(press);
+                        }
+                        page.addChildren(triggers);
+                        TextField periodField = new TextField();
+                        periodField.setNumbersOnlyInt(1, CropPlan.MAX_PERIOD);
+                        periodField.textFieldStyle(style -> style.placeholder(Component.empty()));
+                        periodField.setValue(Integer.toString(period), false);
+                        periodField.setTextResponder(typed -> {
+                            try {
+                                period = Integer.parseInt(typed.trim());
+                                changed();
+                            } catch (NumberFormatException unfinished) {
+                                // Half-typed: the last whole number stands.
+                            }
+                        });
+                        periodField.layout(layout -> layout.width(44).flexShrink(0));
+                        UIElement periodRow = Rows.row();
+                        periodRow.addChildren(Rows.name(Component.translatable(DistrictPlans.KEY + "period")),
+                            periodField);
+                        page.addChildren(periodRow);
+                        TextField groupField = new TextField();
+                        groupField.setNumbersOnlyInt(0, CropPlan.MAX_GROUP);
+                        groupField.textFieldStyle(style -> style.placeholder(Component.empty()));
+                        groupField.setValue(Integer.toString(group), false);
+                        groupField.setTextResponder(typed -> {
+                            try {
+                                group = Integer.parseInt(typed.trim());
+                                changed();
+                            } catch (NumberFormatException unfinished) {
+                                // Half-typed: the last whole number stands.
+                            }
+                        });
+                        groupField.layout(layout -> layout.width(44).flexShrink(0));
+                        UIElement groupRow = Rows.row();
+                        groupRow.addChildren(Rows.name(Component.translatable(DistrictPlans.KEY + "group")),
+                            groupField);
+                        page.addChildren(groupRow);
+                        page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "group_note")));
+                    }
+                }
+                if (!valid()) {
+                    page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "invalid")
+                        .withStyle(ChatFormatting.GOLD)));
+                }
+                refresh.run();
+            }
+        }
+        Editor editor = new Editor();
+        Button cancel = new Button().setText(Component.translatable("folkways.action.cancel"));
+        cancel.setOnClick(event -> closeAllPopups());
+        dialog.addButton(cancel);
+        if (current.stored()) {
+            Button reset = new Button().setText(Component.translatable(DistrictPlans.KEY + "clear"));
+            Tokens.name(reset, "folkways.district.plan.clear");
+            reset.setOnClick(event -> clearPlan(district, subarea));
+            dialog.addButton(reset);
+        }
+        Button apply = new Button().setText(Component.translatable(DistrictPlans.KEY + "apply"));
+        Tokens.name(apply, "folkways.district.plan.apply");
+        editor.refresh = () -> apply.setActive(editor.valid());
+        apply.setOnClick(event -> {
+            try {
+                setPlan(district, subarea, editor.built());
+            } catch (IllegalArgumentException unfinished) {
+                DistrictTool.TOOL.refuse("invalid_plan");
+            }
+        });
+        dialog.addButton(apply);
+        editor.rebuild();
+        dialog.setClickOutsideClose(false);
+        popup = Picker.show(dialog, desk, 330, 320);
+    }
+
+    private static Component kindLabel(CropPlan.Kind kind) {
+        return DistrictPlans.kindName(kind.name());
+    }
+
+    private static CropPlan.Kind kindOf(String written) {
+        try {
+            return CropPlan.Kind.parse(written);
+        } catch (RuntimeException unknown) {
+            return CropPlan.Kind.SINGLE;
+        }
+    }
+
+    private static List<ResourceLocation> cropsOf(List<String> written) {
+        List<ResourceLocation> crops = new ArrayList<>();
+        for (String id : written) {
+            ResourceLocation crop = ResourceLocation.tryParse(id);
+            if (crop != null && !crops.contains(crop)) {
+                crops.add(crop);
+            }
+        }
+        return crops;
+    }
+
+    /** Opens the crop picker for one slot: the crops not already in the plan, and for a rotation a resting step. */
+    private void pickCrop(UIElement host, CropPlan.Kind kind, List<ResourceLocation> held, List<String> catalogue,
+            Consumer<ResourceLocation> picked) {
+        List<Picker.Row> rows = new ArrayList<>();
+        Set<String> taken = new HashSet<>();
+        for (ResourceLocation crop : held) {
+            taken.add(crop.toString());
+        }
+        for (String id : catalogue) {
+            if (taken.contains(id)) {
+                continue;
+            }
+            ResourceLocation crop = ResourceLocation.tryParse(id);
+            if (crop == null) {
+                continue;
+            }
+            rows.add(new Picker.Row(id, Picker.labelOf(crop), Picker.iconOf(crop)));
+        }
+        if (kind == CropPlan.Kind.ROTATION && !taken.contains(CropPlan.FALLOW_CROP.toString())) {
+            rows.add(new Picker.Row(CropPlan.FALLOW_CROP.toString(),
+                Component.translatable(DistrictPlans.KEY + "fallow_step"),
+                Picker.iconOf(ResourceLocation.withDefaultNamespace("dirt"))));
+        }
+        picker = Picker.open(host, Component.translatable(DistrictPlans.KEY + "pick_crop"), rows, null, key -> {
+            ResourceLocation crop = ResourceLocation.tryParse(key);
+            if (crop != null) {
+                picked.accept(crop);
+            }
+        });
+    }
+
+    private void setPlan(UUID district, String subarea, CropPlan plan) {
+        if (desk == null) {
+            return;
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("id", district.toString());
+        args.addProperty("subarea", subarea);
+        args.addProperty("action", "set");
+        args.addProperty("kind", plan.kind().name());
+        JsonArray crops = new JsonArray();
+        for (ResourceLocation crop : plan.crops()) {
+            crops.add(crop.toString());
+        }
+        args.add("crops", crops);
+        args.addProperty("group", plan.rotationGroup());
+        args.addProperty("trigger", plan.trigger().name());
+        args.addProperty("period", plan.period());
+        ClientDistricts.ask("subarea_plan", args, this::planSaved);
+    }
+
+    private void clearPlan(UUID district, String subarea) {
+        if (desk == null) {
+            return;
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("id", district.toString());
+        args.addProperty("subarea", subarea);
+        args.addProperty("action", "clear");
+        ClientDistricts.ask("subarea_plan", args, this::planSaved);
+    }
+
+    private void planSaved(JsonObject reply) {
+        if (DistrictTool.applied(reply)) {
+            closeAllPopups();
+            ClientDistricts.refresh();
+            DistrictTool.TOOL.notice(Component.translatable(DistrictPlans.KEY + "saved"));
             return;
         }
         String reason = DistrictData.string(reply, "reason", "");

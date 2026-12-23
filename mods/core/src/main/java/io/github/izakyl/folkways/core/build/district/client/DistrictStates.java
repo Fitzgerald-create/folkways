@@ -28,11 +28,11 @@ final class DistrictStates {
     record Menu(boolean applied, String reason, String subarea, int area, boolean underConstruction,
             Optional<String> state, List<Candidate> states, Optional<String> currentStyle,
             Optional<String> currentStyleLabel, boolean missingStructure, boolean stale,
-            boolean replacesStructure) {
+            boolean replacesStructure, Optional<DistrictData.CropPlan> cropPlan) {
 
         static Menu refused(String reason) {
             return new Menu(false, reason, "", 0, false, Optional.empty(), List.of(),
-                Optional.empty(), Optional.empty(), false, false, false);
+                Optional.empty(), Optional.empty(), false, false, false, Optional.empty());
         }
     }
 
@@ -55,7 +55,8 @@ final class DistrictStates {
         return new Menu(true, "", string(reply, "subarea", ""), integer(reply, "area", 0),
             flag(reply, "under_construction"), text(reply, "state"), List.copyOf(states),
             text(reply, "current_style"), text(reply, "current_style_label"), missingStructure,
-            flag(reply, "stale"), flag(reply, "replaces_structure"));
+            flag(reply, "stale"), flag(reply, "replaces_structure"),
+            DistrictData.cropPlan(reply.get("crop_plan")));
     }
 
     private static boolean flag(JsonObject object, String key) {

@@ -12,6 +12,7 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.api.Books;
 import io.github.izakyl.folkways.core.front.api.Schema;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
+import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
 import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
@@ -79,6 +80,7 @@ final class DistrictDesk {
             case "subarea" -> answer(player, ask, subarea(player, colony.get(), body));
             case "subarea_states" -> answer(player, ask, subareaStates(player, colony.get(), body));
             case "subarea_state" -> answer(player, ask, subareaState(player, colony.get(), body));
+            case "subarea_plan" -> answer(player, ask, subareaPlan(player, colony.get(), body));
             case "roads" -> answer(player, ask, roads(player, colony.get(), body));
             default -> answer(player, ask, refusal("invalid_arguments"));
         }
@@ -359,6 +361,8 @@ final class DistrictDesk {
         subarea.kind().flatMap(SubareaKindConfigs::of)
             .ifPresent(config -> reply.addProperty("kind_label", config.label()));
         addForm(reply, SubareaStyles.read(level, district, subarea));
+        SubareaPlans.view(level, colony, district, subarea.id())
+            .ifPresent(plan -> reply.add("crop_plan", plan));
         JsonArray states = new JsonArray();
         for (SubareaKindConfig state : SubareaStates.candidates(district)) {
             JsonObject entry = new JsonObject();
@@ -420,6 +424,113 @@ final class DistrictDesk {
             .filter(build -> SubareaBuilds.planner(build.structure()).isPresent()).isPresent());
         asks.ifPresent(build -> reply.addProperty("structure", build.structure().toString()));
         addNearby(reply, player, colony);
+        return reply;
+    }
+
+    /**
+     * Reads, stores or clears one parcel's crop plan: {@code action} is {@code get} (the plan now and the crops
+     * the host accepts), {@code set} (a plan from its kind, crops, group, trigger and period) or {@code clear}
+     * (back to what the parcel's role and settings give). A plan the host cannot take is refused whole.
+     */
+    private static JsonObject subareaPlan(ServerPlayer player, Colony colony, JsonObject body) {
+        if (!body.has("id") || !body.has("subarea") || !body.get("subarea").isJsonPrimitive()) {
+            return refusal("invalid_arguments");
+        }
+        District district = district(colony, body);
+        if (district == null) {
+            return refusal("unknown_district");
+        }
+        ServerLevel level = levelOf(player, district);
+        if (level == null) {
+            return refusal("invalid_arguments");
+        }
+        String subarea = body.get("subarea").getAsString();
+        String action = body.has("action") && body.get("action").isJsonPrimitive()
+            ? body.get("action").getAsString() : "get";
+        switch (action) {
+            case "get" -> {
+                java.util.Optional<JsonObject> plan = SubareaPlans.view(level, colony, district, subarea);
+                if (plan.isEmpty()) {
+                    return refusal("not_planable");
+                }
+                JsonObject reply = new JsonObject();
+                reply.addProperty("applied", true);
+                reply.addProperty("subarea", subarea);
+                reply.add("crop_plan", plan.get());
+                JsonArray crops = new JsonArray();
+                for (ResourceLocation crop : SubareaPlans.crops(level, colony, district)) {
+                    crops.add(crop.toString());
+                }
+                reply.add("crops", crops);
+                return reply;
+            }
+            case "set" -> {
+                return subareaPlanSet(player, colony, level, district, subarea, body);
+            }
+            case "clear" -> {
+                SubareaPlans.Outcome outcome = SubareaPlans.clear(level, colony, district, subarea);
+                return subareaPlanReply(player, colony, level, district, subarea, outcome);
+            }
+            default -> {
+                return refusal("invalid_arguments");
+            }
+        }
+    }
+
+    private static JsonObject subareaPlanSet(ServerPlayer player, Colony colony, ServerLevel level, District district,
+            String subarea, JsonObject body) {
+        CropPlan plan;
+        try {
+            if (!body.has("kind") || !body.get("kind").isJsonPrimitive()) {
+                return refusal("invalid_plan");
+            }
+            CropPlan.Kind kind = CropPlan.Kind.parse(body.get("kind").getAsString());
+            java.util.List<ResourceLocation> crops = new java.util.ArrayList<>();
+            if (body.has("crops")) {
+                if (!body.get("crops").isJsonArray()) {
+                    return refusal("invalid_plan");
+                }
+                for (JsonElement element : body.getAsJsonArray("crops")) {
+                    if (!element.isJsonPrimitive()) {
+                        return refusal("invalid_plan");
+                    }
+                    ResourceLocation crop = ResourceLocation.tryParse(element.getAsString());
+                    if (crop == null) {
+                        return refusal("invalid_plan");
+                    }
+                    crops.add(crop);
+                }
+            }
+            int group = body.has("group") && body.get("group").isJsonPrimitive() ? body.get("group").getAsInt() : 0;
+            CropPlan.Trigger trigger = body.has("trigger") && body.get("trigger").isJsonPrimitive()
+                ? CropPlan.Trigger.parse(body.get("trigger").getAsString()) : CropPlan.Trigger.HARVEST;
+            int period = body.has("period") && body.get("period").isJsonPrimitive()
+                ? body.get("period").getAsInt() : 1;
+            if (kind != CropPlan.Kind.ROTATION) {
+                group = 0;
+                trigger = CropPlan.Trigger.HARVEST;
+                period = 1;
+            }
+            plan = new CropPlan(kind, crops, group, trigger, period);
+        } catch (RuntimeException invalid) {
+            return refusal("invalid_plan");
+        }
+        SubareaPlans.Outcome outcome = SubareaPlans.apply(level, colony, district, subarea, plan);
+        return subareaPlanReply(player, colony, level, district, subarea, outcome);
+    }
+
+    private static JsonObject subareaPlanReply(ServerPlayer player, Colony colony, ServerLevel level, District district,
+            String subarea, SubareaPlans.Outcome outcome) {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", outcome.applied());
+        if (!outcome.applied()) {
+            reply.addProperty("reason", outcome.reason());
+        }
+        SubareaPlans.view(level, colony, district, subarea)
+            .ifPresent(plan -> reply.add("crop_plan", plan));
+        if (outcome.applied()) {
+            addNearby(reply, player, colony);
+        }
         return reply;
     }
 
@@ -580,6 +691,8 @@ final class DistrictDesk {
                     subarea.kind().flatMap(SubareaKindConfigs::of)
                         .ifPresent(config -> entry.addProperty("kind_label", config.label()));
                     addForm(entry, SubareaStyles.read(nearbyLevel, district, subarea));
+                    SubareaPlans.view(nearbyLevel, colony, district, subarea.id())
+                        .ifPresent(plan -> entry.add("crop_plan", plan));
                     entry.addProperty("under_construction", activity.underConstruction(nearbyLevel, subarea));
                     Set<Cell> columns = new TreeSet<>();
                     JsonArray subareaSurfaces = new JsonArray();
@@ -605,6 +718,10 @@ final class DistrictDesk {
                 }
             }
             view.add("subareas", subareas);
+            if (!listing.explicit()) {
+                SubareaPlans.view(nearbyLevel, colony, district, ZoneParts.DEFAULT_ID)
+                    .ifPresent(plan -> view.add("crop_plan", plan));
+            }
             var status = DistrictStats.status(colony, district, player.serverLevel());
             JsonArray lots = new JsonArray();
             for (int index = 0; index < district.plan().lots().size(); index++) {

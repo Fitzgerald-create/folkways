@@ -24,6 +24,7 @@ import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelCropPlans;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.plan.api.Grown;
@@ -476,6 +477,37 @@ public final class FarmPresence implements HoldingKind {
             return own.count(key);
         }
         return zone.parcelSettings().count(key);
+    }
+
+    /** How one parcel's plan stands now: stored or derived, and its rotation cycle, progress and group offset. */
+    Optional<ParcelCropPlans.Status> planStatus(ZoneView zone, Parcel parcel) {
+        if (!FarmPlans.farmParcel(parcel)) {
+            return Optional.empty();
+        }
+        CropPlan stored = plans.plan(zone.id(), parcel.id());
+        CropPlan plan = stored != null ? stored : FarmPlans.derived(zone, parcel);
+        if (plan.kind() != CropPlan.Kind.ROTATION) {
+            return Optional.of(new ParcelCropPlans.Status(plan, stored != null, 0, 0, 0));
+        }
+        int group = plan.rotationGroup();
+        return Optional.of(new ParcelCropPlans.Status(plan, stored != null, plans.cycle(zone.id(), group),
+            plans.progress(zone.id(), group), rotationOffset(zone, parcel, group)));
+    }
+
+    /** The offset a rotation member takes in its group: its place when the group's parcels are ordered by id. */
+    private int rotationOffset(ZoneView zone, Parcel parcel, int group) {
+        List<String> members = new ArrayList<>();
+        for (Parcel member : zone.parts().parcels()) {
+            if (!FarmPlans.farmParcel(member)) {
+                continue;
+            }
+            CropPlan plan = FarmPlans.resolve(plans, zone.id(), zone, member);
+            if (plan.kind() == CropPlan.Kind.ROTATION && plan.rotationGroup() == group) {
+                members.add(member.id());
+            }
+        }
+        members.sort(Comparator.naturalOrder());
+        return Math.max(0, members.indexOf(parcel.id()));
     }
 
     /** The stored crop plan of a parcel, or null when it follows the zone settings. */
