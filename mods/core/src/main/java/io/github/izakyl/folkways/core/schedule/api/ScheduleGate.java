@@ -6,6 +6,7 @@ import io.github.izakyl.folkways.core.resident.api.ResidentKind;
 import io.github.izakyl.folkways.core.resident.api.ResidentKinds;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -78,8 +79,56 @@ public final class ScheduleGate {
         return cycles(colony, level) ? kindAt(colony, level.getDayTime(), resident) : Optional.empty();
     }
 
+    /** What the resident known only by their id does right now; empty when uncovered or no clock is kept. */
+    public static Optional<ScheduleKind> now(Colony colony, ServerLevel level, UUID resident) {
+        return colony.residents().stream().filter(entry -> entry.id().equals(resident)).findFirst()
+            .flatMap(found -> now(colony, level, found));
+    }
+
     /** Whether work may be offered to this resident right now. */
     public static boolean workTime(Colony colony, ServerLevel level, Resident resident) {
         return now(colony, level, resident).map(kind -> kind == ScheduleKind.WORK).orElse(true);
+    }
+
+    /** Whether a schedule is in force for this resident right now: a day clock and a resident it covers. */
+    public static boolean applies(Colony colony, ServerLevel level, Resident resident) {
+        return cycles(colony, level) && covers(resident);
+    }
+
+    /**
+     * The sleep slots this resident's schedule in force holds, up to the full night of three. A resident no
+     * schedule covers, or a world without a day clock, rests as before and reports a full night.
+     */
+    public static int sleepSlots(Colony colony, ServerLevel level, Resident resident) {
+        return applies(colony, level, resident)
+            ? ResidentSchedules.read(colony, level.getDayTime()).sleepSlots(resident.id())
+            : ScheduleClock.MAX_SLEEP_SLOTS;
+    }
+
+    /** The sleep slots of the schedule in force for a resident known only by their id. */
+    public static int sleepSlots(Colony colony, ServerLevel level, UUID resident) {
+        return colony.residents().stream().filter(entry -> entry.id().equals(resident)).findFirst()
+            .map(found -> sleepSlots(colony, level, found))
+            .orElse(ScheduleClock.MAX_SLEEP_SLOTS);
+    }
+
+    /** How many sleep slots short of three the schedule in force leaves this resident: zero when rested. */
+    public static int sleepDeficit(Colony colony, ServerLevel level, Resident resident) {
+        return Math.max(0, ScheduleClock.MAX_SLEEP_SLOTS - sleepSlots(colony, level, resident));
+    }
+
+    /** The fatigue deficit of a resident known only by their id. */
+    public static int sleepDeficit(Colony colony, ServerLevel level, UUID resident) {
+        return Math.max(0, ScheduleClock.MAX_SLEEP_SLOTS - sleepSlots(colony, level, resident));
+    }
+
+    /** The ticks left in the sleep run the resident is in right now; empty when sleep is not asked for. */
+    public static OptionalInt sleepTicksLeft(Colony colony, ServerLevel level, Resident resident) {
+        if (!applies(colony, level, resident)) {
+            return OptionalInt.empty();
+        }
+        long dayTime = level.getDayTime();
+        int left = ResidentSchedules.read(colony, dayTime).sleepTicksLeft(resident.id(), dayTime);
+        return left > 0 ? OptionalInt.of(left) : OptionalInt.empty();
     }
 }

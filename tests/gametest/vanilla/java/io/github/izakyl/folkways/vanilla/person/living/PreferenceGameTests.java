@@ -271,14 +271,14 @@ public final class PreferenceGameTests {
         Mood liked = new Mood();
         Mood disliked = new Mood();
         try {
-            plain.step(start, 20, 1000, 0, 0.0D, false);
-            zero.step(start, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
+            plain.step(start, 20, 0, 0, 0.0D, false);
+            zero.step(start, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
             for (int i = 1; i <= 120; i++) {
                 long now = start + i * 20L;
-                plain.step(now, 20, 1000, 0, 0.0D, false);
-                zero.step(now, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
-                liked.step(now, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 4);
-                disliked.step(now, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, -2);
+                plain.step(now, 20, 0, 0, 0.0D, false);
+                zero.step(now, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
+                liked.step(now, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 4);
+                disliked.step(now, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, -2);
             }
             helper.assertTrue(plain.value == zero.value, "zero preference leaves mood value unchanged");
             helper.assertTrue(plain.situations.equals(zero.situations), "zero preference adds no situation");

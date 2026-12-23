@@ -226,14 +226,14 @@ public final class ExclusiveHookGameTests {
             Mood plain = new Mood();
             Mood zero = new Mood();
             Mood isolated = new Mood();
-            plain.step(start, 20, 1000, 0, 0.0D, false);
-            zero.step(start, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
-            isolated.step(start, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0, -6);
+            plain.step(start, 20, 0, 0, 0.0D, false);
+            zero.step(start, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
+            isolated.step(start, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0, -6);
             for (int i = 1; i <= 120; i++) {
                 long tick = start + i * 20L;
-                plain.step(tick, 20, 1000, 0, 0.0D, false);
-                zero.step(tick, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
-                isolated.step(tick, 20, 1000, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0, -6);
+                plain.step(tick, 20, 0, 0, 0.0D, false);
+                zero.step(tick, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0);
+                isolated.step(tick, 20, 0, 0, 0.0D, false, 1.0D, 0, 0, 1.0D, 1.0D, 1.0D, 0, 0, 0, 0, -6);
             }
             helper.assertTrue(plain.value == zero.value, "zero isolation leaves mood value unchanged");
             helper.assertTrue(plain.situations.equals(zero.situations), "zero isolation adds no situation");

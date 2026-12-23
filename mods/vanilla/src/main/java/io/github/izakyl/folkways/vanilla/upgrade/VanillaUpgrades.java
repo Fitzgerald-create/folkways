@@ -17,5 +17,6 @@ public final class VanillaUpgrades {
         Upgrades.part("vanilla/seed_grassland", new V8_SeedGrassland());
         Upgrades.part("vanilla/farming_plans", new V10_CropPlans());
         Upgrades.part("vanilla/resident_shifts", new V32_ResidentShifts());
+        Upgrades.part("vanilla/schedule_fatigue", new V33_ScheduleFatigue());
     }
 }
