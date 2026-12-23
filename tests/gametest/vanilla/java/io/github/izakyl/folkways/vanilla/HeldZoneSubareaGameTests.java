@@ -18,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -152,6 +153,14 @@ public final class HeldZoneSubareaGameTests {
     private static DistrictGrowthGameTests.Fixture openFixture(GameTestHelper helper, int width, int depth) {
         var fixture = new DistrictGrowthGameTests.Fixture(helper, width, depth);
         Cleanup.on(helper, fixture::close);
+        // The fixture stands high above the test floor; clear its island so no later test is shaded by it.
+        Cleanup.on(helper, () -> {
+            for (int x = -1; x <= width; x++) {
+                for (int z = -1; z <= depth; z++) {
+                    fixture.level.setBlockAndUpdate(fixture.origin.offset(x, -1, z), Blocks.AIR.defaultBlockState());
+                }
+            }
+        });
         Cleanup.on(helper, Subareas::forgetAll);
         return fixture;
     }

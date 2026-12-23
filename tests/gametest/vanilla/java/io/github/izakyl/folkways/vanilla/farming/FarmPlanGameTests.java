@@ -228,7 +228,20 @@ public final class FarmPlanGameTests {
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void mixedPlansAssignStripesAndCheckerCells(GameTestHelper helper) throws Exception {
         ServerLevel level = helper.getLevel();
-        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1));
+        // Stand above every fixture another test leaves behind: fresh air keeps its sky light, so the crops can be
+        // planned even in a full run where earlier high fixtures still shade the ground below.
+        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1)).atY(100);
+        // Clear the sky above this fixture too, so no earlier block overhead can darken a cell.
+        for (int x = -1; x <= 9; x++) {
+            for (int z = -1; z <= 3; z++) {
+                for (int y = origin.getY() + 1; y <= origin.getY() + 128; y++) {
+                    BlockPos above = new BlockPos(origin.getX() + x, y, origin.getZ() + z);
+                    if (!level.getBlockState(above).isAir()) {
+                        level.setBlockAndUpdate(above, Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+        }
         // Clear the whole ground and standing space this fixture uses, inside its own template, so no neighbour's
         // leftover floor can take a cell's footing away.
         for (int x = -1; x <= 9; x++) {
