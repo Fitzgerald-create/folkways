@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.front.client;
 
+import io.github.izakyl.folkways.core.card.client.CardLines;
 import io.github.izakyl.folkways.core.resident.api.Doing;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.api.notice.Meter;
@@ -109,7 +110,7 @@ public final class ColonyLookCard {
         }
         List<Sign> signs = new ArrayList<>();
         signs.add(new Sign.Word(why, WARN_COLOR));
-        signs.addAll(Signs.of(line.told().get(), WARN_COLOR));
+        signs.addAll(CardLines.namedSigns(line.told().get(), WARN_COLOR));
         return new Row.Signs(signs);
     }
 

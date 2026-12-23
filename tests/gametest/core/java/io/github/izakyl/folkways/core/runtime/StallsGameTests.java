@@ -1,6 +1,9 @@
 package io.github.izakyl.folkways.core.runtime;
 
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.card.api.notice.Sentence;
+import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyStalls;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
@@ -18,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -65,6 +69,26 @@ public final class StallsGameTests {
         helper.assertTrue(
             readout.line(Map.of(), phases, schedule, diagnosis, runners, 0).contains("released=0"),
             "consuming starts the next logging period");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 20)
+    public static void aShortageLineCarriesTheMissingCount(GameTestHelper helper) {
+        WorldPos at = WorldPos.of(helper.getLevel(), helper.absolutePos(BlockPos.ZERO));
+        Stall stall = new Stall(at, LaborRefusal.NO_SOURCE, Optional.of(ItemSpec.of(Items.WHEAT)),
+            ResourceLocation.withDefaultNamespace("farming"), Optional.empty(), 7L);
+        Colony colony = (Colony) java.lang.reflect.Proxy.newProxyInstance(Colony.class.getClassLoader(),
+            new Class<?>[] {Colony.class}, (proxy, method, args) -> method.getName().equals("stallsIn")
+                ? List.of(stall) : null);
+        List<Line> lines = ColonyStalls.lines(colony, helper.getLevel(), pos -> true);
+        helper.assertValueEqual(lines.size(), 1, "the shortage is told");
+        Line.Blocked blocked = (Line.Blocked) lines.getFirst();
+        helper.assertValueEqual(blocked.notice().key(), "folkways.look.lacking", "the notice is the missing label");
+        Sentence.Token.Ware ware = blocked.told().orElseThrow().tokens().stream()
+            .filter(Sentence.Token.Ware.class::isInstance).map(Sentence.Token.Ware.class::cast).findFirst()
+            .orElseThrow();
+        helper.assertValueEqual(ware.item(), BuiltInRegistries.ITEM.getKey(Items.WHEAT), "the missing item");
+        helper.assertValueEqual(ware.count(), 7L, "the missing line carries how many are short");
         helper.succeed();
     }
 

@@ -167,8 +167,9 @@ public final class FolkwaysConfig {
         BUILDER.push("blueprints");
         SIMPLE_CONSTRUCTION = BUILDER
             .comment("Builders stop upon entering their work area and build in place without access scaffolds.",
-                "Materials, tools and work time are unchanged. Read while the work runs; not stored in orders.")
-            .define("simpleConstruction", false);
+                "Materials, tools and work time are unchanged. Read while the work runs; not stored in orders.",
+                "On by default so a finished roof never leaves its builder stranded on top.")
+            .define("simpleConstruction", true);
         MAX_BUILD_CELLS = BUILDER
             .comment("Most cells one blueprint or drawn pattern may set, including cells it digs out.",
                 "Also caps draft scans and sampled voxel layers, including overlapping layers.")

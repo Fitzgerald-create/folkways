@@ -393,7 +393,7 @@ public final class SupplyPlanningGameTests {
             Planned short_ = planner.handle(known(f, List.of(), List.of()),
                 List.of(new Message.Submitted(OWNER, Grown.of(eats))), 0);
             Stall wanting = new Stall(eats.spec().site().where(), LaborRefusal.NO_SOURCE, Optional.of(BREAD),
-                eats.spec().doing(), Optional.empty());
+                eats.spec().doing(), Optional.empty(), 4L);
             helper.assertTrue(short_.woven().stalls().equals(List.of(wanting)),
                 "with no bread anywhere, the ask stalls at its own work for want of bread: "
                     + short_.woven().stalls());

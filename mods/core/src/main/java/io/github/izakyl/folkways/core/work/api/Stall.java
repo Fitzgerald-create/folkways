@@ -9,8 +9,13 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Work standing still where it is for a reason that lasts until someone changes the world: the plan could not grow it,
  * or a resident met the same refusal there more than once. {@code goods} names what the work went short of, when it
- * did; {@code doing} and {@code about} what the work is and what it is done to, as its spec names them.
+ * did, and {@code count} how many of them were short; {@code doing} and {@code about} what the work is and what it is
+ * done to, as its spec names them.
  */
 public record Stall(WorldPos where, RefusalKind why, Optional<ItemSpec> goods, ResourceLocation doing,
-                   Optional<String> about) {
+                   Optional<String> about, long count) {
+    public Stall(WorldPos where, RefusalKind why, Optional<ItemSpec> goods, ResourceLocation doing,
+            Optional<String> about) {
+        this(where, why, goods, doing, about, 0L);
+    }
 }

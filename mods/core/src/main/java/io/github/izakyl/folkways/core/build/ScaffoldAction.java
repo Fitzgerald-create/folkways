@@ -465,10 +465,6 @@ final class ScaffoldAction extends BuildAction {
                 // The mount's known street is a safe exit even if it is much narrower than an open field.
                 continue;
             }
-            if (access.isPresent() && mob != who.body() && !cells.contains(mob.blockPosition())
-                    && !cells.contains(mob.blockPosition().below())) {
-                continue;
-            }
             if (droppedSafely(mob, foot) && hasGroundWayOut(level, mob, base, cells)) {
                 continue;
             }
@@ -493,8 +489,18 @@ final class ScaffoldAction extends BuildAction {
                 }
                 continue;
             }
+            if (hasOtherExit(level, mob, base, cells)) {
+                continue;
+            }
             Path path = mob.getNavigation().createPath(entry, 0);
-            if (path != null && path.canReach() && !hasOtherExit(level, mob, base, cells)) {
+            boolean reachable = path != null && path.canReach();
+            if (!reachable) {
+                // A roof with no walkable edge onto the column can still be reached from inside the closed site:
+                // relocate onto the column top as site approach relocates inside a site, then climb down.
+                reachable = SiteTravel.place(level, mob, entry);
+                path = null;
+            }
+            if (reachable) {
                 waiting |= descend(mob, base, cells, path);
             }
         }

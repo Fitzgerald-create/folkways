@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.damagecontrol;
 
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.testing.SharedStateGuard;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaConfig;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
@@ -8,6 +9,7 @@ import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
 /**
@@ -17,6 +19,8 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
  */
 @EventBusSubscriber(modid = FolkwaysVanillaMod.ID, bus = EventBusSubscriber.Bus.MOD)
 public final class DamageControlTestBatch {
+
+    private static boolean simpleConstructionBefore;
 
     private DamageControlTestBatch() {
     }
@@ -28,13 +32,22 @@ public final class DamageControlTestBatch {
 
     @BeforeBatch(batch = "defaultBatch")
     public static void enableForSharedBatch(ServerLevel level) {
+        // The fork enables simple construction by default; shared batches written before it still test
+        // ordinary access scaffolds and climbing, so they run with the option off.
+        simpleConstructionBefore = FolkwaysConfig.simpleConstruction();
+        simpleConstructionSetting().set(false);
         FolkwaysVanillaConfig.setDamageControlDisabled(false);
     }
 
     @AfterBatch(batch = "defaultBatch")
     public static void restoreAfterSharedBatch(ServerLevel level) {
+        simpleConstructionSetting().set(simpleConstructionBefore);
         FolkwaysVanillaConfig.setDamageControlDisabled(true);
         SharedStateGuard.check(level, "defaultBatch");
+    }
+
+    private static ModConfigSpec.BooleanValue simpleConstructionSetting() {
+        return (ModConfigSpec.BooleanValue) FolkwaysConfig.SPEC.getValues().get("blueprints.simpleConstruction");
     }
 
     @BeforeBatch(batch = "damage_control_setting_default")

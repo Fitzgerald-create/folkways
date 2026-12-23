@@ -827,6 +827,56 @@ public final class FarmSubareaConstructionGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", batch = "subarea_construction", timeoutTicks = 600)
+    public static void clearOrderCardShowsUnderConstruction(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 4, 2);
+        District district = synthetic(fixture, UUID.randomUUID(), FARM, ground);
+        String id = brush(fixture, district, new HashSet<>(ground.keySet()));
+        Parcel parcel = parcel(fixture, district, id);
+        BlockPos anchor = parcel.subareaCells().iterator().next().block();
+        Blueprint clear = blockBlueprint(fixture.level, "clear-order-card", Blocks.AIR.defaultBlockState());
+        Set<UUID> before = orderIds(fixture);
+        helper.assertTrue(BuildOrders.fileOnce(fixture.colony, fixture.level, clear,
+            WorldPos.of(fixture.level, anchor)), "the clear order is filed");
+        UUID clearId = onlyNew(before, orderIds(fixture), "clear order");
+        assertConstructionCard(helper, fixture, clearId, true, "clear order");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", batch = "subarea_construction", timeoutTicks = 2400)
+    public static void nearbyEntryMarksSubareaUnderConstruction(GameTestHelper helper) {
+        var fixture = openFixture(helper, 16, 14);
+        CompoundTag knobs = new CompoundTag();
+        knobs.putString("crop", "minecraft:wheat");
+        District district = fixture.paint("farm", fixture.rect(1, 1, 14, 12), knobs);
+        Set<Cell> zoneColumns = ColonyFront.of(fixture.colony).zone(district.id()).orElseThrow().cells().stream()
+            .map(at -> new Cell(at.getX(), at.getZ())).collect(Collectors.toSet());
+        Set<Cell> shedCells = findBlock(fixture, zoneColumns, new HashSet<>(), 5, 5, "shed");
+        String id = brush(fixture, district, shedCells);
+        SubareaStates.Outcome shed = SubareaStates.apply(fixture.level, fixture.colony, district, id, SHED);
+        helper.assertTrue(shed.applied(), "the shed takes its state: " + shed.reason());
+        helper.assertTrue(shed.filed(), "the shed files its construction order");
+        UUID orderId = savedOrders(fixture).stream()
+            .filter(order -> order.source().equals(SubareaBuilds.buildSource(district.id(), id)))
+            .map(BlueprintBuildOrder::id).findFirst().orElseThrow();
+        ServerPlayer player = FakePlayerFactory.get(fixture.level,
+            new GameProfile(UUID.randomUUID(), "w90_nearby_mark"));
+        player.moveTo(fixture.origin.getX() + 0.5, fixture.origin.getY(), fixture.origin.getZ() + 0.5, 0f, 0f);
+        Map<String, Boolean> building = nearbyFlags(W90DeskProbe.nearby(player, fixture.colony), district.id());
+        helper.assertTrue(building.containsKey(id) && building.get(id),
+            "the nearby entry marks the building subarea under construction: " + building);
+        for (Map.Entry<String, Boolean> entry : building.entrySet()) {
+            if (!entry.getKey().equals(id)) {
+                helper.assertFalse(entry.getValue(), "another subarea stays out of construction: " + entry.getKey());
+            }
+        }
+        completeOrder(helper, fixture, orderId, "the shed construction finishes");
+        Map<String, Boolean> finished = nearbyFlags(W90DeskProbe.nearby(player, fixture.colony), district.id());
+        helper.assertFalse(finished.get(id), "the nearby entry drops the mark once construction finishes");
+        helper.succeed();
+    }
+
     // ------------------------------------------------------------------------------------------------ helpers
 
     private static ResourceLocation id(String path) {

@@ -73,7 +73,7 @@ public final class ColonyStalls {
 
     private static Sentence goods(Stall stall, ResourceLocation item, String mark) {
         return Sentence.of(Sentence.doing(stall.doing()))
-            .then(Sentence.wares(Sentence.glyph(mark), List.of(new Sentence.Token.Ware(item, 0L))));
+            .then(Sentence.wares(Sentence.glyph(mark), List.of(new Sentence.Token.Ware(item, stall.count()))));
     }
 
     private static Line blocked(Stall stall) {

@@ -778,14 +778,15 @@ public final class Weaver {
     public List<Stall> stalls() {
         List<Stall> found = new ArrayList<>();
         for (UUID id : unfit) {
-            placed(id, id).ifPresent(spec -> found.add(stall(spec, LaborRefusal.NO_ONE_FIT, Optional.empty())));
+            placed(id, id).ifPresent(spec -> found.add(
+                stall(spec, LaborRefusal.NO_ONE_FIT, Optional.empty(), 0L)));
         }
         gapsOf.forEach((key, gaps) -> {
             for (Gap gap : gaps) {
                 Optional<RefusalKind> why = told(gap.why());
                 if (why.isPresent()) {
                     placed(key, gap.consumer()).ifPresent(spec ->
-                        found.add(stall(spec, why.get(), Optional.of(gap.spec()))));
+                        found.add(stall(spec, why.get(), Optional.of(gap.spec()), gap.count())));
                     return;
                 }
             }
@@ -816,8 +817,8 @@ public final class Weaver {
         return spec.filter(found -> !found.owner().equals(HaulWork.DOMAIN));
     }
 
-    private static Stall stall(NodeSpec spec, RefusalKind why, Optional<ItemSpec> goods) {
-        return new Stall(spec.site().where(), why, goods, spec.doing(), spec.about());
+    private static Stall stall(NodeSpec spec, RefusalKind why, Optional<ItemSpec> goods, long count) {
+        return new Stall(spec.site().where(), why, goods, spec.doing(), spec.about(), count);
     }
 
     public void closed() {

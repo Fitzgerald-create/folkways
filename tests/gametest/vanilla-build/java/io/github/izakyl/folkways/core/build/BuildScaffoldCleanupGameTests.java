@@ -5,7 +5,9 @@ import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.world.api.Stances;
 import io.github.izakyl.folkways.core.work.api.Worker;
+import io.github.izakyl.folkways.core.testing.Cleanup;
 import io.github.izakyl.folkways.core.work.internal.Commit;
+import io.github.izakyl.folkways.core.world.api.Closures;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import java.util.ArrayList;
@@ -21,6 +23,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -349,6 +353,87 @@ public final class BuildScaffoldCleanupGameTests {
                 helper.assertTrue(occupant.isAlive(), "a completed descent remains safe during later goal ticks");
                 occupant.discard();
                 if (otherWorker) { hand.discard(); }
+            }).thenSucceed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 420)
+    public static void aRoofResidentDescendsThroughTheAccessColumnAndResumesWalking(GameTestHelper helper) {
+        floor(helper);
+        ServerLevel level = helper.getLevel();
+        // A finished 3x3 shed roof on four corner posts, as the farm shed planner leaves it.
+        BlockPos roofMin = at(helper, 10, 6, 10);
+        for (int x = 10; x <= 12; x++) {
+            for (int z = 10; z <= 12; z++) {
+                if ((x == 10 || x == 12) && (z == 10 || z == 12)) {
+                    for (int y = 1; y <= 5; y++) {
+                        level.setBlock(at(helper, x, y, z), Blocks.OAK_LOG.defaultBlockState(), 3);
+                    }
+                }
+                level.setBlock(at(helper, x, 6, z), x == 11 && z == 11
+                    ? Blocks.GLASS.defaultBlockState() : Blocks.OAK_PLANKS.defaultBlockState(), 3);
+            }
+        }
+        // The access column stands outside the roof footprint, two blocks from its east edge, as a district
+        // order's access search may place it.
+        BlockPos base = at(helper, 14, 1, 11);
+        List<BlockPos> column = java.util.stream.IntStream.range(0, 6).mapToObj(base::above).toList();
+        column.forEach(cell -> level.setBlock(cell, ScaffoldAction.state(), 3));
+        TemporaryScaffolds temporary = new TemporaryScaffolds(() -> { });
+        temporary.added(column.stream().map(cell -> WorldPos.of(level, cell)).toList());
+        // A district order carries its designated access origin, which used to make cleanup skip roof residents.
+        temporary.accessFrom(WorldPos.of(level, at(helper, 9, 1, 11)));
+        BlockPos frameMin = at(helper, 9, 0, 9);
+        BlockPos frameMax = at(helper, 15, 10, 15);
+        Runnable reopen = Closures.close(level, new BoundingBox(frameMin.getX(), frameMin.getY(), frameMin.getZ(),
+            frameMax.getX(), frameMax.getY(), frameMax.getZ()));
+        Cleanup.on(helper, reopen);
+        Mob resident = PersonBody.RESIDENT.get().create(level);
+        resident.setPos(new Vec3(roofMin.getX() + 1.5D, roofMin.getY() + 1.0D, roofMin.getZ() + 1.5D));
+        resident.setOnGround(true);
+        level.addFreshEntity(resident);
+        Mob hand = PersonBody.RESIDENT.get().create(level);
+        hand.setPos(Vec3.atBottomCenterOf(at(helper, 8, 1, 11)));
+        hand.setOnGround(true);
+        level.addFreshEntity(hand);
+        Worker worker = worker(hand);
+        float health = resident.getHealth();
+        BuildAction lower = BuildAction.of(Step.lower(column).job(level, target(level, base.east(6)),
+            Stances.WHEREVER), temporary);
+        helper.assertTrue(Commit.run(level, lower, worker) instanceof Outcome.Failed,
+            "cleanup waits for the roof resident even though the site has a designated access origin");
+        helper.assertTrue(column.stream().allMatch(cell -> level.getBlockState(cell).is(Blocks.SCAFFOLDING)),
+            "the supporting access column remains while the resident is on the roof");
+        boolean[] removed = {false};
+        int[] ticks = {0};
+        helper.onEachTick(() -> {
+            if (!removed[0] && ++ticks[0] % 20 == 0) {
+                removed[0] = Commit.run(level, BuildAction.of(lower.job(), temporary), worker) instanceof Outcome.Done;
+            }
+        });
+        BlockPos goal = at(helper, 16, 1, 14);
+        double goalX = goal.getX() + 0.5D;
+        double goalY = goal.getY();
+        double goalZ = goal.getZ() + 0.5D;
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(removed[0],
+                "the roof resident descends through the access column: y=" + resident.getY()
+                    + " pos=" + resident.blockPosition() + " nav=" + resident.getNavigation().getTargetPos()))
+            .thenExecute(() -> {
+                helper.assertTrue(resident.getY() <= base.getY() + 1.25D, "the resident is back on the ground");
+                helper.assertTrue(resident.getHealth() >= health && resident.fallDistance < 2.0F,
+                    "the descent causes no fall damage or drop off the roof");
+                helper.assertTrue(temporary.isEmpty(), "cleanup removes the access column only after the descent");
+            }).thenExecuteAfter(20, () -> {
+                helper.assertTrue(resident.isAlive() && resident.getY() <= base.getY() + 1.25D,
+                    "later goal ticks keep the resident safely on the ground");
+                Path path = resident.getNavigation().createPath(goal, 0);
+                helper.assertTrue(path != null && path.canReach(),
+                    "the resident can walk on the ground again after the descent");
+                resident.getNavigation().moveTo(path, 1.0D);
+            }).thenWaitUntil(() -> helper.assertTrue(resident.distanceToSqr(goalX, goalY, goalZ) < 1.0D,
+                "the resident resumes ordinary activity away from the shed: pos=" + resident.position()))
+            .thenExecute(() -> {
+                resident.discard();
+                hand.discard();
             }).thenSucceed();
     }
 

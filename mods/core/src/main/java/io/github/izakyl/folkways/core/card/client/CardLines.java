@@ -51,7 +51,7 @@ public final class CardLines {
                 } else {
                     List<Sign> signs = new ArrayList<>();
                     signs.add(new Sign.Word(blocked.component().getString(), WARN));
-                    signs.addAll(signs(blocked.told().get(), WARN, true));
+                    signs.addAll(namedSigns(blocked.told().get(), WARN));
                     drawn.add(new Pictures(signs));
                 }
             }
@@ -122,11 +122,8 @@ public final class CardLines {
         };
     }
 
-    /** A sentence as signs, naming each ware beside its picture when a line has no room to show only icons. */
-    private static List<Sign> signs(Sentence sentence, int ink, boolean nameWares) {
-        if (!nameWares) {
-            return Signs.of(sentence, ink);
-        }
+    /** A sentence as signs, naming each ware and its count beside its picture. */
+    public static List<Sign> namedSigns(Sentence sentence, int ink) {
         List<Sign> signs = new ArrayList<>();
         for (Sentence.Token token : sentence.tokens()) {
             signs.addAll(Signs.of(Sentence.of(token), ink));
@@ -159,7 +156,7 @@ public final class CardLines {
         return String.join(" ", parts);
     }
 
-    private static String wareText(Sentence.Token.Ware ware) {
+    public static String wareText(Sentence.Token.Ware ware) {
         Item item = BuiltInRegistries.ITEM.get(ware.item());
         if (item == Items.AIR) {
             return "";
@@ -173,7 +170,9 @@ public final class CardLines {
             }
         }
         String name = stack.getHoverName().getString();
-        return ware.count() > 1L ? name + " ×" + Signs.compact(ware.count()) : name;
+        return ware.count() > 0L
+            ? Component.translatable("folkways.card.ware.count", name, Signs.compact(ware.count())).getString()
+            : name;
     }
 
     private static List<Sign> wares(List<Line.Stack> stacks, int[] unknown) {

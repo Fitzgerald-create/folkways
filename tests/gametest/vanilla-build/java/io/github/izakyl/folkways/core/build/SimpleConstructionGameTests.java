@@ -40,6 +40,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -219,10 +220,57 @@ public final class SimpleConstructionGameTests {
             "construction completes in breathable air after walking, safe relocation or a breathing urge"));
     }
 
+    @GameTest(batch = "simple_construction", template = "empty_large", templateNamespace = "folkways_core",
+        timeoutTicks = 3000)
+    public static void aShedRoofIsBuiltWithoutPuttingItsBuilderOnTop(GameTestHelper helper) {
+        floor(helper);
+        // The same 9-cell farm shed that stranded Odd Dale on its roof in the round-two walkthrough:
+        // four five-high oak posts and a closed roof with one glass pane in the centre.
+        Map<BlockPos, BlockState> cells = new LinkedHashMap<>();
+        for (int x = 10; x <= 12; x++) {
+            for (int z = 10; z <= 12; z++) {
+                if ((x == 10 || x == 12) && (z == 10 || z == 12)) {
+                    for (int y = 1; y <= 5; y++) {
+                        cells.put(at(helper, x, y, z), Blocks.OAK_LOG.defaultBlockState());
+                    }
+                }
+                cells.put(at(helper, x, 6, z), x == 11 && z == 11
+                    ? Blocks.GLASS.defaultBlockState() : Blocks.OAK_PLANKS.defaultBlockState());
+            }
+        }
+        List<ItemStack> pack = List.of(new ItemStack(Items.OAK_LOG, 20), new ItemStack(Items.OAK_PLANKS, 8),
+            new ItemStack(Items.GLASS, 1), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_AXE),
+            new ItemStack(Items.IRON_SHOVEL));
+        Scene scene = new Scene(helper, cells, new BlockPos(7, 1, 11), new TemporaryScaffolds(() -> { }), pack);
+        double groundY = scene.body.getY();
+        double[] highest = {groundY};
+        scene.observe = () -> {
+            highest[0] = Math.max(highest[0], scene.body.getY());
+            helper.assertTrue(scene.body.getY() <= groundY + 0.5D,
+                "the builder stays on the ground beneath the roof: y=" + scene.body.getY()
+                    + ", pos=" + scene.body.position());
+            helper.assertTrue(scene.temporary.isEmpty() && scene.site.pieces().stream().noneMatch(piece ->
+                    piece.work().step().filter(step -> step.kind() == BuildJob.Kind.RAISE).isPresent()),
+                "no access scaffold is raised for the shed roof");
+        };
+        BlockPos goal = at(helper, 5, 1, 16);
+        scene.finish(() -> {
+            helper.assertTrue(FolkwaysConfig.simpleConstruction(), "the shed is built with simple construction");
+            helper.assertTrue(cells.entrySet().stream().allMatch(cell ->
+                scene.level.getBlockState(cell.getKey()).equals(cell.getValue())), "the whole shed is built");
+            helper.assertTrue(highest[0] <= groundY + 0.5D, "the builder never climbs onto the roof");
+            helper.assertTrue(scene.body.blockPosition().getY() == at(helper, 7, 1, 11).getY(),
+                "the builder is still on the ground when the order finishes");
+        }, goal, () -> helper.assertTrue(scene.body.getY() <= groundY + 0.5D,
+            "the resident walks away on the ground instead of staying stranded on the roof"));
+    }
+
     @GameTest(template = "empty_large", templateNamespace = "folkways_core")
     public static void disabledConstructionKeepsOrdinaryArrival(GameTestHelper helper) {
         floor(helper);
-        helper.assertFalse(FolkwaysConfig.simpleConstruction(), "simple construction defaults to disabled");
+        helper.assertTrue(setting().getDefault(), "the config declares simple construction on by default");
+        helper.assertFalse(FolkwaysConfig.simpleConstruction(),
+            "legacy ordinary batches run with simple construction disabled");
         SiteRig rig = SiteRig.start(helper.getLevel(), new BuildTarget(
             WorldPos.of(helper.getLevel(), at(helper, 12, 1, 10)).realm(),
             Map.of(at(helper, 12, 1, 10), Blocks.STONE.defaultBlockState())));
@@ -279,16 +327,21 @@ public final class SimpleConstructionGameTests {
         }
 
         Scene(GameTestHelper helper, Map<BlockPos, BlockState> cells, BlockPos start, TemporaryScaffolds temporary) {
+            this(helper, cells, start, temporary, List.of(new ItemStack(Items.STONE, 64),
+                new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_AXE), new ItemStack(Items.IRON_SHOVEL)));
+        }
+
+        Scene(GameTestHelper helper, Map<BlockPos, BlockState> cells, BlockPos start, TemporaryScaffolds temporary,
+                List<ItemStack> pack) {
             this.helper = helper;
             level = helper.getLevel();
             this.temporary = temporary;
             body = PersonBody.RESIDENT.get().create(level);
             body.setPos(Vec3.atBottomCenterOf(helper.absolutePos(start)));
             body.setOnGround(true);
-            body.pack().setItem(0, new ItemStack(Items.STONE, 64));
-            body.pack().setItem(1, new ItemStack(Items.IRON_PICKAXE));
-            body.pack().setItem(2, new ItemStack(Items.IRON_AXE));
-            body.pack().setItem(3, new ItemStack(Items.IRON_SHOVEL));
+            for (int slot = 0; slot < pack.size(); slot++) {
+                body.pack().setItem(slot, pack.get(slot));
+            }
             level.addFreshEntity(body);
             colony = Colonies.mint(level.getServer());
             colony.hold(PersonContent.ID, Claimed.Entity.of(body)).orElseThrow();
@@ -368,6 +421,10 @@ public final class SimpleConstructionGameTests {
         }
 
         private void finish(Runnable assertions) {
+            finish(assertions, null, null);
+        }
+
+        private void finish(Runnable assertions, BlockPos goal, Runnable walked) {
             helper.onEachTick(this::advance);
             helper.startSequence().thenWaitUntil(() -> helper.assertTrue(site.complete()
                     && stays.stream().allMatch(node -> ended.contains(node.id()) || withdrawn.contains(node.id())),
@@ -375,7 +432,28 @@ public final class SimpleConstructionGameTests {
                         + ", pos=" + body.position() + ", entityTicks=" + body.tickCount
                         + ", pieces=" + site.pieces().size() + ", asked=" + stays.size()
                         + ", ended=" + ended.size() + ", withdrawn=" + withdrawn.size()))
-                .thenExecute(assertions).thenSucceed();
+                .thenExecute(assertions)
+                .thenExecute(() -> {
+                    if (goal == null) {
+                        return;
+                    }
+                    Path path = body.getNavigation().createPath(goal, 0);
+                    helper.assertTrue(path != null && path.canReach(),
+                        "the resident can walk away on the ground: pos=" + body.position());
+                    body.getNavigation().moveTo(path, 1.0D);
+                })
+                .thenWaitUntil(() -> {
+                    if (goal != null) {
+                        helper.assertTrue(body.distanceToSqr(Vec3.atBottomCenterOf(goal)) < 1.0D,
+                            "the resident leaves the shed and resumes ordinary walking: pos=" + body.position());
+                    }
+                })
+                .thenExecute(() -> {
+                    if (walked != null) {
+                        walked.run();
+                    }
+                })
+                .thenSucceed();
         }
 
         private void close() {
