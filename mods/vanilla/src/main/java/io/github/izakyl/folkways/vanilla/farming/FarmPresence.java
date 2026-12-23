@@ -145,13 +145,21 @@ public final class FarmPresence implements HoldingKind {
             .orElse(FacilityDetail.EMPTY);
     }
 
+    /**
+     * A farm is not planted by painting it: the painted field stands as its outline alone, and its ground is
+     * worked subarea by subarea, each one as it is given a state.
+     */
     @Override
-    public void completeField(ServerLevel level, ZoneView zone, Set<BlockPos> painted) {
+    public void completeSubareas(ServerLevel level, ZoneView zone, List<Parcel> subareas) {
         Set<Cell> fence = Districts.all(colony).stream().filter(district -> district.id().equals(zone.id()))
             .findFirst().map(FieldFence::ring).orElseGet(Set::of);
-        painted.stream().filter(level::isLoaded).findFirst()
-            .flatMap(at -> Crop.of(level, at, zone.parcelSettings().choice(FarmingContent.CROP)))
-            .ifPresent(crop -> FieldPrinting.complete(level, zone, painted, crop, fence));
+        for (CropSlot slot : resolveSlots(zone, subareas)) {
+            slot.cells().stream().filter(level::isLoaded).findFirst()
+                .flatMap(at -> Crop.of(level, at, slot.cropId()))
+                .ifPresent(crop -> FieldPrinting.complete(level, slot.cells(), slot.cells(), crop, fence,
+                    new Tillage.Clearing(flag(zone, slot.parcel(), FarmingContent.CLEAR_GRASS.key()),
+                        flag(zone, slot.parcel(), FarmingContent.CLEAR_FLOWERS.key()))));
+        }
         sweep.nudge();
     }
 
@@ -179,18 +187,17 @@ public final class FarmPresence implements HoldingKind {
                 }
                 present.add(plot.id());
                 ZoneParts parts = plot.parts();
-                boolean moved = advanceDayRotations(level, plot, parts);
+                List<Parcel> farmParcels = worked(parts);
+                boolean moved = advanceDayRotations(level, plot, farmParcels);
                 if (moved) {
                     styles.markDirty(plot.id());
                 }
                 Set<String> parcelIds = new LinkedHashSet<>();
-                for (Parcel parcel : parts.parcels()) {
-                    if (FarmPlans.farmParcel(parcel)) {
-                        parcelIds.add(parcel.id());
-                    }
+                for (Parcel parcel : farmParcels) {
+                    parcelIds.add(parcel.id());
                 }
                 presentPlans.put(plot.id(), parcelIds);
-                List<CropSlot> slots = resolveSlots(level, plot, parts);
+                List<CropSlot> slots = resolveSlots(plot, farmParcels);
                 styles.observe(level, plot, plans, this::linkedMetrics);
                 for (CropSlot slot : slots) {
                     Optional<BlockPos> anywhere = slot.cells().stream().filter(level::isLoaded).findFirst();
@@ -289,13 +296,24 @@ public final class FarmPresence implements HoldingKind {
         }
     }
 
-    private boolean advanceDayRotations(ServerLevel level, ZoneView zone, ZoneParts parts) {
+    /**
+     * The parcels residents work: the farm's own subareas, never the ground a farm leaves undivided. A farm is
+     * worked subarea by subarea, so ground only grows what a subarea was marked for.
+     */
+    private static List<Parcel> worked(ZoneParts parts) {
+        return parts.explicitParcels().stream().filter(FarmPlans::farmParcel).toList();
+    }
+
+    private static Set<BlockPos> workedCells(ZoneView zone) {
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        worked(zone.parts()).forEach(parcel -> cells.addAll(parcel.cells()));
+        return Set.copyOf(cells);
+    }
+
+    private boolean advanceDayRotations(ServerLevel level, ZoneView zone, List<Parcel> farmParcels) {
         long today = level.getDayTime() / 24000;
         Map<Integer, Integer> periods = new LinkedHashMap<>();
-        for (Parcel parcel : parts.parcels()) {
-            if (!FarmPlans.farmParcel(parcel)) {
-                continue;
-            }
+        for (Parcel parcel : farmParcels) {
             CropPlan plan = FarmPlans.resolve(plans, zone.id(), zone, parcel);
             if (plan.kind() == CropPlan.Kind.ROTATION && plan.trigger() == CropPlan.Trigger.DAYS) {
                 periods.putIfAbsent(plan.rotationGroup(), plan.period());
@@ -309,10 +327,10 @@ public final class FarmPresence implements HoldingKind {
     }
 
     // Every crop slot one farm zone grows this sweep: each agricultural parcel by its plan and pattern.
-    private List<CropSlot> resolveSlots(ServerLevel level, ZoneView zone, ZoneParts parts) {
+    private List<CropSlot> resolveSlots(ZoneView zone, List<Parcel> parcels) {
         List<Parcel> farmParcels = new ArrayList<>();
         Map<String, CropPlan> planById = new LinkedHashMap<>();
-        for (Parcel parcel : parts.parcels()) {
+        for (Parcel parcel : parcels) {
             if (!FarmPlans.farmParcel(parcel)) {
                 continue;
             }
@@ -481,7 +499,9 @@ public final class FarmPresence implements HoldingKind {
 
     /** How one parcel's plan stands now: stored or derived, and its rotation cycle, progress and group offset. */
     Optional<ParcelCropPlans.Status> planStatus(ZoneView zone, Parcel parcel) {
-        if (!FarmPlans.farmParcel(parcel)) {
+        boolean explicit = zone.parts().explicitParcels().stream()
+            .anyMatch(own -> own.id().equals(parcel.id()));
+        if (!explicit || !FarmPlans.farmParcel(parcel)) {
             return Optional.empty();
         }
         CropPlan stored = plans.plan(zone.id(), parcel.id());
@@ -497,10 +517,7 @@ public final class FarmPresence implements HoldingKind {
     /** The offset a rotation member takes in its group: its place when the group's parcels are ordered by id. */
     private int rotationOffset(ZoneView zone, Parcel parcel, int group) {
         List<String> members = new ArrayList<>();
-        for (Parcel member : zone.parts().parcels()) {
-            if (!FarmPlans.farmParcel(member)) {
-                continue;
-            }
+        for (Parcel member : worked(zone.parts())) {
             CropPlan plan = FarmPlans.resolve(plans, zone.id(), zone, member);
             if (plan.kind() == CropPlan.Kind.ROTATION && plan.rotationGroup() == group) {
                 members.add(member.id());
@@ -558,15 +575,16 @@ public final class FarmPresence implements HoldingKind {
                 ZoneKey key = new ZoneKey(zone.id(), level.dimension());
                 present.add(key);
                 ResourceLocation crop = zone.parcelSettings().choice(FarmingContent.CROP);
+                Set<BlockPos> cells = workedCells(zone);
                 Capacity cached = capacities.get(key);
-                boolean same = cached != null && cached.cells().equals(zone.cells())
+                boolean same = cached != null && cached.cells().equals(cells)
                     && java.util.Objects.equals(cached.crop(), crop);
                 // Recount once per farm sweep, and only where every block it reads is loaded: an unloaded plot keeps
                 // its last count, and one never counted is left out until it loads.
                 if (!same || cached.sweep() != sweeps) {
-                    Optional<Map<Item, Long>> counted = fullCapacity(level, zone, crop);
+                    Optional<Map<Item, Long>> counted = fullCapacity(level, crop, cells);
                     if (counted.isPresent()) {
-                        cached = new Capacity(Set.copyOf(zone.cells()), crop, sweeps, counted.get());
+                        cached = new Capacity(cells, crop, sweeps, counted.get());
                         capacities.put(key, cached);
                     } else if (!same) {
                         capacities.remove(key);
@@ -584,22 +602,24 @@ public final class FarmPresence implements HoldingKind {
         return grown ? java.util.OptionalLong.of(total) : java.util.OptionalLong.empty();
     }
 
-    // Count every stand the plot lays out, whether bare, prepared, planted or grown: what is sown does not matter.
-    private static Optional<Map<Item, Long>> fullCapacity(ServerLevel level, ZoneView zone, ResourceLocation chosen) {
-        Optional<BlockPos> loaded = zone.cells().stream().filter(level::isLoaded).findFirst();
+    // Count every stand the worked ground lays out, whether bare, prepared, planted or grown: what is sown does not matter.
+    private static Optional<Map<Item, Long>> fullCapacity(ServerLevel level, ResourceLocation chosen,
+            Set<BlockPos> cells) {
+        if (cells.isEmpty()) return Optional.of(Map.of());
+        Optional<BlockPos> loaded = cells.stream().filter(level::isLoaded).findFirst();
         if (loaded.isEmpty()) return Optional.empty();
         BlockPos anywhere = loaded.get();
         Optional<Crop> parsed = Crop.of(level, anywhere, chosen);
         if (parsed.isEmpty()) return Optional.of(Map.of());
         Crop crop = parsed.get();
-        if (!zone.cells().stream().allMatch(cell -> Loaded.around(level, cell, crop.reach()))) return Optional.empty();
-        Plot plot = Plot.of(zone.cells());
+        if (!cells.stream().allMatch(cell -> Loaded.around(level, cell, crop.reach()))) return Optional.empty();
+        Plot plot = Plot.of(cells);
         Set<BlockPos> sown = new LinkedHashSet<>();
         Map<Item, Long> seeds = new LinkedHashMap<>();
         // A plot too small for a single stand still grows this seed: it keeps none rather than all.
         seeds.put(SeedReserves.canonical(crop.seed()), 0L);
         Map<Integer, Long> stands = new LinkedHashMap<>();
-        for (BlockPos ground : zone.cells().stream().sorted(Field.SCAN_ORDER).toList()) {
+        for (BlockPos ground : cells.stream().sorted(Field.SCAN_ORDER).toList()) {
             List<BlockPos> stand = plot.standAt(level, crop, ground);
             if (stand.isEmpty()) continue;
             if (crop.habit() instanceof Habit.Tree tree && stand.stream().anyMatch(cell ->

@@ -20,6 +20,7 @@ import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -58,8 +59,44 @@ public final class FieldFence {
         }
     }
 
+    /** The knob a field kind offers its fence styles under, and the option that fences nothing at all. */
+    public static final String STYLE = "fence";
+    public static final String NONE = "folkways_core:none";
+
     public static boolean fenced(DistrictKind kind) {
         return kind != null && kind.field() != null && !kind.fence().isEmpty();
+    }
+
+    /**
+     * The pattern this field's outline is drawn with: the style its own settings chose, or the kind's own pattern
+     * when the kind offers no choice and when a district painted before the choice existed says nothing. Empty
+     * means the field stands open, with no outline and no gates.
+     */
+    public static String style(DistrictKind kind, District district) {
+        return style(kind, district == null ? null : district.knobs());
+    }
+
+    public static String style(DistrictKind kind, CompoundTag knobs) {
+        if (kind == null || kind.field() == null) {
+            return "";
+        }
+        if (kind.knobs().find(STYLE).isEmpty()) {
+            return kind.fence();
+        }
+        String chosen = knobs == null ? "" : knobs.getString(STYLE);
+        if (chosen.isEmpty()) {
+            return kind.fence();
+        }
+        return chosen.equals(NONE) ? "" : chosen;
+    }
+
+    /** Whether this field, as its own settings stand, is fenced at all. */
+    public static boolean fenced(DistrictKind kind, District district) {
+        return fenced(kind, district == null ? null : district.knobs());
+    }
+
+    public static boolean fenced(DistrictKind kind, CompoundTag knobs) {
+        return !style(kind, knobs).isEmpty();
     }
 
     /**
@@ -84,7 +121,8 @@ public final class FieldFence {
     }
 
     public static Set<Cell> ring(District district) {
-        return fenced(DistrictKinds.find(district.kind()).orElse(null)) ? ring(district.floorCells()) : Set.of();
+        return fenced(DistrictKinds.find(district.kind()).orElse(null), district)
+            ? ring(district.floorCells()) : Set.of();
     }
 
     /**
@@ -321,7 +359,8 @@ public final class FieldFence {
                 continue;
             }
             District next = after.stream().filter(record -> record.id().equals(old.id())).findFirst().orElse(null);
-            if (next != null && next.cells().equals(old.cells())) {
+            // A field that only changed its fence style keeps its cells and still gives up the outline it no longer wants.
+            if (next != null && next.cells().equals(old.cells()) && styleOf(old).equals(styleOf(next))) {
                 continue;
             }
             Set<Cell> floor = next == null ? Set.of() : next.floorCells();
@@ -338,6 +377,10 @@ public final class FieldFence {
             }
         }
         return inside;
+    }
+
+    private static String styleOf(District district) {
+        return style(DistrictKinds.find(district.kind()).orElse(null), district.knobs());
     }
 
     // A stack of fence work standing from the ground: taken down whole, unless it runs on up into a tree.

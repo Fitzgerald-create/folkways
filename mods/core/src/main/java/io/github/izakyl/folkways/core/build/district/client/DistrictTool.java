@@ -284,7 +284,7 @@ final class DistrictTool implements OverheadTools.Handler {
         completing = !completing;
     }
 
-    private static boolean creative() {
+    static boolean creative() {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.player != null && minecraft.player.isCreative();
     }

@@ -3,6 +3,9 @@ package io.github.izakyl.folkways.vanilla.compost;
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
 import io.github.izakyl.folkways.core.item.api.Containers;
 import io.github.izakyl.folkways.core.item.api.Goods;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
+import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Ending;
@@ -106,8 +109,13 @@ public final class CompostGameTests {
             var empty = io.github.izakyl.folkways.core.front.engine.colony.ColonySettings.empty();
             var plot = io.github.izakyl.folkways.vanilla.farming.FarmingContent.PLOT;
             front.putZone(level, zone, plot, wheat, empty);
+            helper.assertTrue(CompostSettings.keepsAll(colony, Items.WHEAT_SEEDS),
+                "the ground a farm leaves undivided is not counted for seed capacity");
+            helper.assertTrue(front.addParcel(level, zone, new Parcel("plot", ParcelRoles.CROP_PLOT, wheat,
+                ParcelSettings.empty(), Optional.empty())).isPresent(),
+                "the farm ground is marked as an explicit crop plot");
             helper.assertValueEqual(CompostSettings.reserve(colony, Items.WHEAT_SEEDS), 3,
-                "every wheat stand counts, including the one already planted");
+                "every wheat stand of the marked ground counts, including the one already planted");
             wheat.forEach(cell -> level.setBlockAndUpdate(cell.above(), Blocks.WHEAT.defaultBlockState()));
             front.putZone(level, zone, plot, Set.copyOf(wheat), empty);
             helper.assertValueEqual(CompostSettings.reserve(colony, Items.WHEAT_SEEDS), 3,

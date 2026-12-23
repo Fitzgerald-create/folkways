@@ -119,7 +119,7 @@ public final class DistrictGrowth {
             if (kind != null) {
                 DistrictContents.Stage stage = DistrictContents.of(kind).stage();
                 boolean realises = stage == DistrictContents.Stage.STANDARD
-                    || stage == DistrictContents.Stage.FIELD && FieldFence.fenced(kind);
+                    || stage == DistrictContents.Stage.FIELD && FieldFence.fenced(kind, current);
                 if (realises) {
                     try {
                         if (stage == DistrictContents.Stage.STANDARD) {
@@ -306,7 +306,7 @@ public final class DistrictGrowth {
      * order. Only what is not standing yet is ordered, so a fence that was cut or grew is mended where it changed.
      */
     private void fence(ServerLevel level, Colony colony, BuildPresence presence, District district, DistrictKind kind) {
-        Pattern rail = pattern(kind, kind.fence());
+        Pattern rail = pattern(kind, FieldFence.style(kind, district));
         if (rail == null) {
             presence.generations.remove(district.id(), this);
             return;
@@ -487,7 +487,7 @@ public final class DistrictGrowth {
                 keys.add(key);
             }
         });
-        if (FieldFence.fenced(DistrictKinds.find(district.kind()).orElse(null))) {
+        if (FieldFence.fenced(DistrictKinds.find(district.kind()).orElse(null), district)) {
             Map<String, List<Cell>> before = fencePieces(level, colony, old);
             Map<String, List<Cell>> after = fencePieces(level, colony, district);
             old.filed().keySet().stream().filter(key -> before.containsKey(key)

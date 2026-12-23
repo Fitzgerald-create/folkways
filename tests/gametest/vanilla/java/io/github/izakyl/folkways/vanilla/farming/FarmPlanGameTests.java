@@ -228,8 +228,30 @@ public final class FarmPlanGameTests {
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
     public static void mixedPlansAssignStripesAndCheckerCells(GameTestHelper helper) throws Exception {
         ServerLevel level = helper.getLevel();
-        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1));
-        clearArea(level, origin, 2, 3);
+        // Stand above every fixture another test leaves behind: fresh air keeps its sky light, so the crops can be
+        // planned even in a full run where earlier high fixtures still shade the ground below.
+        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1)).atY(100);
+        // Clear the sky above this fixture too, so no earlier block overhead can darken a cell.
+        for (int x = -1; x <= 9; x++) {
+            for (int z = -1; z <= 3; z++) {
+                for (int y = origin.getY() + 1; y <= origin.getY() + 128; y++) {
+                    BlockPos above = new BlockPos(origin.getX() + x, y, origin.getZ() + z);
+                    if (!level.getBlockState(above).isAir()) {
+                        level.setBlockAndUpdate(above, Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+        }
+        // Clear the whole ground and standing space this fixture uses, inside its own template, so no neighbour's
+        // leftover floor can take a cell's footing away.
+        for (int x = -1; x <= 9; x++) {
+            for (int z = -1; z <= 3; z++) {
+                BlockPos floor = origin.offset(x, 0, z);
+                level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(floor.above(2), Blocks.AIR.defaultBlockState());
+            }
+        }
         Set<BlockPos> westCells = new LinkedHashSet<>();
         Set<BlockPos> eastCells = new LinkedHashSet<>();
         for (int x = 0; x < 4; x++) {
@@ -463,14 +485,31 @@ public final class FarmPlanGameTests {
             FarmPresence presence = presence(colony);
             presence.refresh(level.getServer());
             List<Planned> planned = planned(presence.goals(colony.view(level)));
-            helper.assertValueEqual(planned.size(), 4, "every legacy cell is planned");
-            helper.assertTrue(planned.stream().allMatch(item -> item.crop().equals(CARROTS)
-                    && ZoneParts.DEFAULT_ID.equals(item.parcelId())
-                    && item.chore.job().parcelRole().equals(ParcelRoles.CROP_PLOT.toString())
-                    && item.node() instanceof PlantNode),
-                "legacy work follows the zone's crop under the default parcel: " + planned);
+            helper.assertTrue(planned.isEmpty(), "the ground a farm leaves undivided is not worked: " + planned);
+            Parcel implicit = zone.parts().defaultParcel().orElseThrow(
+                () -> new AssertionError("an old farm maps to a default parcel"));
+            helper.assertTrue(presence.planStatus(zone, implicit).isEmpty(),
+                "the ground a farm leaves undivided takes no crop plan");
             helper.assertTrue(presence.storedPlan(zone.id(), ZoneParts.DEFAULT_ID) == null,
                 "no plan was stored for a legacy zone");
+
+            // Ground the player marks as a parcel still follows the zone's settings when it has none of its own.
+            List<BlockPos> ordered = new ArrayList<>(cells);
+            Set<BlockPos> marked = new LinkedHashSet<>(ordered.subList(0, 2));
+            helper.assertTrue(front.addParcel(level, zone.id(), new Parcel("marked", ParcelRoles.CROP_PLOT,
+                marked, ParcelSettings.empty(), Optional.of("Marked"))).isPresent(),
+                "the marked ground is drawn as an explicit parcel");
+            presence.refresh(level.getServer());
+            planned = planned(presence.goals(colony.view(level)));
+            helper.assertValueEqual(planned.size(), 2, "only the marked ground is planned");
+            helper.assertTrue(planned.stream().allMatch(item -> item.crop().equals(CARROTS)
+                    && "marked".equals(item.parcelId())
+                    && marked.contains(item.cell())
+                    && item.chore.job().parcelRole().equals(ParcelRoles.CROP_PLOT.toString())
+                    && item.node() instanceof PlantNode),
+                "marked ground follows the zone's crop: " + planned);
+            helper.assertTrue(presence.storedPlan(zone.id(), "marked") == null,
+                "no plan was stored for marked ground that follows its zone");
         } finally {
             ColonyFront.forget(colony.id());
             colony.raze();
