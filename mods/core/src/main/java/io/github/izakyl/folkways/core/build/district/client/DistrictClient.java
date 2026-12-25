@@ -6,6 +6,7 @@ import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.front.api.ui.Dock;
 import io.github.izakyl.folkways.core.front.api.ui.OverheadTools;
 import io.github.izakyl.folkways.core.front.client.Overhead;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -36,6 +37,26 @@ public final class DistrictClient {
             return false;
         }
         return Overhead.show(minecraft, Vec3.atCenterOf(player.blockPosition()));
+    }
+
+    /**
+     * Opens the view from above with the district brush selected and asks for a subarea's crop plan editor, as the
+     * facility detail shell's crop plan action does. False when the view cannot be opened now.
+     */
+    public static boolean openPlan(UUID district, String subarea) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (player == null || district == null || subarea == null || subarea.isBlank()) {
+            return false;
+        }
+        if (!OverheadTools.select(DistrictContent.TOOL)) {
+            return false;
+        }
+        if (!Overhead.show(minecraft, Vec3.atCenterOf(player.blockPosition()))) {
+            return false;
+        }
+        DistrictWindow.WINDOW.laterPlan(district, subarea);
+        return true;
     }
 
     @SubscribeEvent

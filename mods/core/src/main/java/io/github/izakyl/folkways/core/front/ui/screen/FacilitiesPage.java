@@ -50,7 +50,7 @@ final class FacilitiesPage implements Draw {
 
     private final BookFacilities.Reader reader = BookFacilities.Reader.without(BuildContent.ID, true);
     private BookFacilities.Listing listing = BookFacilities.Listing.NONE;
-    private final FacilityDetails details = new FacilityDetails();
+    private final FacilityDetails details = new FacilityDetails(this::chooseSubarea);
     private boolean troubleOnly;
     private String query = "";
     // The draft the marks on the page were drawn from.
@@ -177,14 +177,23 @@ final class FacilitiesPage implements Draw {
         return note;
     }
 
-    /** Runs on the server when the client presses a row: shows that facility in the detail window. */
+    /**
+     * Runs on the server when the client presses a row: shows that facility in the detail window, or one of its
+     * subareas when the request names it after a slash.
+     */
     private void openRequested(String request) {
         int split = request.indexOf(':');
         if (split <= 0 || split + 1 >= request.length()) {
             return;
         }
+        String named = request.substring(split + 1);
         try {
-            details.open(UUID.fromString(request.substring(split + 1)));
+            int slash = named.indexOf('/');
+            if (slash > 0 && slash + 1 < named.length()) {
+                details.openSubarea(UUID.fromString(named.substring(0, slash)), named.substring(slash + 1));
+            } else {
+                details.open(UUID.fromString(named));
+            }
         } catch (IllegalArgumentException malformed) {
             // Not a facility request; leave whatever the detail window shows.
         }
@@ -193,6 +202,11 @@ final class FacilitiesPage implements Draw {
     /** Runs on the client when a row is pressed: asks the server for that facility's details. */
     private void choose(BookFacilities.Entry entry) {
         openRequest = (++openSequence) + ":" + entry.id();
+    }
+
+    /** Runs on the client when a subarea row or a subarea entry in the details is pressed. */
+    private void chooseSubarea(UUID district, String subarea) {
+        openRequest = (++openSequence) + ":" + district + "/" + subarea;
     }
 
     private void addFilter(UIElement strip, FacilityCatalog.Category category, String key) {
@@ -340,14 +354,26 @@ final class FacilitiesPage implements Draw {
     private UIElement row(BookFacilities.Entry entry, int depth) {
         UIElement row = BookFacilities.row(listing.colony(), entry, this::choose,
             changed(entry.id(), "group", "access"));
+        UIElement line;
         if (!entry.grouped()) {
-            return line(depth, GroupDrag.blank(), row);
+            line = line(depth, GroupDrag.blank(), row);
+        } else {
+            line = line(depth, drag.grip(entry.id(), entry.title()), row);
+            if (drag.picked(entry.id())) {
+                line.style(style -> style.background(GroupDrag.PICKED));
+            }
         }
-        UIElement line = line(depth, drag.grip(entry.id(), entry.title()), row);
-        if (drag.picked(entry.id())) {
-            line.style(style -> style.background(GroupDrag.PICKED));
+        if (entry.subareas().isEmpty()) {
+            return line;
         }
-        return line;
+        // A district's subareas sit beneath it, one step further in, as its own selectable nodes.
+        UIElement block = Rows.table().addChildren(line);
+        for (BookFacilities.Subarea part : entry.subareas()) {
+            UIElement child = BookFacilities.subareaRow(entry.id(), part,
+                chosen -> chooseSubarea(entry.id(), chosen.id()));
+            block.addChildren(line(depth + 1, GroupDrag.blank(), child));
+        }
+        return block;
     }
 
     // The dots go in with the level they move, before the line they belong to.

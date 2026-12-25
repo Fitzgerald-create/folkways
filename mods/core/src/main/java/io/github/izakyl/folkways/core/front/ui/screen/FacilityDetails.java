@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.core.front.ui.screen;
 
+import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -10,7 +11,19 @@ import io.github.izakyl.folkways.core.assignment.api.FacilityWorkPolicy;
 import io.github.izakyl.folkways.core.assignment.api.ResidentAssignments;
 import io.github.izakyl.folkways.core.assignment.api.ResidentFacilityAssignments;
 import io.github.izakyl.folkways.core.assignment.api.WorkAssignmentResolver;
+import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictFacilities;
+import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
+import io.github.izakyl.folkways.core.build.district.Subareas;
+import io.github.izakyl.folkways.core.build.district.SubareaPlans;
+import io.github.izakyl.folkways.core.build.district.SubareaStyles;
+import io.github.izakyl.folkways.core.build.district.SubareaTexts;
+import io.github.izakyl.folkways.core.build.district.SubareaTraits;
+import io.github.izakyl.folkways.core.build.district.client.DistrictClient;
+import io.github.izakyl.folkways.core.build.district.client.SubareaPlanText;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.client.CardLines;
 import io.github.izakyl.folkways.core.colony.api.Colony;
@@ -50,7 +63,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -80,13 +95,16 @@ final class FacilityDetails {
 
     private static final String OPEN = "open";
 
-    // Server side: which facility the window shows, and the snapshot last read for it.
+    // Server side: which facility (or subarea of it) the window shows, and the snapshot last read for it.
     private UUID selected;
+    private String subarea;
     private long opened;
     private UUID readFor;
+    private String readSubarea;
     private long readAt = -PERIOD;
     private boolean force = true;
     private Tag read = new CompoundTag();
+    private final BiConsumer<UUID, String> subareaRequest;
 
     // Client side: the window and the last snapshot drawn in it.
     private Pane window;
@@ -95,9 +113,22 @@ final class FacilityDetails {
     private UIElement content;
     private Tag lastShown;
 
+    FacilityDetails(BiConsumer<UUID, String> subareaRequest) {
+        this.subareaRequest = subareaRequest == null ? (district, part) -> { } : subareaRequest;
+    }
+
     /** Asks the detail window to show this facility (server side of a row press). */
     void open(UUID facility) {
         selected = facility;
+        subarea = null;
+        opened++;
+        force = true;
+    }
+
+    /** Asks the detail window to show one subarea of a district facility (server side of its row or entry press). */
+    void openSubarea(UUID facility, String part) {
+        selected = facility;
+        subarea = part == null || part.isBlank() ? null : part;
         opened++;
         force = true;
     }
@@ -105,6 +136,7 @@ final class FacilityDetails {
     /** Forgets the shown facility, closing the window on the next sync (window close or dismiss). */
     void clear() {
         selected = null;
+        subarea = null;
         force = true;
     }
 
@@ -137,12 +169,14 @@ final class FacilityDetails {
         }
         MinecraftServer server = level.get().getServer();
         long now = server.getTickCount();
-        if (!force && Objects.equals(selected, readFor) && now >= readAt && now - readAt < PERIOD) {
+        if (!force && Objects.equals(selected, readFor) && Objects.equals(subarea, readSubarea)
+                && now >= readAt && now - readAt < PERIOD) {
             return read;
         }
         force = false;
         readAt = now;
         readFor = selected;
+        readSubarea = subarea;
         read = build(player, colony.get(), level.get(), server);
         return read;
     }
@@ -160,7 +194,22 @@ final class FacilityDetails {
         }
         Operating operating = found.get();
         RegistryAccess access = player.registryAccess();
+        if (subarea != null && operating instanceof DistrictFacilities.DistrictFacility district) {
+            ServerLevel own;
+            try {
+                own = operating.loaded(server).orElse(null);
+            } catch (RuntimeException unreadable) {
+                own = null;
+            }
+            if (own != null) {
+                CompoundTag snapshot = buildSubarea(player, colony, own, district);
+                if (snapshot != null) {
+                    return snapshot;
+                }
+            }
+        }
         tag.putBoolean(OPEN, true);
+        tag.putString("mode", "facility");
         tag.putUUID("colony", colony.id());
         tag.putUUID("id", selected);
         tag.putLong("request", opened);
@@ -226,6 +275,22 @@ final class FacilityDetails {
         }
         tag.putByteArray("problems", encode(problems, access));
 
+        ListTag areaParts = new ListTag();
+        if (loaded != null && operating instanceof DistrictFacilities.DistrictFacility district) {
+            try {
+                for (SubareaTexts.Shown shown : SubareaTexts.shown(loaded, colony, district.district())) {
+                    CompoundTag part = new CompoundTag();
+                    part.putString("id", shown.id());
+                    part.put("label", Pages.text(access, shown.label()));
+                    part.put("line", Pages.text(access, shown.line()));
+                    areaParts.add(part);
+                }
+            } catch (RuntimeException unreadable) {
+                areaParts = new ListTag();
+            }
+        }
+        tag.put("subareas", areaParts);
+
         boolean leisure = role == Operating.Role.LEISURE;
         FacilityDetail extra = FacilityDetail.EMPTY;
         HeldFacilities.Held held = operating instanceof HeldFacilities.Held direct ? direct
@@ -249,7 +314,15 @@ final class FacilityDetails {
             tag.putString("operationsMode", "leisure");
         } else {
             tag.putString("operationsMode", "lines");
-            tag.putByteArray("operations", encode(withoutCompactScenery(lines), access));
+            List<Line> operations = withoutCompactScenery(lines);
+            List<Line> areaTraits = new ArrayList<>();
+            if (operating instanceof DistrictFacilities.DistrictFacility) {
+                operations = splitAreaTraits(operations, areaTraits);
+            }
+            tag.putByteArray("operations", encode(operations, access));
+            if (!areaTraits.isEmpty()) {
+                tag.putByteArray("areaTraits", encode(areaTraits, access));
+            }
         }
 
         // The own value is never the local reading: the shell keeps the three apart and never adds them.
@@ -286,6 +359,138 @@ final class FacilityDetails {
 
         if (operating.operatorAssignment()) {
             tag.put("workers", workers(colony, server, access, operating));
+        }
+        return tag;
+    }
+
+    /** The panel lines that name a farm area's trait levels, shown in the traits section instead of operations. */
+    private static final Set<String> AREA_TRAIT_KEYS = Set.of(
+        "folkways.farm.card.trait_line", "folkways.farm.card.traits_locked");
+
+    private static List<Line> splitAreaTraits(List<Line> lines, List<Line> traits) {
+        List<Line> kept = new ArrayList<>();
+        for (Line line : lines) {
+            String key = line instanceof Line.Text text ? FacilityPanel.key(text.component()).orElse("") : "";
+            if (AREA_TRAIT_KEYS.contains(key)) {
+                traits.add(line);
+            } else if (!"folkways.district.subdistrict.entry".equals(key)) {
+                // The per-subarea lines are listed as the subareas section of the shell instead.
+                kept.add(line);
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * One subarea of a district facility: its name, target state and current form, its crop plan when it has one,
+     * its trait levels and shed quota when its module reports them, the scenery it is worth and the points it adds
+     * to its district, and the actions of the place. Null when the subarea is not in the district's listing now, so
+     * the window falls back to the district itself.
+     */
+    private CompoundTag buildSubarea(Player player, Colony colony, ServerLevel level,
+            DistrictFacilities.DistrictFacility districtFacility) {
+        District district = districtFacility.district();
+        Subareas.Listing listing = Subareas.of(level, colony, district);
+        List<Parcel> parts = listing.subareas();
+        int index = -1;
+        for (int each = 0; each < parts.size(); each++) {
+            if (parts.get(each).id().equals(subarea)) {
+                index = each;
+                break;
+            }
+        }
+        if (index < 0) {
+            return null;
+        }
+        Parcel part = parts.get(index);
+        RegistryAccess access = player.registryAccess();
+        List<SubareaStyles.Reading> forms = new ArrayList<>(parts.size());
+        for (Parcel each : parts) {
+            forms.add(SubareaStyles.read(level, district, each));
+        }
+        SubareaStyles.Reading form = forms.get(index);
+        Component label = SubareaTexts.label(parts, forms, index);
+        boolean building = false;
+        try {
+            building = SubareaBuilds.activity(district.id(), SubareaBuilds.openOrders(colony, level))
+                .underConstruction(level, part);
+        } catch (RuntimeException unreadable) {
+            building = false;
+        }
+        boolean stale = false;
+        try {
+            stale = !building && SubareaBuilds.stale(level, colony, district.id(), part);
+        } catch (RuntimeException unreadable) {
+            stale = false;
+        }
+
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean(OPEN, true);
+        tag.putString("mode", "subarea");
+        tag.putUUID("colony", colony.id());
+        tag.putUUID("id", selected);
+        tag.putString("subarea", part.id());
+        tag.putLong("request", opened);
+        tag.put("title", Pages.text(access, label));
+        tag.put("districtTitle", Pages.text(access, districtFacility.title()));
+        tag.putInt("area", Subareas.area(part));
+        String stateKey = part.kind().flatMap(SubareaKindConfigs::of).map(SubareaKindConfig::label).orElse(null);
+        tag.put("state", Pages.text(access, stateKey == null || stateKey.isEmpty()
+            ? Component.translatable("folkways.district.subarea.menu.unset")
+            : Component.translatable(stateKey)));
+        Component current = form.style()
+            .map(style -> form.label().<Component>map(Component::translatable)
+                .orElseGet(() -> Component.literal(style)))
+            .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
+        tag.put("currentStyle", Pages.text(access, current));
+        tag.putBoolean("missingStructure", form.missingStructure());
+        tag.putBoolean("underConstruction", building);
+        tag.putBoolean("stale", stale);
+        try {
+            WorldPos site = districtFacility.site();
+            tag.putLong("at", site.cell().asLong());
+            tag.putString("dimension", site.realm() instanceof Realm.Dimension dimension
+                ? dimension.id().location().toString() : site.realm().toString());
+        } catch (RuntimeException unplaced) {
+            // The subarea is named and stated by what can be read in its world.
+        }
+        try {
+            SubareaPlans.view(level, colony, district, part.id())
+                .ifPresent(plan -> tag.putString("cropPlan", plan.toString()));
+        } catch (RuntimeException unreadable) {
+            // No plan can be read; the plan section stays out.
+        }
+        List<Line> traitLines = new ArrayList<>();
+        try {
+            Optional<SubareaTraits.Summary> summary = SubareaTraits.read(colony, district, part.id());
+            if (summary.isPresent()) {
+                for (SubareaTraits.Row row : summary.get().rows()) {
+                    traitLines.add(Line.text(Component.translatable("folkways.farm.card.trait_line",
+                        Component.translatable("folkways.farm.node." + row.node()), row.tier(), row.total())));
+                }
+                if (summary.get().locked() > 0 && summary.get().next().isPresent()) {
+                    traitLines.add(Line.text(Component.translatable("folkways.farm.card.traits_locked",
+                        summary.get().locked(),
+                        Component.translatable("folkways.farm.node." + summary.get().next().get()))));
+                }
+                summary.get().scenery().ifPresent(scenery -> {
+                    tag.putDouble("sceneryOwn", scenery.own());
+                    tag.putDouble("sceneryFarmBonus", scenery.farmBonus());
+                });
+            }
+        } catch (RuntimeException unreadable) {
+            traitLines = new ArrayList<>();
+        }
+        if (!traitLines.isEmpty()) {
+            tag.putByteArray("traits", encode(traitLines, access));
+        }
+        try {
+            SubareaTraits.quota(colony, district, part.id(), level).ifPresent(quota -> {
+                tag.putInt("shedUsed", quota.used());
+                tag.putInt("shedCap", quota.cap());
+            });
+        } catch (RuntimeException unreadable) {
+            // No quota is shown when it cannot be read.
         }
         return tag;
     }
@@ -543,6 +748,10 @@ final class FacilityDetails {
         if (window != null) {
             window.title(title.getString().isEmpty() ? Component.translatable("folkways.facility_detail.title") : title);
         }
+        if ("subarea".equals(data.getString("mode"))) {
+            renderSubarea(data, access, title);
+            return;
+        }
 
         section("identity");
         if (!title.getString().isEmpty()) {
@@ -606,6 +815,23 @@ final class FacilityDetails {
             }
         }
 
+        ListTag areaParts = data.getList("subareas", Tag.TAG_COMPOUND);
+        if (!areaParts.isEmpty()) {
+            section("subareas");
+            for (int index = 0; index < areaParts.size(); index++) {
+                CompoundTag part = areaParts.getCompound(index);
+                String partId = part.getString("id");
+                Component partLabel = Pages.readText(access, part.get("label"));
+                Component partLine = Pages.readText(access, part.get("line"));
+                Button open = new Button().setText(Component.empty().append(partLabel)
+                    .append(Component.literal(" · ")).append(partLine.copy().withColor(Rows.QUIET & 0xFFFFFF)));
+                open.layout(layout -> layout.widthPercent(100));
+                open.setOnClick(event -> subareaRequest.accept(id, partId));
+                Tokens.name(open, "folkways.facility_detail.subarea." + partId);
+                content.addChildren(open);
+            }
+        }
+
         if (data.contains("workers", Tag.TAG_COMPOUND)) {
             renderWorkers(data.getCompound("workers"), access);
         }
@@ -645,9 +871,15 @@ final class FacilityDetails {
         }
 
         List<Line> traits = decode(data, "traits", access);
-        if (!traits.isEmpty()) {
+        List<Line> areaTraits = decode(data, "areaTraits", access);
+        if (!traits.isEmpty() || !areaTraits.isEmpty()) {
             section("traits");
-            addLines(traits, Rows.INK);
+            if (!areaTraits.isEmpty()) {
+                addLines(areaTraits, Rows.INK);
+            }
+            if (!traits.isEmpty()) {
+                addLines(traits, Rows.INK);
+            }
         }
 
         section("actions");
@@ -663,6 +895,121 @@ final class FacilityDetails {
             Button showMap = new Button().setText(Component.translatable("folkways.facility_detail.action.map"));
             showMap.layout(layout -> layout.widthAuto().flexShrink(0));
             showMap.setOnClick(event -> BookCards.onMap(colony, id, at));
+            Tokens.name(showMap, "folkways.facility_detail.action.map");
+            actions.addChildren(showMap);
+        }
+        content.addChildren(actions);
+    }
+
+    /** One subarea of a district: its state and form, crop plan, traits and scenery, and its actions. */
+    private void renderSubarea(CompoundTag data, RegistryAccess access, Component title) {
+        UUID colony = data.getUUID("colony");
+        UUID district = data.getUUID("id");
+        String subarea = data.getString("subarea");
+
+        section("identity");
+        if (!title.getString().isEmpty()) {
+            content.addChildren(Rows.text(title.copy().withStyle(ChatFormatting.BOLD)));
+        }
+        List<Line.Chip> facts = new ArrayList<>();
+        if (data.contains("districtTitle")) {
+            facts.add(new Line.Chip(Pages.readText(access, data.get("districtTitle")),
+                Component.translatable("folkways.facility_detail.subarea.district"), Line.Tone.NEUTRAL));
+        }
+        facts.add(new Line.Chip(
+            Component.translatable("folkways.facility_detail.subarea.area_value", data.getInt("area")),
+            Component.translatable("folkways.facility_detail.subarea.area"), Line.Tone.NEUTRAL));
+        if (data.contains("state")) {
+            facts.add(new Line.Chip(Pages.readText(access, data.get("state")),
+                Component.translatable("folkways.facility_detail.subarea.state"), Line.Tone.NEUTRAL));
+        }
+        if (data.contains("currentStyle")) {
+            facts.add(new Line.Chip(Pages.readText(access, data.get("currentStyle")),
+                Component.translatable("folkways.facility_detail.subarea.current_style"), Line.Tone.NEUTRAL));
+        }
+        content.addChildren(Rows.chips(facts));
+        if (data.getBoolean("missingStructure")) {
+            content.addChildren(Rows.text(Component.translatable("folkways.district.subdistrict.missing_structure")
+                .withStyle(ChatFormatting.GOLD)));
+        }
+        if (data.getBoolean("underConstruction")) {
+            content.addChildren(Rows.text(Component.translatable("folkways.district.subarea.menu.under_construction")
+                .withStyle(ChatFormatting.GOLD)));
+        }
+        if (data.getBoolean("stale")) {
+            content.addChildren(Rows.text(Component.translatable("folkways.district.subarea.menu.stale")
+                .withStyle(ChatFormatting.GOLD)));
+        }
+
+        Optional<SubareaPlanText.Lines> plan = Optional.empty();
+        if (data.contains("cropPlan")) {
+            try {
+                plan = SubareaPlanText.read(JsonParser.parseString(data.getString("cropPlan")));
+            } catch (RuntimeException malformed) {
+                plan = Optional.empty();
+            }
+        }
+        if (plan.isPresent()) {
+            section("plan");
+            content.addChildren(Rows.text(Component.translatable("folkways.facility_detail.subarea.crop_plan",
+                plan.get().summary())));
+            content.addChildren(Rows.note(Component.translatable("folkways.district.plan.effects",
+                plan.get().effects())));
+            if (plan.get().premium()) {
+                content.addChildren(Rows.note(Component.translatable("folkways.district.plan.prefer_premium")));
+            }
+            plan.get().progress().ifPresent(line -> content.addChildren(Rows.note(line)));
+        }
+
+        List<Line> traits = decode(data, "traits", access);
+        boolean shed = data.contains("shedUsed") && data.contains("shedCap");
+        if (!traits.isEmpty() || shed) {
+            section("traits");
+            if (!traits.isEmpty()) {
+                addLines(traits, Rows.INK);
+            }
+            if (shed) {
+                content.addChildren(Rows.note(Component.translatable("folkways.farm.card.shed_quota",
+                    data.getInt("shedUsed"), data.getInt("shedCap"))));
+            }
+        }
+
+        if (data.contains("sceneryOwn") || data.contains("sceneryFarmBonus")) {
+            section("scenery");
+            double own = data.contains("sceneryOwn") ? data.getDouble("sceneryOwn") : 0.0D;
+            double bonus = data.contains("sceneryFarmBonus") ? data.getDouble("sceneryFarmBonus") : 0.0D;
+            content.addChildren(Rows.text(Component.translatable("folkways.district.subarea.menu.scenery",
+                format(own))));
+            content.addChildren(Rows.text(Component.translatable("folkways.district.subarea.menu.farm_bonus",
+                format(bonus))));
+        }
+
+        section("actions");
+        UIElement actions = Rows.strip();
+        actions.layout(layout -> layout.flexWrap(FlexWrap.WRAP).gapAll(Rows.GAP));
+        if (plan.isPresent()) {
+            Button editPlan = new Button().setText(
+                Component.translatable("folkways.facility_detail.action.edit_plan"));
+            editPlan.layout(layout -> layout.widthAuto().flexShrink(0));
+            editPlan.setOnClick(event -> {
+                if (!DistrictClient.openPlan(district, subarea)) {
+                    BookCards.open(colony, district);
+                }
+            });
+            Tokens.name(editPlan, "folkways.facility_detail.action.edit_plan");
+            actions.addChildren(editPlan);
+        }
+        Button openDistrict = new Button().setText(
+            Component.translatable("folkways.facility_detail.action.open_district"));
+        openDistrict.layout(layout -> layout.widthAuto().flexShrink(0));
+        openDistrict.setOnClick(event -> BookCards.open(colony, district));
+        Tokens.name(openDistrict, "folkways.facility_detail.action.open_district");
+        actions.addChildren(openDistrict);
+        if (data.contains("at")) {
+            BlockPos at = BlockPos.of(data.getLong("at"));
+            Button showMap = new Button().setText(Component.translatable("folkways.facility_detail.action.map"));
+            showMap.layout(layout -> layout.widthAuto().flexShrink(0));
+            showMap.setOnClick(event -> BookCards.onMap(colony, district, at));
             Tokens.name(showMap, "folkways.facility_detail.action.map");
             actions.addChildren(showMap);
         }

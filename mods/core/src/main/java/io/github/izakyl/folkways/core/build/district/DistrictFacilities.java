@@ -21,8 +21,6 @@ import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
-import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
-import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.util.ArrayList;
 import java.util.List;
@@ -398,34 +396,10 @@ public final class DistrictFacilities {
             List<Line> lines = new ArrayList<>(parts.size());
             for (int index = 0; index < parts.size(); index++) {
                 Parcel part = parts.get(index);
-                lines.add(Line.text(subdistrictEntry(part, index + 1,
+                lines.add(Line.text(SubareaTexts.entry(part, index + 1,
                     SubareaStyles.read(level, district, part), activity.underConstruction(level, part))));
             }
             return List.copyOf(lines);
-        }
-
-        private static Component subdistrictEntry(Parcel part, int number, SubareaStyles.Reading form,
-                boolean underConstruction) {
-            Component target = part.kind().flatMap(SubareaKindConfigs::of)
-                .map(SubareaKindConfig::label)
-                .<Component>map(Component::translatable)
-                .orElseGet(() -> part.kind().<Component>map(id -> Component.literal(id.toString()))
-                    .orElseGet(() -> Component.translatable("folkways.district.subarea.menu.unset")));
-            Component current = form.style()
-                .map(style -> form.label().<Component>map(Component::translatable)
-                    .orElseGet(() -> Component.literal(style)))
-                .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
-            Component entry = Component.translatable("folkways.district.subdistrict.entry", number,
-                Subareas.area(part), target, current);
-            if (form.missingStructure()) {
-                entry = entry.copy().append(Component.literal(" · "))
-                    .append(Component.translatable("folkways.district.subdistrict.missing_structure"));
-            }
-            if (underConstruction) {
-                entry = entry.copy().append(Component.literal(" · "))
-                    .append(Component.translatable("folkways.district.subdistrict.under_construction"));
-            }
-            return entry;
         }
 
         private static String areas(List<Parcel> parts) {

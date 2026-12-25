@@ -52,6 +52,8 @@ final class DistrictWindow {
     private final Set<Integer> captured = new HashSet<>();
     private Dialog popup;
     private Dialog picker;
+    private UUID pendingPlanDistrict;
+    private String pendingPlanSubarea;
 
     private DistrictWindow() {
     }
@@ -107,11 +109,21 @@ final class DistrictWindow {
         }
         ui.tick();
         if (!active()) {
+            pendingPlanDistrict = null;
+            pendingPlanSubarea = null;
             if (Dock.shown().filter(DistrictCard.class::isInstance).isEmpty()) {
                 closeAllPopups();
             }
             docked = null;
             return;
+        }
+        if (pendingPlanDistrict != null && pendingPlanSubarea != null && desk != null) {
+            UUID district = pendingPlanDistrict;
+            String subarea = pendingPlanSubarea;
+            pendingPlanDistrict = null;
+            pendingPlanSubarea = null;
+            closeAllPopups();
+            plan(district, subarea);
         }
         drawCard();
     }
@@ -493,6 +505,12 @@ final class DistrictWindow {
     }
 
     // ------------------------------------------------------------------------------------------------ crop plans
+
+    /** Asks for a subarea's crop plan editor as soon as the district tool is the active tool of the view. */
+    void laterPlan(UUID district, String subarea) {
+        pendingPlanDistrict = district;
+        pendingPlanSubarea = subarea;
+    }
 
     /** Asks the server for a parcel's plan and the crops it accepts, then opens the plan editor on the answer. */
     void plan(UUID district, String subarea) {

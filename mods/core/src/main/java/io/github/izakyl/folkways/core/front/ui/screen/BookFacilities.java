@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import io.github.izakyl.folkways.core.build.district.DistrictFacilities;
+import io.github.izakyl.folkways.core.build.district.SubareaTexts;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.client.CardLines;
 import io.github.izakyl.folkways.core.card.client.GroupList;
@@ -72,11 +73,17 @@ final class BookFacilities {
 
     /**
      * One facility; {@code grouped} when it can be put in a group, {@code in} the one it is in;
-     * {@code shut} when its access list lets nobody in. A district has no card.
+     * {@code shut} when its access list lets nobody in. A district has no card. A district that shows its
+     * subareas carries them in order as its own child rows.
      */
     record Entry(UUID id, Component title, ResourceLocation icon, ResourceLocation kind, Component kindName,
                  FixedGroup group, Optional<Line> line, boolean trouble, Optional<BlockPos> at, int categories,
-                 ResourceLocation kindIcon, boolean grouped, Optional<UUID> in, boolean district, boolean shut) {
+                 ResourceLocation kindIcon, boolean grouped, Optional<UUID> in, boolean district, boolean shut,
+                 List<Subarea> subareas) {
+    }
+
+    /** One subarea shown under its district on the facilities page: its id, its name and its status line. */
+    record Subarea(String id, Component label, Component line) {
     }
 
     /**
@@ -243,15 +250,17 @@ final class BookFacilities {
         List<Line> lines = List.of();
         boolean invalid = false;
         Optional<BlockPos> at = Optional.empty();
+        ServerLevel level = null;
         try {
             at = Optional.of(operating.facility().site().cell());
-            ServerLevel level = operating.loaded(server).orElse(null);
-            if (level != null) {
-                invalid = operating.facility().invalidReason(level).isPresent();
+            ServerLevel loaded = operating.loaded(server).orElse(null);
+            level = loaded;
+            if (loaded != null) {
+                invalid = operating.facility().invalidReason(loaded).isPresent();
                 Map<String, Value> taken = new LinkedHashMap<>();
-                operating.facility().readings(level)
-                    .forEach((name, reading) -> reading.read(level).ifPresent(value -> taken.put(name, value)));
-                lines = operating.panelLines(level, taken);
+                operating.facility().readings(loaded)
+                    .forEach((name, reading) -> reading.read(loaded).ifPresent(value -> taken.put(name, value)));
+                lines = operating.panelLines(loaded, taken);
             }
         } catch (RuntimeException unreadable) {
             lines = List.of();
@@ -262,11 +271,27 @@ final class BookFacilities {
         Optional<Line> line = blocked.<Line>or(() -> chips).or(() -> told.stream().findFirst());
         FixedGroup group = FixedGroup.of(operating);
         boolean trouble = invalid || blocked.isPresent();
+        List<Subarea> subareas = subareas(level, colony, operating);
         return new Entry(operating.id(), operating.shownTitle(colony), operating.shownIcon(colony).orElse(FACILITY), kind,
             kindName, group, line, trouble, at, categories(operating, group, trouble),
             operating.icon().orElse(FACILITY), operating.operatorAssignment(),
             FacilityGroups.read(colony).groupOf(operating.id()).map(FacilityGroups.Group::id), false,
-            operating.operatorAssignment() && Operators.read(colony).access(operating.id(), true).value().shut());
+            operating.operatorAssignment() && Operators.read(colony).access(operating.id(), true).value().shut(),
+            subareas);
+    }
+
+    /** The subareas a district shows, read when its ground is loaded; a district that is whole has none. */
+    private static List<Subarea> subareas(ServerLevel level, Colony colony, Operating operating) {
+        if (level == null || !(operating instanceof DistrictFacilities.DistrictFacility district)) {
+            return List.of();
+        }
+        try {
+            return SubareaTexts.shown(level, colony, district.district()).stream()
+                .map(shown -> new Subarea(shown.id(), shown.label(), shown.line()))
+                .toList();
+        } catch (RuntimeException unreadable) {
+            return List.of();
+        }
     }
 
     /** The filter bits a row matches: the instance's categories, area records and current trouble. */
@@ -303,6 +328,17 @@ final class BookFacilities {
             row.putBoolean("grouped", entry.grouped());
             row.putBoolean("district", entry.district());
             row.putBoolean("shut", entry.shut());
+            if (!entry.subareas().isEmpty()) {
+                ListTag parts = new ListTag();
+                for (Subarea part : entry.subareas()) {
+                    CompoundTag child = new CompoundTag();
+                    child.putString("id", part.id());
+                    child.put("label", Pages.text(access, part.label()));
+                    child.put("line", Pages.text(access, part.line()));
+                    parts.add(child);
+                }
+                row.put("subareas", parts);
+            }
             entry.in().ifPresent(group -> row.putUUID("in", group));
             entry.at().ifPresent(at -> row.putLong("at", at.asLong()));
             entry.line().ifPresent(line -> {
@@ -344,6 +380,12 @@ final class BookFacilities {
             ResourceLocation icon = ResourceLocation.tryParse(row.getString("icon"));
             ResourceLocation kind = ResourceLocation.tryParse(row.getString("kind"));
             ResourceLocation kindIcon = ResourceLocation.tryParse(row.getString("kindIcon"));
+            List<Subarea> subareas = new ArrayList<>();
+            for (Tag partTag : row.getList("subareas", Tag.TAG_COMPOUND)) {
+                CompoundTag child = (CompoundTag) partTag;
+                subareas.add(new Subarea(child.getString("id"), Pages.readText(access, child.get("label")),
+                    Pages.readText(access, child.get("line"))));
+            }
             entries.add(new Entry(row.getUUID("id"), Pages.readText(access, row.get("title")),
                 icon == null ? FACILITY : icon, kind == null ? DEFINED : kind,
                 Pages.readText(access, row.get("kindName")), FixedGroup.parse(row.getString("group")),
@@ -351,7 +393,7 @@ final class BookFacilities {
                 row.contains("at") ? Optional.of(BlockPos.of(row.getLong("at"))) : Optional.empty(),
                 row.getInt("categories"), kindIcon == null ? FACILITY : kindIcon, row.getBoolean("grouped"),
                 row.hasUUID("in") ? Optional.of(row.getUUID("in")) : Optional.empty(),
-                row.getBoolean("district"), row.getBoolean("shut")));
+                row.getBoolean("district"), row.getBoolean("shut"), List.copyOf(subareas)));
         }
         return new Listing(data.getUUID("colony"), List.copyOf(entries), data.getInt("more"),
             GroupList.parse(data.getList("groups", Tag.TAG_COMPOUND)));
@@ -442,6 +484,46 @@ final class BookFacilities {
             Tokens.name(ping, "folkways.book.facility.show." + entry.id());
             row.addChildren(ping);
         });
+        return row;
+    }
+
+    /**
+     * One subarea shown under its district: an indented line with its name and status, pressed to open its own
+     * details. It has no drag dots of its own and no map button: it moves with its district and its details carry
+     * the actions of the place.
+     */
+    static UIElement subareaRow(UUID district, Subarea part, Consumer<Subarea> open) {
+        UIElement mark = new UIElement()
+            .layout(layout -> layout.width(2).heightPercent(100).flexShrink(0));
+        Label title = Rows.value(part.label());
+        title.setOverflowVisible(false);
+        title.layout(layout -> layout.width(Minecraft.getInstance().font.width(part.label()) + 1).flexShrink(1)
+            .minWidth(0));
+        title.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).adaptiveWidth(false));
+        UIElement named = new UIElement().addChildren(title);
+        named.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
+            .widthPercent(TITLE_SHARE).heightPercent(100).flexShrink(0).minWidth(0).gapAll(Rows.GAP));
+        Label status = Rows.name(part.line());
+        status.textStyle(style -> style.textColor(Rows.QUIET));
+        UIElement statusBox = new UIElement().layout(layout -> layout.flexDirection(FlexDirection.ROW)
+            .flexGrow(1).flexShrink(1).minWidth(0).heightPercent(100).alignItems(AlignItems.CENTER))
+            .addChildren(status);
+        statusBox.setOverflowVisible(false);
+        Button press = new Button().noText();
+        press.layout(layout -> layout.flexDirection(FlexDirection.ROW).flexGrow(1).flexShrink(1).minWidth(0)
+            .heightPercent(100).alignItems(AlignItems.CENTER).gapAll(Rows.GAP).paddingAll(1).paddingRight(Rows.GAP));
+        press.addClass("folkways_nav");
+        press.setOverflowVisible(false);
+        press.addChildren(mark, Rows.icon(SettingsPage.iconOf(DISTRICT)), named, statusBox);
+        press.setOnClick(event -> open.accept(part));
+        press.style(style -> style.tooltips(part.label(), part.line().copy().withStyle(ChatFormatting.GRAY),
+            Component.translatable("folkways.book.facilities.details").withStyle(ChatFormatting.GRAY)));
+        Tokens.name(press, "folkways.book.subarea." + district + "." + part.id());
+        UIElement row = new UIElement()
+            .layout(layout -> layout.flexDirection(FlexDirection.ROW).widthPercent(100).height(Rows.ROW_HEIGHT)
+                .flexShrink(0).alignItems(AlignItems.CENTER).gapAll(2));
+        row.setOverflowVisible(false);
+        row.addChildren(press);
         return row;
     }
 
