@@ -62,6 +62,7 @@ final class Pressed {
             case BACKSPACE -> key(GLFW.GLFW_KEY_BACKSPACE) || key(GLFW.GLFW_KEY_DELETE);
             case ENTER -> key(GLFW.GLFW_KEY_ENTER) || key(GLFW.GLFW_KEY_KP_ENTER);
             case RESET -> key(GLFW.GLFW_KEY_R);
+            case ERASE -> key(GLFW.GLFW_KEY_X);
             case DIGITS -> digit();
             case PONDER -> bound(PonderHint.mapping());
         };

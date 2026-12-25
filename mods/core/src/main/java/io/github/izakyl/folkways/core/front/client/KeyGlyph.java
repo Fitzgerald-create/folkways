@@ -60,6 +60,7 @@ record KeyGlyph(Kind kind, String name) {
             case DIGITS -> cap("0-9");
             case PONDER -> bound(PonderHint.mapping());
             case RESET -> cap("R");
+            case ERASE -> cap("X");
         };
     }
 

@@ -21,7 +21,6 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
@@ -461,7 +460,7 @@ final class DistrictOverlay {
         } else {
             Cells.surfaceBrush(next, hovered.get(), lined ? tool.width() : tool.brush());
         }
-        boolean erase = marking || road ? tool.erasing() || Screen.hasShiftDown() : tool.erasing();
+        boolean erase = tool.erasing();
         outline(pose, lines, next, false, warning ? WARNING : erase ? RED : WHITE, warning ? 1.0F : 0.9F);
     }
 

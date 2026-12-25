@@ -33,8 +33,9 @@ import net.minecraft.world.phys.Vec3;
  * book's five groups, a mark, or a public tool such as clearing the ground. Under a build task a kind is picked among
  * the leaves of the open group and configured in its settings window; then a drag paints its cells with a brush whose
  * shape (a round dab by default, or a filled rectangle dragged corner to corner) and size Ctrl and the wheel change,
- * and a drag with Shift erases them with the same shape, or, for a right of way, clicks set down the corners of a line
- * of the width chosen. A stroke started on
+ * and in erase mode (the Erase button, or X) a drag erases them with the same shape, or, for a right of way, clicks
+ * set down the corners of a line of the width chosen. Shift is left to the view of above, which takes the camera
+ * down with it. A stroke started on
  * a district of the same kind carries on that district; anywhere else it begins a new one. Base painting stops at
  * other base districts unless set to take their ground; rights of way always cut them. While it is drawn the server
  * is asked what it would plan, and once let go it is painted; what is already built on the way is told to be confirmed first. In
@@ -118,6 +119,8 @@ final class DistrictTool implements OverheadTools.Handler {
         final SurfaceCell anchor;
         final Set<SurfaceCell> cells = new LinkedHashSet<>();
         SurfaceCell last;
+        /** Grows each time the stroke is laid again, so an answer about an older stroke is dropped. */
+        int version;
 
         Mark(UUID district, boolean erase, String subarea, int button, SurfaceCell first, boolean rectangular) {
             this.district = district;
@@ -138,6 +141,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 Cells.surfaceBrush(dab, at, size);
             }
             dab.stream().filter(SurfaceCell::floor).forEach(cells::add);
+            version++;
         }
     }
 
@@ -240,6 +244,8 @@ final class DistrictTool implements OverheadTools.Handler {
     private Preview preview;
     /** The columns a subarea mark leaves out because another subarea holds them, as the server last answered. */
     private Set<Long> markAvoided;
+    /** Why the subarea mark being dragged would not land at all, as its preview last answered; null when it lands. */
+    private String markRefused;
     private Optional<SurfaceCell> hovered = Optional.empty();
     /** The columns whose readiness is shown now: about the brush, under the stroke and of the district picked. */
     private Set<Long> inspected = Set.of();
@@ -511,7 +517,7 @@ final class DistrictTool implements OverheadTools.Handler {
 
     boolean warnsGround() {
         return !marking && !roadMarking && kind().map(kind -> kind.layer() == DistrictData.Layer.BASE && kind.hasLots()).orElse(false)
-            && !erasing && !Screen.hasShiftDown() && !drawingErase();
+            && !erasing && !drawingErase();
     }
 
     /** How far round the brush the ground is read, so the player sees what lies ahead of the stroke. */
@@ -634,7 +640,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 }
                 return true;
             }
-            roadMark = new RoadMark(erasing || Screen.hasShiftDown(), button, cell, rectangular());
+            roadMark = new RoadMark(erasing, button, cell, rectangular());
             roadMark.lay(cell, brush);
             revision++;
             return true;
@@ -661,7 +667,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 return true;
             }
             DistrictData.Plan target = under.get();
-            boolean erase = erasing || Screen.hasShiftDown();
+            boolean erase = erasing;
             String subarea = null;
             if (!erase) {
                 long column = Cells.of(x, z);
@@ -672,13 +678,14 @@ final class DistrictTool implements OverheadTools.Handler {
             mark = new Mark(target.id().orElseThrow(), erase, subarea, button, cell, rectangular());
             mark.lay(cell, brush);
             markAvoided = null;
+            markRefused = null;
             revision++;
             return true;
         }
         if (kind.isEmpty()) {
             return true;
         }
-        // The right button steps back: the last corner of a line, else out of the tool. Shift erases.
+        // The right button steps back: the last corner of a line, else out of the tool.
         if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             if (line != null) {
                 undo();
@@ -687,7 +694,7 @@ final class DistrictTool implements OverheadTools.Handler {
             }
             return true;
         }
-        boolean erase = erasing || Screen.hasShiftDown();
+        boolean erase = erasing;
         if (kind.get().drawnAsLine() && !erase) {
             point(kind.get(), cell);
             return true;
@@ -808,6 +815,8 @@ final class DistrictTool implements OverheadTools.Handler {
                     }
                 }
                 mark.last = cell;
+                markAvoided = null;
+                markRefused = null;
                 if (mark.cells.size() > MOST_CELLS) {
                     refuse("district_too_large");
                     mark = null;
@@ -896,6 +905,14 @@ final class DistrictTool implements OverheadTools.Handler {
                 }
             }
             Mark done = mark;
+            if (!done.erase && (repeatsTarget(done) || "covered_by_subarea".equals(markRefused))) {
+                refuse("covered_by_subarea");
+                mark = null;
+                markAvoided = null;
+                markRefused = null;
+                revision++;
+                return true;
+            }
             JsonObject args = new JsonObject();
             args.addProperty("id", done.district.toString());
             args.addProperty("cells", marksWritten(done.cells));
@@ -981,6 +998,10 @@ final class DistrictTool implements OverheadTools.Handler {
                 }
                 return true;
             }
+            case InputConstants.KEY_X -> {
+                erasing(!erasing);
+                return true;
+            }
             case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
                 if (confirmPending()) {
                     return true;
@@ -1058,6 +1079,7 @@ final class DistrictTool implements OverheadTools.Handler {
         stroke = null;
         mark = null;
         markAvoided = null;
+        markRefused = null;
         roadMark = null;
         route.clear();
         routeRevision = -1;
@@ -1076,6 +1098,7 @@ final class DistrictTool implements OverheadTools.Handler {
     private void marked(UUID district, JsonObject reply) {
         mark = null;
         markAvoided = null;
+        markRefused = null;
         if (applied(reply)) {
             refusal = null;
             selected = district;
@@ -1260,8 +1283,9 @@ final class DistrictTool implements OverheadTools.Handler {
             }
             int seen = revision;
             Mark askedMark = mark;
+            int askedVersion = mark.version;
             previewing = ClientDistricts.ask("subarea", args,
-                reply -> markPreviewed(askedMark, askedCells, reply));
+                reply -> markPreviewed(askedMark, askedVersion, askedCells, reply));
             asked = seen;
             previewIn = PREVIEW_TICKS;
             return;
@@ -1295,15 +1319,22 @@ final class DistrictTool implements OverheadTools.Handler {
             DistrictData.string(reply, "reason", ""));
     }
 
-    private void markPreviewed(Mark askedMark, Set<Long> asked, JsonObject reply) {
+    private void markPreviewed(Mark askedMark, int askedVersion, Set<Long> asked, JsonObject reply) {
         previewing = false;
-        if (mark != askedMark || mark.erase) {
+        if (mark != askedMark || mark.erase || mark.version != askedVersion) {
             return;
         }
         String reason = DistrictData.string(reply, "reason", "");
         if (!applied(reply) && reason.equals("outside_district")) {
             // A mark leaving the district is refused whole when let go; while it is dragged it is shown as drawn.
             markAvoided = Set.of();
+            markRefused = null;
+            return;
+        }
+        if (!applied(reply) && !reason.isEmpty()) {
+            // Nothing of the mark would land: say why while it is dragged, and hold the stroke back when let go.
+            markAvoided = Set.copyOf(asked);
+            markRefused = reason;
             return;
         }
         if (!reply.has("cells")) {
@@ -1317,6 +1348,29 @@ final class DistrictTool implements OverheadTools.Handler {
             }
         }
         markAvoided = Set.copyOf(avoided);
+        markRefused = null;
+    }
+
+    /** Whether every column of a subarea stroke is already held by the subarea it began on, so nothing new lands. */
+    private static boolean repeatsTarget(Mark stroke) {
+        if (stroke.erase || stroke.subarea == null || stroke.cells.isEmpty()) {
+            return false;
+        }
+        Optional<DistrictData.Plan> plan = ClientDistricts.district(stroke.district);
+        if (plan.isEmpty()) {
+            return false;
+        }
+        Optional<DistrictData.Subarea> target = plan.get().subareas().stream()
+            .filter(sub -> sub.explicit() && sub.id().equals(stroke.subarea)).findFirst();
+        if (target.isEmpty()) {
+            return false;
+        }
+        for (SurfaceCell cell : stroke.cells) {
+            if (!target.get().cells().contains(Cells.of(cell.x(), cell.z()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------------------------- the view's own controls
@@ -1331,15 +1385,15 @@ final class DistrictTool implements OverheadTools.Handler {
                 cues.add(Cue.of(KEY + "hint.route_width", Cue.Key.MODIFIER, Cue.Key.WHEEL));
                 return cues;
             }
-            cues.add(Cue.of(KEY + "hint.mark_roads", Cue.Key.CLICK, Cue.Key.DRAG));
-            cues.add(Cue.of(KEY + "hint.erase", Cue.Key.SNEAK, Cue.Key.CLICK, Cue.Key.DRAG));
+            cues.add(Cue.of(erasing ? KEY + "hint.erase" : KEY + "hint.mark_roads", Cue.Key.CLICK, Cue.Key.DRAG));
+            cues.add(Cue.of(KEY + "hint.erase_toggle", Cue.Key.ERASE));
             cues.add(Cue.of(KEY + "hint.brush", Cue.Key.MODIFIER, Cue.Key.WHEEL));
             return cues;
         }
         if (marking) {
-            cues.add(Cue.of(KEY + "hint.mark", Cue.Key.CLICK, Cue.Key.DRAG));
+            cues.add(Cue.of(erasing ? KEY + "hint.erase" : KEY + "hint.mark", Cue.Key.CLICK, Cue.Key.DRAG));
             cues.add(Cue.of(KEY + "hint.state_menu", Cue.Key.CLICK));
-            cues.add(Cue.of(KEY + "hint.erase", Cue.Key.SNEAK, Cue.Key.CLICK, Cue.Key.DRAG));
+            cues.add(Cue.of(KEY + "hint.erase_toggle", Cue.Key.ERASE));
             cues.add(Cue.of(KEY + "hint.brush", Cue.Key.MODIFIER, Cue.Key.WHEEL));
             return cues;
         }
@@ -1349,22 +1403,17 @@ final class DistrictTool implements OverheadTools.Handler {
             if (line != null) {
                 cues.add(Cue.of(KEY + "hint.finish", Cue.Key.ENTER));
             } else {
-                cues.add(Cue.of(KEY + "hint.erase", Cue.Key.SNEAK, Cue.Key.CLICK, Cue.Key.DRAG));
+                cues.add(Cue.of(erasing ? KEY + "hint.erase" : KEY + "hint.point", Cue.Key.CLICK));
             }
+            cues.add(Cue.of(KEY + "hint.erase_toggle", Cue.Key.ERASE));
             cues.add(Cue.of(KEY + "hint.width", Cue.Key.MODIFIER, Cue.Key.WHEEL));
         } else {
             cues.add(Cue.of(erasing ? KEY + "hint.erase" : KEY + "hint.paint", Cue.Key.CLICK, Cue.Key.DRAG));
-            cues.add(Cue.of(KEY + "hint.erase", Cue.Key.SNEAK, Cue.Key.CLICK, Cue.Key.DRAG));
+            cues.add(Cue.of(KEY + "hint.erase_toggle", Cue.Key.ERASE));
             cues.add(Cue.of(KEY + "hint.brush", Cue.Key.MODIFIER, Cue.Key.WHEEL));
         }
         cues.add(Cue.of(KEY + "hint.select", Cue.Key.MODIFIER, Cue.Key.CLICK));
         return cues;
-    }
-
-    /** Shift erases while a stroke is drawn, so it holds the camera still rather than taking it down. */
-    @Override
-    public boolean blocksCameraDescent() {
-        return stroke != null;
     }
 
     @Override
@@ -1563,6 +1612,9 @@ final class DistrictTool implements OverheadTools.Handler {
                 : KEY + "status.marking_road", cells));
         }
         if (mark != null) {
+            if (markRefused != null && !markRefused.isEmpty()) {
+                return Optional.of(reason(markRefused).copy().withStyle(ChatFormatting.RED));
+            }
             int cells = drawn().size();
             return Optional.of(Component.translatable(mark.erase ? KEY + "status.unmarking" : KEY + "status.marking",
                 cells));
