@@ -50,7 +50,7 @@ final class Pressed {
             case WHEEL -> lit(BUTTON_AT, WHEEL);
             case USE -> bound(minecraft.options.keyUse);
             case SNEAK -> bound(minecraft.options.keyShift);
-            case SHIFT -> Screen.hasShiftDown();
+            case SHIFT -> Screen.hasShiftDown() || FolkwaysClientGameEvents.shiftDown();
             case JUMP -> bound(minecraft.options.keyJump);
             case MODIFIER -> Screen.hasControlDown() || FolkwaysClientGameEvents.modifierDown();
             case ALTERNATE -> Screen.hasAltDown() || FolkwaysClientGameEvents.alternateDown();

@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -28,9 +29,11 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * The node editor of a saved path: pick a node, round it with the wheel, move it with Ctrl or Alt and the wheel,
- * insert a node with Ctrl and a click on a stretch, remove one with Backspace, reset its corner with R, and hand
- * the whole edit back with Use or Enter. Nothing is sent until the edit is confirmed.
+ * The node editor of a saved path: pick a node, round it with Alt and the wheel, move it with Ctrl and the wheel
+ * (with Shift sideways, with Alt up or down), insert a node with Ctrl and a click on a stretch, remove one with
+ * Backspace or Delete, reset every corner with Ctrl+R, and hand the whole edit back with Enter. Escape discards
+ * it. The keys upstream uses without a modifier stay its own: a plain wheel, R and the right button are not taken
+ * while the editor is open. Nothing is sent until the edit is confirmed.
  */
 public final class PathNodeEditor {
 
@@ -43,12 +46,32 @@ public final class PathNodeEditor {
     private static final List<BlockPos> POINTS = new ArrayList<>();
     private static final List<Double> RADII = new ArrayList<>();
     private static int selected = -1;
+    /** Lets one upstream check of the open screen see the editor as closed, so that key or click goes upstream. */
+    private static boolean letThrough;
 
     private PathNodeEditor() {
     }
 
     public static boolean active() {
+        if (active && letThrough) {
+            letThrough = false;
+            return false;
+        }
         return active;
+    }
+
+    /** Lets the next check see the editor as closed once; used to hand a key or click back to its upstream action. */
+    static void letThroughOnce() {
+        letThrough = true;
+    }
+
+    static void clearLetThrough() {
+        letThrough = false;
+    }
+
+    /** Clears a hand-back not consumed during its input event before the next frame draws. */
+    static void tick() {
+        letThrough = false;
     }
 
     public static void begin(EditPathPacket packet) {
@@ -148,28 +171,31 @@ public final class PathNodeEditor {
         if (player == null) {
             return false;
         }
-        boolean modifier = FolkwaysClientGameEvents.modifierDown();
-        boolean alternate = FolkwaysClientGameEvents.alternateDown();
-        if (modifier || alternate) {
-            if (selected < 0 || selected >= POINTS.size()) {
-                Draft.say(Component.translatable("folkways.path.edit.pick.first"));
-                return true;
-            }
-            int step = verticalDelta > 0.0D ? Mth.ceil(verticalDelta) : Mth.floor(verticalDelta);
-            boolean along = !alternate;
-            BlockPos moved = POINTS.get(selected).relative(PathSelection.push(player),
-                along ? FolkwaysClientConfig.away(step) : step);
-            POINTS.set(selected, moved);
-            BlockPos shown = Placed.shown(player.level(), moved);
-            Draft.say(Component.translatable("folkways.path.moved", selected + 1, shown.getX(), shown.getY(),
-                shown.getZ()));
-            return true;
+        PathSelection.Wheel action = PathSelection.wheelAction(
+            FolkwaysClientGameEvents.controlDown(),
+            FolkwaysClientGameEvents.altDown(),
+            FolkwaysClientGameEvents.shiftDown());
+        if (action == PathSelection.Wheel.NONE) {
+            return false;
         }
         if (selected < 0 || selected >= POINTS.size()) {
             Draft.say(Component.translatable("folkways.path.edit.pick.first"));
             return true;
         }
-        return PathSelection.adjustRadius(POINTS, RADII, selected, verticalDelta, player, false);
+        if (action == PathSelection.Wheel.RADIUS) {
+            return PathSelection.adjustRadius(POINTS, RADII, selected, verticalDelta, player, false);
+        }
+        int step = verticalDelta > 0.0D ? Mth.ceil(verticalDelta) : Mth.floor(verticalDelta);
+        boolean across = action == PathSelection.Wheel.ACROSS;
+        boolean up = action == PathSelection.Wheel.UP;
+        Direction direction = PathSelection.push(player, across, up);
+        BlockPos moved = POINTS.get(selected).relative(direction,
+            across || up ? step : FolkwaysClientConfig.away(step));
+        POINTS.set(selected, moved);
+        BlockPos shown = Placed.shown(player.level(), moved);
+        Draft.say(Component.translatable("folkways.path.moved", selected + 1, shown.getX(), shown.getY(),
+            shown.getZ()));
+        return true;
     }
 
     public static boolean deleteSelected() {
