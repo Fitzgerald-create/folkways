@@ -48,6 +48,15 @@ public final class PathSelection {
     /** How near the aim must pass a stretch for Ctrl and a click to put a node on it. */
     private static final double SEGMENT_REACH = 3.0D;
 
+    /** What the wheel with its modifiers does to a path node: nothing unmodified, so the wheel stays upstream's. */
+    enum Wheel {
+        NONE,
+        RADIUS,
+        ALONG,
+        ACROSS,
+        UP
+    }
+
     private static final List<io.github.izakyl.folkways.core.front.engine.colony.ColonyPath> PATHS = new ArrayList<>();
 
     public static void overview(List<net.minecraft.nbt.CompoundTag> paths) {
@@ -217,14 +226,19 @@ public final class PathSelection {
         return Optional.of(Component.empty().append(base).append(" · ").append(detail));
     }
 
-    public static boolean handleScroll(double verticalDelta) {
+    /**
+     * The wheel that moves the held node of a draft: Ctrl pushes it away or back, Ctrl+Shift moves it sideways,
+     * and Ctrl+Alt raises or lowers it. A plain wheel, or one with only Shift, is not the draft's.
+     */
+    public static boolean handleScroll(double verticalDelta, boolean across, boolean up) {
         Player player = Minecraft.getInstance().player;
         if (player == null || verticalDelta == 0.0D || held < 0) {
             return false;
         }
         int step = verticalDelta > 0.0D ? Mth.ceil(verticalDelta) : Mth.floor(verticalDelta);
-        boolean along = !FolkwaysClientGameEvents.alternateDown();
-        BlockPos moved = POINTS.get(held).relative(push(player), along ? FolkwaysClientConfig.away(step) : step);
+        boolean along = !across && !up;
+        BlockPos moved = POINTS.get(held).relative(push(player, across, up),
+            along ? FolkwaysClientConfig.away(step) : step);
         POINTS.set(held, moved);
         BookTools.mark(player.level());
         // The player is told where the point shows, not the cell a ship keeps it in.
@@ -233,7 +247,7 @@ public final class PathSelection {
         return true;
     }
 
-    /** The wheel without a modifier rounds the held node of a draft, a quarter block at a time. */
+    /** Alt and the wheel round the held node of a draft, a quarter block at a time. */
     public static boolean handleRadiusScroll(double verticalDelta) {
         Player player = Minecraft.getInstance().player;
         if (player == null || verticalDelta == 0.0D || held < 0 || held >= POINTS.size()) {
@@ -242,7 +256,7 @@ public final class PathSelection {
         return adjustRadius(POINTS, RADII, held, verticalDelta, player, true);
     }
 
-    /** R sets the held node of a draft back to a sharp corner. */
+    /** Ctrl+R sets the held node of a draft back to a sharp corner. */
     public static boolean handleRadiusReset() {
         Player player = Minecraft.getInstance().player;
         if (player == null || POINTS.isEmpty() || held < 0 || held >= POINTS.size()) {
@@ -297,11 +311,20 @@ public final class PathSelection {
         radii.set(index, value);
     }
 
-    /** Where a turn up of the wheel moves the held point: away from the player, to their right with the other key, or up with both. */
-    static Direction push(Player player) {
-        boolean along = FolkwaysClientGameEvents.modifierDown();
-        boolean across = FolkwaysClientGameEvents.alternateDown();
-        if (along && across) {
+    /** Which node wheel action a set of held modifiers asks for; plain and Shift-only wheels belong to upstream. */
+    static Wheel wheelAction(boolean control, boolean alternate, boolean shift) {
+        if (!control) {
+            return alternate && !shift ? Wheel.RADIUS : Wheel.NONE;
+        }
+        if (alternate) {
+            return Wheel.UP;
+        }
+        return shift ? Wheel.ACROSS : Wheel.ALONG;
+    }
+
+    /** Where a turn up of the wheel moves the node: away from the player, to their right with across, or up. */
+    static Direction push(Player player, boolean across, boolean up) {
+        if (up) {
             return Direction.UP;
         }
         Vec3 look = Aim.of(player).look();

@@ -244,9 +244,11 @@ public final class KeyHints {
     private static void editing(List<Cue> cues) {
         cues.add(Cue.of("folkways.keys.edit.pick", Cue.Key.CLICK));
         cues.add(Cue.of("folkways.keys.edit.insert", Cue.Key.MODIFIER, Cue.Key.CLICK));
-        cues.add(Cue.of("folkways.keys.edit.radius", Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.edit.radius", Cue.Key.ALTERNATE, Cue.Key.WHEEL));
         cues.add(Cue.of("folkways.keys.edit.move", Cue.Key.MODIFIER, Cue.Key.WHEEL));
-        cues.add(Cue.of("folkways.keys.edit.reset", Cue.Key.RESET));
+        cues.add(Cue.of("folkways.keys.edit.across", Cue.Key.MODIFIER, Cue.Key.SHIFT, Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.edit.raise", Cue.Key.MODIFIER, Cue.Key.ALTERNATE, Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.edit.reset", Cue.Key.MODIFIER, Cue.Key.RESET));
         cues.add(Cue.of("folkways.keys.edit.delete", Cue.Key.BACKSPACE));
         cues.add(Cue.of("folkways.keys.edit.confirm", Cue.Key.ENTER));
         cues.add(Cue.of("folkways.keys.edit.cancel", Cue.Key.ESCAPE));
@@ -308,10 +310,10 @@ public final class KeyHints {
         } else if (PathSelection.aimsSegment(minecraft.player)) {
             cues.add(Cue.of("folkways.keys.point.insert", Cue.Key.MODIFIER, Cue.Key.CLICK));
         }
-        cues.add(Cue.of("folkways.keys.point.radius", Cue.Key.WHEEL));
-        cues.add(Cue.of("folkways.keys.point.reset", Cue.Key.RESET));
+        cues.add(Cue.of("folkways.keys.point.radius", Cue.Key.ALTERNATE, Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.point.reset", Cue.Key.MODIFIER, Cue.Key.RESET));
         cues.add(Cue.of("folkways.keys.point.along", Cue.Key.MODIFIER, Cue.Key.WHEEL));
-        cues.add(Cue.of("folkways.keys.point.across", Cue.Key.ALTERNATE, Cue.Key.WHEEL));
+        cues.add(Cue.of("folkways.keys.point.across", Cue.Key.MODIFIER, Cue.Key.SHIFT, Cue.Key.WHEEL));
         cues.add(Cue.of("folkways.keys.point.raise", Cue.Key.MODIFIER, Cue.Key.ALTERNATE, Cue.Key.WHEEL));
         if (PathSelection.drawn().isPresent()) {
             setup(cues);

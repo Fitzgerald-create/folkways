@@ -16,6 +16,7 @@ import java.util.UUID;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -38,6 +39,7 @@ public final class FolkwaysClientGameEvents {
         "key.categories.folkways");
     private static boolean modifierDown;
     private static boolean alternateDown;
+    private static boolean shiftDown;
 
     private FolkwaysClientGameEvents() {
     }
@@ -61,27 +63,94 @@ public final class FolkwaysClientGameEvents {
         if (event.getKey() == InputConstants.KEY_LALT || event.getKey() == InputConstants.KEY_RALT) {
             alternateDown = event.getAction() != InputConstants.RELEASE;
         }
-        // In the player's own eyes Backspace takes back the last point or corner of what the book is drawing,
-        // or the selected node of a saved path being edited; R resets its corner.
+        if (event.getKey() == GLFW.GLFW_KEY_LEFT_SHIFT || event.getKey() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+            shiftDown = event.getAction() != InputConstants.RELEASE;
+        }
+        // In the player's own eyes the node editor keeps Backspace, Delete and Enter only while it is open; once it
+        // closes they do exactly what they do for the book, and Ctrl+R is the editor's reset alone, leaving R to
+        // whatever else answers it.
         Minecraft minecraft = Minecraft.getInstance();
-        if (event.getAction() != InputConstants.RELEASE && event.getKey() == InputConstants.KEY_BACKSPACE
+        if (event.getAction() != InputConstants.RELEASE
+                && (event.getKey() == InputConstants.KEY_BACKSPACE || event.getKey() == InputConstants.KEY_DELETE)
                 && minecraft.screen == null && minecraft.player != null) {
             if (PathNodeEditor.active()) {
                 PathNodeEditor.deleteSelected();
-            } else if (HeldBook.bound(minecraft.player).isPresent() && BookTools.drafting()) {
-                BookTools.undo();
+            } else if (HeldBook.bound(minecraft.player).isPresent()) {
+                if (HeldPlacement.holding()) {
+                    HeldPlacement.discard();
+                } else if (BookTools.drafting()) {
+                    BookTools.undo();
+                }
             }
+        }
+        if (event.getAction() == InputConstants.PRESS
+                && (event.getKey() == InputConstants.KEY_RETURN || event.getKey() == InputConstants.KEY_NUMPADENTER)
+                && minecraft.screen == null && minecraft.player != null && PathNodeEditor.active()) {
+            PathNodeEditor.confirm();
         }
         if (event.getAction() == InputConstants.PRESS && event.getKey() == InputConstants.KEY_R
-                && minecraft.screen == null && minecraft.player != null) {
-            if (PathNodeEditor.active()) {
-                PathNodeEditor.resetRadii();
-            } else if (HeldBook.bound(minecraft.player).isPresent()
-                    && BookTools.gesture() == io.github.izakyl.folkways.core.front.api.Shape.Gesture.LINE
-                    && PathSelection.drafting()) {
-                PathSelection.handleRadiusReset();
+                && minecraft.screen == null && minecraft.player != null && controlDown()) {
+            resetPathRadius(minecraft);
+        }
+    }
+
+    /** Ctrl+R sets a path's corners back: every node of the open editor, else the held point of a line draft. */
+    private static boolean resetPathRadius(Minecraft minecraft) {
+        if (minecraft.player == null) {
+            return false;
+        }
+        if (PathNodeEditor.active()) {
+            PathNodeEditor.resetRadii();
+            return true;
+        }
+        if (HeldBook.bound(minecraft.player).isPresent()
+                && BookTools.gesture() == io.github.izakyl.folkways.core.front.api.Shape.Gesture.LINE
+                && PathSelection.drafting()) {
+            return PathSelection.handleRadiusReset();
+        }
+        return false;
+    }
+
+    /**
+     * Before the view from above handles a press: the node editor always answers its own wheel and keys, but plain R
+     * and the right button need to reach the screen as if the editor were closed, and Ctrl+R is taken here because
+     * the screen has no modifier check of its own for it.
+     */
+    @SubscribeEvent
+    public static void onScreenMousePre(ScreenEvent.MouseButtonPressed.Pre event) {
+        PathNodeEditor.clearLetThrough();
+        if (event.getScreen() instanceof OverheadScreen && PathNodeEditor.active()
+                && event.getButton() == InputConstants.MOUSE_BUTTON_RIGHT) {
+            PathNodeEditor.letThroughOnce();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onScreenMousePost(ScreenEvent.MouseButtonPressed.Post event) {
+        PathNodeEditor.clearLetThrough();
+    }
+
+    @SubscribeEvent
+    public static void onScreenKeyPre(ScreenEvent.KeyPressed.Pre event) {
+        PathNodeEditor.clearLetThrough();
+        if (!(event.getScreen() instanceof OverheadScreen)) {
+            return;
+        }
+        if (event.getKeyCode() == InputConstants.KEY_R) {
+            boolean control = (event.getModifiers() & GLFW.GLFW_MOD_CONTROL) != 0 || Screen.hasControlDown();
+            if (control) {
+                if (resetPathRadius(Minecraft.getInstance())) {
+                    event.setCanceled(true);
+                }
+            } else if (PathNodeEditor.active()) {
+                PathNodeEditor.letThroughOnce();
             }
         }
+    }
+
+    @SubscribeEvent
+    public static void onScreenKeyPost(ScreenEvent.KeyPressed.Post event) {
+        PathNodeEditor.clearLetThrough();
     }
 
     /** Escape in the player's own eyes lets go of what the book is drawing before it pauses the game. */
@@ -117,6 +186,18 @@ public final class FolkwaysClientGameEvents {
         return alternateDown;
     }
 
+    static boolean controlDown() {
+        return modifierDown || Screen.hasControlDown();
+    }
+
+    static boolean altDown() {
+        return alternateDown || Screen.hasAltDown();
+    }
+
+    static boolean shiftDown() {
+        return shiftDown || Screen.hasShiftDown();
+    }
+
     /** The sneak key as a modifier for the book; from above it only takes the camera down, and modifies nothing. */
     static boolean sneakDown(Player player) {
         return !Overhead.on() && player.isShiftKeyDown();
@@ -126,6 +207,7 @@ public final class FolkwaysClientGameEvents {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         modifierDown = false;
         alternateDown = false;
+        shiftDown = false;
         Overhead.forget();
         OverheadTools.reset();
         BookTools.reset();
@@ -134,6 +216,7 @@ public final class FolkwaysClientGameEvents {
         ShapePreview.showConfirmation(List.of());
         HeldPlacement.clear();
         PathNodeEditor.reset();
+        PathNodeEditor.clearLetThrough();
         ZoneSubareas.reset();
         StreetCrowdClient.reset();
         CurrentColony.forgetOnClient();
@@ -151,6 +234,7 @@ public final class FolkwaysClientGameEvents {
         ColonyHighlightState.tick();
         ZoneSelection.tick();
         ZoneSubareas.tick();
+        PathNodeEditor.tick();
         PathSelection.tick();
         ShapePreview.tick();
         HeldPlacement.tick();
@@ -207,10 +291,6 @@ public final class FolkwaysClientGameEvents {
         if (ZoneSubareas.active()) {
             return ZoneSubareas.handleUse();
         }
-        if (PathNodeEditor.active()) {
-            PathNodeEditor.confirm();
-            return true;
-        }
         if (Overhead.on() && OverheadTools.selected().isPresent()) {
             OverheadTools.selected().orElseThrow().open().run();
             return true;
@@ -224,10 +304,6 @@ public final class FolkwaysClientGameEvents {
      * its window, what else the colony holds there on its card, and anything else opens the colony's panel. A shape half drawn keeps the use key.
      */
     private static void useBook(Minecraft minecraft, HeldBook book) {
-        if (PathNodeEditor.active()) {
-            PathNodeEditor.confirm();
-            return;
-        }
         if (BookTools.hand() || BookTools.justHanded()) {
             return;
         }
@@ -292,7 +368,11 @@ public final class FolkwaysClientGameEvents {
         }
     }
 
-    /** The wheel turned with the book in hand: with sneak it turns the gesture, with the other keys it adjusts. */
+    /**
+     * The wheel turned with the book in hand: with sneak it turns the gesture, with the other keys it adjusts. A
+     * plain wheel stays upstream's (zoom from above, the hotbar otherwise); the path node editor and a path draft
+     * answer their own modifier combinations only.
+     */
     static boolean scroll(Minecraft minecraft, double delta) {
         if (ZoneSubareas.active()) {
             return ZoneSubareas.handleScroll(delta);
@@ -310,25 +390,42 @@ public final class FolkwaysClientGameEvents {
         if (book.get().colonyId() == null) {
             return false;
         }
+        boolean control = controlDown();
+        boolean alternate = altDown();
+        if (BookTools.gesture() == io.github.izakyl.folkways.core.front.api.Shape.Gesture.LINE
+                && PathSelection.drafting()) {
+            switch (PathSelection.wheelAction(control, alternate, shiftDown())) {
+                case RADIUS -> {
+                    return PathSelection.handleRadiusScroll(delta);
+                }
+                case ALONG -> {
+                    return PathSelection.handleScroll(delta, false, false);
+                }
+                case ACROSS -> {
+                    return PathSelection.handleScroll(delta, true, false);
+                }
+                case UP -> {
+                    return PathSelection.handleScroll(delta, false, true);
+                }
+                case NONE -> {
+                }
+            }
+        }
         if (sneakDown(minecraft.player)) {
             // The wheel turned down turns the book on to its next gesture, as it walks on along the hotbar.
             BookTools.cycleGesture(delta < 0.0D ? 1 : -1);
             return true;
         }
-        if (!(modifierDown || alternateDown)) {
-            if (BookTools.gesture() == io.github.izakyl.folkways.core.front.api.Shape.Gesture.LINE
-                    && PathSelection.drafting()) {
-                return PathSelection.handleRadiusScroll(delta);
-            }
+        if (!(control || alternate)) {
             return false;
         }
         if (HeldPlacement.holding()) {
-            return HeldPlacement.handleScroll(delta, modifierDown, alternateDown);
+            return HeldPlacement.handleScroll(delta, control, alternate);
         }
         return switch (BookTools.gesture()) {
             case POINT -> false;
             case BOX -> ZoneSelection.handleScroll(delta);
-            case LINE -> PathSelection.handleScroll(delta);
+            case LINE -> false;
         };
     }
 
