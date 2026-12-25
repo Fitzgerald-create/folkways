@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
@@ -196,8 +195,10 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
     }
 
     /**
-     * Which crop of the plan a cell of a rectangular box belongs to. Stripes run along the longer side of the box,
-     * split into even bands; a checkerboard alternates cell by cell. Single crops and rotations use the one crop.
+     * Which crop of the plan a cell of a rectangular box belongs to. Stripes run across the longer side of the box
+     * (the x side on a tie), split into equal-width bands with the leftover columns on the first bands; a
+     * checkerboard alternates cell by cell from the box's corner, {@code (dx + dz) mod crops}. Single crops and
+     * rotations use the one crop.
      */
     public int patternIndex(int dx, int dz, int width, int depth) {
         int count = crops.size();
@@ -208,10 +209,9 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
             return Math.floorMod(dx + dz, count);
         }
         if (kind == Kind.MIX_STRIPES) {
-            int across = width >= depth ? dx : dz;
             int span = Math.max(1, width >= depth ? width : depth);
-            int index = (int) Math.floor((double) across * count / span);
-            return Math.max(0, Math.min(count - 1, index));
+            int across = Math.max(0, Math.min(span - 1, width >= depth ? dx : dz));
+            return stripeIndex(across, span, count);
         }
         return 0;
     }
@@ -221,12 +221,22 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
     }
 
     /**
-     * Assigns each actual cell of a parcel to one crop index of this plan, whatever shape the parcel has: a
-     * non-rectangular plot, an L-shape, a hole or a parcel cut in two by a road. Every given cell gets exactly one
-     * index; no cell outside the given set is ever considered. Stripes follow the occupied columns (or rows) of the
-     * box and split them into contiguous bands balanced by the cells they really hold; a checkerboard alternates
-     * over the box and, when a shape leaves a crop no cell although there are enough cells, hands one cell of a
-     * repeated crop to it. Fallow plans assign no crop.
+     * Assigns each actual cell of a parcel to one crop index of this plan while keeping the mixed patterns regular
+     * on any shape: a non-rectangular plot, an L-shape, a hole or a parcel cut in two by a road. Every given cell
+     * gets exactly one index; no cell outside the given set is ever considered, and no crop index is handed to a
+     * cell its pattern does not reach.
+     *
+     * <p>A checkerboard alternates cell by cell from the corner of the occupied cells' bounding box: a cell at
+     * (x, z) takes {@code floorMod((x - minX) + (z - minZ), crops)}, so orthogonal neighbours always differ while
+     * two or more crops are named. A hole or a road gap only removes cells; it never repaints another cell to keep
+     * a crop alive.</p>
+     *
+     * <p>Stripes run across the longer side of the same box, the x side on a tie, split into straight equal-width
+     * bands, the leftover columns going to the first bands: a side of {@code span} columns over {@code crops} bands
+     * gives the first {@code span mod crops} bands one extra column. A cell's band is
+     * {@code floor(columnOffset * crops / span)}; a side narrower than the crop count gives each column its own
+     * band and leaves the later crops empty. Bands are never rebalanced by how many cells a shape leaves them, so
+     * a crop the shape leaves no cell for stays unused. Fallow plans assign no crop.</p>
      */
     public Map<BlockPos, Integer> assignments(Collection<BlockPos> cells) {
         if (cells == null || cells.isEmpty() || kind == Kind.FALLOW) {
@@ -254,110 +264,37 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
             maxZ = Math.max(maxZ, cell.getZ());
         }
         if (kind == Kind.MIX_CHECKER) {
-            int[] counts = new int[count];
             for (BlockPos cell : ordered) {
                 int index = Math.floorMod((cell.getX() - minX) + (cell.getZ() - minZ), count);
                 assigned.put(cell, index);
-                counts[index]++;
-            }
-            if (ordered.size() >= count) {
-                for (int missing = 0; missing < count; missing++) {
-                    if (counts[missing] > 0) {
-                        continue;
-                    }
-                    for (BlockPos cell : ordered) {
-                        int held = assigned.get(cell);
-                        if (counts[held] > 1) {
-                            assigned.put(cell, missing);
-                            counts[held]--;
-                            counts[missing]++;
-                            break;
-                        }
-                    }
-                }
             }
             return Collections.unmodifiableMap(assigned);
         }
         boolean alongX = maxX - minX >= maxZ - minZ;
-        TreeMap<Integer, List<BlockPos>> columns = new TreeMap<>();
+        int start = alongX ? minX : minZ;
+        int span = alongX ? maxX - minX + 1 : maxZ - minZ + 1;
         for (BlockPos cell : ordered) {
-            int across = alongX ? cell.getX() - minX : cell.getZ() - minZ;
-            columns.computeIfAbsent(across, ignored -> new ArrayList<>()).add(cell);
-        }
-        if (columns.size() >= count) {
-            int[] weights = new int[columns.size()];
-            int column = 0;
-            for (List<BlockPos> members : columns.values()) {
-                weights[column++] = members.size();
-            }
-            int[] bounds = stripeBounds(weights, count);
-            column = 0;
-            for (List<BlockPos> members : columns.values()) {
-                int band = 0;
-                while (band < count - 1 && column >= bounds[band + 1]) {
-                    band++;
-                }
-                for (BlockPos cell : members) {
-                    assigned.put(cell, band);
-                }
-                column++;
-            }
-            return Collections.unmodifiableMap(assigned);
-        }
-        List<BlockPos> stripeOrdered = new ArrayList<>(ordered);
-        if (alongX) {
-            stripeOrdered.sort(Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ)
-                .thenComparingInt(BlockPos::getY));
-        } else {
-            stripeOrdered.sort(Comparator.<BlockPos>comparingInt(BlockPos::getZ).thenComparingInt(BlockPos::getX)
-                .thenComparingInt(BlockPos::getY));
-        }
-        int total = stripeOrdered.size();
-        for (int index = 0; index < total; index++) {
-            int band = total < count ? index : Math.min(count - 1, (int) ((long) index * count / total));
-            assigned.put(stripeOrdered.get(index), band);
+            int offset = (alongX ? cell.getX() : cell.getZ()) - start;
+            assigned.put(cell, stripeIndex(offset, span, count));
         }
         return Collections.unmodifiableMap(assigned);
     }
 
-    /** Splits sorted column weights into the given number of non-empty contiguous bands with the least imbalance. */
-    private static int[] stripeBounds(int[] weights, int bands) {
-        int columns = weights.length;
-        int[] prefix = new int[columns + 1];
-        for (int index = 0; index < columns; index++) {
-            prefix[index + 1] = prefix[index] + weights[index];
+    /**
+     * The band a stripe column offset falls in: {@code count} straight bands over {@code span} columns, each
+     * {@code span / count} columns wide plus one extra column for the first {@code span mod count} bands. A side
+     * narrower than the crop count gives each column its own band and leaves the later bands empty.
+     */
+    private static int stripeIndex(int offset, int span, int count) {
+        if (span >= count) {
+            return (int) ((long) offset * count / span);
         }
-        long[][] best = new long[bands + 1][columns + 1];
-        int[][] cut = new int[bands + 1][columns + 1];
-        for (int group = 0; group <= bands; group++) {
-            java.util.Arrays.fill(best[group], Long.MAX_VALUE / 4);
-        }
-        best[0][0] = 0;
-        for (int group = 1; group <= bands; group++) {
-            for (int end = group; end <= columns; end++) {
-                for (int start = group - 1; start < end; start++) {
-                    long cells = prefix[end] - prefix[start];
-                    long cost = best[group - 1][start] + cells * cells;
-                    if (cost < best[group][end]) {
-                        best[group][end] = cost;
-                        cut[group][end] = start;
-                    }
-                }
-            }
-        }
-        int[] bounds = new int[bands + 1];
-        bounds[bands] = columns;
-        int end = columns;
-        for (int group = bands; group >= 1; group--) {
-            end = cut[group][end];
-            bounds[group - 1] = end;
-        }
-        return bounds;
+        return offset;
     }
 
     /**
      * The crop kinds a mixed plan actually puts on the given cells, in crop order; every other kind returns the
-     * crops it can grow. A crop a tiny or broken shape leaves no cell for is not counted.
+     * crops it can grow. A crop the shape's pattern leaves no cell for is not counted.
      */
     public List<ResourceLocation> assignedCrops(Collection<BlockPos> cells) {
         if (kind != Kind.MIX_STRIPES && kind != Kind.MIX_CHECKER) {
