@@ -150,7 +150,8 @@ public final class BuildingProfilesTest {
     public void appliesDefaultsWhenOptionalFieldsAreAbsent() {
         BuildingProfile profile = parse(MINIMAL);
         assertTrue(profile.variant().isEmpty());
-        assertEquals(BuildingProfile.SCHEMA_VERSION, profile.schemaVersion());
+        assertEquals(1, profile.schemaVersion());
+        assertTrue(profile.chains().isEmpty());
         assertEquals(2, profile.craftSlots());
         assertEquals(1, profile.beautySlots());
         assertEquals(BuildingProfile.DEFAULT_STABLE_SAMPLES, profile.sampling().stableSamples());
@@ -244,7 +245,7 @@ public final class BuildingProfilesTest {
         rejects("{\"styles\": []}");
         rejects(MINIMAL.replace("folkways_test:facility", "not an id!"));
         rejects("""
-            {"facility": "folkways_test:f", "schema_version": 2,
+            {"facility": "folkways_test:f", "schema_version": 3,
              "styles": [{"id": "a", "when": {"metric": "x", "at_least": 1}}]}
             """);
         rejects("""

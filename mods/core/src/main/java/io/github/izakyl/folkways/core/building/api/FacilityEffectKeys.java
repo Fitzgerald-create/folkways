@@ -22,6 +22,22 @@ public final class FacilityEffectKeys {
         ResourceLocation.fromNamespaceAndPath("folkways_core", "premium_chance");
     public static final ResourceLocation SCENERY =
         ResourceLocation.fromNamespaceAndPath("folkways_core", "scenery");
+    public static final ResourceLocation WORK_TIME_REDUCTION =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "work_time_reduction");
+    public static final ResourceLocation WORKER_MOOD =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "worker_mood");
+    public static final ResourceLocation EXTRA_SEED =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "extra_seed");
+    public static final ResourceLocation FIRST_HARVEST_DEPOSIT =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "first_harvest_deposit");
+    public static final ResourceLocation MOISTURE_DECAY_REDUCTION =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "moisture_decay_reduction");
+    public static final ResourceLocation IRRIGATION_REACH =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "irrigation_reach");
+    public static final ResourceLocation ROAD_CROWD =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "road_crowd");
+    public static final ResourceLocation ROAD_SCENERY =
+        ResourceLocation.fromNamespaceAndPath("folkways_core", "road_scenery");
 
     private static final Map<ResourceLocation, FacilityEffectKey> KEYS = new LinkedHashMap<>();
 
@@ -30,6 +46,14 @@ public final class FacilityEffectKeys {
         register(new FacilityEffectKey(HIGH_TIER_CHANCE, FacilityEffectKey.Kind.BONUS));
         register(new FacilityEffectKey(PREMIUM_CHANCE, FacilityEffectKey.Kind.BONUS));
         register(new FacilityEffectKey(SCENERY, FacilityEffectKey.Kind.POINTS));
+        register(new FacilityEffectKey(WORK_TIME_REDUCTION, FacilityEffectKey.Kind.BONUS));
+        register(new FacilityEffectKey(WORKER_MOOD, FacilityEffectKey.Kind.POINTS));
+        register(new FacilityEffectKey(EXTRA_SEED, FacilityEffectKey.Kind.POINTS));
+        register(new FacilityEffectKey(FIRST_HARVEST_DEPOSIT, FacilityEffectKey.Kind.POINTS));
+        register(new FacilityEffectKey(MOISTURE_DECAY_REDUCTION, FacilityEffectKey.Kind.BONUS));
+        register(new FacilityEffectKey(IRRIGATION_REACH, FacilityEffectKey.Kind.POINTS));
+        register(new FacilityEffectKey(ROAD_CROWD, FacilityEffectKey.Kind.BONUS));
+        register(new FacilityEffectKey(ROAD_SCENERY, FacilityEffectKey.Kind.POINTS));
     }
 
     private FacilityEffectKeys() {

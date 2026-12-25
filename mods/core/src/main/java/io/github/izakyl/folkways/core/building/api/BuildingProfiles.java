@@ -39,13 +39,17 @@ public final class BuildingProfiles {
     private static final int MAX_STATIC_CLAUSES = 64;
 
     private static final Set<String> ROOT_KEYS = Set.of("facility", "variant", "schema_version", "craft_slots",
+        "beauty_slots", "sampling", "parameters", "styles", "modes", "nodes", "chains", "craft", "beauty");
+    private static final Set<String> ROOT_KEYS_V1 = Set.of("facility", "variant", "schema_version", "craft_slots",
         "beauty_slots", "sampling", "parameters", "styles", "modes", "nodes", "craft", "beauty");
+    private static final Set<String> CHAIN_KEYS = Set.of("id", "panel", "steps");
+    public static final int MAX_CHAINS = 32;
     private static final int MAX_PARAMETERS = 64;
     private static final Set<String> SAMPLING_KEYS = Set.of("stable_samples", "probe_reach", "cover_height");
     private static final Set<String> AXIS_KEYS = Set.of("id", "name", "when", "effects", "attributes");
     private static final int MAX_ATTRIBUTES = 16;
-    private static final Set<String> NODE_KEYS = Set.of("id", "name", "style", "mode", "parent", "parents",
-        "min_grade", "when", "requires_mechanism", "effects");
+    private static final Set<String> NODE_KEYS = Set.of("id", "name", "style", "mode", "layer", "parent",
+        "parents", "min_grade", "when", "requires_mechanism", "effects");
     private static final Set<String> CRAFT_KEYS = Set.of("id", "name", "when", "min_grade", "requires_mechanism",
         "effects");
     private static final Set<String> BEAUTY_KEYS = Set.of("id", "name", "when", "min_grade", "requires_mechanism",
@@ -54,7 +58,8 @@ public final class BuildingProfiles {
     private static final Set<String> LEAF_KEYS = Set.of("metric", "at_least", "at_most", "above", "below", "equals",
         "min_sample", "scope");
     private static final Set<String> EFFECT_KEYS = Set.of("stat", "add", "multiply", "scope");
-    private static final Set<String> SCOPE_KEYS = Set.of("type", "role", "id", "predicate", "covered", "understory");
+    private static final Set<String> SCOPE_KEYS = Set.of("type", "role", "id", "predicate", "covered", "understory",
+        "subarea_style");
 
     /** A load-time problem: invalid file, skipped profile or a static conflict between roots. */
     public record Diagnostic(String source, String code, String message) {
@@ -300,7 +305,12 @@ public final class BuildingProfiles {
     }
 
     static BuildingProfile parse(ResourceLocation id, JsonObject json) {
-        requireOnly(json, ROOT_KEYS, "building profile " + id);
+        int schemaVersion = json.has("schema_version") ? whole(json.get("schema_version"), "schema_version") : 1;
+        if (schemaVersion < BuildingProfile.MIN_SCHEMA_VERSION || schemaVersion > BuildingProfile.SCHEMA_VERSION) {
+            throw new IllegalArgumentException("building profile " + id + " has unsupported schema_version "
+                + schemaVersion);
+        }
+        requireOnly(json, schemaVersion >= 2 ? ROOT_KEYS : ROOT_KEYS_V1, "building profile " + id);
         if (!json.has("facility")) {
             throw new IllegalArgumentException("building profile " + id + " needs a facility");
         }
@@ -308,11 +318,6 @@ public final class BuildingProfiles {
         Optional<String> variant = json.has("variant")
             ? Optional.of(nonBlank(string(json.get("variant"), "variant of " + id), "variant of " + id))
             : Optional.empty();
-        int schemaVersion = json.has("schema_version") ? whole(json.get("schema_version"), "schema_version") : 1;
-        if (schemaVersion != BuildingProfile.SCHEMA_VERSION) {
-            throw new IllegalArgumentException("building profile " + id + " has unsupported schema_version "
-                + schemaVersion);
-        }
         int craftSlots = json.has("craft_slots")
             ? slots(json.get("craft_slots"), "craft_slots", id)
             : BuildingProfile.DEFAULT_CRAFT_SLOTS;
@@ -329,7 +334,8 @@ public final class BuildingProfiles {
         Set<String> modeIds = new HashSet<>();
         modes.forEach(root -> modeIds.add(root.id()));
 
-        List<BuildingProfile.Node> nodes = nodes(json, id, styleIds, modeIds);
+        List<BuildingProfile.Node> nodes = nodes(json, id, styleIds, modeIds, schemaVersion);
+        List<BuildingProfile.Chain> chains = chains(json, id, styleIds, nodes);
         List<BuildingProfile.Craft> craft = craft(json, id);
         List<BuildingProfile.Beauty> beauty = beauty(json, id);
 
@@ -351,7 +357,7 @@ public final class BuildingProfiles {
         }
         validateParents(nodes, id);
         return new BuildingProfile(id, facility, variant, schemaVersion, craftSlots, beautySlots, sampling, parameters,
-            styles, modes, nodes, craft, beauty);
+            styles, modes, nodes, chains, craft, beauty);
     }
 
     private static Map<String, Double> parameters(JsonObject json, ResourceLocation id) {
@@ -549,7 +555,7 @@ public final class BuildingProfiles {
     }
 
     private static List<BuildingProfile.Node> nodes(JsonObject json, ResourceLocation id, Set<String> styleIds,
-            Set<String> modeIds) {
+            Set<String> modeIds, int schemaVersion) {
         if (!json.has("nodes")) {
             return List.of();
         }
@@ -574,19 +580,43 @@ public final class BuildingProfiles {
             Optional<String> name = optionalName(node, what);
             boolean hasStyle = node.has("style");
             boolean hasMode = node.has("mode");
-            if (hasStyle == hasMode) {
-                throw new IllegalArgumentException(what + " must declare exactly one of style or mode");
-            }
             BuildingProfile.Node.Layer layer;
+            if (node.has("layer")) {
+                String declared = string(node.get("layer"), what + ".layer");
+                layer = switch (declared) {
+                    case "style" -> BuildingProfile.Node.Layer.STYLE;
+                    case "mode" -> BuildingProfile.Node.Layer.MODE;
+                    case "area" -> {
+                        if (schemaVersion < 2) {
+                            throw new IllegalArgumentException(what + " uses layer 'area' before schema 2");
+                        }
+                        yield BuildingProfile.Node.Layer.AREA;
+                    }
+                    default -> throw new IllegalArgumentException(what + " has unknown layer '" + declared + "'");
+                };
+            } else if (hasStyle == hasMode) {
+                throw new IllegalArgumentException(what + " must declare exactly one of style or mode");
+            } else {
+                layer = hasStyle ? BuildingProfile.Node.Layer.STYLE : BuildingProfile.Node.Layer.MODE;
+            }
             String axisId;
-            if (hasStyle) {
-                layer = BuildingProfile.Node.Layer.STYLE;
+            if (layer == BuildingProfile.Node.Layer.AREA) {
+                if (hasStyle || hasMode) {
+                    throw new IllegalArgumentException(what + " with layer 'area' must not declare style or mode");
+                }
+                axisId = "";
+            } else if (layer == BuildingProfile.Node.Layer.STYLE) {
+                if (!hasStyle || hasMode) {
+                    throw new IllegalArgumentException(what + " on the style layer must declare exactly one style");
+                }
                 axisId = string(node.get("style"), what + ".style");
                 if (!styleIds.contains(axisId)) {
                     throw new IllegalArgumentException(what + " references unknown style '" + axisId + "'");
                 }
             } else {
-                layer = BuildingProfile.Node.Layer.MODE;
+                if (!hasMode || hasStyle) {
+                    throw new IllegalArgumentException(what + " on the mode layer must declare exactly one mode");
+                }
                 axisId = string(node.get("mode"), what + ".mode");
                 if (!modeIds.contains(axisId)) {
                     throw new IllegalArgumentException(what + " references unknown mode '" + axisId + "'");
@@ -609,6 +639,103 @@ public final class BuildingProfiles {
                 requires, effects));
         }
         return nodes;
+    }
+
+    private static List<BuildingProfile.Chain> chains(JsonObject json, ResourceLocation id, Set<String> styleIds,
+            List<BuildingProfile.Node> nodes) {
+        if (!json.has("chains")) {
+            return List.of();
+        }
+        JsonElement element = json.get("chains");
+        if (!element.isJsonArray()) {
+            throw new IllegalArgumentException("chains of " + id + " must be an array");
+        }
+        JsonArray array = element.getAsJsonArray();
+        if (array.size() > MAX_CHAINS) {
+            throw new IllegalArgumentException("chains of " + id + " must have at most " + MAX_CHAINS + " entries");
+        }
+        Map<String, BuildingProfile.Node> byId = new HashMap<>();
+        for (BuildingProfile.Node node : nodes) {
+            byId.put(node.id(), node);
+        }
+        Set<String> chainIds = new HashSet<>();
+        Set<String> usedNodes = new HashSet<>();
+        List<BuildingProfile.Chain> chains = new ArrayList<>(array.size());
+        for (JsonElement entry : array) {
+            if (!entry.isJsonObject()) {
+                throw new IllegalArgumentException("chain of " + id + " must be an object");
+            }
+            JsonObject chain = entry.getAsJsonObject();
+            String what = "chain of " + id;
+            requireOnly(chain, CHAIN_KEYS, what);
+            String chainId = parseId(chain, what);
+            what = "chain '" + chainId + "' of " + id;
+            if (!chainIds.add(chainId)) {
+                throw new IllegalArgumentException("duplicate chain id '" + chainId + "' in " + id);
+            }
+            if (!chain.has("panel")) {
+                throw new IllegalArgumentException(what + " needs a panel");
+            }
+            String panel = nonBlank(string(chain.get("panel"), what + ".panel"), what + ".panel");
+            if (!panel.equals("area") && !styleIds.contains(panel)) {
+                throw new IllegalArgumentException(what + " has unknown panel '" + panel + "'");
+            }
+            if (!chain.has("steps")) {
+                throw new IllegalArgumentException(what + " needs steps");
+            }
+            JsonElement stepsElement = chain.get("steps");
+            if (!stepsElement.isJsonArray()) {
+                throw new IllegalArgumentException(what + ".steps must be an array");
+            }
+            JsonArray stepsArray = stepsElement.getAsJsonArray();
+            if (stepsArray.isEmpty() || stepsArray.size() > BuildingProfile.MAX_CHAIN_STEPS) {
+                throw new IllegalArgumentException(what + ".steps must have between 1 and "
+                    + BuildingProfile.MAX_CHAIN_STEPS + " entries");
+            }
+            List<String> steps = new ArrayList<>(stepsArray.size());
+            for (JsonElement step : stepsArray) {
+                steps.add(parseIdValue(step, what + ".steps"));
+            }
+            BuildingProfile.Chain parsed = new BuildingProfile.Chain(chainId, panel, steps);
+            for (int at = 0; at < steps.size(); at++) {
+                String nodeId = steps.get(at);
+                BuildingProfile.Node node = byId.get(nodeId);
+                if (node == null) {
+                    throw new IllegalArgumentException(what + " names unknown node '" + nodeId + "'");
+                }
+                if (!usedNodes.add(nodeId)) {
+                    throw new IllegalArgumentException(what + " reuses node '" + nodeId + "' already in another chain");
+                }
+                if (panel.equals("area")) {
+                    if (node.layer() != BuildingProfile.Node.Layer.AREA) {
+                        throw new IllegalArgumentException(what + " on the area panel must list AREA nodes, not '"
+                            + nodeId + "'");
+                    }
+                } else if (node.layer() != BuildingProfile.Node.Layer.STYLE || !node.axisId().equals(panel)) {
+                    throw new IllegalArgumentException(what + " on panel '" + panel
+                        + "' must list STYLE nodes of that style, not '" + nodeId + "'");
+                }
+                if (at == 0) {
+                    if (panel.equals("area")) {
+                        if (node.parent().isPresent()) {
+                            throw new IllegalArgumentException(what + " first step '" + nodeId
+                                + "' must not declare a parent");
+                        }
+                    } else if (node.parent().isEmpty() || !node.parent().get().equals(panel)) {
+                        throw new IllegalArgumentException(what + " first step '" + nodeId + "' must have parent '"
+                            + panel + "'");
+                    }
+                } else {
+                    String previous = steps.get(at - 1);
+                    if (node.parent().isEmpty() || !node.parent().get().equals(previous)) {
+                        throw new IllegalArgumentException(what + " step '" + nodeId + "' must have parent '"
+                            + previous + "'");
+                    }
+                }
+            }
+            chains.add(parsed);
+        }
+        return chains;
     }
 
     private static List<BuildingProfile.Craft> craft(JsonObject json, ResourceLocation id) {
@@ -856,6 +983,13 @@ public final class BuildingProfiles {
         }
         JsonObject json = element.getAsJsonObject();
         requireOnly(json, SCOPE_KEYS, what);
+        if (!json.has("type") && json.has("subarea_style")) {
+            if (json.size() != 1) {
+                throw new IllegalArgumentException(what + " subarea_style scope takes no other fields");
+            }
+            return new EffectScope.SubareaStyle(nonBlank(
+                string(json.get("subarea_style"), what + ".subarea_style"), what + ".subarea_style"));
+        }
         if (!json.has("type")) {
             throw new IllegalArgumentException(what + " needs a type");
         }

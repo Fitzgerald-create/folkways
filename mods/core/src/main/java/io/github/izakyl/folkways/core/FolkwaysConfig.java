@@ -1,12 +1,16 @@
 package io.github.izakyl.folkways.core;
 
+import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
 import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class FolkwaysConfig {
@@ -68,6 +72,16 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.DoubleValue EFFECT_SCENERY_CAP;
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> FACILITY_TIER_LEVELS;
     private static final ModConfigSpec.ConfigValue<List<? extends Number>> FACILITY_LEVEL_OUTPUT_BONUSES;
+
+    private static final ModConfigSpec.DoubleValue WORK_TIME_REDUCTION_CAP;
+    private static final ModConfigSpec.DoubleValue WORKER_MOOD_CAP;
+    private static final ModConfigSpec.DoubleValue EXTRA_SEED_CAP;
+    private static final ModConfigSpec.DoubleValue FIRST_HARVEST_DEPOSIT_CAP;
+    private static final ModConfigSpec.DoubleValue MOISTURE_DECAY_CAP;
+    private static final ModConfigSpec.DoubleValue IRRIGATION_REACH_CAP;
+    private static final ModConfigSpec.DoubleValue ROAD_CROWD_CAP;
+    private static final ModConfigSpec.DoubleValue ROAD_SCENERY_CAP;
+    private static final ModConfigSpec.IntValue TRAIT_ROWS_PER_PANEL;
 
     public static final ModConfigSpec.EnumValue<BuildingScripts> BUILDING_SCRIPTS;
 
@@ -226,6 +240,38 @@ public final class FolkwaysConfig {
                 "The first entry is level 0, the second level 1 and the third level 2; defaults 0, 0.10, 0.20.",
                 "Level bonuses join the same facility-side output cap as style and craft entries.")
             .<Number>defineList("levelOutputBonuses", List.of(0.0D, 0.10D, 0.20D), () -> 0.0D, CHANCE);
+        WORK_TIME_REDUCTION_CAP = BUILDER
+            .comment("Most farm trait effects together may shorten farm work time, as a fraction of the base.",
+                "Default 0.50 (at most -50%).")
+            .defineInRange("workTimeReductionCap", 0.50D, 0.0D, 1.0D);
+        WORKER_MOOD_CAP = BUILDER
+            .comment("Most farm trait effects together may add to a farm worker's mood, in points. Default 10.")
+            .defineInRange("workerMoodCap", 10.0D, 0.0D, 100.0D);
+        EXTRA_SEED_CAP = BUILDER
+            .comment("Most extra ordinary seeds one harvest may receive from farm trait effects. Default 2.")
+            .defineInRange("extraSeedCap", 2.0D, 0.0D, 64.0D);
+        FIRST_HARVEST_DEPOSIT_CAP = BUILDER
+            .comment("Most extra ordinary produce one day's first harvest may deposit from farm trait effects.",
+                "Default 4.")
+            .defineInRange("firstHarvestDepositCap", 4.0D, 0.0D, 64.0D);
+        MOISTURE_DECAY_CAP = BUILDER
+            .comment("Most farm trait effects together may slow farmland moisture loss, as a fraction of the",
+                "decay. Default 0.50 (halved).")
+            .defineInRange("moistureDecayCap", 0.50D, 0.0D, 1.0D);
+        IRRIGATION_REACH_CAP = BUILDER
+            .comment("Most farm trait effects together may extend irrigation reach, in cells. Default 2.")
+            .defineInRange("irrigationReachCap", 2.0D, 0.0D, 16.0D);
+        ROAD_CROWD_CAP = BUILDER
+            .comment("Most farm trait effects together may raise the crowd density of an adjacent road,",
+                "as a fraction. Default 0.25 (+25%).")
+            .defineInRange("roadCrowdCap", 0.25D, 0.0D, 1.0D);
+        ROAD_SCENERY_CAP = BUILDER
+            .comment("Most farm trait effects together may add to an adjacent road's scenery reading, in",
+                "points. Default 2.0.")
+            .defineInRange("roadSceneryCap", 2.0D, 0.0D, 100.0D);
+        TRAIT_ROWS_PER_PANEL = BUILDER
+            .comment("Most trait chain rows an area or subarea trait panel shows. Default 5.")
+            .defineInRange("traitRowsPerPanel", 5, 1, 16);
         BUILDER.pop();
 
         BUILDER.push("quality");
@@ -384,10 +430,56 @@ public final class FolkwaysConfig {
         return new PremiumChance.Settings(baselines, read(PREMIUM_FACILITY_BONUS_CAP), read(PREMIUM_TOTAL_CAP));
     }
 
-    /** The configured ceilings on facility-side building effects. */
+    /** The configured ceilings on facility-side building effects, including the farm trait keys. */
     public static FacilityEffectSettings facilityEffectSettings() {
+        Map<ResourceLocation, Double> customCaps = new LinkedHashMap<>();
+        customCaps.put(FacilityEffectKeys.WORK_TIME_REDUCTION, read(WORK_TIME_REDUCTION_CAP));
+        customCaps.put(FacilityEffectKeys.WORKER_MOOD, read(WORKER_MOOD_CAP));
+        customCaps.put(FacilityEffectKeys.EXTRA_SEED, read(EXTRA_SEED_CAP));
+        customCaps.put(FacilityEffectKeys.FIRST_HARVEST_DEPOSIT, read(FIRST_HARVEST_DEPOSIT_CAP));
+        customCaps.put(FacilityEffectKeys.MOISTURE_DECAY_REDUCTION, read(MOISTURE_DECAY_CAP));
+        customCaps.put(FacilityEffectKeys.IRRIGATION_REACH, read(IRRIGATION_REACH_CAP));
+        customCaps.put(FacilityEffectKeys.ROAD_CROWD, read(ROAD_CROWD_CAP));
+        customCaps.put(FacilityEffectKeys.ROAD_SCENERY, read(ROAD_SCENERY_CAP));
         return new FacilityEffectSettings(read(EFFECT_OUTPUT_COUNT_CAP), read(EFFECT_HIGH_TIER_CHANCE_CAP),
-            read(EFFECT_PREMIUM_CHANCE_CAP), read(EFFECT_SCENERY_CAP));
+            read(EFFECT_PREMIUM_CHANCE_CAP), read(EFFECT_SCENERY_CAP), customCaps);
+    }
+
+    public static double workTimeReductionCap() {
+        return read(WORK_TIME_REDUCTION_CAP);
+    }
+
+    public static double workerMoodCap() {
+        return read(WORKER_MOOD_CAP);
+    }
+
+    public static double extraSeedCap() {
+        return read(EXTRA_SEED_CAP);
+    }
+
+    public static double firstHarvestDepositCap() {
+        return read(FIRST_HARVEST_DEPOSIT_CAP);
+    }
+
+    public static double moistureDecayCap() {
+        return read(MOISTURE_DECAY_CAP);
+    }
+
+    public static double irrigationReachCap() {
+        return read(IRRIGATION_REACH_CAP);
+    }
+
+    public static double roadCrowdCap() {
+        return read(ROAD_CROWD_CAP);
+    }
+
+    public static double roadSceneryCap() {
+        return read(ROAD_SCENERY_CAP);
+    }
+
+    /** Most trait chain rows one area or subarea trait panel shows. */
+    public static int traitRowsPerPanel() {
+        return read(TRAIT_ROWS_PER_PANEL);
     }
 
     /** The configured space-tier to facility-level mapping; falls back to the defaults if the list is empty. */

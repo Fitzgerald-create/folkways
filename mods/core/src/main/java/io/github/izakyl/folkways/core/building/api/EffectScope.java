@@ -5,7 +5,7 @@ import java.util.Optional;
 
 /** The range in which a building effect applies. Facility-wide scopes never include a narrower scope by query. */
 public sealed interface EffectScope permits EffectScope.Facility, EffectScope.Parcel, EffectScope.Cell,
-        EffectScope.Entity, EffectScope.Work {
+        EffectScope.Entity, EffectScope.Work, EffectScope.SubareaStyle {
 
     /** Whether this scope applies to the supplied query context. */
     boolean matches(EffectContext context);
@@ -97,6 +97,20 @@ public sealed interface EffectScope permits EffectScope.Facility, EffectScope.Pa
         public boolean matches(EffectContext context) {
             Objects.requireNonNull(context, "context");
             return work.equals(context.work().orElse(null));
+        }
+    }
+
+    /** A subarea of a facility selected by its current style, such as {@code greenhouse}; needs a subarea context. */
+    record SubareaStyle(String style) implements EffectScope {
+        public SubareaStyle {
+            Objects.requireNonNull(style, "style");
+            requireText(style, "subarea style");
+        }
+
+        @Override
+        public boolean matches(EffectContext context) {
+            Objects.requireNonNull(context, "context");
+            return style.equals(context.subareaStyle().orElse(null));
         }
     }
 

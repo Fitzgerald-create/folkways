@@ -14,6 +14,7 @@ public final class EffectContext {
     private final Optional<String> entityParcelRole;
     private final Optional<String> entityParcelId;
     private final Optional<String> work;
+    private final Optional<String> subareaStyle;
 
     private EffectContext(Builder builder) {
         parcelRole = Optional.ofNullable(builder.parcelRole);
@@ -24,6 +25,7 @@ public final class EffectContext {
         entityParcelRole = Optional.ofNullable(builder.entityParcelRole);
         entityParcelId = Optional.ofNullable(builder.entityParcelId);
         work = Optional.ofNullable(builder.work);
+        subareaStyle = Optional.ofNullable(builder.subareaStyle);
     }
 
     /** A facility-wide query: only facility-scoped effects apply. */
@@ -67,6 +69,11 @@ public final class EffectContext {
         return work;
     }
 
+    /** The current style of the subarea this query is for, when one is known. */
+    public Optional<String> subareaStyle() {
+        return subareaStyle;
+    }
+
     public static final class Builder {
         private String parcelRole;
         private String parcelId;
@@ -76,6 +83,7 @@ public final class EffectContext {
         private String entityParcelRole;
         private String entityParcelId;
         private String work;
+        private String subareaStyle;
 
         private Builder() {
         }
@@ -117,6 +125,11 @@ public final class EffectContext {
 
         public Builder work(String value) {
             work = requireText(value, "work id");
+            return this;
+        }
+
+        public Builder subareaStyle(String value) {
+            subareaStyle = requireText(value, "subarea style");
             return this;
         }
 

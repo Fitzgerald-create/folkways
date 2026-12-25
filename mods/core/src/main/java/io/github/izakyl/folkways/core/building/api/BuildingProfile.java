@@ -10,7 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 /** A parsed and validated building profile. Results of evaluation are never stored in a save. */
 public final class BuildingProfile {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
+    public static final int MIN_SCHEMA_VERSION = 1;
+    public static final int MAX_CHAIN_STEPS = 5;
     public static final int DEFAULT_CRAFT_SLOTS = 2;
     public static final int DEFAULT_BEAUTY_SLOTS = 1;
     public static final int DEFAULT_STABLE_SAMPLES = 2;
@@ -77,7 +79,8 @@ public final class BuildingProfile {
             List<String> requiresMechanism, List<BuildingEffect> effects) {
         public enum Layer {
             STYLE,
-            MODE
+            MODE,
+            AREA
         }
 
         public Node {
@@ -151,6 +154,44 @@ public final class BuildingProfile {
         }
     }
 
+    /**
+     * One declared trait chain on a panel: an ordered list of node ids. The panel is either {@code area} (the
+     * facility panel, whose steps are AREA nodes) or a style id (that style's subarea panel, whose steps are STYLE
+     * nodes on that style). The tier of a step is its index plus one.
+     */
+    public record Chain(String id, String panel, List<String> steps) {
+        public Chain {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(panel, "panel");
+            Objects.requireNonNull(steps, "steps");
+            if (id.isBlank()) {
+                throw new IllegalArgumentException("chain id must not be blank");
+            }
+            if (panel.isBlank()) {
+                throw new IllegalArgumentException("chain panel must not be blank");
+            }
+            if (steps.isEmpty() || steps.size() > MAX_CHAIN_STEPS) {
+                throw new IllegalArgumentException("chain '" + id + "' must have between 1 and "
+                    + MAX_CHAIN_STEPS + " steps");
+            }
+            java.util.LinkedHashSet<String> unique = new java.util.LinkedHashSet<>();
+            for (String step : steps) {
+                if (step == null || step.isBlank()) {
+                    throw new IllegalArgumentException("chain '" + id + "' has a blank step");
+                }
+                if (!unique.add(step)) {
+                    throw new IllegalArgumentException("chain '" + id + "' names node '" + step + "' twice");
+                }
+            }
+            steps = List.copyOf(unique);
+        }
+
+        /** The tier (1-based) of a node in this chain, or 0 when it is not a step. */
+        public int tierOf(String nodeId) {
+            return steps.indexOf(nodeId) + 1;
+        }
+    }
+
     private final ResourceLocation id;
     private final ResourceLocation facility;
     private final Optional<String> variant;
@@ -162,12 +203,13 @@ public final class BuildingProfile {
     private final List<Root> styles;
     private final List<Root> modes;
     private final List<Node> nodes;
+    private final List<Chain> chains;
     private final List<Craft> craft;
     private final List<Beauty> beauty;
 
     BuildingProfile(ResourceLocation id, ResourceLocation facility, Optional<String> variant, int schemaVersion,
             int craftSlots, int beautySlots, Sampling sampling, Map<String, Double> parameters, List<Root> styles,
-            List<Root> modes, List<Node> nodes, List<Craft> craft, List<Beauty> beauty) {
+            List<Root> modes, List<Node> nodes, List<Chain> chains, List<Craft> craft, List<Beauty> beauty) {
         this.id = Objects.requireNonNull(id, "id");
         this.facility = Objects.requireNonNull(facility, "facility");
         this.variant = Objects.requireNonNull(variant, "variant");
@@ -186,6 +228,7 @@ public final class BuildingProfile {
         this.styles = List.copyOf(styles);
         this.modes = List.copyOf(modes);
         this.nodes = List.copyOf(nodes);
+        this.chains = List.copyOf(chains);
         this.craft = List.copyOf(craft);
         this.beauty = List.copyOf(beauty);
     }
@@ -244,6 +287,33 @@ public final class BuildingProfile {
 
     public List<Node> nodes() {
         return nodes;
+    }
+
+    /** Trait chains declared by schema 2 profiles; empty for schema 1 and for profiles without chains. */
+    public List<Chain> chains() {
+        return chains;
+    }
+
+    /** The chain a node belongs to, or empty when the node is in no chain. */
+    public Optional<Chain> chainOf(String nodeId) {
+        Objects.requireNonNull(nodeId, "nodeId");
+        for (Chain chain : chains) {
+            if (chain.steps().contains(nodeId)) {
+                return Optional.of(chain);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** One declared node by id, or empty when the profile has none. */
+    public Optional<Node> node(String nodeId) {
+        Objects.requireNonNull(nodeId, "nodeId");
+        for (Node node : nodes) {
+            if (node.id().equals(nodeId)) {
+                return Optional.of(node);
+            }
+        }
+        return Optional.empty();
     }
 
     public List<Craft> craft() {

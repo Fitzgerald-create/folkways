@@ -82,8 +82,7 @@ public final class BuildingEvaluator {
         for (BuildingProfile.Node node : profile.nodes()) {
             BuildingEvaluation.EntryResult result = nodeResults.get(node.id());
             entries.add(result);
-            BuildingEvaluation.Layer layer = node.layer() == BuildingProfile.Node.Layer.STYLE
-                ? BuildingEvaluation.Layer.STYLE : BuildingEvaluation.Layer.MODE;
+            BuildingEvaluation.Layer layer = evaluationLayer(node);
             if (result.status() == BuildingEvaluation.EntryStatus.ACTIVE) {
                 for (BuildingEffect effect : result.effects()) {
                     contributions.add(new BuildingEvaluation.Contribution(node.id(), layer, effect));
@@ -143,6 +142,49 @@ public final class BuildingEvaluator {
         }
     }
 
+    /** Evaluates only the style axis and its STYLE-layer nodes for one subarea; no mode, AREA, craft or beauty. */
+    public static BuildingEvaluation evaluateSubarea(BuildingProfile profile, BuildingInput input) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(input, "input");
+        List<BuildingEvaluation.Diagnostic> diagnostics = new ArrayList<>();
+        BuildingEvaluation.Axis style = evaluateAxis(profile, input, "style", profile.styles(), diagnostics);
+        Optional<BuildingEvaluation.Axis> mode = Optional.empty();
+        String matchedStyle = style.matched().orElse(null);
+
+        Map<String, BuildingProfile.Node> nodesById = new LinkedHashMap<>();
+        for (BuildingProfile.Node node : profile.nodes()) {
+            nodesById.put(node.id(), node);
+        }
+        Map<String, BuildingEvaluation.EntryResult> nodeResults = new HashMap<>();
+        List<BuildingEvaluation.EntryResult> entries = new ArrayList<>();
+        List<BuildingEvaluation.Contribution> contributions = new ArrayList<>();
+        rootEffects(profile.styles(), style, BuildingEvaluation.Layer.STYLE, contributions);
+        for (BuildingProfile.Node node : profile.nodes()) {
+            if (node.layer() != BuildingProfile.Node.Layer.STYLE) {
+                continue;
+            }
+            BuildingEvaluation.EntryResult result = nodeResult(node, nodesById, matchedStyle, null, input,
+                nodeResults, diagnostics);
+            entries.add(result);
+            if (result.status() == BuildingEvaluation.EntryStatus.ACTIVE) {
+                for (BuildingEffect effect : result.effects()) {
+                    contributions.add(new BuildingEvaluation.Contribution(node.id(),
+                        BuildingEvaluation.Layer.STYLE, effect));
+                }
+            }
+        }
+        return new BuildingEvaluation(profile.id(), profile.facility(), profile.variant(), input.grade(), style, mode,
+            List.of(), List.of(), 0.0D, entries, contributions, diagnostics);
+    }
+
+    private static BuildingEvaluation.Layer evaluationLayer(BuildingProfile.Node node) {
+        return switch (node.layer()) {
+            case STYLE -> BuildingEvaluation.Layer.STYLE;
+            case MODE -> BuildingEvaluation.Layer.MODE;
+            case AREA -> BuildingEvaluation.Layer.AREA;
+        };
+    }
+
     private record StagedCraft(Map<String, Staged> results, List<String> active) {
     }
 
@@ -161,7 +203,7 @@ public final class BuildingEvaluator {
                 ready.add(entry.id());
             }
         }
-        return selectSlots(profile.craftSlots(), "craft", ready, staged, diagnostics);
+        return selectSlots(effectiveSlots(profile, profile.craftSlots()), "craft", ready, staged, diagnostics);
     }
 
     private static StagedBeauty stageBeauty(BuildingProfile profile, BuildingInput input,
@@ -178,16 +220,22 @@ public final class BuildingEvaluator {
         }
         Map<String, Staged> selected = new LinkedHashMap<>(staged);
         List<String> active = new ArrayList<>();
+        int slots = effectiveSlots(profile, profile.beautySlots());
         for (String id : ready) {
-            if (active.size() < profile.beautySlots()) {
+            if (active.size() < slots) {
                 active.add(id);
             } else {
                 selected.put(id, new Staged(BuildingEvaluation.EntryStatus.OVER_LIMIT, List.of(), List.of()));
                 diagnostics.add(new BuildingEvaluation.Diagnostic(LIMIT_EXCEEDED, id,
-                    "beauty entry '" + id + "' exceeds the " + profile.beautySlots() + " configured slots"));
+                    "beauty entry '" + id + "' exceeds the " + slots + " configured slots"));
             }
         }
         return new StagedBeauty(selected, active);
+    }
+
+    /** Schema 2 reads a slot count of zero as unlimited; schema 1 keeps its literal count. */
+    private static int effectiveSlots(BuildingProfile profile, int declared) {
+        return profile.schemaVersion() >= 2 && declared <= 0 ? Integer.MAX_VALUE : declared;
     }
 
     private static StagedCraft selectSlots(int slots, String kind, List<String> ready, Map<String, Staged> staged,
@@ -236,11 +284,16 @@ public final class BuildingEvaluator {
         if (cached != null) {
             return cached;
         }
-        BuildingEvaluation.Layer layer = node.layer() == BuildingProfile.Node.Layer.STYLE
-            ? BuildingEvaluation.Layer.STYLE : BuildingEvaluation.Layer.MODE;
-        String matchedAxis = node.layer() == BuildingProfile.Node.Layer.STYLE ? matchedStyle : matchedMode;
+        BuildingEvaluation.Layer layer = evaluationLayer(node);
+        String matchedAxis = switch (node.layer()) {
+            case STYLE -> matchedStyle;
+            case MODE -> matchedMode;
+            case AREA -> null;
+        };
+        boolean axisMatched = node.layer() == BuildingProfile.Node.Layer.AREA
+            || node.axisId().equals(matchedAxis);
         BuildingEvaluation.EntryResult result;
-        if (!node.axisId().equals(matchedAxis)) {
+        if (!axisMatched) {
             result = new BuildingEvaluation.EntryResult(node.id(), layer,
                 BuildingEvaluation.EntryStatus.AXIS_UNMATCHED, List.of(), List.of(), List.of(), 0.0D);
         } else if (input.grade() < node.minGrade()) {

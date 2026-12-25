@@ -63,6 +63,21 @@ public final class FacilityEffects {
         return source.evaluation(facility, facilityType);
     }
 
+    /** Every subarea evaluation published for a facility, keyed by parcel id. */
+    public static Map<String, BuildingEvaluation> subareaEvaluations(UUID facility, ResourceLocation facilityType) {
+        Objects.requireNonNull(facility, "facility");
+        Objects.requireNonNull(facilityType, "facilityType");
+        Map<String, BuildingEvaluation> found = source.subareaEvaluations(facility, facilityType);
+        return found == null ? Map.of() : found;
+    }
+
+    /** The current evaluation of one subarea of a facility, when it is published. */
+    public static Optional<BuildingEvaluation> subareaEvaluation(UUID facility, ResourceLocation facilityType,
+            String parcelId) {
+        Objects.requireNonNull(parcelId, "parcelId");
+        return Optional.ofNullable(subareaEvaluations(facility, facilityType).get(parcelId));
+    }
+
     // ---- Scope contexts ----
 
     /** The context of a parcel query: its role and id, as the parcel itself reports them. */
@@ -211,7 +226,8 @@ public final class FacilityEffects {
         return query(contributions, context, settings, FacilityLevels.MIN_LEVEL);
     }
 
-    private static FacilityEffectLedger query(List<BuildingEvaluation.Contribution> contributions,
+    /** Filters and aggregates raw contributions for one context with an explicit facility level. */
+    public static FacilityEffectLedger query(List<BuildingEvaluation.Contribution> contributions,
             EffectContext context, FacilityEffectSettings settings, int level) {
         Objects.requireNonNull(contributions, "contributions");
         Objects.requireNonNull(context, "context");

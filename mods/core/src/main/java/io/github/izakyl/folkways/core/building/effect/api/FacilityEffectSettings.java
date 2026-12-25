@@ -2,7 +2,10 @@ package io.github.izakyl.folkways.core.building.effect.api;
 
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKey;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The facility-side ceilings every building effect total is held to. Values for the four built-in keys are
@@ -10,7 +13,7 @@ import java.util.Objects;
  * absolute point ceiling. Custom keys registered by other modules are not capped unless a setting names them.
  */
 public record FacilityEffectSettings(double primaryOutputCountCap, double highTierChanceCap,
-        double premiumChanceCap, double sceneryCap) {
+        double premiumChanceCap, double sceneryCap, Map<ResourceLocation, Double> customCaps) {
 
     public static final double DEFAULT_PRIMARY_OUTPUT_COUNT_CAP = 0.40D;
     public static final double DEFAULT_HIGH_TIER_CHANCE_CAP = 0.10D;
@@ -22,6 +25,23 @@ public record FacilityEffectSettings(double primaryOutputCountCap, double highTi
         requireChanceCap("high-tier chance cap", highTierChanceCap);
         requireChanceCap("premium chance cap", premiumChanceCap);
         requireNonNegative("scenery cap", sceneryCap);
+        Map<ResourceLocation, Double> copied = new LinkedHashMap<>();
+        if (customCaps != null) {
+            customCaps.forEach((key, value) -> {
+                if (key == null || value == null) {
+                    throw new IllegalArgumentException("custom caps must be named finite numbers");
+                }
+                requireNonNegative("custom cap for " + key, value);
+                copied.put(key, value);
+            });
+        }
+        customCaps = java.util.Collections.unmodifiableMap(copied);
+    }
+
+    /** The four built-in ceilings with no custom caps. */
+    public FacilityEffectSettings(double primaryOutputCountCap, double highTierChanceCap, double premiumChanceCap,
+            double sceneryCap) {
+        this(primaryOutputCountCap, highTierChanceCap, premiumChanceCap, sceneryCap, Map.of());
     }
 
     /** The defaults: +40% output count, +10pp high-tier chance, +10pp premium chance, scenery 100. */
@@ -45,7 +65,8 @@ public record FacilityEffectSettings(double primaryOutputCountCap, double highTi
         if (key.id().equals(FacilityEffectKeys.SCENERY)) {
             return sceneryCap;
         }
-        return Double.POSITIVE_INFINITY;
+        Double custom = customCaps.get(key.id());
+        return custom == null ? Double.POSITIVE_INFINITY : custom;
     }
 
     private static void requireNonNegative(String name, double value) {

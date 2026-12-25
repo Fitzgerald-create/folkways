@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "parent_facility": "folkways_vanilla:farm",
+  "parent_category": "folkways_core:production",
+  "label": "folkways.subarea.state.farm.homestead",
+  "icon": "minecraft:oak_fence",
+  "area_rule": {
+    "min_cells": 9,
+    "max_cells": 64,
+    "auto_split": false
+  }
+}

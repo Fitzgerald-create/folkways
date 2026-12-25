@@ -31,6 +31,8 @@ public final class BuildingEvaluation {
     public enum Layer {
         STYLE,
         MODE,
+        /** A facility-wide trait node evaluated without a style or mode axis. */
+        AREA,
         CRAFT,
         BEAUTY,
         /** The facility level's own baseline effect, derived from its grade rather than a building entry. */

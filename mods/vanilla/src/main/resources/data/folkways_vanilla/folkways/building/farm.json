@@ -1,9 +1,9 @@
 {
   "facility": "folkways_vanilla:farm",
   "variant": "crop",
-  "schema_version": 1,
-  "craft_slots": 2,
-  "beauty_slots": 1,
+  "schema_version": 2,
+  "craft_slots": 0,
+  "beauty_slots": 0,
   "sampling": {
     "stable_samples": 2,
     "probe_reach": 4,
@@ -21,8 +21,16 @@
       "name": "folkways.farm.style.field",
       "when": {
         "all": [
-          {"metric": "canopy_ratio", "below": 0.50, "min_sample": 9},
-          {"metric": "crop_cells", "at_least": 96, "min_sample": 1}
+          {
+            "metric": "canopy_ratio",
+            "below": 0.5,
+            "min_sample": 9
+          },
+          {
+            "metric": "crop_cells",
+            "at_least": 96,
+            "min_sample": 1
+          }
         ]
       }
     },
@@ -31,9 +39,21 @@
       "name": "folkways.farm.style.garden",
       "when": {
         "all": [
-          {"metric": "canopy_ratio", "below": 0.50, "min_sample": 9},
-          {"metric": "crop_cells", "at_least": 9, "min_sample": 1},
-          {"metric": "crop_cells", "at_most": 95, "min_sample": 1}
+          {
+            "metric": "canopy_ratio",
+            "below": 0.5,
+            "min_sample": 9
+          },
+          {
+            "metric": "crop_cells",
+            "at_least": 9,
+            "min_sample": 1
+          },
+          {
+            "metric": "crop_cells",
+            "at_most": 95,
+            "min_sample": 1
+          }
         ]
       }
     },
@@ -42,94 +62,641 @@
       "name": "folkways.farm.style.greenhouse",
       "when": {
         "all": [
-          {"metric": "canopy_ratio", "at_least": 0.50, "min_sample": 9},
-          {"metric": "crop_cells", "at_least": 9, "min_sample": 1}
+          {
+            "metric": "canopy_ratio",
+            "at_least": 0.5,
+            "min_sample": 9
+          },
+          {
+            "metric": "crop_cells",
+            "at_least": 9,
+            "min_sample": 1
+          }
         ]
       }
     }
   ],
   "modes": [],
+  "chains": [
+    {
+      "id": "area_water",
+      "panel": "area",
+      "steps": [
+        "bountiful",
+        "by_water",
+        "ever_green"
+      ]
+    },
+    {
+      "id": "area_roads",
+      "panel": "area",
+      "steps": [
+        "road_linked",
+        "clear_bounds"
+      ]
+    },
+    {
+      "id": "area_granary",
+      "panel": "area",
+      "steps": [
+        "high_stack",
+        "all_styles",
+        "full_granary",
+        "shed_refined"
+      ]
+    },
+    {
+      "id": "area_scenery",
+      "panel": "area",
+      "steps": [
+        "flower_hedge",
+        "spring_yard",
+        "high_terrace"
+      ]
+    },
+    {
+      "id": "area_bees",
+      "panel": "area",
+      "steps": [
+        "bee_pollination",
+        "lush_green"
+      ]
+    },
+    {
+      "id": "shed_warmth",
+      "panel": "greenhouse",
+      "steps": [
+        "warm_house",
+        "four_season",
+        "steady_warm"
+      ]
+    },
+    {
+      "id": "shed_roof",
+      "panel": "greenhouse",
+      "steps": [
+        "clear_roof",
+        "tall_roof"
+      ]
+    },
+    {
+      "id": "shed_shell",
+      "panel": "greenhouse",
+      "steps": [
+        "even_heat",
+        "sealed_shell",
+        "sheltered_walk"
+      ]
+    },
+    {
+      "id": "garden_small",
+      "panel": "garden",
+      "steps": [
+        "small_garden",
+        "walled_garden",
+        "lasting_garden"
+      ]
+    },
+    {
+      "id": "garden_edge",
+      "panel": "garden",
+      "steps": [
+        "flower_edge",
+        "watered_plot",
+        "full_trellis"
+      ]
+    },
+    {
+      "id": "field_contiguous",
+      "panel": "field",
+      "steps": [
+        "contiguous",
+        "square_field",
+        "threshing_yard"
+      ]
+    },
+    {
+      "id": "field_sun",
+      "panel": "field",
+      "steps": [
+        "sunny_field",
+        "sparse_field"
+      ]
+    },
+    {
+      "id": "field_handy",
+      "panel": "field",
+      "steps": [
+        "handy_side",
+        "bed_ridges"
+      ]
+    }
+  ],
   "nodes": [
     {
-      "id": "contiguous",
-      "name": "folkways.farm.node.contiguous",
-      "style": "field",
-      "parent": "field",
-      "min_grade": 1,
+      "id": "bountiful",
+      "name": "folkways.farm.node.bountiful",
+      "layer": "area",
+      "min_grade": 0,
       "when": {
         "all": [
-          {"metric": "contiguous_cells", "at_least": 96, "min_sample": 9},
-          {"metric": "crop_coverage", "at_least": 0.80, "min_sample": 9},
-          {"metric": "path_cells", "at_least": 1, "min_sample": 9}
+          {
+            "metric": "crop_cells",
+            "at_least": 128,
+            "min_sample": 1
+          },
+          {
+            "metric": "growing_crop_kinds",
+            "at_least": 4,
+            "min_sample": 1
+          },
+          {
+            "metric": "natural_trees",
+            "at_least": 12,
+            "min_sample": 1
+          }
         ]
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.06
+        },
+        {
+          "stat": "folkways_core:extra_seed",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
     },
     {
-      "id": "fertile",
-      "name": "folkways.farm.node.fertile",
-      "style": "field",
-      "parent": "contiguous",
-      "min_grade": 2,
+      "id": "by_water",
+      "name": "folkways.farm.node.by_water",
+      "layer": "area",
+      "parent": "bountiful",
+      "min_grade": 0,
       "when": {
         "all": [
-          {"metric": "crop_coverage", "at_least": 0.90, "min_sample": 9},
-          {"metric": "hydration_ratio", "at_least": 0.75, "min_sample": 9},
-          {"metric": "light_coverage", "at_least": 0.90, "min_sample": 9}
+          {
+            "metric": "natural_water_cells",
+            "at_least": 16,
+            "min_sample": 1
+          },
+          {
+            "metric": "water_sources",
+            "at_least": 1,
+            "min_sample": 1
+          }
         ]
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.04
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        },
+        {
+          "stat": "folkways_core:irrigation_reach",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
     },
     {
-      "id": "water_fertilizer",
-      "name": "folkways.farm.node.water_fertilizer",
-      "style": "garden",
-      "parent": "garden",
-      "min_grade": 1,
+      "id": "ever_green",
+      "name": "folkways.farm.node.ever_green",
+      "layer": "area",
+      "parent": "by_water",
+      "min_grade": 0,
       "when": {
-        "all": [
-          {"metric": "hydration_ratio", "at_least": 0.75, "min_sample": 9},
-          {"metric": "irrigation_coverage", "at_least": 0.80, "min_sample": 9},
-          {"metric": "compost_bins", "at_least": 2}
-        ]
+        "metric": "growing_streak_days",
+        "at_least": 60,
+        "min_sample": 1
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
     },
     {
-      "id": "seed_keeping",
-      "name": "folkways.farm.node.seed_keeping",
-      "style": "garden",
-      "parent": "garden",
-      "min_grade": 1,
+      "id": "road_linked",
+      "name": "folkways.farm.node.road_linked",
+      "layer": "area",
+      "min_grade": 0,
       "when": {
         "all": [
-          {"metric": "crop_kinds", "at_least": 3},
-          {"metric": "seed_storage", "at_least": 1},
-          {"metric": "seed_beds", "at_least": 1}
+          {
+            "metric": "path_cells",
+            "at_least": 24,
+            "min_sample": 1
+          },
+          {
+            "metric": "connected_subareas",
+            "at_least": 3,
+            "min_sample": 1
+          },
+          {
+            "metric": "path_to_road",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "containers",
+            "at_least": 1,
+            "min_sample": 1
+          }
         ]
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:premium_chance", "add": 0.03}]
+      "effects": [
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.15
+        },
+        {
+          "stat": "folkways_core:road_crowd",
+          "add": 0.1
+        },
+        {
+          "stat": "folkways_core:road_scenery",
+          "add": 0.5
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
     },
     {
-      "id": "rotation",
-      "name": "folkways.farm.node.rotation",
-      "style": "garden",
-      "parent": "water_fertilizer",
-      "parents": ["seed_keeping"],
-      "min_grade": 2,
+      "id": "clear_bounds",
+      "name": "folkways.farm.node.clear_bounds",
+      "layer": "area",
+      "parent": "road_linked",
+      "min_grade": 0,
       "when": {
         "all": [
-          {"metric": "crop_kinds", "at_least": 4},
-          {"metric": "crop_beds", "at_least": 2},
-          {"metric": "fallow_beds", "at_least": 1}
+          {
+            "metric": "subarea_count",
+            "at_least": 3,
+            "min_sample": 1
+          },
+          {
+            "metric": "all_subareas_equipped",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "all_pairs_separated",
+            "at_least": 1,
+            "min_sample": 1
+          }
         ]
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
+      "effects": [
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.1
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 0.5
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "high_stack",
+      "name": "folkways.farm.node.high_stack",
+      "layer": "area",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "hay_stack_blocks",
+            "at_least": 4,
+            "min_sample": 1
+          },
+          {
+            "metric": "hay_stack_layers",
+            "at_least": 2,
+            "min_sample": 1
+          },
+          {
+            "metric": "containers",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.02
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "all_styles",
+      "name": "folkways.farm.node.all_styles",
+      "layer": "area",
+      "parent": "high_stack",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "field_subareas",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "garden_subareas",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "greenhouse_subareas",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.02
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "full_granary",
+      "name": "folkways.farm.node.full_granary",
+      "layer": "area",
+      "parent": "all_styles",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "homestead_subareas",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "storage_subareas",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "containers",
+            "at_least": 6,
+            "min_sample": 1
+          },
+          {
+            "metric": "workstations",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 3
+        },
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.08
+        },
+        {
+          "stat": "folkways_core:first_harvest_deposit",
+          "add": 4
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "shed_refined",
+      "name": "folkways.farm.node.shed_refined",
+      "layer": "area",
+      "parent": "full_granary",
+      "min_grade": 0,
+      "when": {
+        "metric": "warm_greenhouse_equipped",
+        "at_least": 1,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.03,
+          "scope": {
+            "subarea_style": "greenhouse"
+          }
+        },
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.03,
+          "scope": {
+            "subarea_style": "greenhouse"
+          }
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "flower_hedge",
+      "name": "folkways.farm.node.flower_hedge",
+      "layer": "area",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "border_deco_kinds",
+            "at_least": 2
+          },
+          {
+            "metric": "border_deco_run",
+            "at_least": 2
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M03"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        }
+      ]
+    },
+    {
+      "id": "spring_yard",
+      "name": "folkways.farm.node.spring_yard",
+      "layer": "area",
+      "parent": "flower_hedge",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "inner_deco_kinds",
+            "at_least": 3,
+            "min_sample": 1
+          },
+          {
+            "metric": "inner_deco_cells",
+            "at_least": 24,
+            "min_sample": 1
+          },
+          {
+            "metric": "deco_adjacent_subareas",
+            "at_least": 2,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 2
+        },
+        {
+          "stat": "folkways_core:road_crowd",
+          "add": 0.15
+        },
+        {
+          "stat": "folkways_core:road_scenery",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "high_terrace",
+      "name": "folkways.farm.node.high_terrace",
+      "layer": "area",
+      "parent": "spring_yard",
+      "min_grade": 0,
+      "when": {
+        "metric": "platform_ok",
+        "at_least": 1,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "bee_pollination",
+      "name": "folkways.farm.node.bee_pollination",
+      "layer": "area",
+      "min_grade": 0,
+      "when": {
+        "any": [
+          {
+            "all": [
+              {
+                "metric": "bee_hives",
+                "at_least": 2
+              },
+              {
+                "metric": "flower_cells",
+                "at_least": 1
+              }
+            ]
+          },
+          {
+            "metric": "apiary_neighbors",
+            "at_least": 1,
+            "scope": "linked"
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M03"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.05
+        }
+      ]
+    },
+    {
+      "id": "lush_green",
+      "name": "folkways.farm.node.lush_green",
+      "layer": "area",
+      "parent": "bee_pollination",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "natural_trees",
+            "at_least": 8,
+            "min_sample": 1
+          },
+          {
+            "metric": "green_cells",
+            "at_least": 16,
+            "min_sample": 1
+          },
+          {
+            "metric": "green_patch_near_subarea",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
     },
     {
       "id": "warm_house",
@@ -139,14 +706,35 @@
       "min_grade": 1,
       "when": {
         "all": [
-          {"metric": "canopy_ratio", "at_least": 0.60, "min_sample": 9},
-          {"metric": "heat_sources", "at_least": 1},
-          {"metric": "light_level", "at_least": 8, "min_sample": 9},
-          {"metric": "water_sources", "at_least": 1}
+          {
+            "metric": "canopy_ratio",
+            "at_least": 0.6,
+            "min_sample": 9
+          },
+          {
+            "metric": "heat_sources",
+            "at_least": 1
+          },
+          {
+            "metric": "light_level",
+            "at_least": 8,
+            "min_sample": 9
+          },
+          {
+            "metric": "water_sources",
+            "at_least": 1
+          }
         ]
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+      "requires_mechanism": [
+        "M03"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        }
+      ]
     },
     {
       "id": "four_season",
@@ -156,93 +744,725 @@
       "min_grade": 2,
       "when": {
         "all": [
-          {"metric": "canopy_ratio", "at_least": 0.80, "min_sample": 9},
-          {"metric": "heat_sources", "at_least": 1},
-          {"metric": "light_level", "at_least": 8, "min_sample": 9},
-          {"metric": "water_sources", "at_least": 1},
-          {"metric": "path_cells", "at_least": 1}
+          {
+            "metric": "canopy_ratio",
+            "at_least": 0.8,
+            "min_sample": 9
+          },
+          {
+            "metric": "heat_sources",
+            "at_least": 1
+          },
+          {
+            "metric": "light_level",
+            "at_least": 8,
+            "min_sample": 9
+          },
+          {
+            "metric": "water_sources",
+            "at_least": 1
+          },
+          {
+            "metric": "path_cells",
+            "at_least": 1
+          }
         ]
       },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.08}]
+      "requires_mechanism": [
+        "M03"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.08
+        }
+      ]
+    },
+    {
+      "id": "steady_warm",
+      "name": "folkways.farm.node.steady_warm",
+      "style": "greenhouse",
+      "parent": "four_season",
+      "min_grade": 0,
+      "when": {
+        "metric": "warm_steady",
+        "at_least": 1,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.04
+        },
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.01
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "clear_roof",
+      "name": "folkways.farm.node.clear_roof",
+      "style": "greenhouse",
+      "parent": "greenhouse",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "translucent_roof_ratio",
+            "at_least": 0.5,
+            "min_sample": 9
+          },
+          {
+            "metric": "light_level",
+            "at_least": 8,
+            "min_sample": 9
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 0.5
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "tall_roof",
+      "name": "folkways.farm.node.tall_roof",
+      "style": "greenhouse",
+      "parent": "clear_roof",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "roof_clear_height",
+            "at_least": 6,
+            "min_sample": 1
+          },
+          {
+            "metric": "canopy_ratio",
+            "at_least": 0.8,
+            "min_sample": 9
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        },
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.01
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "even_heat",
+      "name": "folkways.farm.node.even_heat",
+      "style": "greenhouse",
+      "parent": "greenhouse",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "heat_sources",
+            "at_least": 2,
+            "min_sample": 1
+          },
+          {
+            "metric": "heat_span",
+            "at_least": 6,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.03
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "sealed_shell",
+      "name": "folkways.farm.node.sealed_shell",
+      "style": "greenhouse",
+      "parent": "even_heat",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "enclosure_ratio",
+            "at_least": 0.8,
+            "min_sample": 9
+          },
+          {
+            "metric": "has_entry",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "canopy_ratio",
+            "at_least": 0.8,
+            "min_sample": 9
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.06
+        },
+        {
+          "stat": "folkways_core:first_harvest_deposit",
+          "add": 2
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "sheltered_walk",
+      "name": "folkways.farm.node.sheltered_walk",
+      "style": "greenhouse",
+      "parent": "sealed_shell",
+      "min_grade": 0,
+      "when": {
+        "metric": "covered_walkway",
+        "at_least": 6,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        },
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.1
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "small_garden",
+      "name": "folkways.farm.node.small_garden",
+      "style": "garden",
+      "parent": "garden",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "subarea_cells",
+            "at_most": 24,
+            "min_sample": 1
+          },
+          {
+            "metric": "edged_sides",
+            "at_least": 4,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        },
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.01
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "walled_garden",
+      "name": "folkways.farm.node.walled_garden",
+      "style": "garden",
+      "parent": "small_garden",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "enclosure_ratio",
+            "at_least": 0.6,
+            "min_sample": 9
+          },
+          {
+            "metric": "has_entry",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        },
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.08
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "lasting_garden",
+      "name": "folkways.farm.node.lasting_garden",
+      "style": "garden",
+      "parent": "walled_garden",
+      "min_grade": 0,
+      "when": {
+        "metric": "subarea_age_days",
+        "at_least": 30,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.02
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "flower_edge",
+      "name": "folkways.farm.node.flower_edge",
+      "style": "garden",
+      "parent": "garden",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "edge_flower_kinds",
+            "at_least": 2,
+            "min_sample": 1
+          },
+          {
+            "metric": "edge_flower_cells",
+            "at_least": 8,
+            "min_sample": 1
+          },
+          {
+            "metric": "flower_ratio",
+            "at_most": 0.2,
+            "min_sample": 9
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 3
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 0.5
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "watered_plot",
+      "name": "folkways.farm.node.watered_plot",
+      "style": "garden",
+      "parent": "flower_edge",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "water_sources",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "irrigation_coverage",
+            "at_least": 1,
+            "min_sample": 9
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        },
+        {
+          "stat": "folkways_core:moisture_decay_reduction",
+          "add": 0.5
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "full_trellis",
+      "name": "folkways.farm.node.full_trellis",
+      "style": "garden",
+      "parent": "watered_plot",
+      "min_grade": 0,
+      "when": {
+        "metric": "tall_trellis",
+        "at_least": 2,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        },
+        {
+          "stat": "folkways_core:extra_seed",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "contiguous",
+      "name": "folkways.farm.node.contiguous",
+      "style": "field",
+      "parent": "field",
+      "min_grade": 1,
+      "when": {
+        "all": [
+          {
+            "metric": "contiguous_cells",
+            "at_least": 96,
+            "min_sample": 9
+          },
+          {
+            "metric": "crop_coverage",
+            "at_least": 0.8,
+            "min_sample": 9
+          },
+          {
+            "metric": "path_cells",
+            "at_least": 1,
+            "min_sample": 9
+          }
+        ]
+      },
+      "requires_mechanism": [
+        "M03"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        }
+      ]
+    },
+    {
+      "id": "square_field",
+      "name": "folkways.farm.node.square_field",
+      "style": "field",
+      "parent": "contiguous",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "rectangularity_gap",
+            "at_most": 0.1,
+            "min_sample": 9
+          },
+          {
+            "metric": "aspect_ratio",
+            "at_most": 2,
+            "min_sample": 9
+          },
+          {
+            "metric": "crop_coverage",
+            "at_least": 0.9,
+            "min_sample": 9
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.15
+        },
+        {
+          "stat": "folkways_core:extra_seed",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "threshing_yard",
+      "name": "folkways.farm.node.threshing_yard",
+      "style": "field",
+      "parent": "square_field",
+      "min_grade": 0,
+      "when": {
+        "metric": "threshing_floor_cells",
+        "at_least": 9,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.04
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 0.5
+        },
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.05
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "sunny_field",
+      "name": "folkways.farm.node.sunny_field",
+      "style": "field",
+      "parent": "field",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "shaded_crop_ratio",
+            "at_most": 0.05,
+            "min_sample": 9
+          },
+          {
+            "metric": "nearby_tall_obstacles",
+            "at_most": 0,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        },
+        {
+          "stat": "folkways_core:premium_chance",
+          "add": 0.01
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "sparse_field",
+      "name": "folkways.farm.node.sparse_field",
+      "style": "field",
+      "parent": "sunny_field",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "crop_coverage",
+            "at_most": 0.8,
+            "min_sample": 9
+          },
+          {
+            "metric": "crop_coverage",
+            "at_least": 0.6,
+            "min_sample": 9
+          },
+          {
+            "metric": "open_ground_cells",
+            "at_least": 6,
+            "min_sample": 1
+          },
+          {
+            "metric": "growing_cells",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:scenery",
+          "add": 1
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 2
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "handy_side",
+      "name": "folkways.farm.node.handy_side",
+      "style": "field",
+      "parent": "field",
+      "min_grade": 0,
+      "when": {
+        "all": [
+          {
+            "metric": "edge_workstations",
+            "at_least": 1,
+            "min_sample": 1
+          },
+          {
+            "metric": "edge_containers",
+            "at_least": 1,
+            "min_sample": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:work_time_reduction",
+          "add": 0.12
+        },
+        {
+          "stat": "folkways_core:worker_mood",
+          "add": 1
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
+    },
+    {
+      "id": "bed_ridges",
+      "name": "folkways.farm.node.bed_ridges",
+      "style": "field",
+      "parent": "handy_side",
+      "min_grade": 0,
+      "when": {
+        "metric": "bed_count",
+        "at_least": 3,
+        "min_sample": 1
+      },
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.04
+        },
+        {
+          "stat": "folkways_core:scenery",
+          "add": 0.5
+        }
+      ],
+      "requires_mechanism": [
+        "M03"
+      ]
     }
   ],
   "craft": [
     {
-      "id": "bee_pollination",
-      "name": "folkways.farm.craft.bee_pollination",
-      "when": {
-        "any": [
-          {
-            "all": [
-              {"metric": "bee_hives", "at_least": 2},
-              {"metric": "flower_cells", "at_least": 1}
-            ]
-          },
-          {"metric": "apiary_neighbors", "at_least": 1, "scope": "linked"}
-        ]
-      },
-      "min_grade": 0,
-      "effects": [{"stat": "folkways_core:premium_chance", "add": 0.05}]
-    },
-    {
       "id": "intercropping",
       "name": "folkways.farm.craft.intercropping",
-      "when": {"metric": "intercrop_kinds", "at_least": 2},
+      "when": {
+        "metric": "intercrop_kinds",
+        "at_least": 2
+      },
       "min_grade": 0,
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+      "requires_mechanism": [
+        "M03"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        }
+      ]
     },
     {
       "id": "crop_livestock",
       "name": "folkways.farm.craft.crop_livestock",
       "when": {
         "all": [
-          {"metric": "nearby_livestock", "at_least": 1, "scope": "linked"},
-          {"metric": "compost_bins", "at_least": 2},
-          {"metric": "hay_storage", "at_least": 1}
+          {
+            "metric": "nearby_livestock",
+            "at_least": 1,
+            "scope": "linked"
+          },
+          {
+            "metric": "compost_bins",
+            "at_least": 2
+          },
+          {
+            "metric": "hay_storage",
+            "at_least": 1
+          }
         ]
       },
       "min_grade": 0,
-      "requires_mechanism": ["M01"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
-    },
-    {
-      "id": "understory",
-      "name": "folkways.farm.craft.understory",
-      "min_grade": 0,
-      "requires_mechanism": ["M10"],
-      "effects": [{"stat": "folkways_core:primary_output_count", "add": 0.05}]
+      "requires_mechanism": [
+        "M01"
+      ],
+      "effects": [
+        {
+          "stat": "folkways_core:primary_output_count",
+          "add": 0.05
+        }
+      ]
     }
   ],
-  "beauty": [
-    {
-      "id": "farmhouse",
-      "name": "folkways.farm.beauty.farmhouse",
-      "when": {
-        "all": [
-          {"metric": "sheltered_cells", "at_least": 1},
-          {"metric": "workstations", "at_least": 1},
-          {"metric": "containers", "at_least": 1},
-          {"metric": "signs_or_lamps", "at_least": 1}
-        ]
-      },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:scenery", "add": 1.0}],
-      "scenery": 1.0
-    },
-    {
-      "id": "flower_hedge",
-      "name": "folkways.farm.beauty.flower_hedge",
-      "when": {
-        "all": [
-          {"metric": "border_deco_kinds", "at_least": 2},
-          {"metric": "border_deco_run", "at_least": 2}
-        ]
-      },
-      "requires_mechanism": ["M03"],
-      "effects": [{"stat": "folkways_core:scenery", "add": 1.0}],
-      "scenery": 1.0
-    }
-  ]
+  "beauty": []
 }
