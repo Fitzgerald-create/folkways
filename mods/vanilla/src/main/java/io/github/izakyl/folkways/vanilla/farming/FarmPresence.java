@@ -542,6 +542,11 @@ public final class FarmPresence implements HoldingKind {
         return FarmStyles.subareaTraits(zone, parcelId);
     }
 
+    /** The experimental shed quota used by one subarea today. */
+    public int shedUsed(String parcelId, long today) {
+        return traits.shedUsed(parcelId, today);
+    }
+
     /** The trait store of the colony owning a farm zone present in this level. */
     static Optional<FarmTraitState> traitsFor(ServerLevel level, UUID zone) {
         for (Colony owner : Colonies.all(level.getServer())) {

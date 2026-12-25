@@ -39,7 +39,7 @@ public final class FarmingUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v10SeedsCropPlansForExistingFarmsAndIsIdempotent(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 38, "crop-plan periods raise the data version to thirty-eight");
+        helper.assertValueEqual(DataVersion.CURRENT, 39, "shed premium seeds raise the data version to thirty-nine");
 
         CompoundTag keeps1 = new CompoundTag();
         CompoundTag farm1 = new CompoundTag();
@@ -342,4 +342,73 @@ public final class FarmingUpgradeGameTests {
         helper.assertTrue(raw.equals(once), "running the v38 step again changes nothing");
         helper.succeed();
     }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void v39ShedPremiumSeedsCountersAndKeepsItemsIdempotently(GameTestHelper helper) {
+        CompoundTag subarea = new CompoundTag();
+        subarea.putString("id", "shed");
+        subarea.putLong("created_day", 12L);
+        subarea.putInt("warm_streak", 3);
+        subarea.putBoolean("warm_earned", true);
+        subarea.putLong("first_day", 14L);
+        subarea.putBoolean("first_done", true);
+        subarea.putLong("seed_day", 16L);
+        subarea.putInt("seed_count", 2);
+        ListTag subareas = new ListTag();
+        subareas.add(subarea);
+        CompoundTag traits = new CompoundTag();
+        traits.putInt("format", 1);
+        traits.put("subareas", subareas);
+        CompoundTag farming = new CompoundTag();
+        farming.put("traits", traits);
+        CompoundTag keeps = new CompoundTag();
+        keeps.put(FARMING, farming);
+        CompoundTag stack = new CompoundTag();
+        stack.putString("id", "minecraft:wheat_seeds");
+        CompoundTag components = new CompoundTag();
+        components.putString("folkways_core:quality", "folkways_core:premium");
+        stack.put("components", components);
+        stack.putString("marker", "keep");
+        CompoundTag items = new CompoundTag();
+        items.put("stack", stack);
+        keeps.put("folkways_vanilla:inventory", items);
+        ListTag colonies = new ListTag();
+        colonies.add(colony(keeps));
+        CompoundTag raw = new CompoundTag();
+        raw.put("colonies", colonies);
+        CompoundTag stackBefore = stack.copy();
+
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 38);
+        CompoundTag upgraded = raw.getList("colonies", Tag.TAG_COMPOUND).getCompound(0)
+            .getCompound("keeps").getCompound(FARMING).getCompound("traits");
+        ListTag upgradedSubareas = upgraded.getList("subareas", Tag.TAG_COMPOUND);
+        helper.assertValueEqual(upgradedSubareas.size(), 1, "the existing subarea record stays one");
+        CompoundTag record = upgradedSubareas.getCompound(0);
+        helper.assertValueEqual(record.getString("id"), "shed", "the subarea keeps its id");
+        helper.assertValueEqual(record.getLong("created_day"), 12L, "existing day counters survive");
+        helper.assertValueEqual(record.getInt("warm_streak"), 3, "the warm streak survives");
+        helper.assertTrue(record.getBoolean("warm_earned"), "the warm buffer flag survives");
+        helper.assertValueEqual(record.getLong("seed_day"), 16L, "the extra seed day survives");
+        helper.assertValueEqual(record.getInt("seed_count"), 2, "the extra seed count survives");
+        helper.assertValueEqual(record.getLong("shed_day"), -1L, "the shed day starts unset");
+        helper.assertValueEqual(record.getInt("shed_count"), 0, "the shed count starts at zero");
+        CompoundTag kept = raw.getList("colonies", Tag.TAG_COMPOUND).getCompound(0)
+            .getCompound("keeps").getCompound("folkways_vanilla:inventory").getCompound("stack");
+        helper.assertTrue(kept.equals(stackBefore),
+            "the upgrade leaves stored items and their quality components untouched: " + kept);
+
+        CompoundTag once = raw.copy();
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 38);
+        helper.assertTrue(raw.equals(once), "running the v39 step again changes nothing");
+
+        CompoundTag empty = new CompoundTag();
+        ListTag bare = new ListTag();
+        bare.add(colony(new CompoundTag()));
+        empty.put("colonies", bare);
+        CompoundTag bareOnce = empty.copy();
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, empty, 38);
+        helper.assertTrue(empty.equals(bareOnce), "a colony without farm traits is untouched");
+        helper.succeed();
+    }
 }
+

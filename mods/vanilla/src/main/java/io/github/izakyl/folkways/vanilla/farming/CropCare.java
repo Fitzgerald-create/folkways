@@ -9,12 +9,15 @@ import io.github.izakyl.folkways.core.world.api.BlockWatch;
 import io.github.izakyl.folkways.core.world.api.Interests;
 import java.util.List;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -34,6 +37,8 @@ final class CropCare extends SavedData {
     private static final Logger LOGGER = LoggerFactory.getLogger("folkways-persist");
     private record Treatment(ResourceLocation block, double bonus) { }
     private final Map<Long, Treatment> crops = new HashMap<>();
+    // Product-is-seed cells sown from a premium-marked product, keyed by the planted block position.
+    private final Set<Long> premiumSown = new HashSet<>();
     // Future payloads stay opaque even if Minecraft later saves this object.
     private CompoundTag preserved;
     private static final long TREATED = Interests.register("treated_crop", CropCare::ages);
@@ -71,15 +76,48 @@ final class CropCare extends SavedData {
         }
     }
 
+    /** Marks or clears one planted cell as sown from a premium-marked product (product-is-seed crops only). */
+    void markPremiumSown(BlockPos pos, boolean premium) {
+        if (preserved != null) {
+            return;
+        }
+        boolean changed = premium ? premiumSown.add(pos.asLong()) : premiumSown.remove(pos.asLong());
+        if (changed) {
+            setDirty();
+            reshape();
+        }
+    }
+
+    /** Clears the premium-sown mark of one cell, leaving its growth treatment alone. */
+    void clearPremiumSown(BlockPos pos) {
+        if (preserved != null) {
+            return;
+        }
+        if (premiumSown.remove(pos.asLong())) {
+            setDirty();
+            reshape();
+        }
+    }
+
+    /** Whether a planted cell was sown from a premium-marked product. */
+    boolean isPremiumSown(BlockPos pos) {
+        return premiumSown.contains(pos.asLong());
+    }
+
     void forget(BlockPos pos) {
-        if (crops.remove(pos.asLong()) != null) {
+        boolean changed = crops.remove(pos.asLong()) != null;
+        changed |= premiumSown.remove(pos.asLong());
+        if (changed) {
             setDirty();
             reshape();
         }
     }
 
     private BlockWatch.Shape shape() {
-        return BlockWatch.Shape.cells(crops.keySet().stream().map(BlockPos::of).toList());
+        Set<BlockPos> cells = new HashSet<>();
+        crops.keySet().forEach(key -> cells.add(BlockPos.of(key)));
+        premiumSown.forEach(key -> cells.add(BlockPos.of(key)));
+        return BlockWatch.Shape.cells(List.copyOf(cells));
     }
 
     private void reshape() {
@@ -93,6 +131,12 @@ final class CropCare extends SavedData {
             BlockPos pos = BlockPos.of(key);
             if (level.isLoaded(pos) && !BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock())
                     .equals(crops.get(key).block())) {
+                forget(pos);
+            }
+        }
+        for (long key : List.copyOf(premiumSown)) {
+            BlockPos pos = BlockPos.of(key);
+            if (level.isLoaded(pos) && !ages(level.getBlockState(pos))) {
                 forget(pos);
             }
         }
@@ -112,6 +156,13 @@ final class CropCare extends SavedData {
                 if ((pos.getX() >> 4) == chunk.getPos().x && (pos.getZ() >> 4) == chunk.getPos().z
                         && !BuiltInRegistries.BLOCK.getKey(chunk.getBlockState(pos).getBlock())
                             .equals(care.crops.get(key).block())) {
+                    care.forget(pos);
+                }
+            }
+            for (long key : List.copyOf(care.premiumSown)) {
+                BlockPos pos = BlockPos.of(key);
+                if ((pos.getX() >> 4) == chunk.getPos().x && (pos.getZ() >> 4) == chunk.getPos().z
+                        && !ages(chunk.getBlockState(pos))) {
                     care.forget(pos);
                 }
             }
@@ -179,6 +230,11 @@ final class CropCare extends SavedData {
             list.add(entry);
         });
         tag.put("crops", list);
+        ListTag sown = new ListTag();
+        for (long position : premiumSown) {
+            sown.add(LongTag.valueOf(position));
+        }
+        tag.put("premium_sown", sown);
         return tag;
     }
 
@@ -206,6 +262,9 @@ final class CropCare extends SavedData {
                 throw new IllegalArgumentException("Invalid CropCare block id");
             }
             care.crops.put(position, new Treatment(block, Math.max(0, Math.min(.6, bonus))));
+        }
+        for (Tag value : tag.getList("premium_sown", Tag.TAG_LONG)) {
+            care.premiumSown.add(((LongTag) value).getAsLong());
         }
         return care;
     }

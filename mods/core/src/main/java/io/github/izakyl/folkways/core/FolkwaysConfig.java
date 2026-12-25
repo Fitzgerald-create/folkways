@@ -86,6 +86,9 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.DoubleValue ROAD_CROWD_CAP;
     private static final ModConfigSpec.DoubleValue ROAD_SCENERY_CAP;
     private static final ModConfigSpec.IntValue TRAIT_ROWS_PER_PANEL;
+    private static final ModConfigSpec.IntValue SHED_PREMIUM_SEED_DAILY_CAP;
+    private static final ModConfigSpec.IntValue SHED_PREMIUM_SEED_PER_CELL;
+    private static final ModConfigSpec.DoubleValue SHED_GROWTH_MULTIPLIER;
 
     private record CropPlanKindValues(ModConfigSpec.ConfigValue<Double> growthSpeed,
             ModConfigSpec.ConfigValue<Double> scenery, ModConfigSpec.ConfigValue<Double> premiumChance,
@@ -290,6 +293,18 @@ public final class FolkwaysConfig {
         TRAIT_ROWS_PER_PANEL = BUILDER
             .comment("Most trait chain rows an area or subarea trait panel shows. Default 5.")
             .defineInRange("traitRowsPerPanel", 5, 1, 16);
+        SHED_PREMIUM_SEED_DAILY_CAP = BUILDER
+            .comment("Most premium seed portions one experimental shed subarea yields per game day.",
+                "Default 4; 0 disables the shed's premium seed production.")
+            .defineInRange("shedPremiumSeedDailyCap", 4, 0, 64);
+        SHED_PREMIUM_SEED_PER_CELL = BUILDER
+            .comment("Premium seed portions one harvested plant or cell yields inside an experimental shed.",
+                "Default 1.")
+            .defineInRange("shedPremiumSeedPerCell", 1, 1, 4);
+        SHED_GROWTH_MULTIPLIER = BUILDER
+            .comment("Growth event rate multiplier for crops inside an active experimental shed subarea.",
+                "Default 0.5 (half as often); 1.0 leaves growth unchanged.")
+            .defineInRange("shedGrowthMultiplier", 0.5D, 0.1D, 1.0D);
         BUILDER.pop();
 
         CropPlanEffects.Settings planDefaults = CropPlanEffects.defaults();
@@ -545,6 +560,21 @@ public final class FolkwaysConfig {
     /** Most trait chain rows one area or subarea trait panel shows. */
     public static int traitRowsPerPanel() {
         return read(TRAIT_ROWS_PER_PANEL);
+    }
+
+    /** Most premium seed portions one experimental shed subarea yields per game day. */
+    public static int shedPremiumSeedDailyCap() {
+        return read(SHED_PREMIUM_SEED_DAILY_CAP);
+    }
+
+    /** Premium seed portions one harvested plant or cell yields inside an experimental shed. */
+    public static int shedPremiumSeedPerCell() {
+        return read(SHED_PREMIUM_SEED_PER_CELL);
+    }
+
+    /** Growth event rate multiplier for crops inside an active experimental shed subarea. */
+    public static double shedGrowthMultiplier() {
+        return read(SHED_GROWTH_MULTIPLIER);
     }
 
     /** The configured space-tier to facility-level mapping; falls back to the defaults if the list is empty. */

@@ -189,8 +189,8 @@ public final class FarmTraitFrameworkGameTests {
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 200)
     public static void everyShippedTraitTierReachesActiveAndStaysUnmetWithoutItsMetrics(GameTestHelper helper) {
         BuildingProfile profile = BuildingProfiles.required(FarmStyles.PROFILE);
-        helper.assertValueEqual(profile.nodes().size(), 35, "the farm ships thirty-five trait tiers");
-        helper.assertValueEqual(profile.chains().size(), 13, "the farm ships thirteen trait chains");
+        helper.assertValueEqual(profile.nodes().size(), 36, "the farm ships thirty-six trait tiers");
+        helper.assertValueEqual(profile.chains().size(), 14, "the farm ships fourteen trait chains");
         Set<String> mechanisms = new LinkedHashSet<>();
         for (BuildingProfile.Node node : profile.nodes()) {
             mechanisms.addAll(node.requiresMechanism());

@@ -155,4 +155,37 @@ public final class DistrictCropPlanTest {
             DistrictStates.menu(bare).cropPlan().isEmpty());
         assertTrue(DistrictData.cropPlan(null).isEmpty());
     }
+
+    @Test
+    public void statesMenuReadsTheActiveShedQuota() {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", true);
+        reply.addProperty("subarea", "shed");
+        JsonObject shed = new JsonObject();
+        shed.addProperty("active", true);
+        shed.addProperty("used", 2);
+        shed.addProperty("cap", 4);
+        reply.add("shed", shed);
+        DistrictStates.Menu active = DistrictStates.menu(reply);
+        assertTrue("an active shed reports its quota", active.shed().isPresent());
+        assertTrue(active.shed().get().active());
+        assertEquals(2, active.shed().get().used());
+        assertEquals(4, active.shed().get().cap());
+
+        JsonObject inactive = new JsonObject();
+        inactive.addProperty("applied", true);
+        inactive.addProperty("subarea", "shed");
+        JsonObject off = new JsonObject();
+        off.addProperty("active", false);
+        off.addProperty("used", 0);
+        off.addProperty("cap", 4);
+        inactive.add("shed", off);
+        assertTrue("an inactive shed reports no quota", DistrictStates.menu(inactive).shed().isEmpty());
+
+        JsonObject bare = new JsonObject();
+        bare.addProperty("applied", true);
+        bare.addProperty("subarea", "shed");
+        assertTrue("an older server leaves the shed quota empty", DistrictStates.menu(bare).shed().isEmpty());
+    }
 }
+

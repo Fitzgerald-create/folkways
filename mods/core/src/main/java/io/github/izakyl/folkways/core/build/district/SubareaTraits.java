@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 
 /**
  * The one read-only way a module tells the trait chains a subarea currently has unlocked: which chains are open at
@@ -44,13 +45,29 @@ public final class SubareaTraits {
         }
     }
 
+    /** A daily quota a module keeps for one subarea, shown beside its traits: used today and the daily cap. */
+    public record Quota(int used, int cap) {
+
+        public Quota {
+            used = Math.max(0, used);
+            cap = Math.max(0, cap);
+        }
+    }
+
     /** Reads the trait summary of one subarea of a zone as its module tells it now. */
     @FunctionalInterface
     public interface Reader {
         Optional<Summary> read(Colony colony, ZoneView zone, Parcel subarea);
     }
 
+    /** Reads a subarea's current daily quota when its module keeps one and it applies now. */
+    @FunctionalInterface
+    public interface QuotaReader {
+        Optional<Quota> read(Colony colony, ZoneView zone, Parcel subarea, ServerLevel level);
+    }
+
     private static final Map<ResourceLocation, Reader> READERS = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, QuotaReader> QUOTA_READERS = new ConcurrentHashMap<>();
 
     private SubareaTraits() {
     }
@@ -65,7 +82,15 @@ public final class SubareaTraits {
     public static void unregister(ResourceLocation delegation) {
         if (delegation != null) {
             READERS.remove(delegation);
+            QUOTA_READERS.remove(delegation);
         }
+    }
+
+    /** Registers (or replaces) the quota reader of one delegation; registering it again is harmless. */
+    public static void registerQuota(ResourceLocation delegation, QuotaReader reader) {
+        Objects.requireNonNull(delegation, "delegation");
+        Objects.requireNonNull(reader, "reader");
+        QUOTA_READERS.put(delegation, reader);
     }
 
     public static Optional<Reader> reader(ResourceLocation delegation) {
@@ -100,6 +125,39 @@ public final class SubareaTraits {
         }
         try {
             Optional<Summary> found = reader.read(colony, zone, parcel);
+            return found == null ? Optional.empty() : found;
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Reads the daily quota of one named subarea when its module keeps one and it applies now; empty otherwise.
+     * The caller supplies the level the district lives in so the module can read its own day counter.
+     */
+    public static Optional<Quota> quota(Colony colony, District district, String parcelId, ServerLevel level) {
+        if (colony == null || district == null || parcelId == null || parcelId.isBlank() || level == null) {
+            return Optional.empty();
+        }
+        ColonyZone zone;
+        try {
+            zone = ColonyFront.of(colony).zone(district.id()).orElse(null);
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+        if (zone == null) {
+            return Optional.empty();
+        }
+        QuotaReader reader = QUOTA_READERS.get(zone.delegation());
+        if (reader == null) {
+            return Optional.empty();
+        }
+        Parcel parcel = zone.parts().parcel(parcelId).orElse(null);
+        if (parcel == null) {
+            return Optional.empty();
+        }
+        try {
+            Optional<Quota> found = reader.read(colony, zone, parcel, level);
             return found == null ? Optional.empty() : found;
         } catch (RuntimeException unavailable) {
             return Optional.empty();

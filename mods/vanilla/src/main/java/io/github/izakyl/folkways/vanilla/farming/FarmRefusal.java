@@ -7,5 +7,6 @@ public enum FarmRefusal implements RefusalKind.Named {
     NOTHING_TO_WORK,
     GROUND_TAKEN,
     NO_SICKLE,
-    SICKLE_COOLDOWN;
+    SICKLE_COOLDOWN,
+    SHED_QUOTA_SPENT;
 }

@@ -194,8 +194,10 @@ public final class FarmTraitEffectsGameTests {
                 "the merged extra seed bonus grants the daily two seed portions");
             helper.assertTrue(first.stream().allMatch(stack -> QualityApi.id(stack).isEmpty()),
                 "extra seeds and deposited produce are ordinary quality: " + first);
-            helper.assertFalse(QualityRoll.of(1.0D).eligible(Items.WHEAT_SEEDS),
-                "seeds no longer belong to the premium-eligible tag set");
+            helper.assertTrue(QualityRoll.of(1.0D).eligible(Items.WHEAT_SEEDS),
+                "wheat seeds belong to the restored premium seed tag set");
+            helper.assertTrue(SeparateSeedPremium.isSeparateSeed(crop, Items.WHEAT_SEEDS),
+                "wheat seeds are this crop's separate seeds and the field settlement excludes them");
             helper.assertTrue(QualityRoll.of(1.0D).eligible(Items.WHEAT),
                 "wheat itself stays premium eligible");
             List<ItemStack> second = HarvestNode.traitExtras(level, crop, Optional.of(facility), ROLE, PARCEL,

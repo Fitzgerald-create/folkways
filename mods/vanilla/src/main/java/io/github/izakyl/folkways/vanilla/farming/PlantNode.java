@@ -3,6 +3,8 @@ package io.github.izakyl.folkways.vanilla.farming;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
 import io.github.izakyl.folkways.core.item.api.Goods;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.work.api.Need;
 import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.work.api.WorkNoise;
@@ -65,13 +67,25 @@ final class PlantNode extends FarmNode {
                 continue;
             }
             ItemStack seed = PremiumSowing.choose(crop, seeds, job.preferPremium());
+            boolean productIsSeed = PremiumSowing.produceIsSeed(crop);
+            boolean premiumSeed = productIsSeed && QualityApi.is(seed, QualityDefinitions.PREMIUM_ID);
             if (seed.isEmpty() || !crop.behavior().map(b -> b.plant(level, who, base, seed, seeds))
                     .orElseGet(() -> crop.plant(level, who, base, seed))) {
                 barren = true;
                 continue;
             }
-            CropCare.refresh(level).tend(base, level.getBlockState(base),
+            CropCare care = CropCare.refresh(level);
+            care.tend(base, level.getBlockState(base),
                 who.effects().value(FarmingContent.GROWTH) + FarmCropPlanEffects.growth(job.planKind()));
+            if (productIsSeed) {
+                // Only product-is-seed crops record the premium-sown mark; separate seeds never do, and a shed
+                // ignores the floor altogether.
+                if (FarmShed.activeAt(level, base)) {
+                    care.clearPremiumSown(base);
+                } else {
+                    care.markPremiumSown(base, premiumSeed);
+                }
+            }
             heard.add(WorkNoise.placed(base, sown));
         }
         if (heard.isEmpty()) {

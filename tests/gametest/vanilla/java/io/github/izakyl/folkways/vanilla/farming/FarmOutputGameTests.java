@@ -88,7 +88,7 @@ public final class FarmOutputGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
-    public static void berryHarvestRollsEachBerryWithoutExtraDrops(GameTestHelper helper) {
+    public static void berryHarvestStaysOrdinaryWithoutExtraDrops(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos ground = helper.absolutePos(new BlockPos(2, 2, 2));
         BlockPos base = ground.above();
@@ -105,9 +105,7 @@ public final class FarmOutputGameTests {
         body.mob().setPos(ground.getCenter());
         try {
             Worker worker = TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE);
-            List<ItemStack> mixed = null;
-            int mixedPremium = 0;
-            for (long seed = 0; seed < 5000 && mixed == null; seed++) {
+            for (long seed = 0; seed < 500; seed++) {
                 level.setBlockAndUpdate(base, Blocks.SWEET_BERRY_BUSH.defaultBlockState()
                     .setValue(SweetBerryBushBlock.AGE, 3));
                 level.random.setSeed(seed);
@@ -117,25 +115,14 @@ public final class FarmOutputGameTests {
                 helper.assertTrue(outcome instanceof Outcome.Done, "the full bush is picked: " + outcome);
                 List<ItemStack> made = ((Outcome.Done) outcome).made();
                 int total = 0;
-                int premium = 0;
                 for (ItemStack stack : made) {
                     helper.assertTrue(stack.is(Items.SWEET_BERRIES), "only berries come from the bush");
+                    helper.assertTrue(QualityApi.id(stack).isEmpty(),
+                        "product-is-seed berries never roll premium in the field: " + stack);
                     total += stack.getCount();
-                    if (QualityApi.is(stack, QualityDefinitions.PREMIUM_ID)) {
-                        premium += stack.getCount();
-                    } else {
-                        helper.assertTrue(QualityApi.id(stack).isEmpty(), "ordinary berries carry no quality");
-                    }
                 }
                 helper.assertTrue(total >= 2 && total <= 3, "a full bush gives two or three berries: " + made);
-                if (premium > 0 && premium < total) {
-                    mixed = made;
-                    mixedPremium = premium;
-                }
             }
-            helper.assertTrue(mixed != null, "some seed makes a mixed-quality berry harvest");
-            helper.assertTrue(mixed.size() >= 2, "mixed berries are split into quality stacks");
-            helper.assertTrue(mixedPremium > 0, "mixed berries keep their premium units");
             helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, new AABB(base).inflate(2),
                 item -> item.getItem().is(Items.SWEET_BERRIES)).isEmpty(),
                 "picking leaves no duplicate berry drops");
@@ -182,6 +169,8 @@ public final class FarmOutputGameTests {
                         wheat += stack.getCount();
                     } else {
                         seeds += stack.getCount();
+                        helper.assertTrue(QualityApi.id(stack).isEmpty(),
+                            "separate wheat seeds never roll premium in the field: " + stack);
                     }
                     if (QualityApi.is(stack, QualityDefinitions.PREMIUM_ID)) {
                         premium += stack.getCount();

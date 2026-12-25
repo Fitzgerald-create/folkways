@@ -1,6 +1,7 @@
 {
   "values": [
     "minecraft:wheat",
+    "minecraft:wheat_seeds",
     "minecraft:carrot",
     "minecraft:golden_carrot"
   ]

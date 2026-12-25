@@ -23,6 +23,9 @@ public final class QualityTags {
     /** Items a pen accepts as feed that may carry a quality. */
     public static final TagKey<Item> PREMIUM_FEED = tag("premium_feed");
 
+    /** Seed items that may come out premium, and the shed may produce as premium seeds. */
+    public static final TagKey<Item> PREMIUM_SEED = tag("premium_seed");
+
     private QualityTags() {
     }
 

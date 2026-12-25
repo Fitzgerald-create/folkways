@@ -23,10 +23,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -152,6 +154,26 @@ public final class FacilityOutputs {
         QualityRoll chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
         QualityFeedRule rule = feedRule == null ? QualityFeedRule.inactive() : feedRule;
         QualityRoll roll = rule.roll(chance);
+        return FacilityOutput.settleProduced(source, context, modifiers, produced, roll, level.random);
+    }
+
+    /**
+     * Settles produced stacks with the facility premium chance resolved as usual, but with the caller's own premium
+     * eligibility rule in place of the item tag. Count modifiers still apply; a unit the rule refuses stays
+     * ordinary and draws no random number.
+     */
+    public static List<ItemStack> settleWithEligibility(ServerLevel level, OutputSource source, Optional<UUID> facility,
+            BlockPos at, ResourceLocation work, Optional<String> parcelRole, Optional<String> parcelId,
+            List<ItemStack> produced, Predicate<Item> eligible) {
+        int facilityLevel = facility.isPresent() && at != null
+            ? HousingRooms.facilityLevel(level, at, source.facilityType()) : DEFAULT_LEVEL;
+        WorkContext context = context(level, source, facility, work, parcelRole, parcelId);
+        List<OutputModifier> modifiers = new ArrayList<>(facility.isPresent()
+            ? FarmTraitEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of());
+        List<PremiumChanceModifier> premiumModifiers = facility.isPresent()
+            ? FarmTraitEffects.premiumChanceModifiers() : List.of();
+        QualityRoll chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
+        QualityRoll roll = QualityRoll.of(chance.chance(), eligible);
         return FacilityOutput.settleProduced(source, context, modifiers, produced, roll, level.random);
     }
 

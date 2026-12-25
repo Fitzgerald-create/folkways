@@ -618,9 +618,9 @@ public final class FarmPlanGameTests {
             helper.assertTrue(node.parent().isPresent() || node.layer() == BuildingProfile.Node.Layer.AREA,
                 "trait node " + node.id() + " is chained or a root area trait");
         });
-        helper.assertValueEqual(nodes.size(), 35, "thirty-five trait tiers are shipped: " + nodes);
+        helper.assertValueEqual(nodes.size(), 36, "thirty-six trait tiers are shipped: " + nodes);
         helper.assertValueEqual(profile.schemaVersion(), 2, "the farm profile reads schema two");
-        helper.assertValueEqual(profile.chains().size(), 13, "thirteen trait chains are shipped");
+        helper.assertValueEqual(profile.chains().size(), 14, "fourteen trait chains are shipped");
         helper.assertValueEqual(profile.craftSlots(), 0, "farm craft slots are unlimited");
         helper.assertValueEqual(profile.beautySlots(), 0, "farm beauty slots are unlimited");
         Set<String> craft = new LinkedHashSet<>();

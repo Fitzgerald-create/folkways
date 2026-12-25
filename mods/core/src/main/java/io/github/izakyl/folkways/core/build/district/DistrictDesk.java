@@ -414,7 +414,7 @@ final class DistrictDesk {
         addForm(reply, SubareaStyles.read(level, district, subarea));
         SubareaPlans.view(level, colony, district, subarea.id())
             .ifPresent(plan -> reply.add("crop_plan", plan));
-        addTraits(reply, colony, district, subarea.id());
+        addTraits(reply, colony, district, subarea.id(), level);
         JsonArray states = new JsonArray();
         for (SubareaKindConfig state : SubareaStates.candidates(district)) {
             JsonObject entry = new JsonObject();
@@ -466,16 +466,19 @@ final class DistrictDesk {
         reply.addProperty("applied", true);
         reply.addProperty("subarea", subarea);
         summary.get().style().ifPresent(style -> reply.addProperty("style", style));
-        addTraits(reply, summary.get());
+        addTraits(reply, summary.get(), SubareaTraits.quota(colony, district, subarea, level));
         return reply;
     }
 
     /** Adds a subarea's trait summary to a reply or a subarea entry when its module reports one. */
-    private static void addTraits(JsonObject target, Colony colony, District district, String subarea) {
-        SubareaTraits.read(colony, district, subarea).ifPresent(summary -> addTraits(target, summary));
+    private static void addTraits(JsonObject target, Colony colony, District district, String subarea,
+            ServerLevel level) {
+        SubareaTraits.read(colony, district, subarea).ifPresent(summary ->
+            addTraits(target, summary, SubareaTraits.quota(colony, district, subarea, level)));
     }
 
-    private static void addTraits(JsonObject target, SubareaTraits.Summary summary) {
+    private static void addTraits(JsonObject target, SubareaTraits.Summary summary,
+            Optional<SubareaTraits.Quota> quota) {
         JsonArray traits = new JsonArray();
         for (SubareaTraits.Row row : summary.rows()) {
             JsonObject entry = new JsonObject();
@@ -488,6 +491,13 @@ final class DistrictDesk {
         target.add("traits", traits);
         target.addProperty("locked", summary.locked());
         summary.next().ifPresent(next -> target.addProperty("next", next));
+        quota.ifPresent(found -> {
+            JsonObject shed = new JsonObject();
+            shed.addProperty("active", true);
+            shed.addProperty("used", found.used());
+            shed.addProperty("cap", found.cap());
+            target.add("shed", shed);
+        });
     }
 
     /** Writes a state into an explicit subarea, as the right-click menu asks. */
@@ -839,7 +849,7 @@ final class DistrictDesk {
                     addForm(entry, SubareaStyles.read(nearbyLevel, district, subarea));
                     SubareaPlans.view(nearbyLevel, colony, district, subarea.id())
                         .ifPresent(plan -> entry.add("crop_plan", plan));
-                    addTraits(entry, colony, district, subarea.id());
+                    addTraits(entry, colony, district, subarea.id(), nearbyLevel);
                     entry.addProperty("under_construction", activity.underConstruction(nearbyLevel, subarea));
                     Set<Cell> columns = new TreeSet<>();
                     JsonArray subareaSurfaces = new JsonArray();

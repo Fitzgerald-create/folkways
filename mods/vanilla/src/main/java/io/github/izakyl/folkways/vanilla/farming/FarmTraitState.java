@@ -35,6 +35,8 @@ final class FarmTraitState {
     private static final String TAG_WARM_HOLD = "warm_hold";
     private static final String TAG_SEED_DAY = "seed_day";
     private static final String TAG_SEED_COUNT = "seed_count";
+    private static final String TAG_SHED_DAY = "shed_day";
+    private static final String TAG_SHED_COUNT = "shed_count";
 
     static final class Area {
         long growDay;
@@ -53,6 +55,8 @@ final class FarmTraitState {
         boolean firstDone;
         long seedDay = -1L;
         int seedCount;
+        long shedDay = -1L;
+        int shedCount;
 
         Subarea(String id) {
             this.id = id;
@@ -92,6 +96,8 @@ final class FarmTraitState {
             subarea.firstDone = entry.flag(TAG_FIRST_DONE).orElse(false);
             subarea.seedDay = entry.longValue(TAG_SEED_DAY).orElse(-1L);
             subarea.seedCount = entry.integer(TAG_SEED_COUNT).orElse(0);
+            subarea.shedDay = entry.longValue(TAG_SHED_DAY).orElse(-1L);
+            subarea.shedCount = entry.integer(TAG_SHED_COUNT).orElse(0);
             loaded.subareas.put(id, subarea);
         }
         loaded.changed = false;
@@ -117,6 +123,8 @@ final class FarmTraitState {
             item.flag(TAG_FIRST_DONE, subarea.firstDone);
             item.longValue(TAG_SEED_DAY, subarea.seedDay);
             item.integer(TAG_SEED_COUNT, subarea.seedCount);
+            item.longValue(TAG_SHED_DAY, subarea.shedDay);
+            item.integer(TAG_SHED_COUNT, subarea.shedCount);
             return item.tag();
         });
         return writer.tag();
@@ -243,6 +251,37 @@ final class FarmTraitState {
             return 0;
         }
         subarea.seedCount += granted;
+        changed = true;
+        return granted;
+    }
+
+    /** How many premium seed portions a subarea's shed has yielded today, read without changing the state. */
+    int shedUsed(String id, long today) {
+        Subarea subarea = subareas.get(id);
+        if (subarea == null || subarea.shedDay != today) {
+            return 0;
+        }
+        return Math.max(0, subarea.shedCount);
+    }
+
+    /**
+     * Grants up to {@code wanted} premium seed portions from a subarea's shed today, never more than
+     * {@code dailyCap} in the same game day and resetting when the day turns. Returns the portions granted.
+     */
+    int takeShedSeeds(String id, long today, int wanted, int dailyCap) {
+        Subarea subarea = subareas.get(id);
+        if (subarea == null || wanted <= 0 || dailyCap <= 0) {
+            return 0;
+        }
+        if (subarea.shedDay != today) {
+            subarea.shedDay = today;
+            subarea.shedCount = 0;
+        }
+        int granted = Math.min(wanted, Math.max(0, dailyCap - subarea.shedCount));
+        if (granted <= 0) {
+            return 0;
+        }
+        subarea.shedCount += granted;
         changed = true;
         return granted;
     }

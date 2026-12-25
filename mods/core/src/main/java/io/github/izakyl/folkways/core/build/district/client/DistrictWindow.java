@@ -260,6 +260,8 @@ final class DistrictWindow {
                     menu.locked(), Component.translatable("folkways.farm.node." + menu.next().get()))));
             }
         }
+        menu.shed().ifPresent(shed -> page.addChildren(Rows.note(Component.translatable(
+            "folkways.farm.card.shed_quota", shed.used(), shed.cap()))));
         if (menu.missingStructure()) {
             page.addChildren(Rows.text(Component.translatable("folkways.district.subdistrict.missing_structure")
                 .withStyle(ChatFormatting.GOLD)));
@@ -291,7 +293,8 @@ final class DistrictWindow {
         int traits = menu.traits().isEmpty() && menu.locked() == 0 ? 0
             : 16 + 12 * (Math.min(TRAIT_ROWS, menu.traits().size())
                 + (menu.locked() > 0 && menu.next().isPresent() ? 1 : 0));
-        int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0) + traits;
+        int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0) + traits
+            + (menu.shed().isPresent() ? 12 : 0);
         popup = Picker.show(dialog, desk, 320, Math.min(360, 120 + menu.states().size() * 42 + extra));
     }
 

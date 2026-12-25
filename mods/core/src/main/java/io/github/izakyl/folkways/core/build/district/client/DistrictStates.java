@@ -21,6 +21,10 @@ final class DistrictStates {
             boolean current, boolean disabled, String reason) {
     }
 
+    /** An active shed's daily premium seed quota as the server reports it. */
+    record Shed(boolean active, int used, int cap) {
+    }
+
     /**
      * The states of one explicit subarea: its area, whether it is under construction, its target state, its read-only
      * current form and the candidates.
@@ -29,17 +33,18 @@ final class DistrictStates {
             Optional<String> state, List<Candidate> states, Optional<String> currentStyle,
             Optional<String> currentStyleLabel, boolean missingStructure, boolean stale,
             boolean replacesStructure, Optional<DistrictData.CropPlan> cropPlan,
-            List<DistrictData.Trait> traits, int locked, Optional<String> next) {
+            List<DistrictData.Trait> traits, int locked, Optional<String> next, Optional<Shed> shed) {
 
         public Menu {
             traits = traits == null ? List.of() : List.copyOf(traits);
             next = next == null ? Optional.empty() : next;
+            shed = shed == null ? Optional.empty() : shed;
         }
 
         static Menu refused(String reason) {
             return new Menu(false, reason, "", 0, false, Optional.empty(), List.of(),
                 Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), List.of(), 0,
-                Optional.empty());
+                Optional.empty(), Optional.empty());
         }
     }
 
@@ -64,7 +69,19 @@ final class DistrictStates {
             text(reply, "current_style"), text(reply, "current_style_label"), missingStructure,
             flag(reply, "stale"), flag(reply, "replaces_structure"),
             DistrictData.cropPlan(reply.get("crop_plan")), DistrictData.traits(reply.get("traits")),
-            DistrictData.integer(reply, "locked", 0), DistrictData.text(reply, "next"));
+            DistrictData.integer(reply, "locked", 0), DistrictData.text(reply, "next"), shed(reply.get("shed")));
+    }
+
+    private static Optional<Shed> shed(JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return Optional.empty();
+        }
+        JsonObject object = element.getAsJsonObject();
+        if (!object.has("active") || !object.get("active").isJsonPrimitive()
+                || !object.get("active").getAsBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Shed(true, integer(object, "used", 0), integer(object, "cap", 0)));
     }
 
     private static boolean flag(JsonObject object, String key) {

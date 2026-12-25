@@ -37,7 +37,8 @@ final class FarmCardLines {
         "roof_clear_height", "heat_span", "covered_walkway", "edge_flower_kinds", "edge_flower_cells",
         "flower_ratio", "tall_trellis", "rectangularity_gap", "aspect_ratio", "threshing_floor_cells",
         "shaded_crop_ratio", "nearby_tall_obstacles", "open_ground_cells", "edge_workstations", "edge_containers",
-        "bed_count", "growing_cells", "subarea_age_days", "warm_steady",
+        "bed_count", "growing_cells", "subarea_age_days", "warm_steady", "own_workstations", "own_containers",
+        "shed_subarea",
         // Area trait metrics.
         "growing_crop_kinds", "natural_trees", "natural_water_cells", "growing_streak_days",
         "connected_subareas", "path_to_road", "subarea_count", "all_subareas_equipped", "all_pairs_separated",

@@ -104,8 +104,12 @@ final class FarmTraitMetrics {
             grounds.add(cell.immutable());
         }
         int subareaCells = grounds.size();
+        boolean shed = parcel.kind().filter(FarmShed.KIND::equals).isPresent();
         if (grounds.isEmpty()) {
             put(values, "subarea_cells", 0, 1);
+            put(values, "own_workstations", 0, 1);
+            put(values, "own_containers", 0, 1);
+            put(values, "shed_subarea", shed ? 1 : 0, 1);
             return new SubareaScan(parcel, false, 0, 0, 0, 0, values);
         }
         int minY = Integer.MAX_VALUE;
@@ -451,6 +455,9 @@ final class FarmTraitMetrics {
         put(values, "irrigation_coverage", irrigationCoverage, cropCells);
         put(values, "crop_coverage", cropCoverage, scanned);
         put(values, "contiguous_cells", FarmStyles.contiguousCells(cropGrounds), scanned);
+        put(values, "own_workstations", ownWorkstations.size(), 1);
+        put(values, "own_containers", ownContainers.size(), 1);
+        put(values, "shed_subarea", shed ? 1 : 0, 1);
 
         boolean warm = canopyRatio >= 0.60D && heatCount >= 1 && lightLevel >= 8 && waterCount >= 1;
         return new SubareaScan(parcel, warm, coveredCrops, ownWorkstations.size(), ownContainers.size(),
@@ -734,6 +741,7 @@ final class FarmTraitMetrics {
         put(values, "field_subareas", fieldSubareas, 1);
         put(values, "garden_subareas", gardenSubareas, 1);
         put(values, "greenhouse_subareas", greenhouseSubareas, 1);
+        put(values, "shed_subarea", shedSubareas(parcels), 1);
         put(values, "homestead_subareas", homesteads, 1);
         put(values, "storage_subareas", storages, 1);
         put(values, "warm_greenhouse_equipped", warmEquipped, 1);
@@ -744,6 +752,16 @@ final class FarmTraitMetrics {
         put(values, "green_patch_near_subarea", greenPatch, 1);
         put(values, "platform_ok", platformOk(level, cells), 1);
         return values;
+    }
+
+    private static int shedSubareas(List<Parcel> parcels) {
+        int count = 0;
+        for (Parcel parcel : parcels) {
+            if (parcel.kind().filter(FarmShed.KIND::equals).isPresent()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static int connectedSubareas(Set<BlockPos> pathCells, Map<BlockPos, String> owner) {

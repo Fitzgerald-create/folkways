@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.work.api.WorkNoise;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
 import io.github.izakyl.folkways.core.work.support.Leaves;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
@@ -88,21 +89,30 @@ final class HarvestNode extends FarmNode {
 
     @Override
     Outcome work(ServerLevel level, Worker who, Job job) {
+        boolean shed = FarmShed.produces(level, chore, crop);
+        if (shed && FarmShed.remaining(level, chore) <= 0) {
+            return refuse(FarmRefusal.SHED_QUOTA_SPENT);
+        }
         if (crop.harvestMethod().isPresent()) {
+            boolean anySown = sown(level, job.cells());
             Outcome outcome = crop.harvestMethod().get().harvest(level, who, crop.block(), job.cells());
             if (outcome instanceof Outcome.Done done) {
+                clearSown(level, job.cells());
                 return new Outcome.Done(done.noises(),
-                    settled(level, done.made()), done.xp(), done.unused());
+                    settled(level, done.made(), Math.max(1, job.cells().size()), anySown, shed), done.xp(),
+                    done.unused());
             }
             return outcome;
         }
+        boolean gatheredSown = crop.behavior().isPresent() && sown(level, job.cells());
         Optional<CropBehavior.Harvest> gathered = crop.behavior().flatMap(adapted ->
             adapted.gather(level, who, job.cells()));
         if (gathered.isPresent()) {
             CropBehavior.Harvest result = gathered.get();
             if (result.worked() == 0) return Outcome.done();
+            clearSown(level, job.cells());
             return new Outcome.Done(result.noises(),
-                settled(level, result.items()),
+                settled(level, result.items(), result.worked(), gatheredSown, shed),
                 Optional.of(new Xp(FarmingContent.trade(), result.worked())));
         }
         List<ItemStack> taken = new ArrayList<>();
@@ -110,6 +120,7 @@ final class HarvestNode extends FarmNode {
         boolean replants = who.effects().has(FarmingContent.REPLANTS);
         boolean cut = false;
         int broken = 0;
+        boolean anySown = false;
         List<BlockPos> cells = tending.neighbors(job, (int) who.effects().value(FarmingContent.CHAIN));
         List<BlockPos> column = currentColumn(level, cells);
         if (column.stream().anyMatch(cell -> Facilities.protectedAt(level, cell))) {
@@ -133,7 +144,11 @@ final class HarvestNode extends FarmNode {
                     stack.grow((int) extra + (level.random.nextDouble() < extra % 1 ? 1 : 0));
                 }
             }
-            CropCare.refresh(level).forget(cell);
+            CropCare care = CropCare.refresh(level);
+            if (care.isPremiumSown(cell)) {
+                anySown = true;
+            }
+            care.forget(cell);
             taken.addAll(drops);
             heard.add(WorkNoise.broke(cell, state));
             broken++;
@@ -151,18 +166,55 @@ final class HarvestNode extends FarmNode {
                 yielded.add(stack);
             }
         }
-        return new Outcome.Done(List.copyOf(heard), settled(level, yielded),
+        return new Outcome.Done(List.copyOf(heard), settled(level, yielded, broken, anySown, shed),
             Optional.of(new Xp(FarmingContent.trade(), Math.max(1, broken))));
     }
 
-    // The harvest's settled output, with the trait extra seeds and the once-a-day first-harvest deposit added.
-    private List<ItemStack> settled(ServerLevel level, List<ItemStack> produced) {
-        List<ItemStack> settled = mainOutput(level, FacilityOutputs.FARM, produced);
-        if (chore.facility().isEmpty() || settled.isEmpty()) {
-            return settled;
+    private boolean sown(ServerLevel level, List<BlockPos> cells) {
+        if (!PremiumSowing.produceIsSeed(crop)) {
+            return false;
         }
-        return traitExtras(level, crop, chore.facility(), chore.parcelRole(), chore.parcelId(), Optional.of(spec().doing()),
-            settled, FarmPresence.traitsFor(level, chore.facility().get()));
+        CropCare care = CropCare.refresh(level);
+        for (BlockPos cell : cells) {
+            if (care.isPremiumSown(cell)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void clearSown(ServerLevel level, List<BlockPos> cells) {
+        CropCare care = CropCare.refresh(level);
+        for (BlockPos cell : cells) {
+            care.clearPremiumSown(cell);
+        }
+    }
+
+    // The harvest's settled output: the active shed's premium seed branch first, else the crop shape's own field
+    // settlement, then the trait extras and, for a premium-sown product-is-seed batch, the floor.
+    private List<ItemStack> settled(ServerLevel level, List<ItemStack> produced, int units, boolean anySown,
+            boolean shed) {
+        boolean productIsSeed = PremiumSowing.produceIsSeed(crop);
+        if (shed) {
+            int perCell = Math.max(1, FolkwaysConfig.shedPremiumSeedPerCell());
+            int granted = FarmShed.take(level, chore, Math.max(0, units) * perCell);
+            if (granted > 0) {
+                return productIsSeed
+                    ? ProduceSeedPremium.shedOutput(crop, granted)
+                    : SeparateSeedPremium.shedOutput(crop, granted);
+            }
+        }
+        List<ItemStack> settled = productIsSeed
+            ? ProduceSeedPremium.settleField(level, chore, crop, spec().doing(), produced)
+            : SeparateSeedPremium.settleField(level, chore, crop, spec().doing(), produced);
+        if (chore.facility().isPresent() && !settled.isEmpty()) {
+            settled = traitExtras(level, crop, chore.facility(), chore.parcelRole(), chore.parcelId(),
+                Optional.of(spec().doing()), settled, FarmPresence.traitsFor(level, chore.facility().get()));
+        }
+        if (productIsSeed && anySown) {
+            settled = ProduceSeedPremium.applyFloor(crop, settled);
+        }
+        return settled;
     }
 
     /**
@@ -214,7 +266,9 @@ final class HarvestNode extends FarmNode {
     private static ItemStack produce(Crop crop, List<ItemStack> settled) {
         for (ItemStack stack : settled) {
             if (!stack.isEmpty() && (!stack.is(crop.seed()) || stack.has(DataComponents.FOOD))) {
-                return stack.copyWithCount(1);
+                ItemStack copy = stack.copyWithCount(1);
+                QualityApi.clear(copy);
+                return copy;
             }
         }
         return null;
