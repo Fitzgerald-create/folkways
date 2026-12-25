@@ -25,12 +25,14 @@ import io.github.izakyl.folkways.core.state.api.StateContext;
 import io.github.izakyl.folkways.core.state.api.StateRegistry;
 import io.github.izakyl.folkways.core.state.api.ToolReply;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
@@ -226,10 +228,43 @@ final class DistrictDesk {
         return run(player, colony, PAINT, args).thenApplyAsync(reply -> {
             reply.addProperty("preview", preview);
             if (!preview && applied(reply)) {
+                clipSubareas(player.serverLevel(), colony, args, reply);
                 addNearby(reply, player, colony);
             }
             return reply;
         }, player.getServer());
+    }
+
+    /** Clips the subareas stored for every district a paint changed back inside the district's new ground. */
+    private static void clipSubareas(ServerLevel level, Colony colony, JsonObject args, JsonObject reply) {
+        Set<UUID> changed = new LinkedHashSet<>();
+        if (reply.has("districts") && reply.get("districts").isJsonArray()) {
+            for (JsonElement element : reply.getAsJsonArray("districts")) {
+                if (!element.isJsonObject() || !element.getAsJsonObject().has("id")) {
+                    continue;
+                }
+                try {
+                    changed.add(UUID.fromString(element.getAsJsonObject().get("id").getAsString()));
+                } catch (RuntimeException malformed) {
+                    // An entry without a readable id names no district to clip.
+                }
+            }
+        }
+        if (args.has("id") && args.get("id").isJsonPrimitive()) {
+            try {
+                changed.add(UUID.fromString(args.get("id").getAsString()));
+            } catch (RuntimeException malformed) {
+                // A malformed request id names no district to clip.
+            }
+        }
+        if (changed.isEmpty()) {
+            return;
+        }
+        for (District district : Districts.all(colony)) {
+            if (changed.contains(district.id())) {
+                Subareas.clip(level, colony, district);
+            }
+        }
     }
 
     private static CompletableFuture<JsonObject> act(ServerPlayer player, Colony colony, JsonObject body) {

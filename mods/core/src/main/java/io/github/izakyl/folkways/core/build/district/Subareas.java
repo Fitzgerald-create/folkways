@@ -238,6 +238,32 @@ public final class Subareas {
     }
 
     /**
+     * Clips the explicit subareas stored for a district back inside its current ground and writes the result back
+     * when it changed, as after the district's own cells were painted or erased. The existing clipping and storage
+     * paths are reused, and a district whose stored records already lie inside its ground is left untouched.
+     *
+     * @return whether the stored records were rewritten
+     */
+    public static boolean clip(ServerLevel level, Colony colony, District district) {
+        if (level == null || colony == null || district == null
+                || !district.dimension().equals(level.dimension().location())) {
+            return false;
+        }
+        Store store;
+        try {
+            store = store(level, colony, district);
+        } catch (ParcelRefused refused) {
+            return false;
+        }
+        List<Parcel> clipped = clipParcels(store.current(), store.bounds());
+        ColonyFront front = ColonyFront.of(colony);
+        if (clipped.equals(front.subareas(level, store.owner()))) {
+            return false;
+        }
+        return commit(level, colony, store, clipped).applied();
+    }
+
+    /**
      * Paints or erases explicit subareas on the ground of a district. Cells outside the district's ground are
      * ignored. A blank or unknown id opens a new subarea; painting over cells of another subarea moves them into the
      * one painted. Erasing the last explicit cell hands the district back to the automatic split. Exceeding the

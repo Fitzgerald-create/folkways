@@ -1632,7 +1632,7 @@
   "folkways.district.subdistrict.missing_structure": "缺棚顶",
   "folkways.district.subdistrict.under_construction": "施工中",
   "folkways.district.tool.root.build": "建造",
-  "folkways.district.tool.root.build.tip": "从殖民书的五个分组里选一种区划来建造，然后涂抹",
+  "folkways.district.tool.root.build.tip": "从殖民书的五类区划里选一种来建造，然后涂抹",
   "folkways.district.tool.root.mark": "标记",
   "folkways.district.tool.root.mark.tip": "标记道路，或在区划内标记子区；标记不下达建造指令",
   "folkways.district.tool.root.clear": "清场",

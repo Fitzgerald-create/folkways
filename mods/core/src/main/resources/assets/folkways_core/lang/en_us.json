@@ -1632,7 +1632,7 @@
   "folkways.district.subdistrict.missing_structure": "Roof missing",
   "folkways.district.subdistrict.under_construction": "Under construction",
   "folkways.district.tool.root.build": "Build",
-  "folkways.district.tool.root.build.tip": "Pick a district to build from the colony book's five groups, then paint it",
+  "folkways.district.tool.root.build.tip": "Pick a district type from the colony book's five kinds, then paint it",
   "folkways.district.tool.root.mark": "Mark",
   "folkways.district.tool.root.mark.tip": "Mark road, or a subarea inside a district; a mark draws no order",
   "folkways.district.tool.root.clear": "Clear",

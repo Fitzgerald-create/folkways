@@ -70,17 +70,22 @@ final class BookFacilities {
     private static final ResourceLocation DISTRICT = ResourceLocation.withDefaultNamespace("grass_block");
     private static final ResourceLocation FACILITY = ResourceLocation.withDefaultNamespace("lever");
 
-    record Entry(UUID id, Component title, ResourceLocation icon, ResourceLocation kind, Component kindName,
-                 Group group, Optional<Line> line, boolean trouble, Optional<BlockPos> at, int categories,
-                 ResourceLocation kindIcon, boolean grouped, Optional<UUID> in, boolean district, boolean shut) {
-    }
-
-
     /**
      * One facility; {@code grouped} when it can be put in a group, {@code in} the one it is in;
      * {@code shut} when its access list lets nobody in. A district has no card.
      */
-    enum Group {
+    record Entry(UUID id, Component title, ResourceLocation icon, ResourceLocation kind, Component kindName,
+                 FixedGroup group, Optional<Line> line, boolean trouble, Optional<BlockPos> at, int categories,
+                 ResourceLocation kindIcon, boolean grouped, Optional<UUID> in, boolean district, boolean shut) {
+    }
+
+    /**
+     * A fixed fork classification of a facility row on the facilities page (zones, routes, blocks, districts, kept
+     * and defined), used only to filter the page's own list. It is not a player-made group: those are the upstream
+     * {@link FacilityGroups} and {@code ResidentGroups} models carried on {@link Entry#grouped()},
+     * {@link Entry#in()} and {@link Listing#groups()}.
+     */
+    enum FixedGroup {
         ZONES("grass_block"),
         ROUTES("rail"),
         BLOCKS("bricks"),
@@ -90,7 +95,7 @@ final class BookFacilities {
 
         private final ResourceLocation icon;
 
-        Group(String icon) {
+        FixedGroup(String icon) {
             this.icon = ResourceLocation.withDefaultNamespace(icon);
         }
 
@@ -102,11 +107,7 @@ final class BookFacilities {
             return icon;
         }
 
-        Component title() {
-            return Component.translatable("folkways.book.facilities.group." + key());
-        }
-
-        static Group of(Operating operating) {
+        static FixedGroup of(Operating operating) {
             if (operating instanceof DistrictFacilities.DistrictFacility) {
                 return DISTRICTS;
             }
@@ -120,8 +121,8 @@ final class BookFacilities {
             return operating.kind().equals(BookFacilities.DEFINED) ? DEFINED : KEPT;
         }
 
-        static Group parse(String key) {
-            for (Group group : values()) {
+        static FixedGroup parse(String key) {
+            for (FixedGroup group : values()) {
                 if (group.key().equals(key)) {
                     return group;
                 }
@@ -259,7 +260,7 @@ final class BookFacilities {
         Optional<Line> blocked = told.stream().filter(Line.Blocked.class::isInstance).findFirst();
         Optional<Line> chips = told.stream().filter(Line.Chips.class::isInstance).findFirst();
         Optional<Line> line = blocked.<Line>or(() -> chips).or(() -> told.stream().findFirst());
-        Group group = Group.of(operating);
+        FixedGroup group = FixedGroup.of(operating);
         boolean trouble = invalid || blocked.isPresent();
         return new Entry(operating.id(), operating.shownTitle(colony), operating.shownIcon(colony).orElse(FACILITY), kind,
             kindName, group, line, trouble, at, categories(operating, group, trouble),
@@ -269,9 +270,9 @@ final class BookFacilities {
     }
 
     /** The filter bits a row matches: the instance's categories, area records and current trouble. */
-    private static int categories(Operating operating, Group group, boolean trouble) {
+    private static int categories(Operating operating, FixedGroup group, boolean trouble) {
         EnumSet<FacilityCatalog.Category> categories = FacilityCatalog.categories(operating);
-        if (group == Group.ZONES || group == Group.ROUTES || group == Group.DISTRICTS) {
+        if (group == FixedGroup.ZONES || group == FixedGroup.ROUTES || group == FixedGroup.DISTRICTS) {
             categories.add(FacilityCatalog.Category.AREAS);
         }
         if (trouble) {
@@ -345,7 +346,7 @@ final class BookFacilities {
             ResourceLocation kindIcon = ResourceLocation.tryParse(row.getString("kindIcon"));
             entries.add(new Entry(row.getUUID("id"), Pages.readText(access, row.get("title")),
                 icon == null ? FACILITY : icon, kind == null ? DEFINED : kind,
-                Pages.readText(access, row.get("kindName")), Group.parse(row.getString("group")),
+                Pages.readText(access, row.get("kindName")), FixedGroup.parse(row.getString("group")),
                 line, row.getBoolean("trouble"),
                 row.contains("at") ? Optional.of(BlockPos.of(row.getLong("at"))) : Optional.empty(),
                 row.getInt("categories"), kindIcon == null ? FACILITY : kindIcon, row.getBoolean("grouped"),

@@ -8,10 +8,24 @@ import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictKinds;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.build.district.Districts;
+import io.github.izakyl.folkways.core.build.district.Subareas;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
+import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
+import io.github.izakyl.folkways.core.parcel.api.SubareaOwner;
+import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
 import io.github.izakyl.folkways.core.testing.AsyncWait;
+import io.github.izakyl.folkways.core.testing.Cleanup;
+import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -90,5 +104,76 @@ public final class DistrictLifecycleGameTests {
                     "deleted district does not complete queued printing");
                 fixture.close();
             }).thenSucceed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2400)
+    public static void erasingDistrictCornerThroughDeskClipsStoredSubareas(GameTestHelper helper) {
+        var fixture = new DistrictGrowthGameTests.Fixture(helper, 8, 6);
+        Cleanup.on(helper, fixture::close);
+        Cleanup.on(helper, Subareas::forgetAll);
+        UUID id = UUID.randomUUID();
+        District district = fixture.paint(id, "residential", fixture.rect(0, 0, 4, 3), new CompoundTag(), "");
+        helper.assertValueEqual(district.cells().size(), 12, "the district starts with twelve columns");
+
+        Set<Cell> whole = fixture.rect(0, 0, 4, 3);
+        Subareas.Outcome drawn = Subareas.brush(fixture.level, fixture.colony, district, whole, false, null);
+        helper.assertTrue(drawn.applied(), "the whole district is painted as one subarea: " + drawn.reason());
+        SubareaOwner owner = SubareaOwner.district(id);
+        List<Parcel> before = ColonyFront.of(fixture.colony).subareas(fixture.level, owner);
+        helper.assertValueEqual(before.size(), 1, "one explicit subarea is stored");
+        helper.assertTrue(columns(before.getFirst()).equals(whole), "the stored subarea covers the whole district");
+
+        Set<Cell> corner = fixture.rect(0, 0, 1, 1);
+        ServerPlayer player = FakePlayerFactory.get(fixture.level,
+            new GameProfile(UUID.randomUUID(), "district_desk"));
+        player.moveTo(fixture.origin.getX() + 2.5, fixture.origin.getY(), fixture.origin.getZ() + 2.5, 0f, 0f);
+        JsonObject body = new JsonObject();
+        body.addProperty("id", id.toString());
+        body.addProperty("kind", district.kind().toString());
+        body.addProperty("cells", corner.stream().sorted().map(cell -> cell.x() + "," + cell.z())
+            .collect(Collectors.joining(";")));
+        body.addProperty("erase", true);
+        body.addProperty("confirm", false);
+        body.addProperty("preview", false);
+        body.addProperty("overlap", "blocked");
+        CompletableFuture<JsonObject> reply = askDesk(player, fixture.colony, body);
+        AsyncWait.succeedWhen(helper, reply, () -> {
+            JsonObject answer = reply.join();
+            helper.assertTrue(answer.has("applied") && answer.get("applied").getAsBoolean(),
+                "erasing a corner of the district through the desk succeeds: " + answer);
+            helper.assertValueEqual(fixture.district(id).cells().size(), 11,
+                "the district lost its corner column");
+            List<Parcel> after = ColonyFront.of(fixture.colony).subareas(fixture.level, owner);
+            helper.assertValueEqual(after.size(), 1, "the clipped subarea is still stored once");
+            Set<Cell> remaining = columns(after.getFirst());
+            helper.assertValueEqual(remaining.size(), 11, "the stored subarea keeps the eleven remaining columns");
+            helper.assertTrue(remaining.stream().noneMatch(corner::contains),
+                "the stored subarea no longer holds any column outside the district");
+            helper.assertFalse(Subareas.clip(fixture.level, fixture.colony, fixture.district(id)),
+                "clipping again finds nothing more to rewrite");
+        }, () -> { });
+    }
+
+    /** Calls the district desk's paint operation, which clips stored subareas when the paint is applied. */
+    @SuppressWarnings("unchecked")
+    private static CompletableFuture<JsonObject> askDesk(ServerPlayer player,
+            io.github.izakyl.folkways.core.colony.api.Colony colony, JsonObject body) {
+        try {
+            Class<?> desk = Class.forName("io.github.izakyl.folkways.core.build.district.DistrictDesk");
+            Method paint = desk.getDeclaredMethod("paint", ServerPlayer.class,
+                io.github.izakyl.folkways.core.colony.api.Colony.class, JsonObject.class);
+            paint.setAccessible(true);
+            return (CompletableFuture<JsonObject>) paint.invoke(null, player, colony, body);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("the district desk could not paint through the probe", failure);
+        }
+    }
+
+    private static Set<Cell> columns(Parcel parcel) {
+        Set<Cell> columns = new HashSet<>();
+        for (SubareaCell cell : parcel.subareaCells()) {
+            columns.add(new Cell(cell.block().getX(), cell.block().getZ()));
+        }
+        return columns;
     }
 }
