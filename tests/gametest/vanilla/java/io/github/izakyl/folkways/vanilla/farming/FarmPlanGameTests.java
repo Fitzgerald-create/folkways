@@ -607,42 +607,52 @@ public final class FarmPlanGameTests {
         profile.nodes().forEach(node -> {
             nodes.add(node.id());
             helper.assertTrue(node.requiresMechanism().contains("M03"),
-                "style node " + node.id() + " declares M03");
-            helper.assertTrue(node.parent().isPresent(), "style node " + node.id() + " has a prerequisite");
+                "trait node " + node.id() + " declares M03");
+            helper.assertTrue(node.parent().isPresent() || node.layer() == BuildingProfile.Node.Layer.AREA,
+                "trait node " + node.id() + " is chained or a root area trait");
         });
-        helper.assertTrue(nodes.equals(Set.of("contiguous", "fertile", "water_fertilizer", "seed_keeping",
-            "rotation", "warm_house", "four_season")), "all seven farm style entries are present: " + nodes);
+        helper.assertValueEqual(nodes.size(), 35, "thirty-five trait tiers are shipped: " + nodes);
+        helper.assertValueEqual(profile.schemaVersion(), 2, "the farm profile reads schema two");
+        helper.assertValueEqual(profile.chains().size(), 13, "thirteen trait chains are shipped");
+        helper.assertValueEqual(profile.craftSlots(), 0, "farm craft slots are unlimited");
+        helper.assertValueEqual(profile.beautySlots(), 0, "farm beauty slots are unlimited");
         Set<String> craft = new LinkedHashSet<>();
         profile.craft().forEach(entry -> craft.add(entry.id()));
-        helper.assertTrue(craft.equals(Set.of("bee_pollination", "intercropping", "crop_livestock", "understory")),
-            "all four farm craft entries are present: " + craft);
-        Set<String> beauty = new LinkedHashSet<>();
-        profile.beauty().forEach(entry -> beauty.add(entry.id()));
-        helper.assertTrue(beauty.equals(Set.of("farmhouse", "flower_hedge")),
-            "both farm beauty entries are present: " + beauty);
+        helper.assertTrue(craft.equals(Set.of("intercropping", "crop_livestock")),
+            "only the two farm crafts remain: " + craft);
+        helper.assertTrue(profile.beauty().isEmpty(), "the farm beauty entries moved into chains and subarea states");
+        helper.assertTrue(nodes.containsAll(Set.of("contiguous", "warm_house", "four_season", "flower_hedge",
+            "bee_pollination")), "the old implemented traits keep their ids inside the chains: " + nodes);
 
-        BuildingProfile.Node rotation = profile.nodes().stream().filter(node -> node.id().equals("rotation"))
+        BuildingProfile.Node byWater = profile.nodes().stream().filter(node -> node.id().equals("by_water"))
             .findFirst().orElseThrow();
-        helper.assertTrue(rotation.parents().equals(List.of("water_fertilizer", "seed_keeping")),
-            "rotation requires both water and seed keeping: " + rotation.parents());
-        BuildingProfile.Craft understory = profile.craft().stream().filter(entry -> entry.id().equals("understory"))
+        helper.assertTrue(byWater.parents().equals(List.of("bountiful")),
+            "by water chains after bountiful: " + byWater.parents());
+        BuildingProfile.Node fourSeason = profile.nodes().stream().filter(node -> node.id().equals("four_season"))
             .findFirst().orElseThrow();
-        helper.assertTrue(understory.requiresMechanism().contains("M10"),
-            "understory declares the canopies scan it waits for");
-        helper.assertTrue(!FarmStyles.MECHANISMS.contains("M10") && FarmStyles.MECHANISMS.contains("M03"),
-            "M03 is backed while M10 is still not ready");
+        helper.assertTrue(fourSeason.parents().equals(List.of("warm_house")),
+            "four season chains after the warm house: " + fourSeason.parents());
+        helper.assertValueEqual(profile.chainOf("four_season").orElseThrow().id(), "shed_warmth",
+            "four season belongs to the shed warmth chain");
+        helper.assertTrue(FarmStyles.MECHANISMS.contains("M03"), "the farm mechanisms back its trait chains");
 
         Set<ResourceLocation> allowed = Set.of(FacilityEffectKeys.PRIMARY_OUTPUT_COUNT,
-            FacilityEffectKeys.PREMIUM_CHANCE, FacilityEffectKeys.SCENERY);
+            FacilityEffectKeys.PREMIUM_CHANCE, FacilityEffectKeys.SCENERY,
+            FacilityEffectKeys.WORK_TIME_REDUCTION, FacilityEffectKeys.WORKER_MOOD,
+            FacilityEffectKeys.EXTRA_SEED, FacilityEffectKeys.FIRST_HARVEST_DEPOSIT,
+            FacilityEffectKeys.MOISTURE_DECAY_REDUCTION, FacilityEffectKeys.IRRIGATION_REACH,
+            FacilityEffectKeys.ROAD_CROWD, FacilityEffectKeys.ROAD_SCENERY);
         List<BuildingEffect> effects = new ArrayList<>();
         profile.nodes().forEach(node -> effects.addAll(node.effects()));
         profile.craft().forEach(entry -> effects.addAll(entry.effects()));
         profile.beauty().forEach(entry -> effects.addAll(entry.effects()));
-        helper.assertTrue(effects.size() >= 13, "every farm entry carries at least one effect: " + effects.size());
+        helper.assertTrue(effects.size() >= 35, "every farm trait tier carries at least one effect: "
+            + effects.size());
         helper.assertTrue(effects.stream().allMatch(effect -> allowed.contains(effect.stat())
                 && effect.operation() == BuildingEffect.Operation.ADD
-                && effect.scope() instanceof EffectScope.Facility),
-            "farm effects only add output, premium or scenery at the facility scope: " + effects);
+                && (effect.scope() instanceof EffectScope.Facility
+                    || effect.scope() instanceof EffectScope.SubareaStyle)),
+            "farm effects only add known keys at the facility or subarea style scope: " + effects);
         helper.succeed();
     }
 }

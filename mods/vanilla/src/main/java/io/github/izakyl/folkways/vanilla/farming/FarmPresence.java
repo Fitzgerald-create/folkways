@@ -59,6 +59,7 @@ public final class FarmPresence implements HoldingKind {
 
     private static final String TAG_MADE = "made";
     private static final String TAG_PLANS = "plans";
+    private static final String TAG_TRAITS = "traits";
 
     // Plots with different harvest or clearing choices are worked as different fields.
     private record FieldKey(ResourceKey<Level> dimension, ResourceLocation crop, ResourceLocation harvest,
@@ -89,6 +90,8 @@ public final class FarmPresence implements HoldingKind {
 
     private final FarmPlans plans;
 
+    private final FarmTraitState traits;
+
     private final PastDay made = new PastDay();
 
     private long sweeps;
@@ -103,6 +106,7 @@ public final class FarmPresence implements HoldingKind {
             kept.child(TAG_MADE).ifPresent(made::load);
         }
         this.plans = kept.blob(TAG_PLANS).map(FarmPlans::load).orElseGet(FarmPlans::new);
+        this.traits = kept.blob(TAG_TRAITS).map(FarmTraitState::load).orElseGet(FarmTraitState::new);
     }
 
     @Override
@@ -117,7 +121,7 @@ public final class FarmPresence implements HoldingKind {
                     lines.add(Line.text(Component.translatable(
                         "folkways.farm.bone_meal_today", used, cap)));
                 }
-                lines.addAll(styles.lines(view.level(), zone, plans, this::linkedMetrics));
+                lines.addAll(styles.lines(view.level(), zone, plans, this::linkedMetrics, traits));
                 FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
@@ -128,11 +132,11 @@ public final class FarmPresence implements HoldingKind {
         return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
             .map(zone -> {
                 List<Line> lines = new ArrayList<>(FacilityPanel.keep(
-                    styles.lines(view.level(), zone, plans, this::linkedMetrics),
+                    styles.lines(view.level(), zone, plans, this::linkedMetrics, traits),
                     key -> FacilityPanel.cardKey("folkways.farm", key)));
                 // Exactly one scenery line: this farm's own value; the surrounding and regional readings stay in
                 // its hover and in the detail shell.
-                lines.add(styles.scenery(view.level(), zone, plans, this::linkedMetrics));
+                lines.add(styles.scenery(view.level(), zone, plans, this::linkedMetrics, traits));
                 return List.copyOf(lines);
             })
             .orElseGet(List::of);
@@ -141,7 +145,7 @@ public final class FarmPresence implements HoldingKind {
     @Override
     public FacilityDetail detail(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
-            .map(zone -> styles.sceneryDetail(view.level(), zone, plans, this::linkedMetrics))
+            .map(zone -> styles.sceneryDetail(view.level(), zone, plans, this::linkedMetrics, traits))
             .orElse(FacilityDetail.EMPTY);
     }
 
@@ -177,6 +181,7 @@ public final class FarmPresence implements HoldingKind {
         Set<FieldKey> chosen = new LinkedHashSet<>();
         zones.clear();
         Set<UUID> present = new LinkedHashSet<>();
+        Set<String> presentSubareas = new LinkedHashSet<>();
         Map<UUID, Set<String>> presentPlans = new LinkedHashMap<>();
         Set<ParcelKey> presentBudgets = new LinkedHashSet<>();
         for (ColonyView view : colony.views(server)) {
@@ -198,7 +203,10 @@ public final class FarmPresence implements HoldingKind {
                 }
                 presentPlans.put(plot.id(), parcelIds);
                 List<CropSlot> slots = resolveSlots(plot, farmParcels);
-                styles.observe(level, plot, plans, this::linkedMetrics);
+                for (Parcel parcel : parts.explicitParcels()) {
+                    presentSubareas.add(parcel.id());
+                }
+                styles.observe(level, plot, plans, this::linkedMetrics, traits);
                 for (CropSlot slot : slots) {
                     Optional<BlockPos> anywhere = slot.cells().stream().filter(level::isLoaded).findFirst();
                     if (anywhere.isEmpty()) {
@@ -244,6 +252,7 @@ public final class FarmPresence implements HoldingKind {
             }
         }
         styles.retain(present);
+        traits.retain(presentSubareas);
         plans.retain(presentPlans);
         Set<UUID> active = new LinkedHashSet<>();
         zones.values().forEach(plots -> plots.forEach(zone -> active.add(zone.id())));
@@ -275,10 +284,13 @@ public final class FarmPresence implements HoldingKind {
     private void keepState() {
         boolean changed = made.consumeChanged();
         changed |= plans.changed();
+        changed |= traits.changed();
         if (changed) {
-            Writer writer = Writer.of().blob(TAG_MADE, made.save()).blob(TAG_PLANS, plans.save());
+            Writer writer = Writer.of().blob(TAG_MADE, made.save()).blob(TAG_PLANS, plans.save())
+                .blob(TAG_TRAITS, traits.save());
             colony.keep(FarmingContent.ID, writer.tag());
             plans.clearChanged();
+            traits.clearChanged();
         }
     }
 
@@ -525,6 +537,11 @@ public final class FarmPresence implements HoldingKind {
         }
         members.sort(Comparator.naturalOrder());
         return Math.max(0, members.indexOf(parcel.id()));
+    }
+
+    /** The read-only trait summary of one subarea of a farm, read from its latest published evaluation. */
+    public java.util.Optional<FarmStyles.SubareaTraits> subareaTraits(UUID zone, String parcelId) {
+        return FarmStyles.subareaTraits(zone, parcelId);
     }
 
     /** The stored crop plan of a parcel, or null when it follows the zone settings. */

@@ -144,17 +144,15 @@ public final class FarmStyleGameTests {
             "active style is written on the card: " + nineKeys);
         helper.assertTrue(nineKeys.contains("folkways.farm.card.root_active"),
             "the matched root is active: " + nineKeys);
-        helper.assertTrue(nineKeys.contains("folkways.farm.card.entry_grade"),
-            "nodes below their grade show the grade requirement: " + nineKeys);
-        helper.assertTrue(nineKeys.contains("folkways.farm.card.entry_not_ready"),
-            "beauty placeholders show mechanism not ready: " + nineKeys);
         helper.assertTrue(nineKeys.contains("folkways.farm.card.entry_unsatisfied"),
-            "unmet craft shows its current values: " + nineKeys);
+            "unmet chains and craft show their current values: " + nineKeys);
+        helper.assertTrue(nineKeys.contains("folkways.farm.card.entry_parent"),
+            "chained tiers wait for their previous tier: " + nineKeys);
         helper.assertTrue(nineKeys.contains("folkways.farm.card.condition"), "condition lines are rendered");
         helper.assertValueEqual(nine.evaluation().entry("bee_pollination").orElseThrow().status(),
             BuildingEvaluation.EntryStatus.UNSATISFIED, "bee pollination needs hives and flowers");
-        helper.assertValueEqual(nine.evaluation().entry("farmhouse").orElseThrow().status(),
-            BuildingEvaluation.EntryStatus.UNSATISFIED, "farmhouse needs its shelter, stations and decorations");
+        helper.assertTrue(nine.evaluation().entry("farmhouse").isEmpty(),
+            "the old farmhouse beauty entry moved to the homestead subarea state");
         helper.succeed();
     }
 
@@ -275,30 +273,30 @@ public final class FarmStyleGameTests {
                 "no output-count entry applied at grade zero: " + ledger.primaryOutputBonus());
 
             FarmStyles.Reading graded = FarmStyles.read(level, zone, 1, FarmStyles.MECHANISMS);
-            helper.assertValueEqual(graded.evaluation().entry("water_fertilizer").orElseThrow().status(),
-                BuildingEvaluation.EntryStatus.UNSATISFIED, "water and fertilizer need water and compost first");
-            helper.assertValueEqual(graded.evaluation().entry("seed_keeping").orElseThrow().status(),
-                BuildingEvaluation.EntryStatus.UNSATISFIED, "seed keeping needs crop variety and storage first");
-            helper.assertValueEqual(graded.evaluation().entry("rotation").orElseThrow().status(),
-                BuildingEvaluation.EntryStatus.GRADE_TOO_LOW, "rotation waits for its grade first");
+            helper.assertValueEqual(graded.evaluation().entry("small_garden").orElseThrow().status(),
+                BuildingEvaluation.EntryStatus.UNSATISFIED,
+                "the garden's small plot trait reads its subarea metrics and stays unmet on an area scan");
+            helper.assertValueEqual(graded.evaluation().entry("four_season").orElseThrow().status(),
+                BuildingEvaluation.EntryStatus.AXIS_UNMATCHED,
+                "greenhouse style traits stay unmatched while the farm reads as a garden");
             helper.assertTrue(graded.evaluation().contributions().stream()
                     .noneMatch(contribution -> contribution.layer() == BuildingEvaluation.Layer.STYLE),
-                "mechanism-not-ready nodes contribute no effects");
+                "unmet subarea traits contribute no effects");
             FarmStyles.Reading higher = FarmStyles.read(level, zone, 2, FarmStyles.MECHANISMS);
-            helper.assertValueEqual(higher.evaluation().entry("rotation").orElseThrow().status(),
-                BuildingEvaluation.EntryStatus.PARENT_INACTIVE, "rotation waits for its parent at grade two");
+            helper.assertValueEqual(higher.evaluation().entry("by_water").orElseThrow().status(),
+                BuildingEvaluation.EntryStatus.PARENT_INACTIVE,
+                "a chained area trait waits for the tier before it");
             helper.assertTrue(higher.evaluation().contributions().stream()
                     .noneMatch(contribution -> contribution.layer() == BuildingEvaluation.Layer.STYLE),
-                "a child of a mechanism-not-ready parent contributes no effects");
+                "a child of an inactive parent contributes no effects");
             List<String> keys = new ArrayList<>();
             List<String> texts = new ArrayList<>();
             collectKeys(FarmCardLines.lines(higher.profile(), higher.evaluation(), higher.metrics().self(),
                 higher.grade()), keys, texts);
-            helper.assertTrue(keys.contains("folkways.farm.card.entry_not_ready"),
-                "mechanism-not-ready entries are labelled: " + keys);
-            helper.assertTrue(texts.contains("M10"), "missing mechanisms are named: " + texts);
             helper.assertTrue(keys.contains("folkways.farm.card.entry_parent"),
                 "the child of an inactive node names its prerequisite: " + keys);
+            helper.assertTrue(keys.contains("folkways.farm.node.small_garden"),
+                "garden subarea trait names are shown: " + keys);
         } finally {
             styles.close();
             FarmStyles.unpublish(zone.id());

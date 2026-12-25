@@ -260,14 +260,16 @@ public final class FacilityOutputsGameTests {
             .metric("compost_bins", 2)
             .build();
         BuildingEvaluation evaluation = BuildingEvaluator.evaluate(profile, BuildingInput.builder(1).self(self)
-            .mechanisms(List.of("M01", "M16", "M21")).build());
+            .mechanisms(List.of("M01", "M03", "M16", "M21")).build());
         helper.assertValueEqual(evaluation.style().matched().orElseThrow(), "garden",
             "nine open crops with hives match the garden style");
-        helper.assertValueEqual(evaluation.entry("water_fertilizer").orElseThrow().status(),
-            BuildingEvaluation.EntryStatus.MECHANISM_NOT_READY, "the style node waits for M03");
+        helper.assertValueEqual(evaluation.entry("bee_pollination").orElseThrow().status(),
+            BuildingEvaluation.EntryStatus.ACTIVE, "the area bee node is active once M03 is available");
+        helper.assertTrue(evaluation.entry("water_fertilizer").isEmpty(),
+            "the retired style node is no longer part of the farm profile");
         helper.assertTrue(evaluation.contributions().stream()
                 .noneMatch(contribution -> contribution.layer() == BuildingEvaluation.Layer.STYLE),
-            "mechanism-not-ready nodes contribute no effects");
+            "style nodes wait for their own subarea metrics and contribute no area effects");
         helper.assertValueEqual(evaluation.contributions().size(), 1,
             "only bee pollination contributes at grade one: " + evaluation.contributions());
         FacilityEffectSource previous = FacilityEffects.source();

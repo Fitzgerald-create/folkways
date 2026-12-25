@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import io.github.izakyl.folkways.core.building.api.BuildingEffect;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluator;
 import io.github.izakyl.folkways.core.building.api.BuildingInput;
@@ -7,10 +8,14 @@ import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.building.api.BuildingStability;
+import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSource;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
+import io.github.izakyl.folkways.core.building.effect.api.FacilitySubareaEvaluations;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
 import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
+import io.github.izakyl.folkways.core.scenery.api.FacilitySceneryValue;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
@@ -107,11 +112,13 @@ final class FarmStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        FacilitySubareaEvaluations.clear(facility, FarmingContent.PLOT);
         FacilityScenerySources.remove(FarmingContent.PLOT, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        FacilitySubareaEvaluations.reset();
         FacilityScenerySources.clearFamily(FarmingContent.PLOT);
     }
 
@@ -141,6 +148,8 @@ final class FarmStyles {
         BuildingEvaluation published;
         BuildingMetrics latestMetrics;
         int latestGrade;
+        Map<String, BuildingEvaluation> latestSubareas = Map.of();
+        FacilitySceneryValue.Reading latestScenery;
         boolean dirty = true;
 
         ZoneStyle(UUID id, ResourceKey<Level> dimension, BuildingProfile.Sampling sampling) {
@@ -177,10 +186,15 @@ final class FarmStyles {
 
     /** Samples one zone when it has no state yet or its watch marked it changed, and publishes the result. */
     void observe(ServerLevel level, ZoneView zone) {
-        observe(level, zone, null, Neighborhood.NONE);
+        observe(level, zone, null, Neighborhood.NONE, null);
     }
 
     void observe(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood) {
+        observe(level, zone, plans, neighborhood, null);
+    }
+
+    void observe(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+            FarmTraitState traits) {
         if (zone.cells().isEmpty()) {
             return;
         }
@@ -234,27 +248,155 @@ final class FarmStyles {
             return;
         }
         Neighborhood neighbors = neighborhood == null ? Neighborhood.NONE : neighborhood;
-        Metrics metrics = measure(level, zone, bounds, sampling, profile, plans, neighbors);
-        if (metrics.scannedCells() == 0) {
+        long today = level.getDayTime() / 24000L;
+        int grade = grade(level, zone);
+        Sampled sampled = sample(level, zone, profile, grade, MECHANISMS, plans, neighbors, traits,
+            state.published, today);
+        if (sampled == null) {
             // Keep waiting for the plot's chunks to load; the previous result (if any) stays published.
             return;
         }
-        BuildingMetrics linked = neighbors.linked(level, zone, profile);
-        if (linked == null) {
-            linked = Neighborhood.NONE.linked(level, zone, profile);
-        }
-        int grade = grade(level, zone);
-        BuildingEvaluation raw = evaluate(profile, metrics.self(), linked, grade, MECHANISMS);
+        BuildingEvaluation raw = sampled.evaluation();
         BuildingEvaluation accepted = state.stability.accept(raw);
-        state.latestMetrics = metrics.self();
+        state.latestMetrics = sampled.metrics();
         state.latestGrade = grade;
+        state.latestSubareas = sampled.subareas();
+        state.latestScenery = combinedScenery(profile, accepted, sampled.subareas(),
+            homesteadScenery(sampled.parcels(), sampled.scans()));
+        FacilitySubareaEvaluations.replace(zone.id(), FarmingContent.PLOT, sampled.subareas());
         if (accepted != state.published) {
             state.published = accepted;
             publish(zone.id(), accepted);
-            FacilityScenerySources.publish(FarmingContent.PLOT, zone.id(), level.dimension(), zone.cells(),
-                accepted);
         }
+        FacilityScenerySources.publish(FarmingContent.PLOT, Set.of(), zone.id(), level.dimension(),
+            FacilityScenerySources.anchor(zone.cells()), state.latestScenery.total());
         state.dirty = accepted != raw;
+    }
+
+    private record Base(Map<String, BuildingMetrics.Sample> values, int cropCells, int coveredCrops,
+            int scannedCells, int hives, int flowers, int growingCells) {
+    }
+
+    private record Sampled(BuildingMetrics metrics, int cropCells, int coveredCrops, int scannedCells, int hives,
+            int flowers, BuildingEvaluation evaluation, Map<String, BuildingEvaluation> subareas,
+            List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans) {
+    }
+
+    /**
+     * One full sample of a farm: the area scan, every explicit subarea's own scan and evaluation, the day
+     * settlement of the persisted trait state, and the area evaluation with the new area metrics merged in.
+     */
+    private static Sampled sample(ServerLevel level, ZoneView zone, BuildingProfile profile, int grade,
+            Collection<String> mechanisms, FarmPlans plans, Neighborhood neighborhood, FarmTraitState traits,
+            BuildingEvaluation known, long today) {
+        BuildingProfile.Sampling sampling = profile.sampling();
+        BoundingBox bounds = bounds(level, zone, sampling);
+        int reach = Math.max(0, Math.min(8,
+            profile == null ? 2 : profile.intParameter("irrigation_reach", 2)));
+        if (known != null) {
+            int bonus = (int) Math.round(Math.max(0.0D,
+                FacilityEffects.atFacility(known).applied(FacilityEffectKeys.IRRIGATION_REACH)));
+            reach = Math.max(0, Math.min(8, reach + bonus));
+        }
+        int irrigationReach = reach;
+        int lightMin = Math.max(0, Math.min(15, profile == null ? 8 : profile.intParameter("light_min", 8)));
+        Base base = scanBase(level, zone, bounds, sampling, profile, plans, irrigationReach);
+        if (base.scannedCells() == 0) {
+            return null;
+        }
+        long now = level.getGameTime();
+        List<Parcel> parcels = zone.parts().explicitParcels();
+        Map<String, FarmTraitMetrics.SubareaScan> scans = new LinkedHashMap<>();
+        Map<String, Boolean> warm = new LinkedHashMap<>();
+        for (Parcel parcel : parcels) {
+            if (traits != null) {
+                traits.ensureSubarea(parcel.id(), today);
+            }
+            FarmTraitMetrics.SubareaScan scan = FarmTraitMetrics.subarea(level, parcel, irrigationReach, lightMin,
+                sampling.coverHeight());
+            scans.put(parcel.id(), scan);
+            warm.put(parcel.id(), scan.warm);
+        }
+        if (traits != null) {
+            traits.settleDay(today, now, base.growingCells() >= 64, warm);
+        }
+        Map<String, BuildingEvaluation> subareas = new LinkedHashMap<>();
+        for (FarmTraitMetrics.SubareaScan scan : scans.values()) {
+            String id = scan.parcel.id();
+            int ageDays = traits == null ? 0 : traits.ageDays(id, today);
+            boolean warmSteady = traits == null ? scan.warm : traits.warmSteady(id, now, scan.warm);
+            BuildingInput input = BuildingInput.builder(grade).self(scan.metrics(ageDays, warmSteady))
+                .mechanisms(mechanisms).build();
+            subareas.put(id, BuildingEvaluator.evaluateSubarea(profile, input));
+        }
+        Map<String, BuildingMetrics.Sample> all = new LinkedHashMap<>(base.values());
+        all.putAll(FarmTraitMetrics.area(level, zone, profile, parcels, subareas, scans, traits));
+        BuildingMetrics self = FarmTraitMetrics.build(all);
+        BuildingMetrics linked = neighborhood.linked(level, zone, profile);
+        if (linked == null) {
+            linked = Neighborhood.NONE.linked(level, zone, profile);
+        }
+        BuildingEvaluation evaluation = evaluate(profile, self, linked, grade, mechanisms);
+        return new Sampled(self, base.cropCells(), base.coveredCrops(), base.scannedCells(), base.hives(),
+            base.flowers(), evaluation, subareas, parcels, scans);
+    }
+
+    private static int homesteadScenery(List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans) {
+        ResourceLocation homesteadId =
+            ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.homestead");
+        int count = 0;
+        for (Parcel parcel : parcels) {
+            if (!parcel.kind().filter(homesteadId::equals).isPresent()) {
+                continue;
+            }
+            FarmTraitMetrics.SubareaScan scan = scans.get(parcel.id());
+            if (scan != null && scan.coveredCrops >= 1 && scan.ownWorkstations >= 1
+                    && scan.ownContainers >= 1 && scan.ownSigns >= 1) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * The farm's own scenery: the area evaluation's scenery effects, every subarea evaluation's scenery effects
+     * and one point per qualifying homestead subarea, all under the one facility SCENERY ceiling.
+     */
+    private static FacilitySceneryValue.Reading combinedScenery(BuildingProfile profile,
+            BuildingEvaluation area, Map<String, BuildingEvaluation> subareas, int homesteadScenery) {
+        Map<String, Double> raw = new LinkedHashMap<>();
+        boolean keyed = collectScenery(area, raw);
+        for (BuildingEvaluation subarea : subareas.values()) {
+            keyed |= collectScenery(subarea, raw);
+        }
+        if (homesteadScenery > 0) {
+            raw.merge("folkways.subarea.state.farm.homestead", (double) homesteadScenery, Double::sum);
+            keyed = true;
+        }
+        if (!keyed) {
+            return FacilitySceneryValue.of(area);
+        }
+        double total = 0.0D;
+        for (double points : raw.values()) {
+            total += points;
+        }
+        return FacilitySceneryValue.of(FacilityScenerySources.ownScenery(total), raw);
+    }
+
+    private static boolean collectScenery(BuildingEvaluation evaluation, Map<String, Double> raw) {
+        boolean keyed = false;
+        for (BuildingEvaluation.Contribution contribution : evaluation.contributions()) {
+            BuildingEffect effect = contribution.effect();
+            if (!FacilityEffectKeys.SCENERY.equals(effect.stat())) {
+                continue;
+            }
+            FacilityEffectKeys.validate(effect);
+            keyed = true;
+            if (effect.operation() == BuildingEffect.Operation.ADD) {
+                raw.merge(contribution.sourceId(), effect.value(), Double::sum);
+            }
+        }
+        return keyed;
     }
 
     /** Drops watches and published evaluations for zones that are no longer farm plots of this colony. */
@@ -291,10 +433,15 @@ final class FarmStyles {
 
     /** The card lines for a farm zone, sampled on demand when no sweep has run yet. */
     List<Line> lines(ServerLevel level, ZoneView zone) {
-        return lines(level, zone, null, Neighborhood.NONE);
+        return lines(level, zone, null, Neighborhood.NONE, null);
     }
 
     List<Line> lines(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood) {
+        return lines(level, zone, plans, neighborhood, null);
+    }
+
+    List<Line> lines(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+            FarmTraitState traits) {
         BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
         if (profile == null) {
             return List.of(Line.text(Component.translatable("folkways.farm.card.unavailable")));
@@ -304,7 +451,7 @@ final class FarmStyles {
                 && state.dimension.equals(level.dimension())) {
             return FarmCardLines.lines(profile, state.published, state.latestMetrics, state.published.grade());
         }
-        Reading reading = read(level, zone, profile, grade(level, zone), MECHANISMS, plans, neighborhood);
+        Reading reading = read(level, zone, profile, grade(level, zone), MECHANISMS, plans, neighborhood, traits);
         return FarmCardLines.lines(profile, reading.evaluation(), reading.metrics().self(), reading.grade());
     }
 
@@ -314,35 +461,52 @@ final class FarmStyles {
      * readings. A value that cannot be read at all shows the dash rather than a false zero.
      */
     Line scenery(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood) {
+        return scenery(level, zone, plans, neighborhood, null);
+    }
+
+    Line scenery(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+            FarmTraitState traits) {
         BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
-        BuildingEvaluation evaluation = sceneryEvaluation(level, zone, profile, plans, neighborhood);
-        return evaluation == null
+        FacilitySceneryValue.Reading reading = sceneryReading(level, zone, profile, plans, neighborhood, traits);
+        return reading == null
             ? FacilityCardSummary.unreadableSceneryLine()
-            : FacilityCardSummary.sceneryLine(profile, evaluation, level, zone.cells());
+            : FacilityCardSummary.sceneryLine(profile, reading, level, zone.cells());
     }
 
     /** What this facility adds to the unified detail shell: its own scenery value and the sources it is made of. */
     FacilityDetail sceneryDetail(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood) {
-        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
-        BuildingEvaluation evaluation = sceneryEvaluation(level, zone, profile, plans, neighborhood);
-        return evaluation == null
-            ? FacilityCardSummary.unreadableSceneryDetail()
-            : FacilityCardSummary.sceneryDetail(profile, evaluation);
+        return sceneryDetail(level, zone, plans, neighborhood, null);
     }
 
-    /** The evaluation the panel and the detail read, or null when this farm's scenery cannot be read at all. */
-    private BuildingEvaluation sceneryEvaluation(ServerLevel level, ZoneView zone, BuildingProfile profile,
-            FarmPlans plans, Neighborhood neighborhood) {
+    FacilityDetail sceneryDetail(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+            FarmTraitState traits) {
+        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
+        FacilitySceneryValue.Reading reading = sceneryReading(level, zone, profile, plans, neighborhood, traits);
+        return reading == null
+            ? FacilityCardSummary.unreadableSceneryDetail()
+            : FacilityCardSummary.sceneryDetail(profile, reading);
+    }
+
+    /** The scenery reading the panel and the detail show, or null when it cannot be read at all. */
+    private FacilitySceneryValue.Reading sceneryReading(ServerLevel level, ZoneView zone, BuildingProfile profile,
+            FarmPlans plans, Neighborhood neighborhood, FarmTraitState traits) {
         if (profile == null || zone.cells().isEmpty() || zone.cells().stream().noneMatch(level::isLoaded)) {
             return null;
         }
         ZoneStyle state = styles.get(zone.id());
         if (state != null && state.published != null && state.latestMetrics != null
-                && state.dimension.equals(level.dimension())) {
-            return state.published;
+                && state.latestScenery != null && state.dimension.equals(level.dimension())) {
+            return state.latestScenery;
         }
         try {
-            return read(level, zone, profile, grade(level, zone), MECHANISMS, plans, neighborhood).evaluation();
+            long today = level.getDayTime() / 24000L;
+            Sampled sampled = sample(level, zone, profile, grade(level, zone), MECHANISMS, plans,
+                neighborhood == null ? Neighborhood.NONE : neighborhood, traits, null, today);
+            if (sampled == null) {
+                return null;
+            }
+            return combinedScenery(profile, sampled.evaluation(), sampled.subareas(),
+                homesteadScenery(sampled.parcels(), sampled.scans()));
         } catch (RuntimeException unreadable) {
             return null;
         }
@@ -350,29 +514,29 @@ final class FarmStyles {
 
     static Reading read(ServerLevel level, ZoneView zone, int grade, Collection<String> mechanisms) {
         BuildingProfile profile = BuildingProfiles.required(PROFILE);
-        return read(level, zone, profile, grade, mechanisms, null, Neighborhood.NONE);
+        return read(level, zone, profile, grade, mechanisms, null, Neighborhood.NONE, null);
     }
 
     static Reading read(ServerLevel level, ZoneView zone, int grade, Collection<String> mechanisms,
             FarmPlans plans, Neighborhood neighborhood) {
         BuildingProfile profile = BuildingProfiles.required(PROFILE);
         return read(level, zone, profile, grade, mechanisms, plans,
-            neighborhood == null ? Neighborhood.NONE : neighborhood);
+            neighborhood == null ? Neighborhood.NONE : neighborhood, null);
     }
 
     private static Reading read(ServerLevel level, ZoneView zone, BuildingProfile profile, int grade,
-            Collection<String> mechanisms, FarmPlans plans, Neighborhood neighborhood) {
-        BuildingProfile.Sampling sampling = profile.sampling();
-        BoundingBox bounds = bounds(level, zone, sampling);
-        Metrics metrics = measure(level, zone, bounds, sampling, profile, plans,
-            neighborhood == null ? Neighborhood.NONE : neighborhood);
-        BuildingMetrics linked = neighborhood == null ? Neighborhood.NONE.linked(level, zone, profile)
-            : neighborhood.linked(level, zone, profile);
-        if (linked == null) {
-            linked = Neighborhood.NONE.linked(level, zone, profile);
+            Collection<String> mechanisms, FarmPlans plans, Neighborhood neighborhood, FarmTraitState traits) {
+        long today = level.getDayTime() / 24000L;
+        Sampled sampled = sample(level, zone, profile, grade, mechanisms, plans,
+            neighborhood == null ? Neighborhood.NONE : neighborhood, traits, null, today);
+        if (sampled == null) {
+            BuildingMetrics empty = BuildingMetrics.empty();
+            return new Reading(profile, new Metrics(empty, 0, 0, 0, 0, 0), grade,
+                evaluate(profile, empty, grade, mechanisms));
         }
-        BuildingEvaluation evaluation = evaluate(profile, metrics.self(), linked, grade, mechanisms);
-        return new Reading(profile, metrics, grade, evaluation);
+        Metrics metrics = new Metrics(sampled.metrics(), sampled.cropCells(), sampled.coveredCrops(),
+            sampled.scannedCells(), sampled.hives(), sampled.flowers());
+        return new Reading(profile, metrics, grade, sampled.evaluation());
     }
 
     static BuildingEvaluation evaluate(BuildingProfile profile, BuildingMetrics self, int grade,
@@ -431,15 +595,8 @@ final class FarmStyles {
             ? evaluation.style().matched() : Optional.empty();
     }
 
-    static Metrics measure(ServerLevel level, ZoneView zone, BoundingBox bounds, BuildingProfile.Sampling sampling) {
-        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
-        return measure(level, zone, bounds, sampling, profile, null, Neighborhood.NONE);
-    }
-
-    static Metrics measure(ServerLevel level, ZoneView zone, BoundingBox bounds, BuildingProfile.Sampling sampling,
-            BuildingProfile profile, FarmPlans plans, Neighborhood neighborhood) {
-        int irrigationReach = Math.max(0, Math.min(8,
-            profile == null ? 2 : profile.intParameter("irrigation_reach", 2)));
+    private static Base scanBase(ServerLevel level, ZoneView zone, BoundingBox bounds,
+            BuildingProfile.Sampling sampling, BuildingProfile profile, FarmPlans plans, int irrigationReach) {
         int lightMin = Math.max(0, Math.min(15, profile == null ? 8 : profile.intParameter("light_min", 8)));
         ZoneParts parts = zone.parts();
         boolean partitioned = !parts.explicitParcels().isEmpty();
@@ -466,6 +623,8 @@ final class FarmStyles {
         int scannedCells = 0;
         int cropCells = 0;
         int coveredCrops = 0;
+        int growingCells = 0;
+        Set<ResourceLocation> growingKinds = new LinkedHashSet<>();
         int pathCells = 0;
         int hydrated = 0;
         int irrigated = 0;
@@ -502,6 +661,10 @@ final class FarmStyles {
             ownKinds.add(kind.get());
             parcelKinds.computeIfAbsent(ownerId, ignored -> new LinkedHashSet<>()).add(kind.get());
             cropKindAt.put(ground.immutable(), kind.get());
+            if (growing(baseState)) {
+                growingCells++;
+                growingKinds.add(kind.get());
+            }
             if (canopy(level, base, sampling.coverHeight())) {
                 coveredCrops++;
             }
@@ -649,36 +812,36 @@ final class FarmStyles {
         int lightLevel = cropCells == 0 ? 0 : minLight;
         int contiguous = contiguousCells(cropGrounds);
 
-        BuildingMetrics self = BuildingMetrics.builder()
-            .metric("crop_cells", cropCells, scannedCells)
-            .metric("canopy_ratio", canopyRatio, cropCells)
-            .metric("bee_hives", hives, scannedProbe)
-            .metric("flower_cells", flowers, scannedProbe)
-            .metric("crop_coverage", cropCoverage, scannedCells)
-            .metric("contiguous_cells", contiguous, scannedCells)
-            .metric("path_cells", pathCells, scannedCells)
-            .metric("hydration_ratio", hydrationRatio, cropCells)
-            .metric("irrigation_coverage", irrigationCoverage, cropCells)
-            .metric("light_coverage", lightCoverage, cropCells)
-            .metric("light_level", lightLevel, cropCells)
-            .metric("compost_bins", composters, scannedProbe)
-            .metric("crop_kinds", kinds.size(), Math.max(1, scannedCells))
-            .metric("seed_storage", containers, scannedProbe)
-            .metric("seed_beds", seedBeds, scannedCells)
-            .metric("crop_beds", cropBeds, scannedCells)
-            .metric("fallow_beds", fallowBeds, scannedCells)
-            .metric("intercrop_kinds", intercrop, Math.max(1, scannedCells))
-            .metric("heat_sources", heat, scannedProbe)
-            .metric("water_sources", waterSources, scannedProbe)
-            .metric("workstations", workstations, scannedProbe)
-            .metric("signs_or_lamps", signsOrLamps, scannedProbe)
-            .metric("hay_storage", hay, scannedProbe)
-            .metric("containers", containers, scannedProbe)
-            .metric("sheltered_cells", coveredCrops, cropCells)
-            .metric("border_deco_kinds", distinctDeco.size(), Math.max(1, scannedCells))
-            .metric("border_deco_run", borderRun, Math.max(1, scannedCells))
-            .build();
-        return new Metrics(self, cropCells, coveredCrops, scannedCells, hives, flowers);
+        Map<String, BuildingMetrics.Sample> values = new LinkedHashMap<>();
+        values.put("crop_cells", new BuildingMetrics.Sample(cropCells, scannedCells));
+        values.put("canopy_ratio", new BuildingMetrics.Sample(canopyRatio, cropCells));
+        values.put("bee_hives", new BuildingMetrics.Sample(hives, scannedProbe));
+        values.put("flower_cells", new BuildingMetrics.Sample(flowers, scannedProbe));
+        values.put("crop_coverage", new BuildingMetrics.Sample(cropCoverage, scannedCells));
+        values.put("contiguous_cells", new BuildingMetrics.Sample(contiguous, scannedCells));
+        values.put("path_cells", new BuildingMetrics.Sample(pathCells, scannedCells));
+        values.put("hydration_ratio", new BuildingMetrics.Sample(hydrationRatio, cropCells));
+        values.put("irrigation_coverage", new BuildingMetrics.Sample(irrigationCoverage, cropCells));
+        values.put("light_coverage", new BuildingMetrics.Sample(lightCoverage, cropCells));
+        values.put("light_level", new BuildingMetrics.Sample(lightLevel, cropCells));
+        values.put("compost_bins", new BuildingMetrics.Sample(composters, scannedProbe));
+        values.put("crop_kinds", new BuildingMetrics.Sample(kinds.size(), Math.max(1, scannedCells)));
+        values.put("growing_crop_kinds", new BuildingMetrics.Sample(growingKinds.size(), Math.max(1, scannedCells)));
+        values.put("seed_storage", new BuildingMetrics.Sample(containers, scannedProbe));
+        values.put("seed_beds", new BuildingMetrics.Sample(seedBeds, scannedCells));
+        values.put("crop_beds", new BuildingMetrics.Sample(cropBeds, scannedCells));
+        values.put("fallow_beds", new BuildingMetrics.Sample(fallowBeds, scannedCells));
+        values.put("intercrop_kinds", new BuildingMetrics.Sample(intercrop, Math.max(1, scannedCells)));
+        values.put("heat_sources", new BuildingMetrics.Sample(heat, scannedProbe));
+        values.put("water_sources", new BuildingMetrics.Sample(waterSources, scannedProbe));
+        values.put("workstations", new BuildingMetrics.Sample(workstations, scannedProbe));
+        values.put("signs_or_lamps", new BuildingMetrics.Sample(signsOrLamps, scannedProbe));
+        values.put("hay_storage", new BuildingMetrics.Sample(hay, scannedProbe));
+        values.put("containers", new BuildingMetrics.Sample(containers, scannedProbe));
+        values.put("sheltered_cells", new BuildingMetrics.Sample(coveredCrops, cropCells));
+        values.put("border_deco_kinds", new BuildingMetrics.Sample(distinctDeco.size(), Math.max(1, scannedCells)));
+        values.put("border_deco_run", new BuildingMetrics.Sample(borderRun, Math.max(1, scannedCells)));
+        return new Base(values, cropCells, coveredCrops, scannedCells, hives, flowers, growingCells);
     }
 
     private static boolean isFarmParcel(Parcel parcel) {
@@ -809,7 +972,7 @@ final class FarmStyles {
         }
     }
 
-    private static int contiguousCells(Set<BlockPos> cropGrounds) {
+    static int contiguousCells(Set<BlockPos> cropGrounds) {
         Set<BlockPos> unseen = new HashSet<>(cropGrounds);
         int largest = 0;
         Deque<BlockPos> queue = new ArrayDeque<>();
@@ -833,7 +996,7 @@ final class FarmStyles {
         return largest;
     }
 
-    private static boolean nearWater(ServerLevel level, BlockPos ground, int reach) {
+    static boolean nearWater(ServerLevel level, BlockPos ground, int reach) {
         if (reach <= 0) {
             return false;
         }
@@ -854,7 +1017,7 @@ final class FarmStyles {
         return false;
     }
 
-    private static Optional<ResourceLocation> decorationAt(ServerLevel level, BlockPos cell) {
+    static Optional<ResourceLocation> decorationAt(ServerLevel level, BlockPos cell) {
         for (BlockPos at : List.of(cell.above(), cell)) {
             if (!level.isLoaded(at)) {
                 continue;
@@ -870,7 +1033,7 @@ final class FarmStyles {
         return Optional.empty();
     }
 
-    private static int longestRun(Set<BlockPos> cells) {
+    static int longestRun(Set<BlockPos> cells) {
         Set<BlockPos> unseen = new HashSet<>(cells);
         Deque<BlockPos> queue = new ArrayDeque<>();
         int longest = 0;
@@ -939,6 +1102,30 @@ final class FarmStyles {
             || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.NETHER_WART) || state.is(Blocks.COCOA);
     }
 
+    /** Whether a standing crop is still growing: not yet ripe, or a young tree, cane, cactus or berry bush. */
+    static boolean growing(BlockState state) {
+        Block block = state.getBlock();
+        if (block instanceof CropBlock crop) {
+            return !crop.isMaxAge(state);
+        }
+        if (block instanceof StemBlock) {
+            return true;
+        }
+        if (block instanceof AttachedStemBlock) {
+            return false;
+        }
+        if (state.is(Blocks.SWEET_BERRY_BUSH)) {
+            return state.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) < 3;
+        }
+        if (state.is(Blocks.NETHER_WART)) {
+            return state.getValue(net.minecraft.world.level.block.NetherWartBlock.AGE) < 3;
+        }
+        if (state.is(Blocks.COCOA)) {
+            return state.getValue(net.minecraft.world.level.block.CocoaBlock.AGE) < 2;
+        }
+        return crop(state);
+    }
+
     static Optional<ResourceLocation> kindOf(BlockState state) {
         if (!crop(state)) {
             return Optional.empty();
@@ -954,26 +1141,26 @@ final class FarmStyles {
         return Optional.of(id.withPath(path));
     }
 
-    private static boolean isPath(BlockState state) {
+    static boolean isPath(BlockState state) {
         Block block = state.getBlock();
         return block == Blocks.DIRT_PATH || block == Blocks.GRAVEL || block == Blocks.COBBLESTONE
             || block == Blocks.STONE_BRICKS || block == Blocks.BRICKS || state.is(BlockTags.PLANKS);
     }
 
-    private static boolean isHeat(BlockState state) {
+    static boolean isHeat(BlockState state) {
         Block block = state.getBlock();
         return block == Blocks.CAMPFIRE || block == Blocks.SOUL_CAMPFIRE || block == Blocks.LAVA
             || block == Blocks.MAGMA_BLOCK || block == Blocks.FURNACE || block == Blocks.BLAST_FURNACE
             || block == Blocks.SMOKER;
     }
 
-    private static boolean isContainer(BlockState state) {
+    static boolean isContainer(BlockState state) {
         Block block = state.getBlock();
         return block == Blocks.CHEST || block == Blocks.TRAPPED_CHEST || block == Blocks.BARREL
             || block instanceof BarrelBlock;
     }
 
-    private static boolean isWorkstation(BlockState state) {
+    static boolean isWorkstation(BlockState state) {
         Block block = state.getBlock();
         return block == Blocks.CRAFTING_TABLE || block == Blocks.SMITHING_TABLE || block == Blocks.STONECUTTER
             || block == Blocks.LOOM || block == Blocks.CARTOGRAPHY_TABLE || block == Blocks.FLETCHING_TABLE
@@ -981,14 +1168,14 @@ final class FarmStyles {
             || block == Blocks.DAMAGED_ANVIL;
     }
 
-    private static boolean isSignOrLamp(BlockState state) {
+    static boolean isSignOrLamp(BlockState state) {
         Block block = state.getBlock();
         return block instanceof SignBlock || block == Blocks.LANTERN || block == Blocks.SOUL_LANTERN
             || block == Blocks.TORCH || block == Blocks.WALL_TORCH || block == Blocks.SOUL_TORCH
             || block == Blocks.SOUL_WALL_TORCH || state.is(BlockTags.CANDLES);
     }
 
-    private static boolean canopy(ServerLevel level, BlockPos base, int coverHeight) {
+    static boolean canopy(ServerLevel level, BlockPos base, int coverHeight) {
         int maxBuild = level.getMaxBuildHeight();
         int top = base.getY();
         for (int y = base.getY() + 1; y < maxBuild && y <= base.getY() + 16; y++) {
@@ -1014,5 +1201,64 @@ final class FarmStyles {
             }
         }
         return false;
+    }
+
+    /** One displayed trait chain of a subarea: its highest active node, that node's tier and the chain length. */
+    record TraitRow(String chain, String node, int tier, int total) {
+    }
+
+    /** The read-only trait summary of one subarea: its current style, displayed chains and locked chains. */
+    record SubareaTraits(String subarea, Optional<String> style, List<TraitRow> traits, int locked,
+            Optional<String> next) {
+    }
+
+    /**
+     * The current trait summary of one subarea of a farm, read from its latest published subarea evaluation: each
+     * chain shows only its highest active tier, an unlocked chain shows nothing and counts as locked. Real-time and
+     * never stored.
+     */
+    static Optional<SubareaTraits> subareaTraits(UUID zone, String parcelId) {
+        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
+        if (profile == null || zone == null || parcelId == null) {
+            return Optional.empty();
+        }
+        BuildingEvaluation evaluation = FacilityEffects.subareaEvaluation(zone, FarmingContent.PLOT, parcelId)
+            .orElse(null);
+        if (evaluation == null) {
+            return Optional.empty();
+        }
+        String style = evaluation.style().status() == BuildingEvaluation.AxisStatus.MATCHED
+            ? evaluation.style().matched().orElse(null) : null;
+        List<TraitRow> rows = new ArrayList<>();
+        int locked = 0;
+        String next = null;
+        if (style != null) {
+            for (BuildingProfile.Chain chain : profile.chains()) {
+                if (!chain.panel().equals(style)) {
+                    continue;
+                }
+                String bestNode = null;
+                int bestTier = 0;
+                for (int i = 0; i < chain.steps().size(); i++) {
+                    String node = chain.steps().get(i);
+                    boolean active = evaluation.entry(node)
+                        .map(entry -> entry.status() == BuildingEvaluation.EntryStatus.ACTIVE).orElse(false);
+                    if (active) {
+                        bestNode = node;
+                        bestTier = i + 1;
+                    }
+                }
+                if (bestNode != null) {
+                    rows.add(new TraitRow(chain.id(), bestNode, bestTier, chain.steps().size()));
+                } else {
+                    locked++;
+                    if (next == null) {
+                        next = chain.steps().getFirst();
+                    }
+                }
+            }
+        }
+        return Optional.of(new SubareaTraits(parcelId, Optional.ofNullable(style), List.copyOf(rows), locked,
+            Optional.ofNullable(next)));
     }
 }

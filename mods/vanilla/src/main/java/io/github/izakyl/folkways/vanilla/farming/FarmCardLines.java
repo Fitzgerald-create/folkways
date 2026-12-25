@@ -23,7 +23,19 @@ final class FarmCardLines {
         "irrigation_coverage", "light_coverage", "light_level", "compost_bins", "crop_kinds", "seed_storage",
         "seed_beds", "crop_beds", "fallow_beds", "intercrop_kinds", "heat_sources", "water_sources",
         "workstations", "signs_or_lamps", "hay_storage", "containers", "sheltered_cells", "border_deco_kinds",
-        "border_deco_run", "apiary_neighbors", "nearby_livestock");
+        "border_deco_run", "apiary_neighbors", "nearby_livestock",
+        // Subarea trait metrics.
+        "subarea_cells", "edged_sides", "enclosure_ratio", "has_entry", "translucent_roof_ratio",
+        "roof_clear_height", "heat_span", "covered_walkway", "edge_flower_kinds", "edge_flower_cells",
+        "flower_ratio", "tall_trellis", "rectangularity_gap", "aspect_ratio", "threshing_floor_cells",
+        "shaded_crop_ratio", "nearby_tall_obstacles", "open_ground_cells", "edge_workstations", "edge_containers",
+        "bed_count", "growing_cells", "subarea_age_days", "warm_steady",
+        // Area trait metrics.
+        "growing_crop_kinds", "natural_trees", "natural_water_cells", "growing_streak_days",
+        "connected_subareas", "path_to_road", "subarea_count", "all_subareas_equipped", "all_pairs_separated",
+        "hay_stack_blocks", "hay_stack_layers", "field_subareas", "garden_subareas", "greenhouse_subareas",
+        "homestead_subareas", "storage_subareas", "warm_greenhouse_equipped", "inner_deco_kinds",
+        "inner_deco_cells", "deco_adjacent_subareas", "green_cells", "green_patch_near_subarea", "platform_ok");
 
     private enum Truth {
         TRUE,

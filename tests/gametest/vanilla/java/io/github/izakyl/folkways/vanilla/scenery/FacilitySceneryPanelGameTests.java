@@ -165,6 +165,8 @@ public final class FacilitySceneryPanelGameTests {
             .metric("workstations", 1)
             .metric("containers", 1)
             .metric("signs_or_lamps", 1)
+            .metric("border_deco_kinds", 2)
+            .metric("border_deco_run", 2)
             .build());
     }
 

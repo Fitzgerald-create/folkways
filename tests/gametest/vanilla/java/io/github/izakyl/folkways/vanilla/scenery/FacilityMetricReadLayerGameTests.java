@@ -64,6 +64,8 @@ public final class FacilityMetricReadLayerGameTests {
             .metric("workstations", 1)
             .metric("containers", 1)
             .metric("signs_or_lamps", 1)
+            .metric("border_deco_kinds", 2)
+            .metric("border_deco_run", 2)
             .build());
     }
 
@@ -133,8 +135,9 @@ public final class FacilityMetricReadLayerGameTests {
             BuildingEvaluation mine = mine();
             BuildingEvaluation fish = fish();
 
-            assertClose(helper, 1.0D, farm.scenery(), "farm beauty scenery");
-            assertClose(helper, 1.0D, FacilityMetricSource.scoreOf(farm), "farm counts its scenery key once");
+            assertClose(helper, 0.0D, farm.scenery(), "the farm no longer carries a beauty attribute scenery");
+            assertClose(helper, 1.0D, FacilityMetricSource.scoreOf(farm),
+                "farm counts its trait scenery key once");
             assertClose(helper, 1.0D, pasture.scenery(), "pasture beauty scenery");
             assertClose(helper, 1.0D, FacilityMetricSource.scoreOf(pasture), "pasture counts its scenery key once");
             assertClose(helper, 1.0D, mine.scenery(), "mine beauty scenery");

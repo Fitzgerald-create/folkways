@@ -45,6 +45,7 @@ public final class SubareaKindConfigGameTests {
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.fallow"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.field"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.garden"),
+        ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.homestead"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.shed"),
         ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.storage"));
 

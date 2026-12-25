@@ -35,7 +35,7 @@ public final class FarmingUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v10SeedsCropPlansForExistingFarmsAndIsIdempotent(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 35, "schedule-derived fatigue and the upstream migrations raise the data version to thirty-five");
+        helper.assertValueEqual(DataVersion.CURRENT, 36, "farm traits raise the data version to thirty-six");
 
         CompoundTag keeps1 = new CompoundTag();
         CompoundTag farm1 = new CompoundTag();
@@ -83,6 +83,71 @@ public final class FarmingUpgradeGameTests {
         CompoundTag again = raw.getList("colonies", Tag.TAG_COMPOUND).getCompound(0).getCompound("keeps")
             .getCompound(FARMING).getCompound("plans");
         helper.assertTrue(plans.equals(again), "running the v10 step again changes nothing");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void v36FarmTraitsAreWrittenOnceAndKeepOtherState(GameTestHelper helper) {
+        CompoundTag keeps1 = new CompoundTag();
+        CompoundTag farm1 = new CompoundTag();
+        CompoundTag made = new CompoundTag();
+        made.putInt("marker", 11);
+        farm1.put("made", made);
+        CompoundTag plans = new CompoundTag();
+        plans.putInt("format", 1);
+        farm1.put("plans", plans);
+        keeps1.put(FARMING, farm1);
+
+        CompoundTag keeps2 = new CompoundTag();
+        CompoundTag farm2 = new CompoundTag();
+        CompoundTag existing = new CompoundTag();
+        existing.putInt("format", 1);
+        existing.putInt("marker", 5);
+        farm2.put("traits", existing);
+        keeps2.put(FARMING, farm2);
+
+        CompoundTag keeps3 = new CompoundTag();
+        CompoundTag other = new CompoundTag();
+        other.putInt("x", 2);
+        keeps3.put("folkways_vanilla:other", other);
+
+        ListTag colonies = new ListTag();
+        colonies.add(colony(keeps1));
+        colonies.add(colony(keeps2));
+        colonies.add(colony(keeps3));
+        CompoundTag raw = new CompoundTag();
+        raw.put("colonies", colonies);
+
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 35);
+        ListTag upgraded = raw.getList("colonies", Tag.TAG_COMPOUND);
+        CompoundTag first = upgraded.getCompound(0).getCompound("keeps").getCompound(FARMING);
+        helper.assertTrue(first.contains("traits", Tag.TAG_COMPOUND),
+            "an existing farm gains an empty trait store at V36");
+        CompoundTag traits = first.getCompound("traits");
+        helper.assertValueEqual(traits.getInt("format"), 1, "the trait store carries format one");
+        CompoundTag area = traits.getCompound("area");
+        helper.assertTrue(area.getLong("grow_day") == 0L && area.getInt("grow_streak") == 0
+                && area.getLong("first_day") == -1L && !area.getBoolean("first_done"),
+            "the area counters start at zero: " + area);
+        helper.assertTrue(traits.getList("subareas", Tag.TAG_COMPOUND).isEmpty(),
+            "no subarea records are invented");
+        helper.assertTrue(first.contains("made", Tag.TAG_COMPOUND)
+                && first.getCompound("made").getInt("marker") == 11,
+            "the existing made state is preserved");
+        helper.assertTrue(first.contains("plans", Tag.TAG_COMPOUND)
+                && first.getCompound("plans").getInt("format") == 1,
+            "the existing crop plans are preserved");
+
+        CompoundTag second = upgraded.getCompound(1).getCompound("keeps").getCompound(FARMING);
+        helper.assertTrue(second.getCompound("traits").equals(existing),
+            "a farm that already has traits keeps them untouched");
+        helper.assertFalse(upgraded.getCompound(2).getCompound("keeps").contains(FARMING),
+            "colonies without farming gain nothing");
+
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 35);
+        CompoundTag again = raw.getList("colonies", Tag.TAG_COMPOUND).getCompound(0)
+            .getCompound("keeps").getCompound(FARMING).getCompound("traits");
+        helper.assertTrue(traits.equals(again), "running the v36 step again changes nothing");
         helper.succeed();
     }
 }

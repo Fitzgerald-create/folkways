@@ -59,7 +59,12 @@ public final class FacilityCardSummary {
      */
     public static Line sceneryLine(BuildingProfile profile, BuildingEvaluation evaluation, ServerLevel level,
             Collection<BlockPos> cells) {
-        FacilitySceneryValue.Reading own = FacilitySceneryValue.of(evaluation);
+        return sceneryLine(profile, FacilitySceneryValue.of(evaluation), level, cells);
+    }
+
+    /** The compact scenery line of a facility whose own scenery reading is already combined from its layers. */
+    public static Line sceneryLine(BuildingProfile profile, FacilitySceneryValue.Reading own, ServerLevel level,
+            Collection<BlockPos> cells) {
         BlockPos anchor = cells == null || cells.isEmpty() ? null : FacilityScenerySources.anchor(cells);
         return FacilitySceneryLine.line(FacilitySceneryLine.reading(Optional.of(own.total()),
             sourceRows(profile, own), level, anchor));
@@ -72,7 +77,11 @@ public final class FacilityCardSummary {
 
     /** What one production facility adds to the unified detail shell: its own scenery value and its sources. */
     public static FacilityDetail sceneryDetail(BuildingProfile profile, BuildingEvaluation evaluation) {
-        FacilitySceneryValue.Reading own = FacilitySceneryValue.of(evaluation);
+        return sceneryDetail(profile, FacilitySceneryValue.of(evaluation));
+    }
+
+    /** What a facility with an already combined scenery reading adds to the unified detail shell. */
+    public static FacilityDetail sceneryDetail(BuildingProfile profile, FacilitySceneryValue.Reading own) {
         return new FacilityDetail(Optional.of(own.total()), scenerySourceLines(profile, own),
             Optional.empty(), List.of(), List.of());
     }
@@ -139,7 +148,7 @@ public final class FacilityCardSummary {
                 return label(beauty.name(), id);
             }
         }
-        return Component.literal(id);
+        return id.startsWith("folkways.") ? Component.translatable(id) : Component.literal(id);
     }
 
     private static Component label(Optional<String> name, String fallback) {

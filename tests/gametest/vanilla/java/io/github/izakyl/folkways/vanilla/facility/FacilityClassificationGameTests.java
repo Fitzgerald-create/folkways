@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.vanilla.facility;
 
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
+import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.front.api.FacilityCatalog;
@@ -115,8 +116,11 @@ public final class FacilityClassificationGameTests {
                 FishingContent.FISHERY, ForestryContent.FORESTRY)) {
             BuildingProfile profile = BuildingProfiles.of(profileId)
                 .orElseThrow(() -> new AssertionError("production building profile is loaded: " + profileId));
-            helper.assertTrue(profile.beauty().stream().anyMatch(beauty -> beauty.scenery() > 0.0D),
-                "production facility " + profileId + " keeps its scenery beauty data");
+            boolean carriesScenery = profile.beauty().stream().anyMatch(beauty -> beauty.scenery() > 0.0D)
+                || profile.nodes().stream().flatMap(node -> node.effects().stream())
+                    .anyMatch(effect -> FacilityEffectKeys.SCENERY.equals(effect.stat()));
+            helper.assertTrue(carriesScenery,
+                "production facility " + profileId + " keeps its scenery data in a beauty entry or trait node");
         }
         helper.succeed();
     }
