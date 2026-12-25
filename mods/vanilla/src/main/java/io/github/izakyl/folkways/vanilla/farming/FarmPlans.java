@@ -7,9 +7,12 @@ import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfigs;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -140,6 +143,12 @@ final class FarmPlans {
 
     /** Whether the farm zone uses agricultural parcels (crop plots, fallow beds or plant nurseries). */
     static boolean farmParcel(Parcel parcel) {
+        // A state that declares no agricultural role (storage, homestead) grows no crop and is never worked, even
+        // where the parcel kept its earlier crop-plot role.
+        Optional<SubareaKindConfig> state = parcel.kind().flatMap(SubareaKindConfigs::of);
+        if (state.isPresent() && state.get().role().isEmpty()) {
+            return false;
+        }
         var role = parcel.role();
         return ParcelRoles.CROP_PLOT.equals(role) || ParcelRoles.PLANT_NURSERY.equals(role)
             || ParcelRoles.FALLOW.equals(role);

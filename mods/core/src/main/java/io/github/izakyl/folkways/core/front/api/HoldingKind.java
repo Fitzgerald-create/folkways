@@ -9,6 +9,7 @@ import io.github.izakyl.folkways.core.facility.api.Contribution;
 import io.github.izakyl.folkways.core.facility.api.FacilityExtent;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.core.work.api.Stall;
 import java.util.List;
@@ -39,6 +40,31 @@ public interface HoldingKind {
      * own work, which a whole painted field no longer does by itself.
      */
     default void completeSubareas(ServerLevel level, ZoneView zone, List<Parcel> subareas) {
+    }
+
+    /**
+     * Whether this holding would sow or till these subareas' ground as they now stand, as Creative mode's immediate
+     * completion does: a state it grows no crop on (storage, homestead, fallow) answers false.
+     */
+    default boolean plantsSubareas(ZoneView zone, List<Parcel> subareas) {
+        return false;
+    }
+
+    /**
+     * A short upgrade read the view from above shows at the top of a district's card: its facility level, its current
+     * mainline and the space criteria the next level lacks. Empty when this kind has no such read.
+     */
+    default Optional<Upgrade> upgrade(ServerLevel level, ZoneView zone) {
+        return Optional.empty();
+    }
+
+    /** One district's upgrade read: its level, current mainline text, whether it is surveyed, at top, and what the next level lacks. */
+    record Upgrade(int level, Component mainline, boolean surveyed, boolean top,
+            List<HousingRooms.Shortfall> shortfalls) {
+        public Upgrade {
+            mainline = mainline == null ? Component.empty() : mainline;
+            shortfalls = shortfalls == null ? List.of() : List.copyOf(shortfalls);
+        }
     }
 
     /** The physical body this kind adds to the held facility. */

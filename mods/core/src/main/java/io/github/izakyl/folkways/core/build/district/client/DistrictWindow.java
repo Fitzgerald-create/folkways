@@ -456,13 +456,14 @@ final class DistrictWindow {
             args.addProperty("rebuild", true);
         }
         // A creative painter who asked for work to be finished at once has this subarea's ground finished at once too.
-        if (DistrictTool.creative() && DistrictTool.TOOL.completing()) {
+        boolean print = DistrictTool.creative() && DistrictTool.TOOL.completing();
+        if (print) {
             args.addProperty("realize", "print");
         }
-        ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, state, reply));
+        ClientDistricts.ask("subarea_state", args, reply -> stateSet(district, state, reply, print));
     }
 
-    private void stateSet(UUID district, String state, JsonObject reply) {
+    private void stateSet(UUID district, String state, JsonObject reply, boolean print) {
         if (DistrictTool.applied(reply)) {
             ClientDistricts.refresh();
             DistrictTool.TOOL.select(district);
@@ -479,6 +480,11 @@ final class DistrictWindow {
                     ? Component.translatable("folkways.district.reason.not_filed")
                     : Component.translatable(SUBAREA_MENU + "filed_later",
                         Component.literal(DistrictData.string(reply, "structure", state))));
+                return;
+            }
+            // A non-cropping state writes its state only: the ground is not tilled or sown, and the player is told.
+            if (print && reply.has("planted") && !reply.get("planted").getAsBoolean()) {
+                DistrictTool.TOOL.notice(Component.translatable(SUBAREA_MENU + "not_planted"));
             }
             return;
         }

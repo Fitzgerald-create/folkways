@@ -187,6 +187,21 @@ public final class FarmPresence implements HoldingKind {
         sweep.nudge();
     }
 
+    /** Whether these subareas' ground is planted at once: only cropping states that lay out a crop slot are. */
+    @Override
+    public boolean plantsSubareas(ZoneView zone, List<Parcel> subareas) {
+        return !resolveSlots(zone, subareas).isEmpty();
+    }
+
+    /** The short upgrade read of a farm zone for the view from above's district card. */
+    @Override
+    public Optional<HoldingKind.Upgrade> upgrade(ServerLevel level, ZoneView zone) {
+        if (!zone.delegation().equals(FarmingContent.PLOT)) {
+            return Optional.empty();
+        }
+        return styles.upgrade(level, zone, plans, this::linkedMetrics, traits);
+    }
+
     public void tick(MinecraftServer server) {
         sweep.tick(server, this::refresh, this::goals);
     }

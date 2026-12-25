@@ -530,8 +530,9 @@ final class DistrictDesk {
         // A player has a subarea's ground finished at once only in creative, as Build now is.
         String realize = body.has("realize") && body.get("realize").isJsonPrimitive()
             ? body.get("realize").getAsString() : "";
+        boolean planted = false;
         if (outcome.applied() && realize.equals("print") && player.isCreative()) {
-            completeSubareas(level, colony, district, state);
+            planted = completeSubareas(level, colony, district, state);
         }
         JsonObject reply = new JsonObject();
         reply.addProperty("applied", outcome.applied());
@@ -540,6 +541,7 @@ final class DistrictDesk {
         }
         reply.addProperty("filed", outcome.filed());
         reply.addProperty("split", outcome.split());
+        reply.addProperty("planted", planted);
         Optional<SubareaKindConfig.Build> asks = SubareaKindConfigs.of(state)
             .flatMap(SubareaKindConfig::build);
         reply.addProperty("wants", asks.isPresent());
@@ -550,19 +552,31 @@ final class DistrictDesk {
         return reply;
     }
 
-    /** Asks the field's own kinds to realize at once the subareas that just took this state. */
-    private static void completeSubareas(ServerLevel level, Colony colony, District district, ResourceLocation state) {
+    /**
+     * Asks the field's own kinds to realize at once the subareas that just took this state, and says whether any of
+     * them actually sowed or tilled ground; a non-cropping state (storage, homestead, fallow) plants nothing.
+     */
+    private static boolean completeSubareas(ServerLevel level, Colony colony, District district,
+            ResourceLocation state) {
         DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
         if (kind == null || kind.field() == null) {
-            return;
+            return false;
         }
         List<Parcel> written = Subareas.of(level, colony, district).subareas().stream()
             .filter(parcel -> parcel.kind().filter(state::equals).isPresent()).toList();
         if (written.isEmpty()) {
-            return;
+            return false;
         }
-        ColonyFront.of(colony).zone(district.id()).ifPresent(zone -> Enrollments.kinds(colony, kind.field())
-            .forEach(holding -> holding.completeSubareas(level, zone, written)));
+        var zone = ColonyFront.of(colony).zone(district.id()).orElse(null);
+        if (zone == null) {
+            return false;
+        }
+        boolean planted = false;
+        for (var holding : Enrollments.kinds(colony, kind.field())) {
+            planted |= holding.plantsSubareas(zone, written);
+            holding.completeSubareas(level, zone, written);
+        }
+        return planted;
     }
 
     /**

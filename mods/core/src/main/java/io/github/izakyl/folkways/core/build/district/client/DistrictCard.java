@@ -136,7 +136,7 @@ final class DistrictCard implements Dock.Content {
     private UIElement card(DistrictData.Plan plan) {
         Optional<DistrictData.Kind> kind = ClientDistricts.kind(plan.kind());
         UIElement stack = Rows.page();
-        int rows = 0;
+        int rows = stats.header(stack);
         stack.addChildren(Rows.figure(plan.layer().title(), Component.translatable(KEY + "card.size",
             plan.cells().size(), plan.lots().size())));
         rows++;

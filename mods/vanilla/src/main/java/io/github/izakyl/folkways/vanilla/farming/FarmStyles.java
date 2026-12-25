@@ -15,6 +15,7 @@ import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.building.effect.api.FacilitySubareaEvaluations;
 import io.github.izakyl.folkways.vanilla.output.FacilityEffectSources;
 import io.github.izakyl.folkways.core.front.api.FacilityDetail;
+import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.scenery.api.FacilitySceneryValue;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
@@ -42,12 +43,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -553,6 +556,82 @@ final class FarmStyles {
     BuildingEvaluation published(UUID zone) {
         ZoneStyle state = styles.get(zone);
         return state == null ? null : state.published;
+    }
+
+    /**
+     * The short upgrade read of a farm zone for the view from above's card: its level, its current mainline and the
+     * space criteria the next level lacks. It reads the same evaluation the farm's own card does and never fails the
+     * caller when the space has not been surveyed yet.
+     */
+    Optional<HoldingKind.Upgrade> upgrade(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+            FarmTraitState traits) {
+        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
+        if (profile == null) {
+            return Optional.empty();
+        }
+        BuildingEvaluation evaluation;
+        int grade;
+        ZoneStyle state = styles.get(zone.id());
+        if (state != null && state.published != null && state.latestMetrics != null
+                && state.dimension.equals(level.dimension())) {
+            evaluation = state.published;
+            grade = state.published.grade();
+        } else {
+            Reading reading = read(level, zone, profile, grade(level, zone), MECHANISMS, plans,
+                neighborhood == null ? Neighborhood.NONE : neighborhood, traits);
+            evaluation = reading.evaluation();
+            grade = reading.grade();
+        }
+        Component mainline = mainline(profile, evaluation.style());
+        Optional<HousingRooms.Cached> space = farmSpace(level, zone);
+        if (space.isEmpty()) {
+            return Optional.of(new HoldingKind.Upgrade(grade, mainline, false, false, List.of()));
+        }
+        HousingRooms.Cached found = space.get();
+        int tier = found.room().grade().tier;
+        OptionalInt nextTier = HousingRooms.nextLevelTier(tier);
+        List<HousingRooms.Shortfall> shortfalls = nextTier.isPresent()
+            ? HousingRooms.shortfalls(found.criteria(), nextTier.getAsInt()) : List.of();
+        return Optional.of(new HoldingKind.Upgrade(found.room().grade().level(), mainline, true, nextTier.isEmpty(),
+            shortfalls));
+    }
+
+    /** The mainline line of a farm evaluation, in the same words as the farm's own card. */
+    private static Component mainline(BuildingProfile profile, BuildingEvaluation.Axis style) {
+        return switch (style.status()) {
+            case MATCHED -> Component.translatable("folkways.farm.card.style_active",
+                FarmCardLines.name(profile, style.matched().orElseThrow()));
+            case UNDETERMINED -> Component.translatable("folkways.farm.card.style_undetermined");
+            case CONFLICT -> Component.translatable("folkways.farm.card.style_conflict",
+                joinNames(profile, style.candidates()));
+        };
+    }
+
+    private static Component joinNames(BuildingProfile profile, List<String> ids) {
+        MutableComponent joined = Component.empty();
+        for (int index = 0; index < ids.size(); index++) {
+            if (index > 0) {
+                joined.append(Component.translatable("folkways.farm.card.separator"));
+            }
+            joined.append(FarmCardLines.name(profile, ids.get(index)));
+        }
+        return joined;
+    }
+
+    /** The highest graded farm space covering the zone's ground, whose criteria scores earn its grade. */
+    private static Optional<HousingRooms.Cached> farmSpace(ServerLevel level, ZoneView zone) {
+        HousingRooms.Cached best = null;
+        for (BlockPos cell : zone.cells()) {
+            if (!level.isLoaded(cell)) {
+                continue;
+            }
+            Optional<HousingRooms.Cached> found = HousingRooms.facilitySpace(level, cell, FarmingContent.PLOT);
+            if (found.isPresent() && (best == null
+                    || found.get().room().grade().tier > best.room().grade().tier)) {
+                best = found.get();
+            }
+        }
+        return Optional.ofNullable(best);
     }
 
     /** The card lines for a farm zone, sampled on demand when no sweep has run yet. */

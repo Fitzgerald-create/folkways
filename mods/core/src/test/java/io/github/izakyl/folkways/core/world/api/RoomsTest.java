@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.core.world.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,48 @@ public final class RoomsTest {
         assertEquals(1, HousingRooms.Grade.DECENT.level());
         assertEquals(1, HousingRooms.Grade.FINE.level());
         assertEquals(2, HousingRooms.Grade.SPLENDID.level());
+    }
+
+    @Test
+    public void nextLevelTierFollowsTheMapping() {
+        assertEquals(2, HousingRooms.nextLevelTier(0).orElseThrow());
+        assertEquals(2, HousingRooms.nextLevelTier(1).orElseThrow());
+        assertEquals(4, HousingRooms.nextLevelTier(2).orElseThrow());
+        assertEquals(4, HousingRooms.nextLevelTier(3).orElseThrow());
+        assertTrue(HousingRooms.nextLevelTier(4).isEmpty());
+    }
+
+    @Test
+    public void shortfallsNameOnlyWhatMustRise() {
+        java.util.Map<String, Integer> empty = linked(0, 0, 0, 0, 0, 0);
+        var all = HousingRooms.shortfalls(empty, 2);
+        assertEquals(6, all.size());
+        for (var gap : all) {
+            assertEquals(0, gap.current());
+            assertEquals(2, gap.target());
+        }
+        assertTrue(HousingRooms.shortfalls(linked(2, 2, 2, 2, 2, 2), 2).isEmpty());
+        var one = HousingRooms.shortfalls(linked(0, 3, 3, 3, 3, 3), 2);
+        assertEquals(1, one.size());
+        assertEquals("c0", one.getFirst().criterion());
+        assertEquals(1, one.getFirst().target());
+        java.util.Map<String, Integer> raised = new java.util.LinkedHashMap<>(linked(0, 3, 3, 3, 3, 3));
+        raised.put("c0", 1);
+        assertTrue(HousingRooms.grade(raised.values(), true, false) >= 2);
+        var next = HousingRooms.shortfalls(linked(2, 2, 2, 2, 2, 2), 4);
+        assertEquals(6, next.size());
+        for (var gap : next) {
+            assertEquals(2, gap.current());
+            assertEquals(4, gap.target());
+        }
+    }
+
+    private static java.util.Map<String, Integer> linked(int... scores) {
+        java.util.Map<String, Integer> map = new java.util.LinkedHashMap<>();
+        for (int index = 0; index < scores.length; index++) {
+            map.put("c" + index, scores[index]);
+        }
+        return map;
     }
 
     @Test

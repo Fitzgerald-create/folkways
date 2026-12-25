@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.world.api;
 
 import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -14,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -355,20 +357,92 @@ public final class HousingRooms {
      * matches. Facility output settlement uses this to read the level the facility's space currently earns.
      */
     public static int facilityLevel(ServerLevel level, BlockPos at, ResourceLocation facilityType) {
+        return facilitySpace(level, at, facilityType).map(space -> space.room().grade().level()).orElse(0);
+    }
+
+    /**
+     * The highest graded surveyed space of the facility type covering {@code at}, or empty when none covers it. Its
+     * criteria are the scores that earn its grade, which the view from above reads to say what the next level lacks.
+     */
+    public static Optional<Cached> facilitySpace(ServerLevel level, BlockPos at, ResourceLocation facilityType) {
         Objects.requireNonNull(level, "level");
         if (at == null || facilityType == null) {
-            return 0;
+            return Optional.empty();
         }
         String delegation = facilityType.toString();
         Set<String> spaceIds = RoomUses.spaces().stream()
             .filter(use -> use.region().equals("facility") && use.delegation().equals(delegation))
             .map(use -> use.id().getPath()).collect(Collectors.toSet());
         if (spaceIds.isEmpty()) {
-            return 0;
+            return Optional.empty();
         }
         return BY_COLONY.values().stream().flatMap(rooms -> rooms.spacesAt(level, at).stream())
             .filter(space -> spaceIds.contains(space.useId()))
-            .mapToInt(space -> space.room().grade().level()).max().orElse(0);
+            .max(Comparator.comparingInt(space -> space.room().grade().tier));
+    }
+
+    /** One criterion score the next facility level still needs raised: its name, its score and the score it must reach. */
+    public record Shortfall(String criterion, int current, int target) {
+        public Shortfall {
+            Objects.requireNonNull(criterion, "criterion");
+        }
+    }
+
+    /** The first grade tier above {@code tier} that earns a higher facility level, or empty at the highest level. */
+    public static OptionalInt nextLevelTier(int tier) {
+        int level = FacilityLevels.levelForTier(Math.max(0, tier));
+        for (int next = Math.max(0, tier) + 1; next <= Grade.SPLENDID.tier; next++) {
+            if (FacilityLevels.levelForTier(next) > level) {
+                return OptionalInt.of(next);
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    /**
+     * The fewest criteria that have to rise, and the score each must reach, for these criterion scores to earn the
+     * grade {@code targetTier}: every criterion at least {@code targetTier - 1} and their average at least
+     * {@code targetTier}, as {@link #grade(java.util.Collection, boolean, boolean)} reads them. Only criteria whose
+     * score has to rise are named; criteria in listed order are raised among equals.
+     */
+    public static List<Shortfall> shortfalls(Map<String, Integer> criteria, int targetTier) {
+        if (criteria == null || criteria.isEmpty()) {
+            return List.of();
+        }
+        int target = Math.max(0, Math.min(targetTier, Grade.SPLENDID.tier));
+        List<String> names = List.copyOf(criteria.keySet());
+        int[] scores = new int[names.size()];
+        int floor = Math.min(4, Math.max(0, target - 1));
+        long total = 0;
+        for (int index = 0; index < names.size(); index++) {
+            scores[index] = Math.max(0, Math.min(4, criteria.get(names.get(index))));
+            if (scores[index] < floor) {
+                scores[index] = floor;
+            }
+            total += scores[index];
+        }
+        long needed = (long) target * names.size();
+        while (total < needed) {
+            int lowest = -1;
+            for (int index = 0; index < scores.length; index++) {
+                if (scores[index] < 4 && (lowest < 0 || scores[index] < scores[lowest])) {
+                    lowest = index;
+                }
+            }
+            if (lowest < 0) {
+                break;
+            }
+            scores[lowest]++;
+            total++;
+        }
+        List<Shortfall> gaps = new ArrayList<>();
+        for (int index = 0; index < names.size(); index++) {
+            int current = Math.max(0, Math.min(4, criteria.get(names.get(index))));
+            if (scores[index] > current) {
+                gaps.add(new Shortfall(names.get(index), current, scores[index]));
+            }
+        }
+        return List.copyOf(gaps);
     }
 
     public static double workFactor(int tier) {

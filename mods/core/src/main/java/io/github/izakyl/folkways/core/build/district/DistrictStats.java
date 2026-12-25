@@ -13,12 +13,17 @@ import io.github.izakyl.folkways.core.facility.api.FacilityChanges;
 import io.github.izakyl.folkways.core.facility.api.FacilityExtent;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
+import io.github.izakyl.folkways.core.front.api.HoldingKind;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.api.operation.Commissioning;
+import io.github.izakyl.folkways.core.front.engine.Enrollments;
+import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyScopes;
 import io.github.izakyl.folkways.core.front.engine.colony.HeldFacilities;
 import io.github.izakyl.folkways.core.front.engine.colony.PanelFacilities;
 import io.github.izakyl.folkways.core.colony.api.Homes;
+import io.github.izakyl.folkways.core.world.api.HousingRooms;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -35,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -360,6 +366,47 @@ public final class DistrictStats {
             made.add(entry);
         });
         reply.add("made", made);
+        upgrade(level, colony, district.get()).ifPresent(found -> reply.add("upgrade", found));
         return reply;
+    }
+
+    /** The upgrade read the district card shows at its top, when the district's own holding kind offers one. */
+    private static Optional<JsonObject> upgrade(ServerLevel level, Colony colony, District district) {
+        DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
+        if (kind == null || kind.field() == null) {
+            return Optional.empty();
+        }
+        Optional<ZoneView> zone = ColonyFront.of(colony).zone(district.id()).map(found -> (ZoneView) found);
+        if (zone.isEmpty()) {
+            return Optional.empty();
+        }
+        for (HoldingKind holding : Enrollments.kinds(colony, kind.field())) {
+            Optional<HoldingKind.Upgrade> found;
+            try {
+                found = holding.upgrade(level, zone.get());
+            } catch (RuntimeException unreadable) {
+                found = Optional.empty();
+            }
+            if (found.isEmpty()) {
+                continue;
+            }
+            HoldingKind.Upgrade read = found.get();
+            JsonObject out = new JsonObject();
+            out.addProperty("level", read.level());
+            out.addProperty("surveyed", read.surveyed());
+            out.addProperty("top", read.top());
+            out.addProperty("mainline", Component.Serializer.toJson(read.mainline(), level.registryAccess()));
+            JsonArray shortfalls = new JsonArray();
+            for (HousingRooms.Shortfall gap : read.shortfalls()) {
+                JsonObject entry = new JsonObject();
+                entry.addProperty("criterion", gap.criterion());
+                entry.addProperty("current", gap.current());
+                entry.addProperty("target", gap.target());
+                shortfalls.add(entry);
+            }
+            out.add("shortfalls", shortfalls);
+            return Optional.of(out);
+        }
+        return Optional.empty();
     }
 }
