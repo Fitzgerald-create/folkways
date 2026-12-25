@@ -565,6 +565,40 @@ public final class SubareaBrushGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushRefusesStrokeRepeatingOnlyItsOwnSubarea(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
+
+        Set<Cell> first = Set.of(column(fixture, 0, 0), column(fixture, 1, 0));
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, first, false, null).applied(),
+            "the first stroke paints one subarea");
+        String id = stored(fixture, district).getFirst().id();
+
+        Subareas.BrushPreview preview = Subareas.preview(fixture.level, fixture.colony, district, first, false, id);
+        helper.assertFalse(preview.allowed(), "a stroke that only repeats the target subarea has nothing new to land");
+        helper.assertValueEqual(preview.reason(), "covered_by_subarea", "the preview names the covered ground");
+        helper.assertTrue(preview.cells().isEmpty(), "the preview shows no cell");
+
+        Subareas.Outcome refused = Subareas.brush(fixture.level, fixture.colony, district, first, false, id);
+        helper.assertFalse(refused.applied(), "a stroke wholly inside the target subarea is refused");
+        helper.assertValueEqual(refused.reason(), "covered_by_subarea", "the refusal names the covered ground");
+        helper.assertValueEqual(stored(fixture, district).size(), 1, "no new subarea was written");
+        helper.assertTrue(columns(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow())
+            .equals(first), "the target subarea is unchanged");
+
+        Set<Cell> extending = Set.of(column(fixture, 0, 0), column(fixture, 1, 0), column(fixture, 2, 0));
+        Subareas.BrushPreview grown = Subareas.preview(fixture.level, fixture.colony, district, extending, false, id);
+        helper.assertTrue(grown.allowed(), "the new column of an extending stroke still lands");
+        helper.assertTrue(grown.cells().equals(Set.of(column(fixture, 2, 0))),
+            "the preview leaves out the target's own columns");
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, extending, false, id).applied(),
+            "a stroke that adds a new column still grows the target");
+        helper.assertValueEqual(Subareas.area(Subareas.explicit(fixture.level, fixture.colony, district, id)
+            .orElseThrow()), 3, "the target grew by its new column only");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2400)
     public static void brushCountsSplitPiecesAgainstTheUnifiedLimitAndWritesNothing(GameTestHelper helper) {
         var fixture = openFixture(helper, 16, 8);

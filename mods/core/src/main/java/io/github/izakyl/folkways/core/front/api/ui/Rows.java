@@ -196,6 +196,14 @@ public final class Rows {
         return label;
     }
 
+    /** A dim label that keeps to its own words, for a note sharing a line with a name and a field. */
+    public static Label aside(Component text) {
+        Label label = value(text);
+        label.layout(layout -> layout.widthAuto().flexShrink(0));
+        label.textStyle(style -> style.textColor(QUIET));
+        return label;
+    }
+
     /** A row of chips, wrapped to the page's width; each chip carries its full detail as a tooltip. */
     public static UIElement chips(List<Line.Chip> chips) {
         UIElement row = new UIElement()

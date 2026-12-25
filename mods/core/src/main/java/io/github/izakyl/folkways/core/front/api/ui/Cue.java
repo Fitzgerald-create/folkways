@@ -31,7 +31,9 @@ public record Cue(List<Key> keys, Component does, float held, String binding) {
         /** The middle button pressed, or held through a {@link #DRAG}; {@link #WHEEL} is the wheel rolled. */
         MIDDLE,
         /** The R key, resetting a path node's corner radius. */
-        RESET
+        RESET,
+        /** The X key, switching the district brush between painting and erasing. */
+        ERASE
     }
 
     public Cue(List<Key> keys, Component does, float held) {

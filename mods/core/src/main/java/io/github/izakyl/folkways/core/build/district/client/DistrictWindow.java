@@ -759,7 +759,7 @@ final class DistrictWindow {
                             if (!CropPlan.FALLOW_CROP.equals(stepCrop)) {
                                 Integer days = maturity.get(stepCrop.toString());
                                 if (days != null && days > 0) {
-                                    stepRow.addChildren(Rows.note(Component.translatable(
+                                    stepRow.addChildren(Rows.aside(Component.translatable(
                                         DistrictPlans.KEY + "maturity", days)));
                                 }
                             }
@@ -776,7 +776,7 @@ final class DistrictWindow {
                                 }
                             });
                             stepField.layout(layout -> layout.width(44).flexShrink(0));
-                            stepRow.addChildren(stepField, Rows.note(Component.translatable(unit)));
+                            stepRow.addChildren(stepField, Rows.aside(Component.translatable(unit)));
                             page.addChildren(stepRow);
                         }
                         TextField groupField = new TextField();
