@@ -42,7 +42,8 @@ public final class FarmingPlugin {
         SubareaTraits.register(FarmingContent.PLOT, (colony, zone, parcel) -> FarmStyles.subareaTraits(zone.id(), parcel.id())
             .map(found -> new SubareaTraits.Summary(found.style(), found.traits().stream()
                 .map(row -> new SubareaTraits.Row(row.chain(), row.node(), row.tier(), row.total())).toList(),
-                found.locked(), found.next())));
+                found.locked(), found.next(),
+                found.scenery().map(scenery -> new SubareaTraits.Scenery(scenery.own(), scenery.farmBonus())))));
         SubareaTraits.registerQuota(FarmingContent.PLOT, (colony, zone, parcel, level) -> {
             BuildingEvaluation evaluation = FacilityEffects.subareaEvaluation(zone.id(), FarmingContent.PLOT, parcel.id())
                 .orElse(null);

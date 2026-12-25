@@ -84,6 +84,8 @@ final class FarmStyles {
     static final Set<String> MECHANISMS = Set.of("M01", "M03", "M16", "M21");
 
     private static final Map<UUID, BuildingEvaluation> PUBLISHED = new ConcurrentHashMap<>();
+    /** Per-subarea scenery of each zone's latest sample: own value and points added to the farm's area scenery. */
+    private static final Map<UUID, Map<String, SubareaScenery>> SUBAREA_SCENERY = new ConcurrentHashMap<>();
     private static final FacilityEffectSource SOURCE = (facility, facilityType) -> {
         if (!FarmingContent.PLOT.equals(facilityType)) {
             return Optional.empty();
@@ -119,12 +121,14 @@ final class FarmStyles {
 
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
+        SUBAREA_SCENERY.remove(facility);
         FacilitySubareaEvaluations.clear(facility, FarmingContent.PLOT);
         FacilityScenerySources.remove(FarmingContent.PLOT, facility);
     }
 
     static void clearPublished() {
         PUBLISHED.clear();
+        SUBAREA_SCENERY.clear();
         FacilitySubareaEvaluations.reset();
         FacilityScenerySources.clearFamily(FarmingContent.PLOT);
     }
@@ -286,10 +290,11 @@ final class FarmStyles {
         state.latestGrade = grade;
         state.latestSubareas = sampled.subareas();
         SceneryRaw scenery = sceneryRaw(accepted, sampled.subareas(),
-            homesteadScenery(sampled.parcels(), sampled.scans()), plans, zone);
+            sampled.parcels(), sampled.scans(), plans, zone);
         state.latestSceneryRaw = scenery.raw();
         state.latestSceneryKeyed = scenery.keyed();
         state.latestScenery = sceneryOf(accepted, scenery.raw(), scenery.keyed(), state.latestEventScenery);
+        SUBAREA_SCENERY.put(zone.id(), subareaScenery(sampled.subareas(), scenery.subareas()));
         state.latestObservation = new Observation(grade, accepted, sampled.metrics(), sampled.subareas(),
             sampled.parcels(), sampled.scans(), sampled.linked(), sampled.lamps(), sampled.fences(),
             sampled.litCrops(), FacilityScenerySources.ownScenery(total(scenery.raw())));
@@ -398,41 +403,58 @@ final class FarmStyles {
             base.litCrops());
     }
 
-    private static int homesteadScenery(List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans) {
-        ResourceLocation homesteadId =
-            ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.homestead");
-        int count = 0;
-        for (Parcel parcel : parcels) {
-            if (!parcel.kind().filter(homesteadId::equals).isPresent()) {
-                continue;
-            }
-            FarmTraitMetrics.SubareaScan scan = scans.get(parcel.id());
-            if (scan != null && scan.coveredCrops >= 1 && scan.ownWorkstations >= 1
-                    && scan.ownContainers >= 1 && scan.ownSigns >= 1) {
-                count++;
-            }
+    /** One subarea's own scenery value and the points it adds to the farm area's own scenery sources. */
+    record SubareaScenery(double own, double farmBonus) {
+
+        SubareaScenery {
+            own = finiteNonNegative(own);
+            farmBonus = finiteNonNegative(farmBonus);
         }
-        return count;
+
+        private static double finiteNonNegative(double value) {
+            return Double.isFinite(value) && value > 0.0D ? value : 0.0D;
+        }
     }
 
-    private record SceneryRaw(Map<String, Double> raw, boolean keyed) {
+    private record SceneryRaw(Map<String, Double> raw, boolean keyed, Map<String, Double> subareas) {
     }
 
     /**
      * The farm's own scenery sources: the area evaluation's scenery effects, every subarea evaluation's scenery
      * effects, one point per qualifying homestead subarea and each parcel's configured crop-plan scenery. Every
-     * parcel of the zone — explicit or the implicit default — counts its plan once.
+     * parcel of the zone — explicit or the implicit default — counts its plan once. The points each subarea
+     * contributes to these sources are kept beside the total, so a subarea's panel can show its own scenery and the
+     * bonus it gives the farm without recounting anything.
      */
     private static SceneryRaw sceneryRaw(BuildingEvaluation area, Map<String, BuildingEvaluation> subareas,
-            int homesteadScenery, FarmPlans plans, ZoneView zone) {
+            List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans, FarmPlans plans, ZoneView zone) {
         Map<String, Double> raw = new LinkedHashMap<>();
+        Map<String, Double> bySubarea = new LinkedHashMap<>();
         boolean keyed = collectScenery(area, raw);
-        for (BuildingEvaluation subarea : subareas.values()) {
-            keyed |= collectScenery(subarea, raw);
+        for (Map.Entry<String, BuildingEvaluation> entry : subareas.entrySet()) {
+            Map<String, Double> own = new LinkedHashMap<>();
+            keyed |= collectScenery(entry.getValue(), own);
+            for (Map.Entry<String, Double> source : own.entrySet()) {
+                raw.merge(source.getKey(), source.getValue(), Double::sum);
+            }
+            double points = total(own);
+            if (points > 0.0D) {
+                bySubarea.merge(entry.getKey(), points, Double::sum);
+            }
         }
-        if (homesteadScenery > 0) {
-            raw.merge("folkways.subarea.state.farm.homestead", (double) homesteadScenery, Double::sum);
-            keyed = true;
+        ResourceLocation homesteadId =
+            ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm.homestead");
+        for (Parcel parcel : parcels) {
+            if (parcel.kind().filter(homesteadId::equals).isEmpty()) {
+                continue;
+            }
+            FarmTraitMetrics.SubareaScan scan = scans.get(parcel.id());
+            if (scan != null && scan.coveredCrops >= 1 && scan.ownWorkstations >= 1
+                    && scan.ownContainers >= 1 && scan.ownSigns >= 1) {
+                raw.merge("folkways.subarea.state.farm.homestead", 1.0D, Double::sum);
+                bySubarea.merge(parcel.id(), 1.0D, Double::sum);
+                keyed = true;
+            }
         }
         if (plans != null && zone != null) {
             for (Parcel parcel : zone.parts().parcels()) {
@@ -444,11 +466,24 @@ final class FarmStyles {
                 if (points > 0.0D) {
                     raw.merge("folkways.crop_plan." + plan.kind().name().toLowerCase(java.util.Locale.ROOT),
                         points, Double::sum);
+                    bySubarea.merge(parcel.id(), points, Double::sum);
                     keyed = true;
                 }
             }
         }
-        return new SceneryRaw(raw, keyed);
+        return new SceneryRaw(raw, keyed, bySubarea);
+    }
+
+    /** Each subarea's own scenery value from its evaluation and the points it adds to the area scenery. */
+    private static Map<String, SubareaScenery> subareaScenery(Map<String, BuildingEvaluation> subareas,
+            Map<String, Double> bySubarea) {
+        Map<String, SubareaScenery> out = new LinkedHashMap<>();
+        for (Map.Entry<String, BuildingEvaluation> entry : subareas.entrySet()) {
+            double own = FacilityScenerySources.ownScenery(entry.getValue());
+            double bonus = bySubarea.getOrDefault(entry.getKey(), 0.0D);
+            out.put(entry.getKey(), new SubareaScenery(own, bonus));
+        }
+        return Map.copyOf(out);
     }
 
     /** The farm's own scenery under the one SCENERY ceiling, with the day's event scenery as its own source. */
@@ -595,7 +630,7 @@ final class FarmStyles {
                 return null;
             }
             SceneryRaw raw = sceneryRaw(sampled.evaluation(), sampled.subareas(),
-                homesteadScenery(sampled.parcels(), sampled.scans()), plans, zone);
+                sampled.parcels(), sampled.scans(), plans, zone);
             return sceneryOf(sampled.evaluation(), raw.raw(), raw.keyed(), FarmEventEffects.scenery(zone.id()));
         } catch (RuntimeException unreadable) {
             return null;
@@ -1332,7 +1367,7 @@ final class FarmStyles {
 
     /** The read-only trait summary of one subarea: its current style, displayed chains and locked chains. */
     record SubareaTraits(String subarea, Optional<String> style, List<TraitRow> traits, int locked,
-            Optional<String> next) {
+            Optional<String> next, Optional<SubareaScenery> scenery) {
     }
 
     /**
@@ -1390,7 +1425,11 @@ final class FarmStyles {
             LOGGER.warn("Subarea {} trait panel hides {} rows beyond the {} row cap", parcelId, hidden,
                 FolkwaysConfig.traitRowsPerPanel());
         }
+        SubareaScenery scenery = SUBAREA_SCENERY.getOrDefault(zone, Map.of()).get(parcelId);
+        if (scenery == null) {
+            scenery = new SubareaScenery(FacilityScenerySources.ownScenery(evaluation), 0.0D);
+        }
         return Optional.of(new SubareaTraits(parcelId, Optional.ofNullable(style), List.copyOf(rows), locked,
-            Optional.ofNullable(next)));
+            Optional.ofNullable(next), Optional.of(scenery)));
     }
 }

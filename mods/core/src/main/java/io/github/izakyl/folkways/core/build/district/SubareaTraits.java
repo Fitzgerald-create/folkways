@@ -34,14 +34,33 @@ public final class SubareaTraits {
         }
     }
 
+    /** One subarea's own scenery value and the points it adds to its farm's area scenery. */
+    public record Scenery(double own, double farmBonus) {
+
+        public Scenery {
+            own = finiteNonNegative(own);
+            farmBonus = finiteNonNegative(farmBonus);
+        }
+
+        private static double finiteNonNegative(double value) {
+            return Double.isFinite(value) && value > 0.0D ? value : 0.0D;
+        }
+    }
+
     /** The read-only trait summary of one subarea: its current style, displayed rows, locked chains and next tier. */
-    public record Summary(Optional<String> style, List<Row> rows, int locked, Optional<String> next) {
+    public record Summary(Optional<String> style, List<Row> rows, int locked, Optional<String> next,
+            Optional<Scenery> scenery) {
 
         public Summary {
             style = style == null ? Optional.empty() : style;
             rows = rows == null ? List.of() : List.copyOf(rows);
             next = next == null ? Optional.empty() : next;
             locked = Math.max(0, locked);
+            scenery = scenery == null ? Optional.empty() : scenery;
+        }
+
+        public Summary(Optional<String> style, List<Row> rows, int locked, Optional<String> next) {
+            this(style, rows, locked, next, Optional.empty());
         }
     }
 

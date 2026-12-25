@@ -208,7 +208,7 @@ final class DistrictWindow {
     private void openStates(UUID district, DistrictStates.Menu menu) {
         Dialog dialog = new Dialog();
         Tokens.name(dialog, "folkways.district.states");
-        dialog.titleBar.addChildren(new Label().setText(Component.translatable(SUBAREA_MENU + "title")));
+        dialog.titleBar.addChildren(new Label().setText(subareaTitle(district, menu)));
         UIElement page = Rows.page().layout(layout -> layout.gapAll(1).paddingAll(3));
         ScrollerView scroll = Rows.fills(Rows.box());
         scroll.layout(layout -> layout.widthPercent(100).minWidth(0));
@@ -228,6 +228,12 @@ final class DistrictWindow {
                 .orElseGet(() -> Component.literal(style)))
             .orElseGet(() -> Component.translatable("folkways.district.subdistrict.current.undetermined"));
         page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "current_style"), form));
+        menu.scenery().ifPresent(scenery -> {
+            page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "scenery"),
+                Component.literal(number(scenery.own()))));
+            page.addChildren(Rows.figure(Component.translatable(SUBAREA_MENU + "farm_bonus"),
+                Component.literal("+" + number(scenery.farmBonus()))));
+        });
         menu.cropPlan().ifPresent(plan -> {
             page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "title"),
                 DistrictPlans.summary(plan)));
@@ -294,8 +300,85 @@ final class DistrictWindow {
             : 16 + 12 * (Math.min(TRAIT_ROWS, menu.traits().size())
                 + (menu.locked() > 0 && menu.next().isPresent() ? 1 : 0));
         int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0) + traits
-            + (menu.shed().isPresent() ? 12 : 0);
+            + (menu.shed().isPresent() ? 12 : 0) + (menu.scenery().isPresent() ? 24 : 0);
         popup = Picker.show(dialog, desk, 320, Math.min(360, 120 + menu.states().size() * 42 + extra));
+    }
+
+    /**
+     * The panel title of one subarea: its style name with the ordinal among the district's subareas that read under
+     * the same name (棚区1, 棚区2). The current style is used when one is determined, else the target state's label;
+     * an older client without the district's subareas falls back to the plain state-menu title.
+     */
+    private static Component subareaTitle(UUID district, DistrictStates.Menu menu) {
+        List<DistrictData.Subarea> parts = ClientDistricts.district(district)
+            .map(DistrictData.Plan::subareas).orElse(List.of());
+        String ownKey = null;
+        for (DistrictData.Subarea part : parts) {
+            if (part.id().equals(menu.subarea())) {
+                ownKey = subareaLabelKey(part);
+                break;
+            }
+        }
+        if (ownKey == null) {
+            ownKey = menu.currentStyleLabel().orElseGet(() -> stateLabelKey(menu));
+        }
+        if (ownKey == null) {
+            return Component.translatable(SUBAREA_MENU + "title");
+        }
+        Component base = Component.translatable(ownKey);
+        String wording = base.getString();
+        int number = 0;
+        boolean found = false;
+        for (DistrictData.Subarea part : parts) {
+            String key = subareaLabelKey(part);
+            if (key == null || !Component.translatable(key).getString().equals(wording)) {
+                continue;
+            }
+            number++;
+            if (part.id().equals(menu.subarea())) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            number++;
+        }
+        return Component.translatable(SUBAREA_MENU + "named_title", base,
+            Component.literal(Integer.toString(Math.max(1, number))));
+    }
+
+    private static String subareaLabelKey(DistrictData.Subarea part) {
+        if (part == null) {
+            return null;
+        }
+        if (part.currentStyleLabel().filter(key -> !key.isEmpty()).isPresent()) {
+            return part.currentStyleLabel().get();
+        }
+        if (!part.kindLabel().isEmpty()) {
+            return part.kindLabel();
+        }
+        return null;
+    }
+
+    private static String stateLabelKey(DistrictStates.Menu menu) {
+        if (menu.state().isEmpty()) {
+            return null;
+        }
+        return menu.states().stream()
+            .filter(candidate -> candidate.id().equals(menu.state().get()))
+            .map(DistrictStates.Candidate::label)
+            .filter(label -> !label.isEmpty())
+            .findFirst()
+            .orElse(null);
+    }
+
+    private static String number(double value) {
+        double rounded = Math.round(value * 100.0D) / 100.0D;
+        if (rounded == Math.rint(rounded)) {
+            return Long.toString((long) rounded);
+        }
+        String written = Double.toString(rounded);
+        return written.endsWith(".0") ? written.substring(0, written.length() - 2) : written;
     }
 
     private UIElement candidateRow(UUID district, DistrictStates.Menu menu, DistrictStates.Candidate candidate) {

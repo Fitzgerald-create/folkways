@@ -139,6 +139,10 @@ public final class DistrictSubareaFormTest {
         reply.add("traits", traits);
         reply.addProperty("locked", 1);
         reply.addProperty("next", "flower_edge");
+        JsonObject scenery = new JsonObject();
+        scenery.addProperty("own", 1.5D);
+        scenery.addProperty("farm_bonus", 2.5D);
+        reply.add("scenery", scenery);
         JsonArray states = new JsonArray();
         JsonObject shed = new JsonObject();
         shed.addProperty("id", "folkways_vanilla:farm.shed");
@@ -169,6 +173,18 @@ public final class DistrictSubareaFormTest {
         assertEquals("small_garden", menu.traits().getFirst().node());
         assertEquals(1, menu.locked());
         assertEquals(Optional.of("flower_edge"), menu.next());
+        assertEquals(Optional.of(new DistrictStates.Scenery(1.5D, 2.5D)), menu.scenery());
+
+        JsonObject malformedScenery = new JsonObject();
+        malformedScenery.addProperty("applied", true);
+        malformedScenery.addProperty("subarea", "subarea-3");
+        malformedScenery.addProperty("area", 9);
+        JsonObject broken = new JsonObject();
+        broken.addProperty("own", "not-a-number");
+        broken.addProperty("farm_bonus", 1.0D);
+        malformedScenery.add("scenery", broken);
+        assertTrue("unreadable subarea scenery reads as absent",
+            DistrictStates.menu(malformedScenery).scenery().isEmpty());
 
         JsonObject empty = new JsonObject();
         empty.addProperty("applied", true);
@@ -184,6 +200,7 @@ public final class DistrictSubareaFormTest {
         assertTrue("an older server leaves traits empty", bare.traits().isEmpty());
         assertEquals(0, bare.locked());
         assertTrue(bare.next().isEmpty());
+        assertTrue("an older server leaves subarea scenery absent", bare.scenery().isEmpty());
 
         JsonObject refused = new JsonObject();
         refused.addProperty("applied", false);
@@ -199,5 +216,6 @@ public final class DistrictSubareaFormTest {
         assertTrue(none.traits().isEmpty());
         assertEquals(0, none.locked());
         assertTrue(none.next().isEmpty());
+        assertTrue(none.scenery().isEmpty());
     }
 }

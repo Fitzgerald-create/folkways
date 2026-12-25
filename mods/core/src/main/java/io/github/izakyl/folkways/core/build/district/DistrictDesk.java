@@ -491,6 +491,12 @@ final class DistrictDesk {
         target.add("traits", traits);
         target.addProperty("locked", summary.locked());
         summary.next().ifPresent(next -> target.addProperty("next", next));
+        summary.scenery().ifPresent(scenery -> {
+            JsonObject points = new JsonObject();
+            points.addProperty("own", scenery.own());
+            points.addProperty("farm_bonus", scenery.farmBonus());
+            target.add("scenery", points);
+        });
         quota.ifPresent(found -> {
             JsonObject shed = new JsonObject();
             shed.addProperty("active", true);

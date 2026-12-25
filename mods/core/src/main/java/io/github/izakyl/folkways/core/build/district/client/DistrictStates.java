@@ -25,6 +25,19 @@ final class DistrictStates {
     record Shed(boolean active, int used, int cap) {
     }
 
+    /** One subarea's own scenery value and the points it adds to its farm's area scenery. */
+    record Scenery(double own, double farmBonus) {
+
+        Scenery {
+            own = finiteNonNegative(own);
+            farmBonus = finiteNonNegative(farmBonus);
+        }
+
+        private static double finiteNonNegative(double value) {
+            return Double.isFinite(value) && value > 0.0D ? value : 0.0D;
+        }
+    }
+
     /**
      * The states of one explicit subarea: its area, whether it is under construction, its target state, its read-only
      * current form and the candidates.
@@ -33,18 +46,20 @@ final class DistrictStates {
             Optional<String> state, List<Candidate> states, Optional<String> currentStyle,
             Optional<String> currentStyleLabel, boolean missingStructure, boolean stale,
             boolean replacesStructure, Optional<DistrictData.CropPlan> cropPlan,
-            List<DistrictData.Trait> traits, int locked, Optional<String> next, Optional<Shed> shed) {
+            List<DistrictData.Trait> traits, int locked, Optional<String> next, Optional<Shed> shed,
+            Optional<Scenery> scenery) {
 
         public Menu {
             traits = traits == null ? List.of() : List.copyOf(traits);
             next = next == null ? Optional.empty() : next;
             shed = shed == null ? Optional.empty() : shed;
+            scenery = scenery == null ? Optional.empty() : scenery;
         }
 
         static Menu refused(String reason) {
             return new Menu(false, reason, "", 0, false, Optional.empty(), List.of(),
                 Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), List.of(), 0,
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty());
         }
     }
 
@@ -69,7 +84,25 @@ final class DistrictStates {
             text(reply, "current_style"), text(reply, "current_style_label"), missingStructure,
             flag(reply, "stale"), flag(reply, "replaces_structure"),
             DistrictData.cropPlan(reply.get("crop_plan")), DistrictData.traits(reply.get("traits")),
-            DistrictData.integer(reply, "locked", 0), DistrictData.text(reply, "next"), shed(reply.get("shed")));
+            DistrictData.integer(reply, "locked", 0), DistrictData.text(reply, "next"), shed(reply.get("shed")),
+            scenery(reply.get("scenery")));
+    }
+
+    private static Optional<Scenery> scenery(JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return Optional.empty();
+        }
+        JsonObject object = element.getAsJsonObject();
+        if (!object.has("own") || !object.get("own").isJsonPrimitive()
+                || !object.has("farm_bonus") || !object.get("farm_bonus").isJsonPrimitive()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new Scenery(object.get("own").getAsDouble(),
+                object.get("farm_bonus").getAsDouble()));
+        } catch (RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     private static Optional<Shed> shed(JsonElement element) {
