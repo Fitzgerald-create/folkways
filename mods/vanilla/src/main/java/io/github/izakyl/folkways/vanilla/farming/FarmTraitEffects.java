@@ -85,7 +85,8 @@ public final class FarmTraitEffects {
     public static List<OutputModifier> outputModifiers(ResourceLocation source, WorkContext work, int level) {
         FacilityEffectLedger ledger = merged(work.facility(), work.facilityType(), work.parcelRole(), work.parcelId(),
             work.work(), level);
-        double planOutput = FarmCropPlanEffects.output(work.facility(), work.parcelId());
+        double planOutput = FarmCropPlanEffects.output(work.facility(), work.parcelId())
+            + FarmEventEffects.output(work.facility());
         if (planOutput <= 0.0D) {
             return FacilityEffects.outputModifiers(source, ledger, work);
         }
@@ -116,7 +117,8 @@ public final class FarmTraitEffects {
      */
     public static double premiumChanceBonus(PremiumChanceModifier.Context context) {
         return ledger(context).premiumChanceBonus()
-            + FarmCropPlanEffects.premium(context.facility(), context.parcelId());
+            + FarmCropPlanEffects.premium(context.facility(), context.parcelId())
+            + FarmEventEffects.premium(context.facility());
     }
 
     /** The ticks one piece of farm work takes when its trait work-time reduction is applied, rounding up. */
@@ -124,7 +126,8 @@ public final class FarmTraitEffects {
         if (baseTicks <= 0) {
             return 0;
         }
-        return reducedTicks(baseTicks, ledger(work).applied(FacilityEffectKeys.WORK_TIME_REDUCTION));
+        return reducedTicks(baseTicks, ledger(work).applied(FacilityEffectKeys.WORK_TIME_REDUCTION)
+            + FarmEventEffects.workReduction(work.facility()));
     }
 
     /** The work-time reduction of one farm work context, already clamped by the configured ceiling. */
@@ -134,7 +137,8 @@ public final class FarmTraitEffects {
             return 0.0D;
         }
         return Math.clamp(ledger(facility.get(), facilityType, parcelRole, parcelId, Optional.empty())
-            .applied(FacilityEffectKeys.WORK_TIME_REDUCTION), 0.0D, FolkwaysConfig.workTimeReductionCap());
+            .applied(FacilityEffectKeys.WORK_TIME_REDUCTION) + FarmEventEffects.workReduction(facility.get()),
+            0.0D, FolkwaysConfig.workTimeReductionCap());
     }
 
     /**
@@ -153,7 +157,8 @@ public final class FarmTraitEffects {
         Workload.Haste adjusted = who -> {
             double reduction = Math.clamp(
                 ledger(facility.get(), facilityType, role, parcel, Optional.empty())
-                    .applied(FacilityEffectKeys.WORK_TIME_REDUCTION),
+                    .applied(FacilityEffectKeys.WORK_TIME_REDUCTION)
+                    + FarmEventEffects.workReduction(facility.get()),
                 0.0D, FolkwaysConfig.workTimeReductionCap());
             int ticks = reducedTicks(baseTicks, reduction);
             return haste.of(who) * ticks / (double) baseTicks;

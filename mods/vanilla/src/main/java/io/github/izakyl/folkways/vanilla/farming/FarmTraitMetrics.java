@@ -68,6 +68,12 @@ final class FarmTraitMetrics {
             this.values = values;
         }
 
+        /** One scanned subarea metric reading, or zero when this scan does not carry it. */
+        double value(String name) {
+            BuildingMetrics.Sample sample = values.get(name);
+            return sample == null ? 0.0D : sample.value();
+        }
+
         /** The complete subarea metrics, adding the persisted readings this scan cannot know by itself. */
         BuildingMetrics metrics(int ageDays, boolean warmSteady) {
             Map<String, BuildingMetrics.Sample> all = new LinkedHashMap<>(values);

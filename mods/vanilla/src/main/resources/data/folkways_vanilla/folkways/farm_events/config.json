@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "unlocks": {
+    "0": ["C-01", "C-09", "C-17"],
+    "1": ["C-14", "C-15", "C-16", "C-18", "C-19", "C-20", "C-22"],
+    "2": ["C-13", "C-21"]
+  },
+  "events": {
+    "C-01": {"harvest_share": 0.8, "mood": 4, "scenery": 0.5},
+    "C-09": {"days": 30, "scenery": 1.0, "output": 0.01},
+    "C-13": {"produce": 12, "mood": 3},
+    "C-14": {"premium": 0.01, "neighbor_radius": 16},
+    "C-15": {"period_days": 3, "at": 11000, "work_reduction": 0.05, "bonemeal": 4, "neighbor_radius": 16},
+    "C-16": {"period_days": 14, "at": 6000, "min_crops": 96, "scenery": 2.0, "mood": 4},
+    "C-17": {"at": 11000, "min_scenery": 3.0, "scenery": 1.0, "mood": 2},
+    "C-18": {"min_contiguous": 192, "produce": 16, "mood": 2},
+    "C-19": {"period_days": 5, "at": 6000, "min_busy_subareas": 2, "work_reduction": 0.05, "neighbor_radius": 16},
+    "C-20": {"at": 13000, "min_lamps": 4, "min_fence": 1, "min_lit_crops": 4, "light_min": 8, "output": 0.02, "mood": 1},
+    "C-21": {"at": 6000, "min_entries": 3, "neighbor_radius": 16, "produce": 8, "bonemeal": 4, "scenery": 2.0, "work_reduction": 0.05},
+    "C-22": {"period_days": 7, "at": 6000, "min_sheds": 2, "min_scenery": 2.0, "scenery": 1.0, "mood": 2}
+  }
+}

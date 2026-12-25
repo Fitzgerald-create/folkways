@@ -98,6 +98,8 @@ final class FarmStyles {
         Neighborhood NONE = (level, zone, profile) -> BuildingMetrics.builder()
             .metric("apiary_neighbors", 0, 1)
             .metric("nearby_livestock", 0, 1)
+            .metric("pasture_neighbors", 0, 1)
+            .metric("other_facilities", 0, 1)
             .build();
     }
 
@@ -135,6 +137,13 @@ final class FarmStyles {
     record Reading(BuildingProfile profile, Metrics metrics, int grade, BuildingEvaluation evaluation) {
     }
 
+    /** One farm sample's published facts, including what the farm events read each sweep. */
+    record Observation(int grade, BuildingEvaluation evaluation, BuildingMetrics metrics,
+            Map<String, BuildingEvaluation> subareas, List<Parcel> parcels,
+            Map<String, FarmTraitMetrics.SubareaScan> scans, BuildingMetrics linked,
+            int lamps, int fences, int litCrops, double baseScenery) {
+    }
+
     private static final class ZoneStyle {
         final UUID id;
         final ResourceKey<Level> dimension;
@@ -155,6 +164,11 @@ final class FarmStyles {
         int latestGrade;
         Map<String, BuildingEvaluation> latestSubareas = Map.of();
         FacilitySceneryValue.Reading latestScenery;
+        Observation latestObservation;
+        Map<String, Double> latestSceneryRaw;
+        boolean latestSceneryKeyed;
+        double latestEventScenery;
+        long configRevision;
         boolean dirty = true;
 
         ZoneStyle(UUID id, ResourceKey<Level> dimension, BuildingProfile.Sampling sampling) {
@@ -189,7 +203,7 @@ final class FarmStyles {
         }
     }
 
-    /** Samples one zone when it has no state yet or its watch marked it changed, and publishes the result. */
+    /** Samples one zone when it has no state yet or its watch marked it changed, and returns its latest read. */
     void observe(ServerLevel level, ZoneView zone) {
         observe(level, zone, null, Neighborhood.NONE, null);
     }
@@ -198,19 +212,19 @@ final class FarmStyles {
         observe(level, zone, plans, neighborhood, null);
     }
 
-    void observe(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+    Observation observe(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
             FarmTraitState traits) {
         if (zone.cells().isEmpty()) {
-            return;
+            return null;
         }
         BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
         if (profile == null) {
-            return;
+            return null;
         }
         BuildingProfile.Sampling sampling = profile.sampling();
         BoundingBox bounds = bounds(level, zone, sampling);
         if (bounds == null) {
-            return;
+            return null;
         }
         ZoneStyle state = styles.get(zone.id());
         if (state != null && !state.dimension.equals(level.dimension())) {
@@ -221,6 +235,7 @@ final class FarmStyles {
         }
         if (state == null) {
             ZoneStyle created = new ZoneStyle(zone.id(), level.dimension(), sampling);
+            created.configRevision = FarmEventConfig.revision();
             created.watch = BlockWatch.watch(level, BlockWatch.Shape.box(bounds), Interests.BLOCK_TYPE,
                 changes -> created.dirty = true);
             created.remember(bounds);
@@ -248,9 +263,13 @@ final class FarmStyles {
                 state.remember(bounds);
                 state.dirty = true;
             }
+            if (state.configRevision != FarmEventConfig.revision()) {
+                state.configRevision = FarmEventConfig.revision();
+                state.dirty = true;
+            }
         }
         if (!state.dirty) {
-            return;
+            return state.latestObservation;
         }
         Neighborhood neighbors = neighborhood == null ? Neighborhood.NONE : neighborhood;
         long today = level.getDayTime() / 24000L;
@@ -259,15 +278,21 @@ final class FarmStyles {
             state.published, today);
         if (sampled == null) {
             // Keep waiting for the plot's chunks to load; the previous result (if any) stays published.
-            return;
+            return state.latestObservation;
         }
         BuildingEvaluation raw = sampled.evaluation();
         BuildingEvaluation accepted = state.stability.accept(raw);
         state.latestMetrics = sampled.metrics();
         state.latestGrade = grade;
         state.latestSubareas = sampled.subareas();
-        state.latestScenery = combinedScenery(profile, accepted, sampled.subareas(),
+        SceneryRaw scenery = sceneryRaw(accepted, sampled.subareas(),
             homesteadScenery(sampled.parcels(), sampled.scans()), plans, zone);
+        state.latestSceneryRaw = scenery.raw();
+        state.latestSceneryKeyed = scenery.keyed();
+        state.latestScenery = sceneryOf(accepted, scenery.raw(), scenery.keyed(), state.latestEventScenery);
+        state.latestObservation = new Observation(grade, accepted, sampled.metrics(), sampled.subareas(),
+            sampled.parcels(), sampled.scans(), sampled.linked(), sampled.lamps(), sampled.fences(),
+            sampled.litCrops(), FacilityScenerySources.ownScenery(total(scenery.raw())));
         FacilitySubareaEvaluations.replace(zone.id(), FarmingContent.PLOT, sampled.subareas());
         if (accepted != state.published) {
             state.published = accepted;
@@ -277,15 +302,40 @@ final class FarmStyles {
             FacilityScenerySources.anchor(zone.cells()), state.latestScenery.total());
         StreetAdjacentBonuses.changed();
         state.dirty = accepted != raw;
+        return state.latestObservation;
+    }
+
+    /**
+     * Republishes one farm's scenery with the day's event scenery added. The event scenery rides as its own keyed
+     * source above the farm's own static scenery, still under the unified SCENERY ceiling, so adjacent roads read it
+     * through the same unified publish and the detail shell names it.
+     */
+    void updateEventScenery(ServerLevel level, ZoneView zone, double eventScenery) {
+        ZoneStyle state = styles.get(zone.id());
+        if (state == null || state.published == null || state.latestSceneryRaw == null
+                || !state.dimension.equals(level.dimension())) {
+            return;
+        }
+        double value = Math.max(0.0D, eventScenery);
+        if (Math.abs(value - state.latestEventScenery) < 1.0E-9D) {
+            return;
+        }
+        state.latestEventScenery = value;
+        state.latestScenery = sceneryOf(state.published, state.latestSceneryRaw, state.latestSceneryKeyed,
+            value);
+        FacilityScenerySources.publish(FarmingContent.PLOT, Set.of(), zone.id(), level.dimension(),
+            FacilityScenerySources.anchor(zone.cells()), state.latestScenery.total());
+        StreetAdjacentBonuses.changed();
     }
 
     private record Base(Map<String, BuildingMetrics.Sample> values, int cropCells, int coveredCrops,
-            int scannedCells, int hives, int flowers, int growingCells) {
+            int scannedCells, int hives, int flowers, int growingCells, int lamps, int fences, int litCrops) {
     }
 
     private record Sampled(BuildingMetrics metrics, int cropCells, int coveredCrops, int scannedCells, int hives,
             int flowers, BuildingEvaluation evaluation, Map<String, BuildingEvaluation> subareas,
-            List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans) {
+            List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans, BuildingMetrics linked,
+            int lamps, int fences, int litCrops) {
     }
 
     /**
@@ -344,7 +394,8 @@ final class FarmStyles {
         }
         BuildingEvaluation evaluation = evaluate(profile, self, linked, grade, mechanisms);
         return new Sampled(self, base.cropCells(), base.coveredCrops(), base.scannedCells(), base.hives(),
-            base.flowers(), evaluation, subareas, parcels, scans);
+            base.flowers(), evaluation, subareas, parcels, scans, linked, base.lamps(), base.fences(),
+            base.litCrops());
     }
 
     private static int homesteadScenery(List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans) {
@@ -364,14 +415,16 @@ final class FarmStyles {
         return count;
     }
 
+    private record SceneryRaw(Map<String, Double> raw, boolean keyed) {
+    }
+
     /**
-     * The farm's own scenery: the area evaluation's scenery effects, every subarea evaluation's scenery effects,
-     * one point per qualifying homestead subarea and each parcel's configured crop-plan scenery, all under the one
-     * facility SCENERY ceiling. Every parcel of the zone — explicit or the implicit default — counts its plan once.
+     * The farm's own scenery sources: the area evaluation's scenery effects, every subarea evaluation's scenery
+     * effects, one point per qualifying homestead subarea and each parcel's configured crop-plan scenery. Every
+     * parcel of the zone — explicit or the implicit default — counts its plan once.
      */
-    private static FacilitySceneryValue.Reading combinedScenery(BuildingProfile profile,
-            BuildingEvaluation area, Map<String, BuildingEvaluation> subareas, int homesteadScenery,
-            FarmPlans plans, ZoneView zone) {
+    private static SceneryRaw sceneryRaw(BuildingEvaluation area, Map<String, BuildingEvaluation> subareas,
+            int homesteadScenery, FarmPlans plans, ZoneView zone) {
         Map<String, Double> raw = new LinkedHashMap<>();
         boolean keyed = collectScenery(area, raw);
         for (BuildingEvaluation subarea : subareas.values()) {
@@ -395,14 +448,28 @@ final class FarmStyles {
                 }
             }
         }
-        if (!keyed) {
-            return FacilitySceneryValue.of(area);
+        return new SceneryRaw(raw, keyed);
+    }
+
+    /** The farm's own scenery under the one SCENERY ceiling, with the day's event scenery as its own source. */
+    private static FacilitySceneryValue.Reading sceneryOf(BuildingEvaluation area, Map<String, Double> raw,
+            boolean keyed, double eventScenery) {
+        double extra = Math.max(0.0D, eventScenery);
+        if (extra <= 0.0D) {
+            return keyed ? FacilitySceneryValue.of(FacilityScenerySources.ownScenery(total(raw)), raw)
+                : FacilitySceneryValue.of(area);
         }
-        double total = 0.0D;
+        Map<String, Double> withEvent = new LinkedHashMap<>(raw);
+        withEvent.put("folkways.farm.event", extra);
+        return FacilitySceneryValue.of(FacilityScenerySources.ownScenery(total(withEvent)), withEvent);
+    }
+
+    private static double total(Map<String, Double> raw) {
+        double sum = 0.0D;
         for (double points : raw.values()) {
-            total += points;
+            sum += points;
         }
-        return FacilitySceneryValue.of(FacilityScenerySources.ownScenery(total), raw);
+        return sum;
     }
 
     private static boolean collectScenery(BuildingEvaluation evaluation, Map<String, Double> raw) {
@@ -527,8 +594,9 @@ final class FarmStyles {
             if (sampled == null) {
                 return null;
             }
-            return combinedScenery(profile, sampled.evaluation(), sampled.subareas(),
+            SceneryRaw raw = sceneryRaw(sampled.evaluation(), sampled.subareas(),
                 homesteadScenery(sampled.parcels(), sampled.scans()), plans, zone);
+            return sceneryOf(sampled.evaluation(), raw.raw(), raw.keyed(), FarmEventEffects.scenery(zone.id()));
         } catch (RuntimeException unreadable) {
             return null;
         }
@@ -651,6 +719,11 @@ final class FarmStyles {
         int hydrated = 0;
         int irrigated = 0;
         int lit = 0;
+        int litCrops = 0;
+        int lamps = 0;
+        int fences = 0;
+        int eventLightMin = Math.max(0, Math.min(15,
+            FarmEventConfig.current().params("C-20").integer("light_min", 8)));
         int minLight = Integer.MAX_VALUE;
         Set<BlockPos> cropGrounds = new HashSet<>();
         Set<ResourceLocation> ownKinds = new LinkedHashSet<>();
@@ -674,6 +747,12 @@ final class FarmStyles {
                 pathCells++;
             }
             BlockState baseState = level.getBlockState(base);
+            if (isLamp(baseState) || isLamp(groundState)) {
+                lamps++;
+            }
+            if (isFence(baseState) || isFence(groundState)) {
+                fences++;
+            }
             Optional<ResourceLocation> kind = kindOf(baseState);
             if (kind.isEmpty()) {
                 continue;
@@ -703,6 +782,9 @@ final class FarmStyles {
                 level.getBrightness(LightLayer.SKY, base));
             if (brightness >= lightMin) {
                 lit++;
+            }
+            if (brightness >= eventLightMin) {
+                litCrops++;
             }
             minLight = Math.min(minLight, brightness);
         }
@@ -868,7 +950,8 @@ final class FarmStyles {
         values.put("sheltered_cells", new BuildingMetrics.Sample(coveredCrops, cropCells));
         values.put("border_deco_kinds", new BuildingMetrics.Sample(distinctDeco.size(), Math.max(1, scannedCells)));
         values.put("border_deco_run", new BuildingMetrics.Sample(borderRun, Math.max(1, scannedCells)));
-        return new Base(values, cropCells, coveredCrops, scannedCells, hives, flowers, growingCells);
+        return new Base(values, cropCells, coveredCrops, scannedCells, hives, flowers, growingCells,
+            lamps, fences, litCrops);
     }
 
     private static boolean isFarmParcel(Parcel parcel) {
@@ -1200,6 +1283,19 @@ final class FarmStyles {
         return block instanceof SignBlock || block == Blocks.LANTERN || block == Blocks.SOUL_LANTERN
             || block == Blocks.TORCH || block == Blocks.WALL_TORCH || block == Blocks.SOUL_TORCH
             || block == Blocks.SOUL_WALL_TORCH || state.is(BlockTags.CANDLES);
+    }
+
+    /** A lamp only: torches, lanterns and candles count for the night-watch events; signs do not. */
+    static boolean isLamp(BlockState state) {
+        Block block = state.getBlock();
+        return !(block instanceof SignBlock) && (block == Blocks.LANTERN || block == Blocks.SOUL_LANTERN
+            || block == Blocks.TORCH || block == Blocks.WALL_TORCH || block == Blocks.SOUL_TORCH
+            || block == Blocks.SOUL_WALL_TORCH || state.is(BlockTags.CANDLES) || block == Blocks.CANDLE);
+    }
+
+    /** Fences and fence gates, the farm's enclosure segments. */
+    static boolean isFence(BlockState state) {
+        return state.is(BlockTags.FENCES) || state.is(BlockTags.FENCE_GATES);
     }
 
     static boolean canopy(ServerLevel level, BlockPos base, int coverHeight) {

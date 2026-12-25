@@ -57,6 +57,10 @@ public final class FarmingPlugin {
         ParcelCropPlans.register(FarmingContent.PLOT, FarmCropPlans.INSTANCE);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::grown);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(FarmShed::preGrow);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+            net.neoforged.neoforge.event.AddReloadListenerEvent.class, event ->
+                event.addListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                    FarmEventConfig::reload));
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::loaded);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::chunkLoaded);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::unloaded);

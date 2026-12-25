@@ -99,7 +99,7 @@ public final class FacilityPanel {
         String rest = key.substring(card.length());
         return rest.equals("grade") || rest.equals("unavailable") || rest.equals("trait_line")
             || rest.equals("traits_locked") || rest.startsWith("style_") || rest.startsWith("mode_")
-            || rest.startsWith("root_") || rest.startsWith("entry_");
+            || rest.startsWith("root_") || rest.startsWith("entry_") || rest.startsWith("event_");
     }
 
     /** Processing status lines stay; the cumulative completed-output line is production detail and is dropped. */

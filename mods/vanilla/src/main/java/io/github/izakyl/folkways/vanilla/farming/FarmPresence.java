@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.colony.api.Closing;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
+import io.github.izakyl.folkways.core.colony.api.LooseGoods;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.item.api.Goods;
@@ -29,10 +30,13 @@ import io.github.izakyl.folkways.core.parcel.api.ParcelCropPlans;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.parcel.api.ZoneParts;
 import io.github.izakyl.folkways.core.plan.api.Grown;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.world.api.Loaded;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.compost.SeedReserves;
 import io.github.izakyl.folkways.vanilla.facility.FacilityMemoryCard;
+import io.github.izakyl.folkways.vanilla.output.FacilityProductionDays;
 import io.github.izakyl.folkways.vanilla.pasture.PastureContent;
 import io.github.izakyl.folkways.vanilla.world.GeometryCache;
 import java.util.ArrayList;
@@ -46,13 +50,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 
@@ -61,6 +71,7 @@ public final class FarmPresence implements HoldingKind {
     private static final String TAG_MADE = "made";
     private static final String TAG_PLANS = "plans";
     private static final String TAG_TRAITS = "traits";
+    private static final String TAG_EVENTS = "events";
 
     // Plots with different harvest or clearing choices are worked as different fields.
     private record FieldKey(ResourceKey<Level> dimension, ResourceLocation crop, ResourceLocation harvest,
@@ -93,6 +104,10 @@ public final class FarmPresence implements HoldingKind {
 
     private final FarmTraitState traits;
 
+    private final FarmEventState events;
+
+    private final Map<UUID, FarmStyles.Observation> observations = new LinkedHashMap<>();
+
     private final PastDay made = new PastDay();
 
     private long sweeps;
@@ -108,6 +123,7 @@ public final class FarmPresence implements HoldingKind {
         }
         this.plans = kept.blob(TAG_PLANS).map(FarmPlans::load).orElseGet(FarmPlans::new);
         this.traits = kept.blob(TAG_TRAITS).map(FarmTraitState::load).orElseGet(FarmTraitState::new);
+        this.events = kept.blob(TAG_EVENTS).map(FarmEventState::load).orElseGet(FarmEventState::new);
     }
 
     @Override
@@ -123,6 +139,7 @@ public final class FarmPresence implements HoldingKind {
                         "folkways.farm.bone_meal_today", used, cap)));
                 }
                 lines.addAll(styles.lines(view.level(), zone, plans, this::linkedMetrics, traits));
+                lines.addAll(eventLines(view.level(), zone));
                 FacilityMemoryCard.lines(held, view).ifPresent(lines::add);
                 return List.copyOf(lines);
             }).orElseGet(List::of);
@@ -132,8 +149,10 @@ public final class FarmPresence implements HoldingKind {
     public List<Line> panelLines(Held held, ColonyView view) {
         return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
             .map(zone -> {
-                List<Line> lines = new ArrayList<>(FacilityPanel.keep(
-                    styles.lines(view.level(), zone, plans, this::linkedMetrics, traits),
+                List<Line> raw = new ArrayList<>(
+                    styles.lines(view.level(), zone, plans, this::linkedMetrics, traits));
+                raw.addAll(eventLines(view.level(), zone));
+                List<Line> lines = new ArrayList<>(FacilityPanel.keep(raw,
                     key -> FacilityPanel.cardKey("folkways.farm", key)));
                 // Exactly one scenery line: this farm's own value; the surrounding and regional readings stay in
                 // its hover and in the detail shell.
@@ -182,6 +201,9 @@ public final class FarmPresence implements HoldingKind {
         Set<FieldKey> chosen = new LinkedHashSet<>();
         zones.clear();
         Set<UUID> present = new LinkedHashSet<>();
+        Map<UUID, FarmStyles.Observation> nextObservations = new LinkedHashMap<>();
+        Map<UUID, ZoneView> plotViews = new LinkedHashMap<>();
+        Map<UUID, ServerLevel> plotLevels = new LinkedHashMap<>();
         Set<String> presentSubareas = new LinkedHashSet<>();
         Map<UUID, Set<String>> presentPlans = new LinkedHashMap<>();
         Set<ParcelKey> presentBudgets = new LinkedHashSet<>();
@@ -215,7 +237,13 @@ public final class FarmPresence implements HoldingKind {
                 for (Parcel parcel : parts.explicitParcels()) {
                     presentSubareas.add(parcel.id());
                 }
-                styles.observe(level, plot, plans, this::linkedMetrics, traits);
+                FarmStyles.Observation observation = styles.observe(level, plot, plans, this::linkedMetrics,
+                    traits);
+                if (observation != null) {
+                    nextObservations.put(plot.id(), observation);
+                }
+                plotViews.put(plot.id(), plot);
+                plotLevels.put(plot.id(), level);
                 for (CropSlot slot : slots) {
                     Optional<BlockPos> anywhere = slot.cells().stream().filter(level::isLoaded).findFirst();
                     if (anywhere.isEmpty()) {
@@ -278,12 +306,33 @@ public final class FarmPresence implements HoldingKind {
         for (Field field : fields.values()) {
             field.settle(stamp);
         }
+        Set<String> busyParcels = busyParcels();
+        for (UUID id : present) {
+            ZoneView plot = plotViews.get(id);
+            ServerLevel level = plotLevels.get(id);
+            FarmStyles.Observation observation = nextObservations.get(id);
+            if (plot == null || level == null || observation == null) {
+                continue;
+            }
+            long today = level.getDayTime() / 24000L;
+            FarmEvents.Facts facts = factsFor(level, plot, observation, busyParcels);
+            FarmEventState.Zone zoneState = events.zone(id, today);
+            FarmEvents.settle(zoneState, FarmEventConfig.current(), facts, rewardsFor(level, plot));
+            FarmEventEffects.Active eventActive = FarmEvents.active(zoneState);
+            FarmEventEffects.publish(id, eventActive);
+            styles.updateEventScenery(level, plot, eventActive.scenery());
+        }
+        observations.clear();
+        observations.putAll(nextObservations);
+        events.retain(present);
+        FarmEventEffects.retain(present);
         keepState();
     }
 
     public void closed(Closing why) {
         styles.close();
         FarmCropPlanEffects.clear();
+        FarmEventEffects.clear();
         made.untally();
         budgets.values().forEach(BonemealBudget::close);
         budgets.clear();
@@ -296,12 +345,14 @@ public final class FarmPresence implements HoldingKind {
         boolean changed = made.consumeChanged();
         changed |= plans.changed();
         changed |= traits.changed();
+        changed |= events.changed();
         if (changed) {
             Writer writer = Writer.of().blob(TAG_MADE, made.save()).blob(TAG_PLANS, plans.save())
-                .blob(TAG_TRAITS, traits.save());
+                .blob(TAG_TRAITS, traits.save()).blob(TAG_EVENTS, events.save());
             colony.keep(FarmingContent.ID, writer.tag());
             plans.clearChanged();
             traits.clearChanged();
+            events.clearChanged();
         }
     }
 
@@ -316,6 +367,213 @@ public final class FarmPresence implements HoldingKind {
             keepState();
             styles.markDirty(zone.get());
             sweep.nudge();
+        }
+        Optional<ServerLevel> level = chore.job().ground().level(server);
+        FarmStyles.Observation observation = observations.get(zone.get());
+        if (level.isEmpty() || observation == null) {
+            return;
+        }
+        ServerLevel at = level.get();
+        ZoneView plot = null;
+        for (ZoneView candidate : Fronts.of(colony).zonesIn(at)) {
+            if (candidate.id().equals(zone.get()) && candidate.delegation().equals(FarmingContent.PLOT)) {
+                plot = candidate;
+                break;
+            }
+        }
+        if (plot == null) {
+            return;
+        }
+        long today = at.getDayTime() / 24000L;
+        int cells = Math.max(1, chore.job().cells().size());
+        FarmEvents.Facts facts = factsFor(at, plot, observation, busyParcels());
+        FarmEventState.Zone zoneState = events.zone(zone.get(), today);
+        boolean fired = FarmEvents.harvested(zoneState, FarmEventConfig.current(), facts, cells,
+            rewardsFor(at, plot));
+        if (fired) {
+            FarmEventEffects.Active active = FarmEvents.active(zoneState);
+            FarmEventEffects.publish(zone.get(), active);
+            styles.updateEventScenery(at, plot, active.scenery());
+            sweep.nudge();
+        }
+        if (events.changed()) {
+            keepState();
+        }
+    }
+
+    private List<Line> eventLines(ServerLevel level, ZoneView zone) {
+        FarmStyles.Observation observation = observations.get(zone.id());
+        int grade = observation != null ? observation.grade() : FarmStyles.grade(level, zone);
+        return FarmEventLines.lines(grade, FarmEventConfig.current(), events.get(zone.id()),
+            level.getDayTime() / 24000L);
+    }
+
+    private Set<String> busyParcels() {
+        Set<String> busy = new LinkedHashSet<>();
+        for (Field field : fields.values()) {
+            for (FieldChores chores : field.chores()) {
+                for (Job job : chores.busyJobs()) {
+                    if (job.hasParcel()) {
+                        busy.add(job.parcelId());
+                    }
+                }
+            }
+        }
+        return busy;
+    }
+
+    private static int neighborRadius(BuildingProfile profile) {
+        int radius = Math.max(0, Math.min(64, profile == null ? 16 : profile.intParameter("neighbor_radius", 16)));
+        FarmEventConfig.Settings config = FarmEventConfig.current();
+        int configured = Math.max(config.params("C-14").integer("neighbor_radius", 16),
+            Math.max(config.params("C-15").integer("neighbor_radius", 16),
+                Math.max(config.params("C-19").integer("neighbor_radius", 16),
+                    config.params("C-21").integer("neighbor_radius", 16))));
+        return Math.max(radius, Math.max(0, Math.min(64, configured)));
+    }
+
+    private static double metric(BuildingMetrics metrics, String name) {
+        return metrics == null ? 0.0D : metrics.of(name).map(BuildingMetrics.Sample::value).orElse(0.0D);
+    }
+
+    private FarmEvents.Facts factsFor(ServerLevel level, ZoneView plot, FarmStyles.Observation observation,
+            Set<String> busyParcels) {
+        long today = level.getDayTime() / 24000L;
+        BuildingMetrics linked = observation.linked() == null ? BuildingMetrics.empty() : observation.linked();
+        int apiaryNeighbors = (int) Math.round(metric(linked, "apiary_neighbors"));
+        int nearbyLivestock = (int) Math.round(metric(linked, "nearby_livestock"));
+        int pastureNeighbors = (int) Math.round(metric(linked, "pasture_neighbors"));
+        int otherFacilities = (int) Math.round(metric(linked, "other_facilities"));
+        int producingNeighbors = 0;
+        BuildingProfile profile = BuildingProfiles.of(FarmStyles.PROFILE).orElse(null);
+        int radius = neighborRadius(profile);
+        BoundingBox bounds = box(plot);
+        if (bounds != null && radius > 0) {
+            for (ZoneView other : Fronts.of(colony).zonesIn(level)) {
+                if (other.id().equals(plot.id())) {
+                    continue;
+                }
+                BoundingBox otherBox = box(other);
+                if (otherBox == null) {
+                    continue;
+                }
+                int dx = gap(bounds.minX(), bounds.maxX(), otherBox.minX(), otherBox.maxX());
+                int dz = gap(bounds.minZ(), bounds.maxZ(), otherBox.minZ(), otherBox.maxZ());
+                if (dx <= radius && dz <= radius
+                        && FacilityProductionDays.producedToday(level, other.id(), today)) {
+                    producingNeighbors++;
+                }
+            }
+        }
+        int busySubareas = 0;
+        for (Parcel parcel : plot.parts().explicitParcels()) {
+            if (busyParcels.contains(parcel.id())) {
+                busySubareas++;
+            }
+        }
+        Set<Cell> roadColumns = Districts.roads(colony, level);
+        boolean roadAdjacent = false;
+        for (BlockPos block : plot.cells()) {
+            Cell own = new Cell(block.getX(), block.getZ());
+            if (roadColumns.contains(own)) {
+                roadAdjacent = true;
+                break;
+            }
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                if (roadColumns.contains(own.move(side))) {
+                    roadAdjacent = true;
+                    break;
+                }
+            }
+            if (roadAdjacent) {
+                break;
+            }
+        }
+        return new FarmEvents.Facts(observation.grade(), observation.evaluation(), observation.subareas(),
+            observation.scans(), observation.parcels(), observation.metrics(), apiaryNeighbors, nearbyLivestock,
+            pastureNeighbors, otherFacilities, producingNeighbors, roadAdjacent, busySubareas,
+            FacilityProductionDays.producedToday(level, plot.id(), today), observation.baseScenery(),
+            observation.lamps(), observation.fences(), observation.litCrops(), today,
+            level.getDayTime() % 24000L, level.getGameTime());
+    }
+
+    private FarmEvents.Rewards rewardsFor(ServerLevel level, ZoneView plot) {
+        return new FarmEvents.Rewards() {
+            @Override
+            public void produce(int count) {
+                drop(level, plot, produceProto(level, plot), count);
+            }
+
+            @Override
+            public void bonemeal(int count) {
+                drop(level, plot, new ItemStack(Items.BONE_MEAL), count);
+            }
+        };
+    }
+
+    private ItemStack produceProto(ServerLevel level, ZoneView plot) {
+        try {
+            ResourceLocation cropId = null;
+            for (Parcel parcel : plot.parts().explicitParcels()) {
+                if (!FarmPlans.farmParcel(parcel)) {
+                    continue;
+                }
+                CropPlan plan = FarmPlans.resolve(plans, plot.id(), plot, parcel);
+                if (!plan.grownCrops().isEmpty()) {
+                    cropId = plan.grownCrops().getFirst();
+                    break;
+                }
+            }
+            if (cropId == null) {
+                cropId = plot.parcelSettings().choice(FarmingContent.CROP);
+            }
+            Optional<BlockPos> loaded = plot.cells().stream().filter(level::isLoaded).findFirst();
+            if (cropId != null && loaded.isPresent()) {
+                Optional<Crop> parsed = Crop.of(level, loaded.get(), cropId);
+                if (parsed.isPresent()) {
+                    Crop crop = parsed.get();
+                    Block fruit = crop.fruit();
+                    for (ItemStack stack : Block.getDrops(fruit.defaultBlockState(), level, loaded.get(), null)) {
+                        if (!stack.isEmpty() && (!stack.is(crop.seed())
+                                || stack.has(DataComponents.FOOD))) {
+                            ItemStack copy = stack.copyWithCount(1);
+                            QualityApi.clear(copy);
+                            return copy;
+                        }
+                    }
+                    ItemStack item = new ItemStack(fruit.asItem());
+                    if (!item.isEmpty()) {
+                        return item;
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to wheat when the plot's crop cannot be read.
+        }
+        return new ItemStack(Items.WHEAT);
+    }
+
+    private void drop(ServerLevel level, ZoneView plot, ItemStack proto, int count) {
+        if (count <= 0 || proto.isEmpty() || plot.cells().isEmpty()) {
+            return;
+        }
+        BlockPos anchor = FacilityScenerySources.anchor(plot.cells());
+        int top = Integer.MIN_VALUE;
+        for (BlockPos cell : plot.cells()) {
+            top = Math.max(top, cell.getY());
+        }
+        double x = anchor.getX() + 0.5D;
+        double y = top + 2.0D;
+        double z = anchor.getZ() + 0.5D;
+        int left = count;
+        int max = Math.max(1, proto.getMaxStackSize());
+        while (left > 0) {
+            int take = Math.min(left, max);
+            ItemEntity item = new ItemEntity(level, x, y, z, proto.copyWithCount(take));
+            item.setDefaultPickUpDelay();
+            level.addFreshEntity(item);
+            LooseGoods.left(colony.id(), item);
+            left -= take;
         }
     }
 
@@ -407,15 +665,16 @@ public final class FarmPresence implements HoldingKind {
     }
 
     private BuildingMetrics linkedMetrics(ServerLevel level, ZoneView zone, BuildingProfile profile) {
-        int neighborRadius = Math.max(0, Math.min(64,
-            profile == null ? 16 : profile.intParameter("neighbor_radius", 16)));
+        int neighborRadius = neighborRadius(profile);
         int livestockRadius = Math.max(0, Math.min(64,
             profile == null ? 16 : profile.intParameter("livestock_radius", 16)));
         BoundingBox bounds = box(zone);
         int apiaries = 0;
+        int pastures = 0;
+        int others = 0;
         if (bounds != null && neighborRadius > 0) {
             for (ZoneView other : Fronts.of(colony).zonesIn(level)) {
-                if (other.id().equals(zone.id()) || !other.delegation().equals(PastureContent.APIARY)) {
+                if (other.id().equals(zone.id())) {
                     continue;
                 }
                 BoundingBox box = box(other);
@@ -425,7 +684,13 @@ public final class FarmPresence implements HoldingKind {
                 int dx = gap(bounds.minX(), bounds.maxX(), box.minX(), box.maxX());
                 int dz = gap(bounds.minZ(), bounds.maxZ(), box.minZ(), box.maxZ());
                 if (dx <= neighborRadius && dz <= neighborRadius) {
-                    apiaries++;
+                    others++;
+                    if (other.delegation().equals(PastureContent.APIARY)) {
+                        apiaries++;
+                    }
+                    if (other.delegation().equals(PastureContent.PASTURE)) {
+                        pastures++;
+                    }
                 }
             }
         }
@@ -440,6 +705,8 @@ public final class FarmPresence implements HoldingKind {
         return BuildingMetrics.builder()
             .metric("apiary_neighbors", apiaries, 1)
             .metric("nearby_livestock", livestock, 1)
+            .metric("pasture_neighbors", pastures, 1)
+            .metric("other_facilities", others, 1)
             .build();
     }
 

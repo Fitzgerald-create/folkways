@@ -39,7 +39,7 @@ public final class FarmingUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v10SeedsCropPlansForExistingFarmsAndIsIdempotent(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 39, "shed premium seeds raise the data version to thirty-nine");
+        helper.assertValueEqual(DataVersion.CURRENT, 40, "shed premium seeds raise the data version to forty");
 
         CompoundTag keeps1 = new CompoundTag();
         CompoundTag farm1 = new CompoundTag();

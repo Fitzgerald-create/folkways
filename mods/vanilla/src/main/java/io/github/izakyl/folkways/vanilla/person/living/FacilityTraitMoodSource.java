@@ -1,10 +1,12 @@
 package io.github.izakyl.folkways.vanilla.person.living;
 
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectLedger;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.resident.api.Body;
+import io.github.izakyl.folkways.vanilla.farming.FarmEventEffects;
 import io.github.izakyl.folkways.vanilla.farming.FarmPresence;
 import io.github.izakyl.folkways.vanilla.farming.FarmTraitEffects;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
@@ -44,6 +46,7 @@ final class FacilityTraitMoodSource {
     static int amountFor(UUID facility, Optional<String> parcelId) {
         FacilityEffectLedger ledger = FarmTraitEffects.ledger(facility, FarmingContent.PLOT, Optional.empty(),
             parcelId, Optional.empty());
-        return Math.max(0, (int) Math.round(ledger.applied(FacilityEffectKeys.WORKER_MOOD)));
+        double mood = ledger.applied(FacilityEffectKeys.WORKER_MOOD) + FarmEventEffects.mood(facility);
+        return Math.max(0, (int) Math.round(Math.min(FolkwaysConfig.workerMoodCap(), mood)));
     }
 }

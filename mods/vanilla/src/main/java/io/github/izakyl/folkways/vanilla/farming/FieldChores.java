@@ -121,6 +121,11 @@ final class FieldChores {
         return busy.values().stream().mapToInt(work -> work.job().cells().size()).sum();
     }
 
+    /** The jobs being worked right now, one per claimed cell, for the farm events' busy-subarea check. */
+    List<Job> busyJobs() {
+        return busy.values().stream().map(Busy::job).toList();
+    }
+
     List<BlockPos> neighbors(Job origin, int extra) {
         java.util.LinkedHashSet<BlockPos> found = new java.util.LinkedHashSet<>(origin.cells());
         int added = 0;

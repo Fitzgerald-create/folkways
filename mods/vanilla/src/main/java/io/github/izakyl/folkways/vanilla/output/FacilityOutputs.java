@@ -154,7 +154,12 @@ public final class FacilityOutputs {
         QualityRoll chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
         QualityFeedRule rule = feedRule == null ? QualityFeedRule.inactive() : feedRule;
         QualityRoll roll = rule.roll(chance);
-        return FacilityOutput.settleProduced(source, context, modifiers, produced, roll, level.random);
+        List<ItemStack> settled = FacilityOutput.settleProduced(source, context, modifiers, produced, roll,
+            level.random);
+        if (facility.isPresent() && !settled.isEmpty()) {
+            FacilityProductionDays.touch(level, facility.get());
+        }
+        return settled;
     }
 
     /**
@@ -174,7 +179,12 @@ public final class FacilityOutputs {
             ? FarmTraitEffects.premiumChanceModifiers() : List.of();
         QualityRoll chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
         QualityRoll roll = QualityRoll.of(chance.chance(), eligible);
-        return FacilityOutput.settleProduced(source, context, modifiers, produced, roll, level.random);
+        List<ItemStack> settled = FacilityOutput.settleProduced(source, context, modifiers, produced, roll,
+            level.random);
+        if (facility.isPresent() && !settled.isEmpty()) {
+            FacilityProductionDays.touch(level, facility.get());
+        }
+        return settled;
     }
 
     static List<ItemStack> settle(ServerLevel level, OutputSource source, Optional<UUID> facility,
