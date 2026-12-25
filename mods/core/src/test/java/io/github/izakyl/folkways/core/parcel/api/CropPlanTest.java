@@ -93,13 +93,30 @@ public final class CropPlanTest {
         assertEquals(0, (int) layout.get(new BlockPos(1, 0, 1)));
         assertEquals(1, (int) layout.get(new BlockPos(2, 0, 0)));
         assertEquals(1, (int) layout.get(new BlockPos(3, 0, 1)));
-        assertTrue(stripes.assignments(box).values().stream().distinct().count() == 2);
+        assertStripes(layout, box, 2);
+
+        // Three crops band a side of eight columns into widths 3, 3, 2: the remainder goes to the first bands.
+        CropPlan three = CropPlan.mixStripes(List.of(WHEAT, CARROTS, POTATOES));
+        Set<BlockPos> row = new LinkedHashSet<>();
+        for (int x = 0; x < 8; x++) {
+            row.add(new BlockPos(x, 0, 0));
+        }
+        Map<BlockPos, Integer> rowLayout = three.assignments(row);
+        assertEquals(0, (int) rowLayout.get(new BlockPos(0, 0, 0)));
+        assertEquals(0, (int) rowLayout.get(new BlockPos(2, 0, 0)));
+        assertEquals(1, (int) rowLayout.get(new BlockPos(3, 0, 0)));
+        assertEquals(1, (int) rowLayout.get(new BlockPos(5, 0, 0)));
+        assertEquals(2, (int) rowLayout.get(new BlockPos(6, 0, 0)));
+        assertEquals(2, (int) rowLayout.get(new BlockPos(7, 0, 0)));
+        assertStripes(rowLayout, row, 3);
     }
 
     @Test
-    public void actualCellLayoutCoversIrregularParcels() {
+    public void actualCellLayoutsStayRegularOnIrregularParcels() {
         CropPlan stripes = CropPlan.mixStripes(List.of(WHEAT, CARROTS, POTATOES));
-        // An L-shape: one long row and one long column.
+        CropPlan checker = CropPlan.mixChecker(List.of(WHEAT, CARROTS, POTATOES));
+
+        // An L-shape: one long row and one long column; the box is four by four, so stripes split x into 2, 1, 1.
         Set<BlockPos> lShape = new LinkedHashSet<>();
         for (int x = 0; x < 4; x++) {
             lShape.add(new BlockPos(x, 0, 0));
@@ -107,14 +124,22 @@ public final class CropPlanTest {
         for (int z = 1; z < 4; z++) {
             lShape.add(new BlockPos(0, 0, z));
         }
-        Map<BlockPos, Integer> lLayout = stripes.assignments(lShape);
-        assertCovers(lLayout, lShape, 3);
-        assertEquals(lLayout.get(new BlockPos(0, 0, 1)), lLayout.get(new BlockPos(0, 0, 3)));
-        assertTrue(lLayout.get(new BlockPos(0, 0, 0)) <= lLayout.get(new BlockPos(1, 0, 0)));
-        assertTrue(lLayout.get(new BlockPos(1, 0, 0)) <= lLayout.get(new BlockPos(3, 0, 0)));
-        assertEquals(3, stripes.assignedCrops(lShape).size());
+        Map<BlockPos, Integer> lStripes = stripes.assignments(lShape);
+        assertCovers(lStripes, lShape, 3);
+        assertStripes(lStripes, lShape, 3);
+        assertEquals(0, (int) lStripes.get(new BlockPos(0, 0, 0)));
+        assertEquals(0, (int) lStripes.get(new BlockPos(1, 0, 0)));
+        assertEquals(1, (int) lStripes.get(new BlockPos(2, 0, 0)));
+        assertEquals(2, (int) lStripes.get(new BlockPos(3, 0, 0)));
+        assertEquals(0, (int) lStripes.get(new BlockPos(0, 0, 3)));
+        assertEquals(List.of(WHEAT, CARROTS, POTATOES), stripes.assignedCrops(lShape));
+        Map<BlockPos, Integer> lChecker = checker.assignments(lShape);
+        assertCovers(lChecker, lShape, 3);
+        assertChecker(lChecker, lShape, 3);
+        assertEquals(0, (int) lChecker.get(new BlockPos(3, 0, 0)));
+        assertEquals(2, (int) lChecker.get(new BlockPos(0, 0, 2)));
 
-        // A parcel cut in two by a road: the occupied columns still band from one side to the other.
+        // A parcel cut in two by a road: straight equal-width bands ignore the gap and continue across it.
         Set<BlockPos> cut = new LinkedHashSet<>();
         for (int z = 0; z < 2; z++) {
             for (int x : new int[] {0, 4}) {
@@ -125,13 +150,29 @@ public final class CropPlanTest {
         CropPlan twoStripes = CropPlan.mixStripes(List.of(WHEAT, CARROTS));
         Map<BlockPos, Integer> cutLayout = twoStripes.assignments(cut);
         assertCovers(cutLayout, cut, 2);
+        assertStripes(cutLayout, cut, 2);
         assertEquals(0, (int) cutLayout.get(new BlockPos(0, 0, 0)));
         assertEquals(0, (int) cutLayout.get(new BlockPos(1, 0, 1)));
         assertEquals(1, (int) cutLayout.get(new BlockPos(4, 0, 0)));
         assertEquals(1, (int) cutLayout.get(new BlockPos(5, 0, 1)));
+        // A road cutting through the middle of a band leaves both remaining columns in the same straight band.
+        Set<BlockPos> splitBand = new LinkedHashSet<>();
+        for (int z = 0; z < 2; z++) {
+            for (int x : new int[] {0, 2, 3, 5}) {
+                splitBand.add(new BlockPos(x, 0, z));
+            }
+        }
+        Map<BlockPos, Integer> splitLayout = twoStripes.assignments(splitBand);
+        assertStripes(splitLayout, splitBand, 2);
+        assertEquals(0, (int) splitLayout.get(new BlockPos(0, 0, 0)));
+        assertEquals(0, (int) splitLayout.get(new BlockPos(2, 0, 1)));
+        assertEquals(1, (int) splitLayout.get(new BlockPos(3, 0, 0)));
+        assertEquals(1, (int) splitLayout.get(new BlockPos(5, 0, 1)));
+        // A checkerboard keeps the same parity on both sides of the gap; the road only removes cells.
+        Map<BlockPos, Integer> cutChecker = checker.assignments(cut);
+        assertChecker(cutChecker, cut, 3);
 
-        // A checkerboard with a hole and a missing corner: every cell is kept, every crop still gets cells.
-        CropPlan checker = CropPlan.mixChecker(List.of(WHEAT, CARROTS, POTATOES));
+        // A hole and a missing corner never repaint cells or rebalance stripes: the bands stay 2, 1, 1 wide.
         Set<BlockPos> holed = new LinkedHashSet<>();
         for (int x = 0; x < 4; x++) {
             for (int z = 0; z < 4; z++) {
@@ -141,28 +182,51 @@ public final class CropPlanTest {
                 holed.add(new BlockPos(x, 0, z));
             }
         }
-        Map<BlockPos, Integer> holedLayout = checker.assignments(holed);
-        assertCovers(holedLayout, holed, 3);
-        assertEquals(3, checker.assignedCrops(holed).size());
+        Map<BlockPos, Integer> holedStripes = stripes.assignments(holed);
+        assertCovers(holedStripes, holed, 3);
+        assertStripes(holedStripes, holed, 3);
+        assertEquals(0, (int) holedStripes.get(new BlockPos(1, 0, 3)));
+        assertEquals(1, (int) holedStripes.get(new BlockPos(2, 0, 3)));
+        assertEquals(2, (int) holedStripes.get(new BlockPos(3, 0, 3)));
+        Map<BlockPos, Integer> holedChecker = checker.assignments(holed);
+        assertCovers(holedChecker, holed, 3);
+        assertChecker(holedChecker, holed, 3);
+        assertEquals(List.of(WHEAT, CARROTS, POTATOES), checker.assignedCrops(holed));
 
-        // A single line of cells every other column has only one checker parity; the other crop still gets a cell.
+        // A single line every other column only reaches one checker parity: the pattern is kept and the other
+        // crop stays unused rather than one cell being repainted out of the pattern.
         Set<BlockPos> sparse = new LinkedHashSet<>();
         sparse.add(new BlockPos(0, 0, 0));
         sparse.add(new BlockPos(2, 0, 0));
         sparse.add(new BlockPos(4, 0, 0));
         CropPlan twoCheckers = CropPlan.mixChecker(List.of(WHEAT, CARROTS));
         Map<BlockPos, Integer> sparseLayout = twoCheckers.assignments(sparse);
-        assertCovers(sparseLayout, sparse, 2);
-        assertEquals(Set.of(WHEAT, CARROTS), Set.copyOf(twoCheckers.assignedCrops(sparse)));
+        assertChecker(sparseLayout, sparse, 2);
+        assertEquals(0, (int) sparseLayout.get(new BlockPos(0, 0, 0)));
+        assertEquals(0, (int) sparseLayout.get(new BlockPos(4, 0, 0)));
+        assertEquals(List.of(WHEAT), twoCheckers.assignedCrops(sparse));
 
-        // Fewer cells than crops: every cell still gets exactly one crop and named crops without a cell are not counted.
+        // A side narrower than the crop count gives each column its own band and leaves later crops unused.
+        Set<BlockPos> narrow = new LinkedHashSet<>();
+        for (int z = 0; z < 2; z++) {
+            narrow.add(new BlockPos(0, 0, z));
+            narrow.add(new BlockPos(1, 0, z));
+        }
+        Map<BlockPos, Integer> narrowLayout = stripes.assignments(narrow);
+        assertCovers(narrowLayout, narrow, 3);
+        assertStripes(narrowLayout, narrow, 3);
+        assertEquals(0, (int) narrowLayout.get(new BlockPos(0, 0, 1)));
+        assertEquals(1, (int) narrowLayout.get(new BlockPos(1, 0, 1)));
+        assertEquals(List.of(WHEAT, CARROTS), stripes.assignedCrops(narrow));
+
+        // Fewer cells than crops: every cell gets exactly one crop; named crops without a cell are not counted.
         Set<BlockPos> single = Set.of(new BlockPos(0, 0, 0));
         Map<BlockPos, Integer> singleLayout = stripes.assignments(single);
         assertCovers(singleLayout, single, 3);
+        assertEquals(0, (int) singleLayout.get(new BlockPos(0, 0, 0)));
         assertEquals(List.of(WHEAT), stripes.assignedCrops(single));
         assertEquals(Map.of(), CropPlan.fallow().assignments(lShape));
         assertTrue(CropPlan.fallow().assignedCrops(lShape).isEmpty());
-        assertEquals(List.of(WHEAT, CARROTS, POTATOES), stripes.assignedCrops(lShape));
         Map<BlockPos, Integer> rotationLayout = CropPlan.rotation(List.of(WHEAT, CARROTS), 0,
             CropPlan.Trigger.DAYS, List.of(2, 3)).assignments(lShape);
         assertCovers(rotationLayout, lShape, 1);
@@ -173,9 +237,72 @@ public final class CropPlanTest {
         assertEquals("no cell outside the parcel is assigned", layout.size(), cells.size());
         assertTrue("crop indexes stay inside the plan",
             layout.values().stream().allMatch(index -> index >= 0 && index < crops));
-        if (cells.size() >= crops) {
-            assertEquals("every crop gets at least one cell when there are enough cells",
-                crops, layout.values().stream().distinct().count());
+    }
+
+    /** Fixes the checker rule: from the box corner, a cell takes (dx + dz) mod crops; adjacent cells differ. */
+    private static void assertChecker(Map<BlockPos, Integer> layout, Set<BlockPos> cells, int crops) {
+        int minX = cells.stream().mapToInt(BlockPos::getX).min().orElseThrow();
+        int minZ = cells.stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+        for (BlockPos cell : cells) {
+            int expected = Math.floorMod((cell.getX() - minX) + (cell.getZ() - minZ), crops);
+            assertEquals("checker parity at " + cell, expected, (int) layout.get(cell));
+        }
+        for (BlockPos cell : cells) {
+            for (BlockPos other : cells) {
+                if (other.getY() == cell.getY()
+                        && Math.abs(other.getX() - cell.getX()) + Math.abs(other.getZ() - cell.getZ()) == 1) {
+                    assertTrue("neighbours " + cell + " and " + other + " grow different crops",
+                        !layout.get(cell).equals(layout.get(other)));
+                }
+            }
+        }
+    }
+
+    /**
+     * Fixes the stripe rule: straight equal-width bands across the longer side of the box, the remainder on the
+     * first bands; the band only depends on the column offset, never on how many cells the shape leaves it.
+     */
+    private static void assertStripes(Map<BlockPos, Integer> layout, Set<BlockPos> cells, int crops) {
+        int minX = cells.stream().mapToInt(BlockPos::getX).min().orElseThrow();
+        int minZ = cells.stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+        int maxX = cells.stream().mapToInt(BlockPos::getX).max().orElseThrow();
+        int maxZ = cells.stream().mapToInt(BlockPos::getZ).max().orElseThrow();
+        int width = maxX - minX + 1;
+        int depth = maxZ - minZ + 1;
+        boolean alongX = width >= depth;
+        int span = alongX ? width : depth;
+        for (BlockPos cell : cells) {
+            int offset = (alongX ? cell.getX() - minX : cell.getZ() - minZ);
+            int expected = span >= crops ? (int) ((long) offset * crops / span) : offset;
+            assertEquals("stripe band at " + cell, expected, (int) layout.get(cell));
+        }
+        for (int band = 0; band < crops; band++) {
+            int expectedWidth = span >= crops
+                ? span / crops + (band < span % crops ? 1 : 0)
+                : (band < span ? 1 : 0);
+            int first = -1;
+            int last = -1;
+            for (BlockPos cell : cells) {
+                if ((int) layout.get(cell) == band) {
+                    int offset = alongX ? cell.getX() - minX : cell.getZ() - minZ;
+                    if (first < 0 || offset < first) {
+                        first = offset;
+                    }
+                    if (offset > last) {
+                        last = offset;
+                    }
+                }
+            }
+            if (first >= 0) {
+                int bandStart = 0;
+                for (int earlier = 0; earlier < band; earlier++) {
+                    bandStart += span >= crops
+                        ? span / crops + (earlier < span % crops ? 1 : 0)
+                        : (earlier < span ? 1 : 0);
+                }
+                assertTrue("band " + band + " stays inside its straight columns",
+                    first >= bandStart && last < bandStart + expectedWidth);
+            }
         }
     }
 

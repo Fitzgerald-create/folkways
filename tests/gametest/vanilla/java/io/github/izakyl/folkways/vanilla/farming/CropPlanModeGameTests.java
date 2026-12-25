@@ -197,6 +197,52 @@ public final class CropPlanModeGameTests {
         return expected;
     }
 
+    /** The checker rule written out again here: (dx + dz) mod crops from the box corner. */
+    private static Map<BlockPos, ResourceLocation> expectedChecker(CropPlan plan, Set<BlockPos> cells) {
+        int minX = cells.stream().mapToInt(BlockPos::getX).min().orElseThrow();
+        int minZ = cells.stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+        Map<BlockPos, ResourceLocation> expected = new HashMap<>();
+        for (BlockPos cell : cells) {
+            int index = Math.floorMod((cell.getX() - minX) + (cell.getZ() - minZ), plan.crops().size());
+            expected.put(cell, plan.crops().get(index));
+        }
+        return expected;
+    }
+
+    /** The stripe rule written out again here: equal bands across the longer side, remainder on the first bands. */
+    private static Map<BlockPos, ResourceLocation> expectedStripes(CropPlan plan, Set<BlockPos> cells) {
+        int minX = cells.stream().mapToInt(BlockPos::getX).min().orElseThrow();
+        int minZ = cells.stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+        int maxX = cells.stream().mapToInt(BlockPos::getX).max().orElseThrow();
+        int maxZ = cells.stream().mapToInt(BlockPos::getZ).max().orElseThrow();
+        boolean alongX = maxX - minX >= maxZ - minZ;
+        int span = alongX ? maxX - minX + 1 : maxZ - minZ + 1;
+        int count = plan.crops().size();
+        Map<BlockPos, ResourceLocation> expected = new HashMap<>();
+        for (BlockPos cell : cells) {
+            int offset = alongX ? cell.getX() - minX : cell.getZ() - minZ;
+            int index = span >= count ? (int) ((long) offset * count / span) : offset;
+            expected.put(cell, plan.crops().get(index));
+        }
+        return expected;
+    }
+
+    private static void assertCheckerAlternates(GameTestHelper helper, Map<BlockPos, ResourceLocation> layout,
+            Set<BlockPos> cells, String label) {
+        List<BlockPos> list = new ArrayList<>(cells);
+        for (int first = 0; first < list.size(); first++) {
+            for (int second = first + 1; second < list.size(); second++) {
+                BlockPos one = list.get(first);
+                BlockPos other = list.get(second);
+                if (one.getY() == other.getY()
+                        && Math.abs(one.getX() - other.getX()) + Math.abs(one.getZ() - other.getZ()) == 1) {
+                    helper.assertTrue(!layout.get(one).equals(layout.get(other)),
+                        label + " neighbours " + one + " and " + other + " grow different crops");
+                }
+            }
+        }
+    }
+
     private static Map<BlockPos, ResourceLocation> uniform(Set<BlockPos> cells, ResourceLocation crop) {
         Map<BlockPos, ResourceLocation> expected = new HashMap<>();
         for (BlockPos cell : cells) {
@@ -217,6 +263,86 @@ public final class CropPlanModeGameTests {
                 label + " cell crop follows the actual-cell layout");
         }
         helper.assertTrue(seen.keySet().equals(cells), label + " covers every actual parcel cell");
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 400)
+    public static void fallowPlanOffersNoTillageOrSowingWork(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1)).atY(100);
+        // One bed of bare dirt needs tilling; one bed of farmland with nothing standing needs sowing.
+        Set<BlockPos> tillCells = new LinkedHashSet<>();
+        Set<BlockPos> sowCells = new LinkedHashSet<>();
+        for (int z = 0; z < 2; z++) {
+            for (int x = 0; x < 3; x++) {
+                BlockPos tilled = origin.offset(x, 0, z);
+                level.getChunkAt(tilled);
+                level.setBlockAndUpdate(tilled, Blocks.DIRT.defaultBlockState());
+                level.setBlockAndUpdate(tilled.above(), Blocks.AIR.defaultBlockState());
+                tillCells.add(tilled.immutable());
+                BlockPos sown = origin.offset(x + 4, 0, z);
+                level.getChunkAt(sown);
+                level.setBlockAndUpdate(sown, Blocks.FARMLAND.defaultBlockState());
+                level.setBlockAndUpdate(sown.above(), Blocks.AIR.defaultBlockState());
+                sowCells.add(sown.immutable());
+            }
+        }
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        cells.addAll(tillCells);
+        cells.addAll(sowCells);
+        Parcel tillBed = new Parcel("tillbed", ParcelRoles.CROP_PLOT, tillCells, ParcelSettings.empty(),
+            Optional.of("Till bed"));
+        Parcel sowBed = new Parcel("sowbed", ParcelRoles.CROP_PLOT, sowCells, ParcelSettings.empty(),
+            Optional.of("Sow bed"));
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+            ColonySettings settings = ColonySettings.empty()
+                .with(FarmingContent.CROP, new ColonySettings.Value.Choice(WHEAT));
+            ColonyZone zone = front.addZone(level, FarmingContent.PLOT, cells, settings).orElseThrow();
+            front.addParcel(level, zone.id(), tillBed).orElseThrow();
+            front.addParcel(level, zone.id(), sowBed).orElseThrow();
+            FarmPresence presence = presence(colony);
+            presence.setPlan(zone.id(), "tillbed", CropPlan.single(WHEAT));
+            presence.setPlan(zone.id(), "sowbed", CropPlan.single(WHEAT));
+            presence.refresh(level.getServer());
+            List<Assigned> worked = workOf(presence, colony, level);
+            helper.assertTrue(worked.stream().anyMatch(row -> "tillbed".equals(row.parcel())),
+                "single wheat on bare dirt offers tillage work");
+            helper.assertTrue(worked.stream().anyMatch(row -> "sowbed".equals(row.parcel())),
+                "single wheat on empty farmland offers sowing work");
+            helper.assertTrue(!presence.sowingPlans(level).isEmpty(),
+                "single wheat wants seed for its sowing plans");
+
+            Map<BlockPos, net.minecraft.world.level.block.state.BlockState> before = new HashMap<>();
+            for (BlockPos cell : cells) {
+                before.put(cell, level.getBlockState(cell));
+            }
+            presence.setPlan(zone.id(), "tillbed", CropPlan.fallow());
+            presence.setPlan(zone.id(), "sowbed", CropPlan.fallow());
+            presence.refresh(level.getServer());
+            List<Assigned> resting = workOf(presence, colony, level);
+            helper.assertTrue(resting.isEmpty(),
+                "a fallow subarea offers no tillage, sowing, harvest or fertilizing work: " + resting);
+            helper.assertTrue(presence.sowingPlans(level).isEmpty(),
+                "a fallow subarea asks for no seed to sow");
+            ZoneView view = ColonyFront.of(colony).zone(zone.id()).orElseThrow();
+            presence.completeSubareas(level, view, List.of(tillBed, sowBed));
+            for (BlockPos cell : cells) {
+                helper.assertValueEqual(level.getBlockState(cell), before.get(cell),
+                    "a fallow subarea prints no field on its ground: " + cell);
+            }
+
+            presence.setPlan(zone.id(), "tillbed", CropPlan.single(WHEAT));
+            presence.refresh(level.getServer());
+            helper.assertTrue(workOf(presence, colony, level).stream()
+                    .anyMatch(row -> "tillbed".equals(row.parcel())),
+                "leaving fallow for a single crop resumes ground work");
+        } finally {
+            FarmCropPlanEffects.clear();
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
@@ -308,10 +434,15 @@ public final class CropPlanModeGameTests {
                 + rotationCells.size() + tinyCells.size();
             helper.assertValueEqual(work.size(), actualCells,
                 "jobs cover only the actual cells, never a bounding box around holes or gaps");
-            assertCovered(helper, work, "stripes", stripesCells, layoutOf(stripes, stripesCells), "stripes");
-            assertCovered(helper, work, "checker", checkerCells, layoutOf(checker, checkerCells), "checker");
-            assertCovered(helper, work, "cut", cutCells, layoutOf(cut, cutCells), "cut");
-            assertCovered(helper, work, "tiny", tinyCells, layoutOf(tiny, tinyCells), "tiny");
+            Map<BlockPos, ResourceLocation> expectedStripes = expectedStripes(stripes, stripesCells);
+            Map<BlockPos, ResourceLocation> expectedChecker = expectedChecker(checker, checkerCells);
+            Map<BlockPos, ResourceLocation> expectedCut = expectedStripes(cut, cutCells);
+            Map<BlockPos, ResourceLocation> expectedTiny = expectedChecker(tiny, tinyCells);
+            assertCovered(helper, work, "stripes", stripesCells, expectedStripes, "stripes");
+            assertCheckerAlternates(helper, expectedChecker, checkerCells, "checker");
+            assertCovered(helper, work, "checker", checkerCells, expectedChecker, "checker");
+            assertCovered(helper, work, "cut", cutCells, expectedCut, "cut");
+            assertCovered(helper, work, "tiny", tinyCells, expectedTiny, "tiny");
             assertCovered(helper, work, "rotation", rotationCells, uniform(rotationCells, WHEAT), "rotation");
             helper.assertTrue(work.stream().noneMatch(row -> "fallow".equals(row.parcel())),
                 "a fallow parcel has no planting or harvesting work");
