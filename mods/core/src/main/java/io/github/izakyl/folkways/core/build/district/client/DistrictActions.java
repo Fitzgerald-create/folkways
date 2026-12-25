@@ -29,9 +29,14 @@ final class DistrictActions {
         FREEHAND, ROUTE
     }
 
+    /** The shape of the brush: a round dab (the default), or a filled rectangle of two opposite corners. */
+    enum Shape {
+        ROUND, RECTANGLE
+    }
+
     /** What the options row may offer for what is being done. */
     enum Setting {
-        PAINT, ERASE, KNOBS, DAMAGE_CONTROL, OVERRIDE, COMPLETE
+        PAINT, ERASE, SHAPE, KNOBS, DAMAGE_CONTROL, OVERRIDE, COMPLETE
     }
 
     private static final Comparator<DistrictData.Kind> BY_ID =
@@ -72,7 +77,7 @@ final class DistrictActions {
 
     /** The settings that belong to what is being done; a mark is drawn with a pen alone. */
     static List<Setting> settings(Root root, boolean hasKind, boolean creative) {
-        List<Setting> settings = new ArrayList<>(List.of(Setting.PAINT, Setting.ERASE));
+        List<Setting> settings = new ArrayList<>(List.of(Setting.PAINT, Setting.ERASE, Setting.SHAPE));
         if (root == Root.MARK) {
             return List.copyOf(settings);
         }

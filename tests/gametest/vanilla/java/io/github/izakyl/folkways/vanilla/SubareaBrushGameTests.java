@@ -399,6 +399,82 @@ public final class SubareaBrushGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void rectangularStrokeDrawsCompleteRectangularShedSubarea(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 5, 4);
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+        Set<Cell> stroke = rectBrush(fixture, 1, 1, 4, 3);
+        helper.assertValueEqual(stroke.size(), 12, "a four by three rectangle fills twelve columns");
+
+        Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, stroke, false, null);
+        helper.assertTrue(outcome.applied(), "the rectangular stroke paints one subarea: " + outcome.reason());
+        List<Parcel> records = stored(fixture, district);
+        helper.assertValueEqual(records.size(), 1, "the rectangle is one connected subarea");
+        Parcel parcel = records.getFirst();
+        helper.assertTrue(columns(parcel).equals(stroke), "the subarea holds every brushed column");
+        helper.assertValueEqual(Subareas.area(parcel), 12, "the subarea is a complete rectangle");
+
+        SubareaStates.Outcome applied = SubareaStates.apply(fixture.level, fixture.colony, district, parcel.id(), SHED);
+        helper.assertTrue(applied.applied(), "the rectangular subarea takes the shed state: " + applied.reason());
+        helper.assertValueEqual(applied.split(), 1, "the shed is not split");
+        helper.assertTrue(applied.filed(), "the shed files its build order");
+        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, district, parcel.id()).orElseThrow()
+            .kind(), Optional.of(SHED), "the shed state is written");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void rectangularStrokeRefusesOutsideDistrictAndOverlapWhole(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 3));
+
+        Set<Cell> outside = rectBrush(fixture, 2, 1, 4, 2);
+        Subareas.Outcome refusedOutside = Subareas.brush(fixture.level, fixture.colony, district, outside, false, null);
+        helper.assertFalse(refusedOutside.applied(), "a rectangle reaching outside the district is refused");
+        helper.assertValueEqual(refusedOutside.reason(), "outside_district", "the refusal names the missing ground");
+        helper.assertTrue(stored(fixture, district).isEmpty(), "the refused rectangle creates no subarea");
+
+        Set<Cell> first = rectBrush(fixture, 0, 0, 1, 1);
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, first, false, null).applied(),
+            "the first rectangle paints a subarea");
+        List<Parcel> before = stored(fixture, district);
+        helper.assertValueEqual(before.size(), 1, "one explicit subarea was written");
+
+        Set<Cell> crossing = rectBrush(fixture, 1, 0, 2, 1);
+        Subareas.Outcome refusedOverlap = Subareas.brush(fixture.level, fixture.colony, district, crossing, false, null);
+        helper.assertFalse(refusedOverlap.applied(), "a rectangle over another subarea is refused whole");
+        helper.assertValueEqual(refusedOverlap.reason(), "overlaps_subarea", "the refusal names the overlap");
+        helper.assertTrue(stored(fixture, district).equals(before),
+            "the refused rectangle leaves the stored subarea unchanged");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2400)
+    public static void rectangularStrokeRespectsTheUnifiedSubareaLimit(GameTestHelper helper) {
+        var fixture = openFixture(helper, 16, 8);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 13, 5);
+        helper.assertValueEqual(ground.size(), 65, "the test ground holds sixty-five columns");
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+        List<Cell> order = ground.keySet().stream().sorted().toList();
+
+        for (int index = 0; index < 63; index++) {
+            Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district,
+                rectBrushOf(fixture, order.get(index)), false, null);
+            helper.assertTrue(outcome.applied(), "rectangular subarea " + index + " is accepted: " + outcome.reason());
+        }
+        List<Parcel> allowed = stored(fixture, district);
+        helper.assertValueEqual(allowed.size(), 63, "sixty-three rectangular subareas fit with the implicit rest");
+
+        Subareas.Outcome refused = Subareas.brush(fixture.level, fixture.colony, district,
+            rectBrushOf(fixture, order.get(63)), false, null);
+        helper.assertFalse(refused.applied(), "a sixty-fifth subarea from the rectangle brush is refused");
+        helper.assertValueEqual(refused.reason(), "too_many_subareas", "the refusal names the unified limit");
+        helper.assertTrue(stored(fixture, district).equals(allowed),
+            "the refused rectangle leaves the stored subareas unchanged");
+        helper.succeed();
+    }
+
     // ------------------------------------------------------------------------------------------------ fixtures
 
     private static DistrictGrowthGameTests.Fixture openFixture(GameTestHelper helper, int width, int depth) {
@@ -417,6 +493,21 @@ public final class SubareaBrushGameTests {
 
     private static Cell column(DistrictGrowthGameTests.Fixture fixture, int x, int z) {
         return new Cell(fixture.origin.getX() + x, fixture.origin.getZ() + z);
+    }
+
+    /** The floor columns a rectangle brush lays between two corners on the flat test ground. */
+    private static Set<Cell> rectBrush(DistrictGrowthGameTests.Fixture fixture, int x0, int z0, int x1, int z1) {
+        SurfaceCell from = new SurfaceCell(fixture.origin.offset(x0, -1, z0), Direction.UP);
+        SurfaceCell to = new SurfaceCell(fixture.origin.offset(x1, -1, z1), Direction.UP);
+        Set<Cell> cells = new HashSet<>();
+        from.rectBrush(fixture.level, to).stream().filter(SurfaceCell::floor).forEach(cell -> cells.add(cell.column()));
+        return cells;
+    }
+
+    private static Set<Cell> rectBrushOf(DistrictGrowthGameTests.Fixture fixture, Cell column) {
+        int x = column.x() - fixture.origin.getX();
+        int z = column.z() - fixture.origin.getZ();
+        return rectBrush(fixture, x, z, x, z);
     }
 
     private static Set<Cell> rect(DistrictGrowthGameTests.Fixture fixture, int x, int z, int width, int depth) {

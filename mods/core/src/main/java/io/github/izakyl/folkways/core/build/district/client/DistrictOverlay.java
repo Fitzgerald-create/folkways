@@ -451,6 +451,13 @@ final class DistrictOverlay {
         Set<SurfaceCell> next = new HashSet<>();
         if (lined && !tool.points().isEmpty()) {
             next.addAll(Cells.surfaceLine(List.of(tool.points().getLast(), hovered.get()), tool.width()));
+        } else if (!lined && tool.rectangular()) {
+            Set<SurfaceCell> active = tool.drawn();
+            if (active.isEmpty()) {
+                next.add(hovered.get());
+            } else {
+                next.addAll(active);
+            }
         } else {
             Cells.surfaceBrush(next, hovered.get(), lined ? tool.width() : tool.brush());
         }

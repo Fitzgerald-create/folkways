@@ -31,9 +31,10 @@ import net.minecraft.world.phys.Vec3;
 /**
  * The district tool of the view from above, whose buttons are an action tree: a build task picked from the colony
  * book's five groups, a mark, or a public tool such as clearing the ground. Under a build task a kind is picked among
- * the leaves of the open group and configured in its settings window; then a drag paints its cells with a round brush
- * whose size Ctrl and the wheel change, and a drag with Shift
- * erases them, or, for a right of way, clicks set down the corners of a line of the width chosen. A stroke started on
+ * the leaves of the open group and configured in its settings window; then a drag paints its cells with a brush whose
+ * shape (a round dab by default, or a filled rectangle dragged corner to corner) and size Ctrl and the wheel change,
+ * and a drag with Shift erases them with the same shape, or, for a right of way, clicks set down the corners of a line
+ * of the width chosen. A stroke started on
  * a district of the same kind carries on that district; anywhere else it begins a new one. Base painting stops at
  * other base districts unless set to take their ground; rights of way always cut them. While it is drawn the server
  * is asked what it would plan, and once let go it is painted; what is already built on the way is told to be confirmed first. In
@@ -63,23 +64,40 @@ final class DistrictTool implements OverheadTools.Handler {
         final boolean erase;
         final boolean continued;
         final int button;
+        final boolean rectangular;
+        final SurfaceCell anchor;
         final Set<SurfaceCell> cells = new LinkedHashSet<>();
         SurfaceCell last;
 
-        Stroke(UUID id, DistrictData.Kind kind, boolean erase, boolean continued, int button, SurfaceCell first) {
+        Stroke(UUID id, DistrictData.Kind kind, boolean erase, boolean continued, int button, SurfaceCell first,
+                boolean rectangular) {
             this.id = id;
             this.kind = kind;
             this.erase = erase;
             this.continued = continued;
             this.button = button;
+            this.rectangular = rectangular;
+            this.anchor = first;
             this.last = first;
         }
 
         /**
          * The brush laid at a cell. A groundwork keeps only the floor of what it covers, as the server does, so the
-         * sides of the trees and steps it is painted over count for nothing against the most a stroke may lay.
+         * sides of the trees and steps it is painted over count for nothing against the most a stroke may lay. A
+         * rectangular brush replaces the dab with the filled rectangle from the anchor to that cell.
          */
         void lay(SurfaceCell at, int size) {
+            if (rectangular) {
+                Set<SurfaceCell> dab = new LinkedHashSet<>();
+                Cells.surfaceRect(dab, anchor, at);
+                cells.clear();
+                if (kind.layer() == DistrictData.Layer.GROUNDWORK) {
+                    dab.stream().filter(SurfaceCell::floor).forEach(cells::add);
+                } else {
+                    cells.addAll(dab);
+                }
+                return;
+            }
             if (kind.layer() != DistrictData.Layer.GROUNDWORK) {
                 Cells.surfaceBrush(cells, at, size);
                 return;
@@ -96,20 +114,29 @@ final class DistrictTool implements OverheadTools.Handler {
         final boolean erase;
         final String subarea;
         final int button;
+        final boolean rectangular;
+        final SurfaceCell anchor;
         final Set<SurfaceCell> cells = new LinkedHashSet<>();
         SurfaceCell last;
 
-        Mark(UUID district, boolean erase, String subarea, int button, SurfaceCell first) {
+        Mark(UUID district, boolean erase, String subarea, int button, SurfaceCell first, boolean rectangular) {
             this.district = district;
             this.erase = erase;
             this.subarea = subarea;
             this.button = button;
+            this.rectangular = rectangular;
+            this.anchor = first;
             this.last = first;
         }
 
         void lay(SurfaceCell at, int size) {
             Set<SurfaceCell> dab = new LinkedHashSet<>();
-            Cells.surfaceBrush(dab, at, size);
+            if (rectangular) {
+                Cells.surfaceRect(dab, anchor, at);
+                cells.clear();
+            } else {
+                Cells.surfaceBrush(dab, at, size);
+            }
             dab.stream().filter(SurfaceCell::floor).forEach(cells::add);
         }
     }
@@ -118,18 +145,27 @@ final class DistrictTool implements OverheadTools.Handler {
     private static final class RoadMark {
         final boolean erase;
         final int button;
+        final boolean rectangular;
+        final SurfaceCell anchor;
         final Set<SurfaceCell> cells = new LinkedHashSet<>();
         SurfaceCell last;
 
-        RoadMark(boolean erase, int button, SurfaceCell first) {
+        RoadMark(boolean erase, int button, SurfaceCell first, boolean rectangular) {
             this.erase = erase;
             this.button = button;
+            this.rectangular = rectangular;
+            this.anchor = first;
             this.last = first;
         }
 
         void lay(SurfaceCell at, int size) {
             Set<SurfaceCell> dab = new LinkedHashSet<>();
-            Cells.surfaceBrush(dab, at, size);
+            if (rectangular) {
+                Cells.surfaceRect(dab, anchor, at);
+                cells.clear();
+            } else {
+                Cells.surfaceBrush(dab, at, size);
+            }
             dab.stream().filter(SurfaceCell::floor).forEach(cells::add);
         }
     }
@@ -158,6 +194,7 @@ final class DistrictTool implements OverheadTools.Handler {
     private final Map<ResourceLocation, KnobValues> knobs = new HashMap<>();
     private int brush = 3;
     private int width = 3;
+    private DistrictActions.Shape shape = DistrictActions.Shape.ROUND;
     private boolean erasing;
     /**
      * The action tree: what kind of action is open, the group a build task is picked from, which mark is drawn and
@@ -246,6 +283,22 @@ final class DistrictTool implements OverheadTools.Handler {
 
     void brush(int size) {
         brush = Math.max(1, Math.min(MOST_BRUSH, size));
+    }
+
+    DistrictActions.Shape shape() {
+        return shape;
+    }
+
+    boolean rectangular() {
+        return shape == DistrictActions.Shape.RECTANGLE;
+    }
+
+    void shape(DistrictActions.Shape next) {
+        if (shape != next) {
+            shape = next;
+            dropDrawing();
+            revision++;
+        }
     }
 
     int width() {
@@ -569,7 +622,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 }
                 return true;
             }
-            roadMark = new RoadMark(erasing || Screen.hasShiftDown(), button, cell);
+            roadMark = new RoadMark(erasing || Screen.hasShiftDown(), button, cell, rectangular());
             roadMark.lay(cell, brush);
             revision++;
             return true;
@@ -604,7 +657,7 @@ final class DistrictTool implements OverheadTools.Handler {
                     .filter(sub -> sub.cells().contains(column))
                     .map(DistrictData.Subarea::id).findFirst().orElse(null);
             }
-            mark = new Mark(target.id().orElseThrow(), erase, subarea, button, cell);
+            mark = new Mark(target.id().orElseThrow(), erase, subarea, button, cell, rectangular());
             mark.lay(cell, brush);
             revision++;
             return true;
@@ -651,7 +704,7 @@ final class DistrictTool implements OverheadTools.Handler {
             continued = same.isPresent();
             id = same.flatMap(DistrictData.Plan::id).orElseGet(UUID::randomUUID);
         }
-        stroke = new Stroke(id, painted, erase, continued, button, cell);
+        stroke = new Stroke(id, painted, erase, continued, button, cell, rectangular());
         stroke.lay(cell, painted.drawnAsLine() ? width : brush);
         revision++;
         preview = null;
@@ -682,6 +735,13 @@ final class DistrictTool implements OverheadTools.Handler {
         revision++;
     }
 
+    /** Whether a rectangle between two corners spans more columns than one stroke may lay. */
+    private static boolean rectTooLarge(SurfaceCell anchor, SurfaceCell corner) {
+        long width = Math.abs((long) anchor.x() - corner.x()) + 1;
+        long depth = Math.abs((long) anchor.z() - corner.z()) + 1;
+        return width * depth > MOST_CELLS;
+    }
+
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (roadMark != null) {
@@ -692,8 +752,17 @@ final class DistrictTool implements OverheadTools.Handler {
                 if (cell.equals(roadMark.last)) {
                     return;
                 }
-                for (SurfaceCell walked : Cells.surfaceBetween(roadMark.last, cell)) {
-                    roadMark.lay(walked, brush);
+                if (roadMark.rectangular) {
+                    if (rectTooLarge(roadMark.anchor, cell)) {
+                        refuse("road_too_large");
+                        roadMark = null;
+                        return;
+                    }
+                    roadMark.lay(cell, brush);
+                } else {
+                    for (SurfaceCell walked : Cells.surfaceBetween(roadMark.last, cell)) {
+                        roadMark.lay(walked, brush);
+                    }
                 }
                 roadMark.last = cell;
                 if (roadMark.cells.size() > MOST_CELLS) {
@@ -713,8 +782,17 @@ final class DistrictTool implements OverheadTools.Handler {
                 if (cell.equals(mark.last)) {
                     return;
                 }
-                for (SurfaceCell walked : Cells.surfaceBetween(mark.last, cell)) {
-                    mark.lay(walked, brush);
+                if (mark.rectangular) {
+                    if (rectTooLarge(mark.anchor, cell)) {
+                        refuse("district_too_large");
+                        mark = null;
+                        return;
+                    }
+                    mark.lay(cell, brush);
+                } else {
+                    for (SurfaceCell walked : Cells.surfaceBetween(mark.last, cell)) {
+                        mark.lay(walked, brush);
+                    }
                 }
                 mark.last = cell;
                 if (mark.cells.size() > MOST_CELLS) {
@@ -734,8 +812,17 @@ final class DistrictTool implements OverheadTools.Handler {
                 return;
             }
             int size = stroke.kind.drawnAsLine() ? width : brush;
-            for (SurfaceCell walked : Cells.surfaceBetween(stroke.last, cell)) {
-                stroke.lay(walked, size);
+            if (stroke.rectangular) {
+                if (rectTooLarge(stroke.anchor, cell)) {
+                    refuse("district_too_large");
+                    stroke = null;
+                    return;
+                }
+                stroke.lay(cell, size);
+            } else {
+                for (SurfaceCell walked : Cells.surfaceBetween(stroke.last, cell)) {
+                    stroke.lay(walked, size);
+                }
             }
             stroke.last = cell;
             if (stroke.cells.size() > MOST_CELLS) {
@@ -751,6 +838,23 @@ final class DistrictTool implements OverheadTools.Handler {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (roadMark != null && roadMark.button == button) {
+            if (roadMark.rectangular) {
+                Optional<SurfaceCell> corner = cellAt(mouseX, mouseY);
+                if (corner.isPresent() && !corner.get().equals(roadMark.last)) {
+                    if (rectTooLarge(roadMark.anchor, corner.get())) {
+                        refuse("road_too_large");
+                        roadMark = null;
+                        return true;
+                    }
+                    roadMark.lay(corner.get(), brush);
+                    roadMark.last = corner.get();
+                }
+                if (roadMark.cells.size() > MOST_CELLS) {
+                    refuse("road_too_large");
+                    roadMark = null;
+                    return true;
+                }
+            }
             RoadMark done = roadMark;
             JsonObject args = new JsonObject();
             args.addProperty("cells", marksWritten(done.cells));
@@ -761,6 +865,23 @@ final class DistrictTool implements OverheadTools.Handler {
             return true;
         }
         if (mark != null && mark.button == button) {
+            if (mark.rectangular) {
+                Optional<SurfaceCell> corner = cellAt(mouseX, mouseY);
+                if (corner.isPresent() && !corner.get().equals(mark.last)) {
+                    if (rectTooLarge(mark.anchor, corner.get())) {
+                        refuse("district_too_large");
+                        mark = null;
+                        return true;
+                    }
+                    mark.lay(corner.get(), brush);
+                    mark.last = corner.get();
+                }
+                if (mark.cells.size() > MOST_CELLS) {
+                    refuse("district_too_large");
+                    mark = null;
+                    return true;
+                }
+            }
             Mark done = mark;
             JsonObject args = new JsonObject();
             args.addProperty("id", done.district.toString());
@@ -775,6 +896,23 @@ final class DistrictTool implements OverheadTools.Handler {
             return true;
         }
         if (stroke != null && stroke.button == button) {
+            if (stroke.rectangular) {
+                Optional<SurfaceCell> corner = cellAt(mouseX, mouseY);
+                if (corner.isPresent() && !corner.get().equals(stroke.last)) {
+                    if (rectTooLarge(stroke.anchor, corner.get())) {
+                        refuse("district_too_large");
+                        stroke = null;
+                        return true;
+                    }
+                    stroke.lay(corner.get(), stroke.kind.drawnAsLine() ? width : brush);
+                    stroke.last = corner.get();
+                }
+                if (stroke.cells.size() > MOST_CELLS) {
+                    refuse("district_too_large");
+                    stroke = null;
+                    return true;
+                }
+            }
             Stroke done = stroke;
             JsonObject args = args(done.id, done.kind, done.continued, done.erase);
             args.addProperty("cells", Cells.surfaceWritten(done.cells));
@@ -1064,7 +1202,16 @@ final class DistrictTool implements OverheadTools.Handler {
         brushColumns = Set.of();
         if (warnsGround() && hovered.isPresent()) {
             Set<SurfaceCell> surfaces = new java.util.HashSet<>();
-            Cells.surfaceBrush(surfaces, hovered.get(), brush);
+            if (rectangular()) {
+                Set<SurfaceCell> active = drawn();
+                if (active.isEmpty()) {
+                    surfaces.add(hovered.get());
+                } else {
+                    surfaces.addAll(active);
+                }
+            } else {
+                Cells.surfaceBrush(surfaces, hovered.get(), brush);
+            }
             Set<Long> columns = new java.util.LinkedHashSet<>();
             surfaces.forEach(cell -> columns.add(Cells.of(cell.x(), cell.z())));
             brushColumns = columns;
@@ -1267,6 +1414,16 @@ final class DistrictTool implements OverheadTools.Handler {
                 case ERASE -> how.add(OverheadTools.Option.of(Component.translatable("folkways.district.pen.erase"),
                     ItemStack.EMPTY, () -> erasing, () -> erasing(true))
                     .tip(Component.translatable(KEY + "option.erase.tip")));
+                case SHAPE -> {
+                    how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.shape.round"),
+                        ItemStack.EMPTY, () -> shape == DistrictActions.Shape.ROUND,
+                        () -> shape(DistrictActions.Shape.ROUND))
+                        .tip(Component.translatable(KEY + "option.shape.round.tip")).setApart());
+                    how.add(OverheadTools.Option.of(Component.translatable(KEY + "option.shape.rect"),
+                        ItemStack.EMPTY, () -> shape == DistrictActions.Shape.RECTANGLE,
+                        () -> shape(DistrictActions.Shape.RECTANGLE))
+                        .tip(Component.translatable(KEY + "option.shape.rect.tip")));
+                }
                 case KNOBS -> how.add(OverheadTools.Option.of(Component.translatable("folkways.district.knobs"),
                     ItemStack.EMPTY, () -> false, () -> kind().ifPresent(kind -> DistrictWindow.WINDOW.settings(kind,
                         knobs(kind), values -> knobs.put(kind.id(), values)))).setApart());

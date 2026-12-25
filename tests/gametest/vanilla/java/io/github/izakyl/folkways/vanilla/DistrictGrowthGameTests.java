@@ -738,6 +738,30 @@ public final class DistrictGrowthGameTests {
         }
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core")
+    public static void rectBrushMatchesRectangle(GameTestHelper helper) {
+        var fixture = new Fixture(helper, 12, 12);
+        try {
+            var anchor = new SurfaceCell(fixture.origin.offset(2, -1, 2), Direction.UP);
+            var corner = new SurfaceCell(fixture.origin.offset(6, -1, 4), Direction.UP);
+            Set<SurfaceCell> expected = new HashSet<>();
+            for (int x = 2; x <= 6; x++) {
+                for (int z = 2; z <= 4; z++) {
+                    expected.add(new SurfaceCell(fixture.origin.offset(x, -1, z), Direction.UP));
+                }
+            }
+            helper.assertValueEqual(expected.size(), 15, "the expected rectangle holds fifteen columns");
+            helper.assertValueEqual(anchor.rectBrush(fixture.level, corner), expected, "rectangle of two corners");
+            helper.assertValueEqual(corner.rectBrush(fixture.level, anchor), expected,
+                "the rectangle does not depend on which corner it is dragged from");
+            helper.assertValueEqual(anchor.rectBrush(fixture.level, anchor), Set.of(anchor),
+                "a corner over itself is one cell");
+            helper.succeed();
+        } finally {
+            fixture.close();
+        }
+    }
+
     @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2000)
     public static void completeFarmIsFencedWithAGateOntoItsRoad(GameTestHelper helper) {
         var fixture = new Fixture(helper, 26, 16);

@@ -89,6 +89,39 @@ public record SurfaceCell(BlockPos block, Direction face) implements Comparable<
         return result;
     }
 
+    /** The most faces a rectangular dab gathers before it stops, so a wide drag stays bounded. */
+    private static final int MOST_RECT_CELLS = 16_384 * 4;
+
+    /**
+     * A rectangular dab: every exposed face connected to this one whose column lies inside the rectangle this and
+     * the opposite corner span. Like the round dab it keeps the floors of the columns it fills along with the sides
+     * of any block steps between them.
+     */
+    public Set<SurfaceCell> rectBrush(Level level, SurfaceCell opposite) {
+        int minX = Math.min(x(), opposite.x());
+        int maxX = Math.max(x(), opposite.x());
+        int minZ = Math.min(z(), opposite.z());
+        int maxZ = Math.max(z(), opposite.z());
+        Set<SurfaceCell> seen = new HashSet<>();
+        var pending = new ArrayDeque<SurfaceCell>();
+        pending.add(this);
+        seen.add(this);
+        while (!pending.isEmpty() && seen.size() < MOST_RECT_CELLS) {
+            for (SurfaceCell next : pending.remove().neighbors(level)) {
+                if (next.x() < minX || next.x() > maxX || next.z() < minZ || next.z() > maxZ) {
+                    continue;
+                }
+                if (seen.add(next)) {
+                    pending.add(next);
+                }
+                if (seen.size() >= MOST_RECT_CELLS) {
+                    break;
+                }
+            }
+        }
+        return seen;
+    }
+
     /** A round dab, following connected exposed faces within its radius. */
     public Set<SurfaceCell> roundBrush(Level level, int size) {
         Set<SurfaceCell> seen = new HashSet<>();

@@ -80,6 +80,14 @@ final class Cells {
         }
     }
 
+    /** The filled rectangle between two opposite corners on the ground, as a surface dab. */
+    static void surfaceRect(Set<SurfaceCell> into, SurfaceCell from, SurfaceCell to) {
+        var level = Minecraft.getInstance().level;
+        if (level != null) {
+            into.addAll(from.rectBrush(level, to));
+        }
+    }
+
     static List<SurfaceCell> surfaceBetween(SurfaceCell from, SurfaceCell to) {
         var level = Minecraft.getInstance().level;
         if (level == null) {

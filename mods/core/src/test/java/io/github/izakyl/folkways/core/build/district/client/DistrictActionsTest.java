@@ -91,18 +91,20 @@ public class DistrictActionsTest {
 
     @Test
     public void theSettingsBelongToWhatIsOpen() {
-        assertEquals(List.of(DistrictActions.Setting.PAINT, DistrictActions.Setting.ERASE),
+        assertEquals(List.of(DistrictActions.Setting.PAINT, DistrictActions.Setting.ERASE,
+                DistrictActions.Setting.SHAPE),
             DistrictActions.settings(DistrictActions.Root.MARK, true, true));
         assertEquals(List.of(DistrictActions.Setting.PAINT, DistrictActions.Setting.ERASE,
-                DistrictActions.Setting.KNOBS, DistrictActions.Setting.DAMAGE_CONTROL,
-                DistrictActions.Setting.OVERRIDE),
+                DistrictActions.Setting.SHAPE, DistrictActions.Setting.KNOBS,
+                DistrictActions.Setting.DAMAGE_CONTROL, DistrictActions.Setting.OVERRIDE),
             DistrictActions.settings(DistrictActions.Root.BUILD, true, false));
         assertEquals(List.of(DistrictActions.Setting.PAINT, DistrictActions.Setting.ERASE,
-                DistrictActions.Setting.DAMAGE_CONTROL),
+                DistrictActions.Setting.SHAPE, DistrictActions.Setting.DAMAGE_CONTROL),
             DistrictActions.settings(DistrictActions.Root.BUILD, false, false));
         assertEquals(List.of(DistrictActions.Setting.PAINT, DistrictActions.Setting.ERASE,
-                DistrictActions.Setting.KNOBS, DistrictActions.Setting.DAMAGE_CONTROL,
-                DistrictActions.Setting.OVERRIDE, DistrictActions.Setting.COMPLETE),
+                DistrictActions.Setting.SHAPE, DistrictActions.Setting.KNOBS,
+                DistrictActions.Setting.DAMAGE_CONTROL, DistrictActions.Setting.OVERRIDE,
+                DistrictActions.Setting.COMPLETE),
             DistrictActions.settings(DistrictActions.Root.CLEAR, true, true));
     }
 
