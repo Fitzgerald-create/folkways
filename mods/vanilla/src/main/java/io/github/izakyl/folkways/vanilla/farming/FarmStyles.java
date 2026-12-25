@@ -21,6 +21,7 @@ import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
+import io.github.izakyl.folkways.core.street.api.StreetAdjacentBonuses;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.SubareaCell;
 import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
@@ -270,6 +271,7 @@ final class FarmStyles {
         }
         FacilityScenerySources.publish(FarmingContent.PLOT, Set.of(), zone.id(), level.dimension(),
             FacilityScenerySources.anchor(zone.cells()), state.latestScenery.total());
+        StreetAdjacentBonuses.changed();
         state.dirty = accepted != raw;
     }
 

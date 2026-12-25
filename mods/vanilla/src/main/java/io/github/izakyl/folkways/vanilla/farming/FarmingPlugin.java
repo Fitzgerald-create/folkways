@@ -5,6 +5,7 @@ import io.github.izakyl.folkways.core.build.district.SubareaStyles;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelCropPlans;
 import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
+import io.github.izakyl.folkways.core.street.api.StreetAdjacentBonuses;
 import net.minecraft.server.level.ServerLevel;
 import io.github.izakyl.folkways.core.extension.api.Declaring;
 import io.github.izakyl.folkways.core.front.api.Registering;
@@ -18,6 +19,7 @@ public final class FarmingPlugin {
 
     public static void install(IEventBus modBus) {
         FarmStyles.installSource();
+        StreetAdjacentBonuses.install(FarmStreetBonus.INSTANCE);
         SubareaBuilds.register(ShedFramePlanner.STRUCTURE, new SubareaBuilds.Planner() {
             @Override
             public SubareaBuilds.Draft plan(ServerLevel level, Parcel subarea, SubareaKindConfig state,

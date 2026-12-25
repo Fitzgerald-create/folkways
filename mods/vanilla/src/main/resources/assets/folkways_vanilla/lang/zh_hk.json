@@ -1752,6 +1752,8 @@
   "folkways_vanilla.ponder.forestry.text_4": "採伐強度達到一半或以上是經濟林；低於一半且仍有樹木是景觀林；純苗圃按經濟林計。卡片會列出每個分支的當前值與需要值。",
   "folkways_vanilla.ponder.forestry.text_5": "景觀加分來自方塊本身：帶告示牌或照明的連續林道，以及花叢旁的鳥屋。混交林需要三種樹；複層樹冠和林下植被會帶來更多風景值。",
   "folkways.mood.reason.leisure_venue": "休閒場館：%s",
+
+  "folkways.mood.reason.worker_mood": "農場詞條：%s",
   "folkways.mood.reason.leisure_venue_index": "區域休閒指數 %s/100（輕微正面心情來源，可配置）",
   "folkways.mood.reason.preference": "設施偏好：%s",
   "folkways.leisure.public_tavern.evidence.water": "臨水空間",

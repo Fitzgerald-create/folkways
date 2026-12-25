@@ -1,5 +1,8 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import io.github.izakyl.folkways.core.FolkwaysConfig;
+import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectLedger;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
 import io.github.izakyl.folkways.core.resident.api.WorkGesture;
 import io.github.izakyl.folkways.core.work.api.Amount;
@@ -19,15 +22,20 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 
 final class HarvestNode extends FarmNode {
 
     private final Crop crop;
     private final FieldChores tending;
+    private final Chore chore;
 
     HarvestNode(Chore chore) {
         super(picked(chore, FarmNode.declare(chore, Workload.Once.of(ticks(chore), FarmingContent::haste)))
@@ -36,6 +44,7 @@ final class HarvestNode extends FarmNode {
             .doing(FarmingContent.HARVESTING, chore.crop().fruit()).done(), chore);
         this.crop = chore.crop();
         this.tending = chore.tending();
+        this.chore = chore;
     }
 
     // Fruit picked where it hangs is a second's work for each fruit; a bush is picked in one reach, and a cut crop is
@@ -83,7 +92,7 @@ final class HarvestNode extends FarmNode {
             Outcome outcome = crop.harvestMethod().get().harvest(level, who, crop.block(), job.cells());
             if (outcome instanceof Outcome.Done done) {
                 return new Outcome.Done(done.noises(),
-                    mainOutput(level, FacilityOutputs.FARM, done.made()), done.xp(), done.unused());
+                    settled(level, done.made()), done.xp(), done.unused());
             }
             return outcome;
         }
@@ -93,7 +102,7 @@ final class HarvestNode extends FarmNode {
             CropBehavior.Harvest result = gathered.get();
             if (result.worked() == 0) return Outcome.done();
             return new Outcome.Done(result.noises(),
-                mainOutput(level, FacilityOutputs.FARM, result.items()),
+                settled(level, result.items()),
                 Optional.of(new Xp(FarmingContent.trade(), result.worked())));
         }
         List<ItemStack> taken = new ArrayList<>();
@@ -142,8 +151,83 @@ final class HarvestNode extends FarmNode {
                 yielded.add(stack);
             }
         }
-        return new Outcome.Done(List.copyOf(heard), mainOutput(level, FacilityOutputs.FARM, yielded),
+        return new Outcome.Done(List.copyOf(heard), settled(level, yielded),
             Optional.of(new Xp(FarmingContent.trade(), Math.max(1, broken))));
+    }
+
+    // The harvest's settled output, with the trait extra seeds and the once-a-day first-harvest deposit added.
+    private List<ItemStack> settled(ServerLevel level, List<ItemStack> produced) {
+        List<ItemStack> settled = mainOutput(level, FacilityOutputs.FARM, produced);
+        if (chore.facility().isEmpty() || settled.isEmpty()) {
+            return settled;
+        }
+        return traitExtras(level, crop, chore.facility(), chore.parcelRole(), chore.parcelId(), Optional.of(spec().doing()),
+            settled, FarmPresence.traitsFor(level, chore.facility().get()));
+    }
+
+    /**
+     * Adds the trait extras to one settled harvest: normal-quality extra seeds from the combined area and subarea
+     * ledger, limited per subarea per day, and the first harvest of the day's extra normal produce deposited from the
+     * area ledger and from the subarea's own ledger once each.
+     */
+    static List<ItemStack> traitExtras(ServerLevel level, Crop crop, Optional<UUID> facility, String parcelRole,
+            String parcelId, Optional<ResourceLocation> work, List<ItemStack> settled, Optional<FarmTraitState> state) {
+        if (facility.isEmpty() || settled.isEmpty()) {
+            return settled;
+        }
+        List<ItemStack> result = new ArrayList<>(settled);
+        ResourceLocation type = FacilityOutputs.FARM.facilityType();
+        boolean hasParcel = parcelRole != null && !parcelRole.isBlank() && parcelId != null && !parcelId.isBlank();
+        Optional<String> role = hasParcel ? Optional.of(parcelRole) : Optional.empty();
+        Optional<String> parcel = hasParcel ? Optional.of(parcelId) : Optional.empty();
+        long today = level.getDayTime() / 24000L;
+        FacilityEffectLedger ledger = FarmTraitEffects.ledger(facility.get(), type, role, parcel, work);
+        int seedBonus = (int) Math.round(ledger.applied(FacilityEffectKeys.EXTRA_SEED));
+        if (seedBonus > 0 && hasParcel && state.isPresent() && crop.seed() != Items.AIR) {
+            int dailyCap = (int) Math.max(0.0D, Math.floor(FolkwaysConfig.extraSeedCap()));
+            int granted = state.get().takeSeeds(parcelId, today, seedBonus, dailyCap);
+            if (granted > 0) {
+                append(result, new ItemStack(crop.seed()), granted);
+            }
+        }
+        double cap = Math.max(0.0D, FolkwaysConfig.firstHarvestDepositCap());
+        int areaDeposit = (int) Math.round(Math.min(cap,
+            Math.max(0.0D, FarmTraitEffects.ledgerAtFacility(facility.get(), type)
+                .applied(FacilityEffectKeys.FIRST_HARVEST_DEPOSIT))));
+        int parcelDeposit = hasParcel ? (int) Math.round(Math.min(cap,
+            Math.max(0.0D, FarmTraitEffects.subareaLedger(facility.get(), type, role, parcelId, work)
+                .applied(FacilityEffectKeys.FIRST_HARVEST_DEPOSIT)))) : 0;
+        if ((areaDeposit > 0 || parcelDeposit > 0) && state.isPresent()) {
+            ItemStack produce = produce(crop, settled);
+            if (produce != null) {
+                if (areaDeposit > 0 && state.get().takeAreaFirst(today)) {
+                    append(result, produce, areaDeposit);
+                }
+                if (hasParcel && parcelDeposit > 0 && state.get().takeSubareaFirst(parcelId, today)) {
+                    append(result, produce, parcelDeposit);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static ItemStack produce(Crop crop, List<ItemStack> settled) {
+        for (ItemStack stack : settled) {
+            if (!stack.isEmpty() && (!stack.is(crop.seed()) || stack.has(DataComponents.FOOD))) {
+                return stack.copyWithCount(1);
+            }
+        }
+        return null;
+    }
+
+    private static void append(List<ItemStack> out, ItemStack prototype, int count) {
+        int left = count;
+        int max = Math.max(1, prototype.getMaxStackSize());
+        while (left > 0) {
+            int take = Math.min(left, max);
+            out.add(prototype.copyWithCount(take));
+            left -= take;
+        }
     }
 
     // A stalk can grow while the worker comes to it; the new top must come away before anything below it.

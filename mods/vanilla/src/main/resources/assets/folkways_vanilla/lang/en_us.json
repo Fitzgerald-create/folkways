@@ -1752,6 +1752,8 @@
   "folkways_vanilla.ponder.forestry.text_4": "A stand logged at half or more is an Economic forest; below half with trees left it is a Scenic forest. A pure nursery counts as Economic. The card lists each branch with current and needed values.",
   "folkways_vanilla.ponder.forestry.text_5": "Scenic extras come from the blocks: a continuous trail with a sign or light, and birdhouses beside flowers. Mixed wood needs three species; layered canopy and understory add more scenery.",
   "folkways.mood.reason.leisure_venue": "Leisure venues: %s",
+
+  "folkways.mood.reason.worker_mood": "Farm traits: %s",
   "folkways.mood.reason.leisure_venue_index": "Colony leisure index %s/100 (mild positive mood source, configurable)",
   "folkways.mood.reason.preference": "Facility preference: %s",
   "folkways.leisure.public_tavern.evidence.water": "Waterside",

@@ -13,6 +13,7 @@ import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
 import io.github.izakyl.folkways.core.quality.api.QualityFeedRule;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
 import io.github.izakyl.folkways.core.world.api.HousingRooms;
+import io.github.izakyl.folkways.vanilla.farming.FarmTraitEffects;
 import io.github.izakyl.folkways.vanilla.farming.FarmingContent;
 import io.github.izakyl.folkways.vanilla.forestry.ForestryContent;
 import io.github.izakyl.folkways.vanilla.fishing.FishingContent;
@@ -140,14 +141,14 @@ public final class FacilityOutputs {
             double feedFactor, QualityFeedRule feedRule) {
         WorkContext context = context(level, source, facility, work, parcelRole, parcelId);
         List<OutputModifier> modifiers = new ArrayList<>(facility.isPresent()
-            ? FacilityEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of());
+            ? FarmTraitEffects.outputModifiers(FacilityEffects.MODIFIER_SOURCE, context, facilityLevel) : List.of());
         double factor = Double.isFinite(feedFactor) ? Math.clamp(feedFactor, 0.0D, 1.0D) : 0.0D;
         if (factor < 1.0D - 1.0E-9D) {
             modifiers.add(OutputModifier.multiply(FeedTags.SHORTAGE_SOURCE, OutputModifier.Target.COUNT, factor,
                 OutputModifier.Scope.ALL));
         }
         List<PremiumChanceModifier> premiumModifiers = facility.isPresent()
-            ? FacilityEffects.premiumChanceModifiers() : List.of();
+            ? FarmTraitEffects.premiumChanceModifiers() : List.of();
         QualityRoll chance = QualityRoll.forFacility(context.premiumChanceContext(), facilityLevel, premiumModifiers);
         QualityFeedRule rule = feedRule == null ? QualityFeedRule.inactive() : feedRule;
         QualityRoll roll = rule.roll(chance);

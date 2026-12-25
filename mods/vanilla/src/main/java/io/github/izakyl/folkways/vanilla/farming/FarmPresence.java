@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
 import io.github.izakyl.folkways.core.colony.api.Closing;
+import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.api.ColonyView;
 import io.github.izakyl.folkways.core.colony.api.Sweep;
@@ -542,6 +543,58 @@ public final class FarmPresence implements HoldingKind {
     /** The read-only trait summary of one subarea of a farm, read from its latest published evaluation. */
     public java.util.Optional<FarmStyles.SubareaTraits> subareaTraits(UUID zone, String parcelId) {
         return FarmStyles.subareaTraits(zone, parcelId);
+    }
+
+    /** The trait store of the colony owning a farm zone present in this level. */
+    static Optional<FarmTraitState> traitsFor(ServerLevel level, UUID zone) {
+        for (Colony owner : Colonies.all(level.getServer())) {
+            Optional<FarmPresence> found = owner.service(FarmingContent.ID, FarmPresence.class);
+            if (found.isEmpty()) {
+                continue;
+            }
+            for (ZoneView view : Fronts.of(owner).zonesIn(level)) {
+                if (view.id().equals(zone) && view.delegation().equals(FarmingContent.PLOT)) {
+                    return Optional.of(found.get().traits);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The explicit subarea of a farm zone that contains one block position, when there is one. */
+    public static Optional<String> parcelAt(ServerLevel level, Colony owner, UUID zone, BlockPos pos) {
+        for (ZoneView view : Fronts.of(owner).zonesIn(level)) {
+            if (!view.id().equals(zone) || !view.delegation().equals(FarmingContent.PLOT)) {
+                continue;
+            }
+            for (Parcel parcel : view.parts().explicitParcels()) {
+                if (parcel.cells().contains(pos)) {
+                    return Optional.of(parcel.id());
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** A farm subarea containing one block position: its zone, parcel role and parcel id. */
+    record Site(UUID facility, String role, String parcelId) {
+    }
+
+    /** The farm subarea of this level containing a block position, across the loader's colonies. */
+    public static Optional<Site> siteAt(ServerLevel level, BlockPos pos) {
+        for (Colony owner : Colonies.all(level.getServer())) {
+            for (ZoneView view : Fronts.of(owner).zonesIn(level)) {
+                if (!view.delegation().equals(FarmingContent.PLOT) || !view.cells().contains(pos)) {
+                    continue;
+                }
+                for (Parcel parcel : view.parts().explicitParcels()) {
+                    if (parcel.cells().contains(pos)) {
+                        return Optional.of(new Site(view.id(), parcel.scopeRole(), parcel.id()));
+                    }
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /** The stored crop plan of a parcel, or null when it follows the zone settings. */

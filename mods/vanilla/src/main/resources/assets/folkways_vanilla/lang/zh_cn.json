@@ -1751,6 +1751,8 @@
   "folkways_vanilla.ponder.forestry.text_4": "采伐强度达到一半或以上是经济林；低于一半且仍有树木是景观林；纯苗圃按经济林计。卡片会列出每个分支的当前值与需要值。",
   "folkways_vanilla.ponder.forestry.text_5": "景观加分来自方块本身：带告示牌或照明的连续林道，以及花丛旁的鸟屋。混交林需要三种树；复层树冠和林下植被会带来更多风景值。",
   "folkways.mood.reason.leisure_venue": "休闲场馆：%s",
+
+  "folkways.mood.reason.worker_mood": "农场词条：%s",
   "folkways.mood.reason.leisure_venue_index": "区域休闲指数 %s/100（轻微正面心情来源，可配置）",
   "folkways.mood.reason.preference": "设施偏好：%s",
   "folkways.leisure.public_tavern.evidence.water": "临水空间",

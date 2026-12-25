@@ -61,8 +61,10 @@ abstract class FarmNode implements Node {
 
     static NodeSpec.Builder declare(Chore chore, Workload workload) {
         Job job = chore.job();
+        Workload timed = FarmTraitEffects.reduced(workload, chore.facility(), FarmingContent.PLOT,
+            chore.parcelRole(), chore.parcelId());
         NodeSpec.Builder builder = NodeSpec.of(chore.id(), FarmingContent.ID, new WorkSite.AtBlock(job.ground()),
-                job.footings(), workload)
+                job.footings(), timed)
             .vocation(FarmingContent.trade())
             .gesture(WorkGesture.SWING)
             .focus(job.cell());

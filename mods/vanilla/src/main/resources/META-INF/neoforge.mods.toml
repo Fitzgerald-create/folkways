@@ -115,3 +115,5 @@ side = "BOTH"
 
 [[mixins]]
 config = "folkways-vanilla-pod-create.mixins.json"
+[[mixins]]
+config = "folkways-vanilla-farming.mixins.json"

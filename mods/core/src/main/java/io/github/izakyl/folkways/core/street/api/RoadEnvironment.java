@@ -83,6 +83,16 @@ public final class RoadEnvironment {
         return clamp01(source.value(level, segment.start(), segment.end(), settings.scenerySamples()));
     }
 
+    /**
+     * One segment's scenery reading for a colony: the sampled 0-1 reading plus any adjacent facility trait bonus
+     * ({@link StreetAdjacentBonuses}), held to the 0-1 range.
+     */
+    public static double scenery(ServerLevel level, Colony colony, Roads.Segment segment,
+            StreetCrowdSettings settings, StreetScenerySource source) {
+        double reading = scenery(level, segment, settings, source);
+        return clamp01(reading + StreetAdjacentBonuses.at(level, colony, segment.start(), segment.end()).scenery());
+    }
+
     /** The middle block of one segment, used as its footfall sample point. */
     public static BlockPos segmentMidpoint(Roads.Segment segment) {
         Vec3 middle = segment.start().add(segment.end()).scale(0.5D);

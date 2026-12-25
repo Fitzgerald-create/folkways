@@ -1,0 +1,53 @@
+{
+  "facility": "folkways_vanilla:farm",
+  "schema_version": 2,
+  "craft_slots": 0,
+  "beauty_slots": 0,
+  "styles": [
+    {
+      "id": "garden",
+      "name": "folkways.farm.style.garden",
+      "when": {"metric": "flag", "at_least": 2, "min_sample": 1}
+    }
+  ],
+  "chains": [
+    {"id": "area_mix", "panel": "area", "steps": ["area_one"]},
+    {"id": "garden_mix", "panel": "garden", "steps": ["garden_one"]}
+  ],
+  "nodes": [
+    {
+      "id": "area_one",
+      "name": "folkways.farm.node.by_water",
+      "layer": "area",
+      "min_grade": 0,
+      "effects": [
+        {"stat": "folkways_core:primary_output_count", "add": 0.30},
+        {"stat": "folkways_core:premium_chance", "add": 0.06},
+        {"stat": "folkways_core:work_time_reduction", "add": 0.35},
+        {"stat": "folkways_core:worker_mood", "add": 3},
+        {"stat": "folkways_core:extra_seed", "add": 1},
+        {"stat": "folkways_core:first_harvest_deposit", "add": 4},
+        {"stat": "folkways_core:moisture_decay_reduction", "add": 0.40}
+      ],
+      "requires_mechanism": ["M03"]
+    },
+    {
+      "id": "garden_one",
+      "name": "folkways.farm.node.small_garden",
+      "style": "garden",
+      "parent": "garden",
+      "min_grade": 0,
+      "when": {"metric": "flag", "at_least": 2, "min_sample": 1},
+      "effects": [
+        {"stat": "folkways_core:primary_output_count", "add": 0.30},
+        {"stat": "folkways_core:premium_chance", "add": 0.06},
+        {"stat": "folkways_core:work_time_reduction", "add": 0.35},
+        {"stat": "folkways_core:worker_mood", "add": 2},
+        {"stat": "folkways_core:extra_seed", "add": 2},
+        {"stat": "folkways_core:first_harvest_deposit", "add": 2},
+        {"stat": "folkways_core:moisture_decay_reduction", "add": 0.40}
+      ],
+      "requires_mechanism": ["M03"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8.5",
+  "package": "io.github.izakyl.folkways.vanilla.farming.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "FarmBlockMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -32,7 +32,7 @@ public final class StreetCrowdPlans {
     }
 
     private record Signature(long buildings, long districts, long policies, long settings, long scenery,
-            long roadGrades, long roadHierarchy, int environment) {
+            long roadGrades, long roadHierarchy, int environment, long adjacent) {
     }
 
     private record Entry(Signature signature, Computed computed) {
@@ -53,7 +53,8 @@ public final class StreetCrowdPlans {
             ? (level.isDay() ? 1 : 0) | (level.isRaining() ? 2 : 0) : 0;
         Signature signature = new Signature(colony.keptRevision(BUILDINGS_STORE), Districts.revision(colony),
             colony.keptRevision(StreetCrowdPolicies.ID), settings.revision(), FacilityMetricField.revision(FacilityMetric.SCENERY),
-            colony.keptRevision(RoadGrades.ID), RoadGrades.revision(), environment);
+            colony.keptRevision(RoadGrades.ID), RoadGrades.revision(), environment,
+            StreetAdjacentBonuses.revision());
         Map<ResourceKey<Level>, Entry> byDimension = CACHE.computeIfAbsent(colony, ignored -> new HashMap<>());
         Entry cached = byDimension.get(level.dimension());
         if (cached != null && cached.signature().equals(signature)) {
@@ -69,6 +70,18 @@ public final class StreetCrowdPlans {
     public static Computed plan(ServerLevel level, Colony colony, StreetCrowdSettings settings,
             StreetScenerySource scenery, FootfallSource footfall) {
         return compute(level, colony, settings, Roads.of(colony, settings.segmentLength()), scenery, footfall);
+    }
+
+    /**
+     * One segment's crowd density: the clamped density multiplied by one plus an adjacent facility's crowd bonus,
+     * held to the 0-1 range. A zero or negative bonus leaves the density unchanged.
+     */
+    public static double crowdDensity(double density, double crowdBonus) {
+        double clamped = Math.max(0.0D, Math.min(1.0D, density));
+        if (!Double.isFinite(clamped) || !Double.isFinite(crowdBonus) || crowdBonus <= 0.0D) {
+            return clamped;
+        }
+        return Math.max(0.0D, Math.min(1.0D, clamped * (1.0D + crowdBonus)));
     }
 
     public static synchronized void forget() {
@@ -108,7 +121,7 @@ public final class StreetCrowdPlans {
                 double footfallValue = 0.0D;
                 if (effectiveBase > 0.0D && policyFactor > 0.0D) {
                     if (settings.sceneryWeight() > 0.0D) {
-                        sceneryValue = RoadEnvironment.scenery(level, segment, settings, scenery);
+                        sceneryValue = RoadEnvironment.scenery(level, colony, segment, settings, scenery);
                     }
                     if (settings.footfallEnabled() && settings.footfallWeight() > 0.0D) {
                         footfallValue = RoadEnvironment.footfall(level, colony, segment, settings, footfall);
@@ -118,7 +131,8 @@ public final class StreetCrowdPlans {
                 double raw = effectiveBase
                     * (1.0D + settings.sceneryWeight() * sceneryValue + settings.footfallWeight() * footfallValue);
                 double clamped = Math.max(settings.minDensity(), Math.min(settings.maxDensity(), raw));
-                double density = Math.max(0.0D, Math.min(1.0D, clamped * environment * policyFactor));
+                double density = crowdDensity(clamped * environment * policyFactor,
+                    StreetAdjacentBonuses.at(level, colony, segment.start(), segment.end()).crowd());
                 int target = (int) Math.round(density * segment.length() / 16.0D);
                 segmentPlans.add(new StreetCrowdPlan.SegmentPlan(segmentPlans.size(), segment.start(),
                     segment.end(), segment.length(), density, target, sceneryValue, footfallValue, environment,

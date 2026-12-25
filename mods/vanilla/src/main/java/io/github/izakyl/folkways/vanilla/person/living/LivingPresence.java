@@ -653,6 +653,8 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                     if (exclusiveSettings.isolationEnabled() && living instanceof ResidentEntity exclusivePerson) {
                         isolation = ExclusiveHooks.isolation(this, exclusivePerson, now, exclusiveSettings);
                     }
+                    int workerMood = living instanceof ResidentEntity farmHand
+                        ? FacilityTraitMoodSource.amount(level, colony, farmHand) : 0;
                     // The schedule's sleep slots decide fatigue; the fork's extra mood sources stay.
                     int shift = mood.step(now, his.foodLevel(), fatigueDeficit(resident.id(), level),
                         home, safety, rain, traits.value(Stats.DISCOMFORT), Wards.comfort(level, living.blockPosition()), environment,
@@ -661,7 +663,7 @@ final class LivingPresence implements ResidentLines, GhostSource, HoldingKind, C
                         living instanceof ResidentEntity person ? (int) Math.round(person.traitOffset("mood")) : 0,
                         FacilityMetricMoodSource.amount(level, FacilityMetric.SCENERY),
                         FacilityMetricMoodSource.amount(level, FacilityMetric.LEISURE), preference, isolation,
-                        fatigueScale(living, traits));
+                        fatigueScale(living, traits), workerMood);
                     effectCache.remove(resident.id());
                     if (now - lastRemark.getOrDefault(resident.id(), -24000L) >= 1200) {
                         var notable = mood.experiences.stream().filter(part -> Math.abs(part.amount()) >= 6
