@@ -1612,6 +1612,7 @@
   "folkways.district.reason.area_too_small": "面積小於該狀態下限",
   "folkways.district.reason.outside_district": "超出區劃範圍",
   "folkways.district.reason.overlaps_subarea": "與已有子區重疊",
+  "folkways.district.reason.covered_by_subarea": "所選地塊已全部屬於其他子區",
   "folkways.district.reason.nothing_to_erase": "這裡沒有可擦除的子區",
   "folkways.district.tool": "區劃",
   "folkways.district.tool.hint.paint": "塗抹",

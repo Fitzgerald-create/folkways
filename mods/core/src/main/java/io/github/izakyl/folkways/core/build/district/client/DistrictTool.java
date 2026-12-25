@@ -238,6 +238,8 @@ final class DistrictTool implements OverheadTools.Handler {
     private boolean previewing;
     private int previewIn;
     private Preview preview;
+    /** The columns a subarea mark leaves out because another subarea holds them, as the server last answered. */
+    private Set<Long> markAvoided;
     private Optional<SurfaceCell> hovered = Optional.empty();
     /** The columns whose readiness is shown now: about the brush, under the stroke and of the district picked. */
     private Set<Long> inspected = Set.of();
@@ -457,7 +459,17 @@ final class DistrictTool implements OverheadTools.Handler {
             return roadMark.cells;
         }
         if (mark != null) {
-            return mark.cells;
+            if (mark.erase || markAvoided == null || markAvoided.isEmpty()) {
+                return mark.cells;
+            }
+            // Cells another subarea holds are left out of the stroke, so the drawn shape is what would land.
+            Set<SurfaceCell> lands = new LinkedHashSet<>();
+            for (SurfaceCell cell : mark.cells) {
+                if (!markAvoided.contains(Cells.of(cell.x(), cell.z()))) {
+                    lands.add(cell);
+                }
+            }
+            return lands;
         }
         if (stroke != null) {
             return stroke.cells;
@@ -659,6 +671,7 @@ final class DistrictTool implements OverheadTools.Handler {
             }
             mark = new Mark(target.id().orElseThrow(), erase, subarea, button, cell, rectangular());
             mark.lay(cell, brush);
+            markAvoided = null;
             revision++;
             return true;
         }
@@ -1044,6 +1057,7 @@ final class DistrictTool implements OverheadTools.Handler {
     void dropDrawing() {
         stroke = null;
         mark = null;
+        markAvoided = null;
         roadMark = null;
         route.clear();
         routeRevision = -1;
@@ -1061,6 +1075,7 @@ final class DistrictTool implements OverheadTools.Handler {
 
     private void marked(UUID district, JsonObject reply) {
         mark = null;
+        markAvoided = null;
         if (applied(reply)) {
             refusal = null;
             selected = district;
@@ -1223,7 +1238,32 @@ final class DistrictTool implements OverheadTools.Handler {
             || !ClientDistricts.previews()) {
             return;
         }
-        if (mark != null || roadMark != null) {
+        if (roadMark != null) {
+            return;
+        }
+        if (mark != null) {
+            if (mark.erase) {
+                return;
+            }
+            // Ask what of the subarea mark would actually land, so the dragged shape shows what is given up.
+            JsonObject args = new JsonObject();
+            args.addProperty("id", mark.district.toString());
+            args.addProperty("cells", marksWritten(mark.cells));
+            args.addProperty("erase", false);
+            if (mark.subarea != null && !mark.subarea.isBlank()) {
+                args.addProperty("subarea", mark.subarea);
+            }
+            args.addProperty("preview", true);
+            Set<Long> askedCells = new LinkedHashSet<>();
+            for (SurfaceCell cell : mark.cells) {
+                askedCells.add(Cells.of(cell.x(), cell.z()));
+            }
+            int seen = revision;
+            Mark askedMark = mark;
+            previewing = ClientDistricts.ask("subarea", args,
+                reply -> markPreviewed(askedMark, askedCells, reply));
+            asked = seen;
+            previewIn = PREVIEW_TICKS;
             return;
         }
         JsonObject args;
@@ -1253,6 +1293,30 @@ final class DistrictTool implements OverheadTools.Handler {
             .ifPresent(plans::add));
         preview = new Preview(seen, List.copyOf(plans), DistrictData.cells(reply.get("conflicts")),
             DistrictData.string(reply, "reason", ""));
+    }
+
+    private void markPreviewed(Mark askedMark, Set<Long> asked, JsonObject reply) {
+        previewing = false;
+        if (mark != askedMark || mark.erase) {
+            return;
+        }
+        String reason = DistrictData.string(reply, "reason", "");
+        if (!applied(reply) && reason.equals("outside_district")) {
+            // A mark leaving the district is refused whole when let go; while it is dragged it is shown as drawn.
+            markAvoided = Set.of();
+            return;
+        }
+        if (!reply.has("cells")) {
+            return;
+        }
+        Set<Long> lands = DistrictData.cells(reply.get("cells"));
+        Set<Long> avoided = new LinkedHashSet<>();
+        for (Long column : asked) {
+            if (!lands.contains(column)) {
+                avoided.add(column);
+            }
+        }
+        markAvoided = Set.copyOf(avoided);
     }
 
     // ---------------------------------------------------------------------------------- the view's own controls
@@ -1499,7 +1563,7 @@ final class DistrictTool implements OverheadTools.Handler {
                 : KEY + "status.marking_road", cells));
         }
         if (mark != null) {
-            int cells = mark.cells.size();
+            int cells = drawn().size();
             return Optional.of(Component.translatable(mark.erase ? KEY + "status.unmarking" : KEY + "status.marking",
                 cells));
         }

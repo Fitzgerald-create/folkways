@@ -518,10 +518,12 @@ public final class Subareas {
 
     /**
      * Draws geometric subareas on the ground of a district, and nothing else: a stroke never writes a state. Every
-     * cell asked for must lie on the district's ground and none may belong to another subarea, so a stroke that
-     * leaves the district, crosses another subarea or would take the owner past the unified limit is refused whole
-     * and paints nothing. Each connected piece of a stroke becomes a subarea of its own, with no state set; a stroke
-     * that begins on an existing subarea grows that subarea and leaves its state as it stands.
+     * cell asked for must lie on the district's ground, so a stroke that leaves the district is refused whole and
+     * paints nothing. Cells already held by another subarea are left out of the stroke; when nothing of the stroke
+     * remains it is refused whole, and when taking the rest would pass the owner's unified limit the stroke is
+     * refused whole too. Each connected piece of what remains becomes a subarea of its own, with no state set; a
+     * stroke that begins on an existing subarea grows that subarea, leaves its state as it stands and makes new
+     * subareas of the pieces that do not touch it.
      */
     public static Outcome brush(ServerLevel level, Colony colony, District district, Set<Cell> cells, boolean erase,
             String subareaId) {
@@ -539,8 +541,9 @@ public final class Subareas {
 
     /**
      * Draws geometric subareas on the ground of a held zone, by the same rules as a district's: every cell asked for
-     * must lie on the zone's ground and none may belong to another subarea, so a stroke that leaves the zone, crosses
-     * another subarea or would take the owner past the unified limit is refused whole and paints nothing.
+     * must lie on the zone's ground, and cells another subarea already holds are left out of the stroke. A stroke
+     * that leaves the zone is refused whole, as is one with nothing left after leaving those cells out or one that
+     * would take the owner past the unified limit; a refused stroke paints nothing.
      */
     public static Outcome brush(ServerLevel level, Colony colony, ColonyZone zone, Set<Cell> cells, boolean erase,
             String subareaId) {
@@ -594,21 +597,13 @@ public final class Subareas {
             }
             return commit(level, colony, store, next);
         }
-        String wanted = subareaId == null || subareaId.isBlank() ? null : subareaId;
-        Parcel target = wanted == null ? null
-            : store.current().stream().filter(parcel -> parcel.id().equals(wanted)).findFirst().orElse(null);
-        for (Parcel parcel : store.current()) {
-            if (target != null && parcel.id().equals(target.id())) {
-                continue;
-            }
-            for (SubareaCell cell : parcel.subareaCells()) {
-                if (paintedBlocks.contains(cell.block())) {
-                    return Outcome.refused("overlaps_subarea");
-                }
-            }
+        Parcel target = target(store, subareaId);
+        Set<Cell> free = free(store, inside, target);
+        if (free.isEmpty()) {
+            return Outcome.refused("covered_by_subarea");
         }
         List<Parcel> next = new ArrayList<>(store.current());
-        List<Set<Cell>> pieces = strokes(inside);
+        List<Set<Cell>> pieces = strokes(free);
         if (target == null) {
             for (Set<Cell> piece : pieces) {
                 next.add(fresh(next, cellsOf(store, piece), store));
@@ -638,6 +633,80 @@ public final class Subareas {
             }
         }
         return commit(level, colony, store, next);
+    }
+
+    /** What a brush stroke would paint after leaving out cells held by other subareas, without writing anything. */
+    public record BrushPreview(boolean allowed, String reason, Set<Cell> cells) {
+        public BrushPreview {
+            cells = Set.copyOf(cells);
+        }
+    }
+
+    /**
+     * The cells of a brush stroke that would actually land: every cell asked for must lie on the district's ground
+     * (else {@code outside_district}), cells held by another subarea are left out, and a stroke with nothing left is
+     * refused with {@code covered_by_subarea}. A target subarea's own cells are not avoided. Nothing is written.
+     */
+    public static BrushPreview preview(ServerLevel level, Colony colony, District district, Set<Cell> cells,
+            boolean erase, String subareaId) {
+        if (level == null || colony == null || district == null || cells == null || cells.isEmpty()) {
+            return new BrushPreview(false, "invalid_arguments", Set.of());
+        }
+        Store store;
+        try {
+            store = store(level, colony, district);
+        } catch (ParcelRefused refused) {
+            return new BrushPreview(false, reasonOf(refused), Set.of());
+        }
+        Set<Cell> inside = new LinkedHashSet<>();
+        for (Cell cell : cells) {
+            if (!store.ground().containsKey(cell)) {
+                return new BrushPreview(false, "outside_district", Set.of());
+            }
+            inside.add(cell);
+        }
+        if (erase) {
+            return new BrushPreview(true, "", inside);
+        }
+        Set<Cell> free = free(store, inside, target(store, subareaId));
+        if (free.isEmpty()) {
+            return new BrushPreview(false, "covered_by_subarea", Set.of());
+        }
+        return new BrushPreview(true, "", free);
+    }
+
+    /** The subarea a stroke continues, or null when it begins a new one. */
+    private static Parcel target(Store store, String subareaId) {
+        String wanted = subareaId == null || subareaId.isBlank() ? null : subareaId;
+        return wanted == null ? null
+            : store.current().stream().filter(parcel -> parcel.id().equals(wanted)).findFirst().orElse(null);
+    }
+
+    /** The cells asked for that no subarea other than the target already holds. */
+    private static Set<Cell> free(Store store, Set<Cell> inside, Parcel target) {
+        Set<BlockPos> occupied = new HashSet<>();
+        for (Parcel parcel : store.current()) {
+            if (target != null && parcel.id().equals(target.id())) {
+                continue;
+            }
+            for (SubareaCell cell : parcel.subareaCells()) {
+                occupied.add(cell.block());
+            }
+        }
+        Set<Cell> free = new LinkedHashSet<>();
+        for (Cell cell : inside) {
+            boolean held = false;
+            for (SubareaCell each : store.columns().getOrDefault(cell, Set.of())) {
+                if (occupied.contains(each.block())) {
+                    held = true;
+                    break;
+                }
+            }
+            if (!held) {
+                free.add(cell);
+            }
+        }
+        return free;
     }
 
     /** The explicit subarea of that id, when the district holds one. */

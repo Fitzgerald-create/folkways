@@ -357,6 +357,18 @@ final class DistrictDesk {
         if (body.has("subarea") && body.get("subarea").isJsonPrimitive()) {
             subarea = body.get("subarea").getAsString();
         }
+        boolean preview = body.has("preview") && body.get("preview").isJsonPrimitive()
+            && body.get("preview").getAsBoolean();
+        if (preview) {
+            Subareas.BrushPreview plan = Subareas.preview(level, colony, district, cells, erase, subarea);
+            JsonObject reply = new JsonObject();
+            reply.addProperty("applied", plan.allowed());
+            if (!plan.allowed()) {
+                reply.addProperty("reason", plan.reason().isEmpty() ? "refused" : plan.reason());
+            }
+            reply.add("cells", packed(plan.cells()));
+            return reply;
+        }
         Subareas.Outcome outcome = Subareas.brush(level, colony, district, cells, erase, subarea);
         JsonObject reply = new JsonObject();
         reply.addProperty("applied", outcome.applied());

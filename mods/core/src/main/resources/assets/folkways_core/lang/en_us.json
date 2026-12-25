@@ -1612,6 +1612,7 @@
   "folkways.district.reason.area_too_small": "Too small for this state",
   "folkways.district.reason.outside_district": "Outside the district",
   "folkways.district.reason.overlaps_subarea": "Overlaps another subarea",
+  "folkways.district.reason.covered_by_subarea": "Every cell is already in another subarea",
   "folkways.district.reason.nothing_to_erase": "Nothing to erase there",
   "folkways.district.tool": "Districts",
   "folkways.district.tool.hint.paint": "Paint",

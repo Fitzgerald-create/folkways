@@ -85,7 +85,7 @@ public final class SubareaBrushGameTests {
     }
 
     @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
-    public static void brushRefusesStrokeOverlappingAnotherSubareaAndWritesNothing(GameTestHelper helper) {
+    public static void brushSkipsAnotherSubareasCellsAndKeepsWhatRemains(GameTestHelper helper) {
         var fixture = openFixture(helper, 8, 6);
         District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
 
@@ -101,15 +101,22 @@ public final class SubareaBrushGameTests {
         Set<Cell> crossing = new HashSet<>();
         crossing.add(column(fixture, 1, 0));
         crossing.add(column(fixture, 2, 0));
+        Subareas.BrushPreview preview = Subareas.preview(fixture.level, fixture.colony, district, crossing, false,
+            null);
+        helper.assertTrue(preview.allowed(), "the partly covered stroke can still land its free cell");
+        helper.assertTrue(preview.cells().equals(Set.of(column(fixture, 2, 0))),
+            "the preview keeps only the cell the other subarea does not hold");
+        helper.assertTrue(stored(fixture, district).equals(before), "the preview writes nothing");
+
         Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, crossing, false, null);
-        helper.assertFalse(outcome.applied(), "a stroke over another subarea is refused");
-        helper.assertValueEqual(outcome.reason(), "overlaps_subarea", "the refusal names the overlap");
-        helper.assertTrue(stored(fixture, district).equals(before),
-            "the refused stroke leaves the stored subarea unchanged");
-        helper.assertValueEqual(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow()
-            .subareaCells().size(), 2, "the existing subarea keeps its two cells");
-        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, "subarea-2").isEmpty(),
-            "no second subarea was written");
+        helper.assertTrue(outcome.applied(), "the stroke lands what another subarea leaves free: " + outcome.reason());
+        List<Parcel> after = stored(fixture, district);
+        helper.assertValueEqual(after.size(), 2, "the free cell becomes its own subarea");
+        helper.assertTrue(columns(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow())
+            .equals(first), "the existing subarea keeps its two cells");
+        Parcel added = after.stream().filter(parcel -> !parcel.id().equals(id)).findFirst().orElseThrow();
+        helper.assertTrue(columns(added).equals(Set.of(column(fixture, 2, 0))),
+            "the new subarea holds only the free column");
         helper.succeed();
     }
 
@@ -425,7 +432,7 @@ public final class SubareaBrushGameTests {
     }
 
     @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
-    public static void rectangularStrokeRefusesOutsideDistrictAndOverlapWhole(GameTestHelper helper) {
+    public static void rectangularStrokeSkipsAColumnOfAnotherSubareaAndStillRefusesOutside(GameTestHelper helper) {
         var fixture = openFixture(helper, 8, 6);
         District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 3));
 
@@ -435,18 +442,43 @@ public final class SubareaBrushGameTests {
         helper.assertValueEqual(refusedOutside.reason(), "outside_district", "the refusal names the missing ground");
         helper.assertTrue(stored(fixture, district).isEmpty(), "the refused rectangle creates no subarea");
 
-        Set<Cell> first = rectBrush(fixture, 0, 0, 1, 1);
+        Set<Cell> first = rectBrush(fixture, 1, 1, 1, 1);
+        Set<Cell> firstColumns = rect(fixture, 1, 1, 1, 1);
+        helper.assertValueEqual(first.size(), 1, "the first subarea is a single column");
         helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, first, false, null).applied(),
             "the first rectangle paints a subarea");
-        List<Parcel> before = stored(fixture, district);
-        helper.assertValueEqual(before.size(), 1, "one explicit subarea was written");
+        String id = stored(fixture, district).getFirst().id();
 
-        Set<Cell> crossing = rectBrush(fixture, 1, 0, 2, 1);
-        Subareas.Outcome refusedOverlap = Subareas.brush(fixture.level, fixture.colony, district, crossing, false, null);
-        helper.assertFalse(refusedOverlap.applied(), "a rectangle over another subarea is refused whole");
-        helper.assertValueEqual(refusedOverlap.reason(), "overlaps_subarea", "the refusal names the overlap");
-        helper.assertTrue(stored(fixture, district).equals(before),
-            "the refused rectangle leaves the stored subarea unchanged");
+        Set<Cell> crossing = rectBrush(fixture, 0, 0, 2, 2);
+        helper.assertValueEqual(crossing.size(), 9, "the crossing rectangle covers a three by three square");
+        Set<Cell> remaining = new HashSet<>(crossing);
+        remaining.removeAll(firstColumns);
+        helper.assertValueEqual(remaining.size(), 8, "one column of the rectangle is held by another subarea");
+        Subareas.BrushPreview preview = Subareas.preview(fixture.level, fixture.colony, district, crossing, false,
+            null);
+        helper.assertTrue(preview.allowed(), "the rectangle still lands the columns that are free");
+        helper.assertTrue(preview.cells().equals(remaining), "the preview leaves out the held column");
+
+        Subareas.Outcome landed = Subareas.brush(fixture.level, fixture.colony, district, crossing, false, null);
+        helper.assertTrue(landed.applied(), "the rectangle lands its free columns: " + landed.reason());
+        List<Parcel> after = stored(fixture, district);
+        helper.assertValueEqual(after.size(), 2, "the rectangle becomes one new subarea");
+        helper.assertTrue(columns(Subareas.explicit(fixture.level, fixture.colony, district, id).orElseThrow())
+            .equals(firstColumns), "the existing subarea keeps its column unchanged");
+        Parcel added = after.stream().filter(parcel -> !parcel.id().equals(id)).findFirst().orElseThrow();
+        helper.assertTrue(columns(added).equals(remaining), "the new subarea holds only the remaining columns");
+        helper.assertTrue(added.kind().isEmpty(), "the brush sets no state on the new subarea");
+
+        Set<Cell> outsideOverlap = rectBrush(fixture, 1, 1, 4, 2);
+        helper.assertTrue(outsideOverlap.contains(column(fixture, 1, 1)),
+            "the outside rectangle also covers a column of the existing subarea");
+        Subareas.Outcome refusedBoth = Subareas.brush(fixture.level, fixture.colony, district, outsideOverlap, false,
+            null);
+        helper.assertFalse(refusedBoth.applied(), "a rectangle that also leaves the district is refused whole");
+        helper.assertValueEqual(refusedBoth.reason(), "outside_district",
+            "leaving the district still refuses the whole rectangle");
+        helper.assertTrue(stored(fixture, district).equals(after),
+            "the refused rectangle writes no partial subarea");
         helper.succeed();
     }
 
@@ -472,6 +504,111 @@ public final class SubareaBrushGameTests {
         helper.assertValueEqual(refused.reason(), "too_many_subareas", "the refusal names the unified limit");
         helper.assertTrue(stored(fixture, district).equals(allowed),
             "the refused rectangle leaves the stored subareas unchanged");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushLeavesOutSubareaSoRemainingCellsBecomeTwoNewSubareas(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 1));
+
+        Set<Cell> middle = Set.of(column(fixture, 2, 0));
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, middle, false, null).applied(),
+            "the middle column is painted as its own subarea");
+        String middleId = stored(fixture, district).getFirst().id();
+
+        Set<Cell> stroke = new HashSet<>();
+        stroke.add(column(fixture, 1, 0));
+        stroke.add(column(fixture, 2, 0));
+        stroke.add(column(fixture, 3, 0));
+        Set<Cell> free = Set.of(column(fixture, 1, 0), column(fixture, 3, 0));
+        Subareas.BrushPreview preview = Subareas.preview(fixture.level, fixture.colony, district, stroke, false, null);
+        helper.assertTrue(preview.allowed(), "the stroke keeps its two free sides");
+        helper.assertTrue(preview.cells().equals(free), "the preview shows both free sides");
+
+        Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, stroke, false, null);
+        helper.assertTrue(outcome.applied(), "the stroke lands with the held cell left out: " + outcome.reason());
+        List<Parcel> after = stored(fixture, district);
+        helper.assertValueEqual(after.size(), 3, "the trimmed stroke becomes two new subareas beside the old one");
+        helper.assertTrue(columns(Subareas.explicit(fixture.level, fixture.colony, district, middleId).orElseThrow())
+            .equals(middle), "the existing middle subarea is unchanged");
+        Set<Set<Cell>> fresh = new HashSet<>();
+        after.stream().filter(parcel -> !parcel.id().equals(middleId)).forEach(parcel -> fresh.add(columns(parcel)));
+        Set<Set<Cell>> expected = Set.of(Set.of(column(fixture, 1, 0)), Set.of(column(fixture, 3, 0)));
+        helper.assertTrue(fresh.equals(expected), "each free side becomes its own single-column subarea: " + fresh);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 800)
+    public static void brushRefusesStrokeEntirelyHeldByAnotherSubarea(GameTestHelper helper) {
+        var fixture = openFixture(helper, 8, 6);
+        District district = synthetic(fixture, UUID.randomUUID(), flat(fixture, 0, 0, 4, 2));
+
+        Set<Cell> first = Set.of(column(fixture, 0, 0), column(fixture, 1, 0));
+        helper.assertTrue(Subareas.brush(fixture.level, fixture.colony, district, first, false, null).applied(),
+            "the first stroke paints one subarea");
+        List<Parcel> before = stored(fixture, district);
+        helper.assertValueEqual(before.size(), 1, "one explicit subarea is stored");
+
+        Subareas.BrushPreview preview = Subareas.preview(fixture.level, fixture.colony, district, first, false, null);
+        helper.assertFalse(preview.allowed(), "a stroke wholly held by another subarea has nothing to land");
+        helper.assertValueEqual(preview.reason(), "covered_by_subarea", "the preview names the covering subarea");
+        helper.assertTrue(preview.cells().isEmpty(), "the preview shows no cell");
+        helper.assertTrue(stored(fixture, district).equals(before), "the preview writes nothing");
+
+        Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, first, false, null);
+        helper.assertFalse(outcome.applied(), "a stroke wholly covered by another subarea is refused");
+        helper.assertValueEqual(outcome.reason(), "covered_by_subarea", "the refusal names the covering subarea");
+        helper.assertTrue(stored(fixture, district).equals(before),
+            "the refused stroke leaves the stored subarea unchanged");
+        helper.assertValueEqual(stored(fixture, district).size(), 1, "no new subarea was written");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 2400)
+    public static void brushCountsSplitPiecesAgainstTheUnifiedLimitAndWritesNothing(GameTestHelper helper) {
+        var fixture = openFixture(helper, 16, 8);
+        Map<Cell, Integer> ground = flat(fixture, 0, 0, 13, 5);
+        helper.assertValueEqual(ground.size(), 65, "the test ground holds sixty-five columns");
+        District district = synthetic(fixture, UUID.randomUUID(), ground);
+        Set<Cell> left = Set.of(column(fixture, 3, 0));
+        Set<Cell> middle = Set.of(column(fixture, 4, 0));
+        Set<Cell> right = Set.of(column(fixture, 5, 0));
+        Set<Cell> spare = Set.of(column(fixture, 9, 2));
+        Set<Cell> kept = new HashSet<>();
+        kept.addAll(left);
+        kept.addAll(right);
+        kept.addAll(spare);
+
+        List<Cell> painted = ground.keySet().stream().sorted().filter(cell -> !kept.contains(cell)).toList();
+        helper.assertValueEqual(painted.size(), 62, "sixty-two columns take explicit subareas");
+        for (Cell cell : painted) {
+            Subareas.Outcome outcome = Subareas.brush(fixture.level, fixture.colony, district, Set.of(cell), false,
+                null);
+            helper.assertTrue(outcome.applied(), "single-column subarea is accepted: " + outcome.reason());
+        }
+        List<Parcel> before = stored(fixture, district);
+        helper.assertValueEqual(before.size(), 62, "sixty-two explicit subareas are stored");
+        helper.assertValueEqual(Subareas.of(fixture.level, fixture.colony, district).count(), 63,
+            "the implicit rest fills the sixty-third part and one part still fits");
+
+        Set<Cell> split = new HashSet<>();
+        split.addAll(left);
+        split.addAll(middle);
+        split.addAll(right);
+        Subareas.BrushPreview preview = Subareas.preview(fixture.level, fixture.colony, district, split, false, null);
+        helper.assertTrue(preview.allowed(), "the stroke lands its two free sides");
+        helper.assertTrue(preview.cells().equals(Set.of(column(fixture, 3, 0), column(fixture, 5, 0))),
+            "the preview shows the two free sides");
+
+        Subareas.Outcome refused = Subareas.brush(fixture.level, fixture.colony, district, split, false, null);
+        helper.assertFalse(refused.applied(),
+            "a stroke whose two pieces would pass the unified limit is refused whole");
+        helper.assertValueEqual(refused.reason(), "too_many_subareas", "the refusal names the unified limit");
+        helper.assertTrue(stored(fixture, district).equals(before),
+            "the refused split leaves every stored subarea unchanged");
+        helper.assertTrue(Subareas.explicit(fixture.level, fixture.colony, district, "subarea-63").isEmpty(),
+            "no piece of the refused split was written");
         helper.succeed();
     }
 
