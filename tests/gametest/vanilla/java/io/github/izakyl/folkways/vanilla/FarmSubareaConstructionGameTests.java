@@ -13,6 +13,14 @@ import io.github.izakyl.folkways.core.build.BuildContent;
 import io.github.izakyl.folkways.core.build.BuildOrders;
 import io.github.izakyl.folkways.core.build.BuildPresence;
 import io.github.izakyl.folkways.core.build.Building;
+import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
+import io.github.izakyl.folkways.core.building.api.BuildingEvaluator;
+import io.github.izakyl.folkways.core.building.api.BuildingInput;
+import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
+import io.github.izakyl.folkways.core.building.api.BuildingProfile;
+import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSource;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.build.Buildings;
 import io.github.izakyl.folkways.core.build.DistrictDemolition;
 import io.github.izakyl.folkways.core.build.district.District;
@@ -91,6 +99,20 @@ public final class FarmSubareaConstructionGameTests {
     private static final ResourceLocation TEST_SHED = id("test.shed_small");
     private static final String BUILD_UNDER = "folkways.build.under_construction";
     private static final String SUBAREA_UNDER = "folkways.district.subdistrict.under_construction";
+
+    private record PublishedTraits(UUID facility, ResourceLocation type, BuildingEvaluation area,
+            Map<String, BuildingEvaluation> subareas) implements FacilityEffectSource {
+
+        @Override
+        public Optional<BuildingEvaluation> evaluation(UUID found, ResourceLocation facilityType) {
+            return found.equals(facility) && facilityType.equals(type) ? Optional.of(area) : Optional.empty();
+        }
+
+        @Override
+        public Map<String, BuildingEvaluation> subareaEvaluations(UUID found, ResourceLocation facilityType) {
+            return found.equals(facility) && facilityType.equals(type) ? subareas : Map.of();
+        }
+    }
 
     @SubscribeEvent
     public static void register(RegisterGameTestsEvent event) {
@@ -877,6 +899,88 @@ public final class FarmSubareaConstructionGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", batch = "subarea_construction", timeoutTicks = 1200)
+    public static void deskReportsSubareaTraitChainsAndLockedSummary(GameTestHelper helper) {
+        var fixture = openFixture(helper, 16, 14);
+        CompoundTag knobs = new CompoundTag();
+        knobs.putString("crop", "minecraft:wheat");
+        District district = fixture.paint("farm", fixture.rect(1, 1, 14, 12), knobs);
+        Set<Cell> zoneColumns = ColonyFront.of(fixture.colony).zone(district.id()).orElseThrow().cells().stream()
+            .map(at -> new Cell(at.getX(), at.getZ())).collect(Collectors.toSet());
+        Set<Cell> plotCells = findBlock(fixture, zoneColumns, new HashSet<>(), 6, 6, "plot");
+        String id = brush(fixture, district, plotCells);
+        ServerPlayer player = FakePlayerFactory.get(fixture.level,
+            new GameProfile(UUID.randomUUID(), "w90_traits"));
+        player.moveTo(fixture.origin.getX() + 0.5, fixture.origin.getY(), fixture.origin.getZ() + 0.5, 0f, 0f);
+        JsonObject body = new JsonObject();
+        body.addProperty("id", district.id().toString());
+        body.addProperty("subarea", id);
+
+        JsonObject absent = W90DeskProbe.subareaTraits(player, fixture.colony, body);
+        helper.assertFalse(absent.get("applied").getAsBoolean(), "without a farm reading no traits are reported");
+        helper.assertValueEqual(absent.get("reason").getAsString(), "traits_unavailable",
+            "the refusal names the missing module reading");
+        JsonObject bareMenu = W90DeskProbe.subareaStates(player, fixture.colony, body);
+        helper.assertFalse(bareMenu.has("traits"), "a menu without a module reading carries no traits: " + bareMenu);
+
+        BuildingProfile profile = BuildingProfiles.required(id("farm"));
+        Set<String> mechanisms = new HashSet<>();
+        for (BuildingProfile.Node node : profile.nodes()) {
+            mechanisms.addAll(node.requiresMechanism());
+        }
+        for (BuildingProfile.Craft craft : profile.craft()) {
+            mechanisms.addAll(craft.requiresMechanism());
+        }
+        BuildingEvaluation area = BuildingEvaluator.evaluate(profile,
+            BuildingInput.builder(0).self(BuildingMetrics.builder().metric("flag", 0, 1).build())
+                .mechanisms(mechanisms).build());
+        BuildingMetrics open = BuildingMetrics.builder()
+            .metric("canopy_ratio", 0.1D, 9)
+            .metric("crop_cells", 9, 9)
+            .metric("subarea_cells", 9, 1)
+            .metric("edged_sides", 4, 1)
+            .build();
+        BuildingEvaluation subarea = BuildingEvaluator.evaluateSubarea(profile,
+            BuildingInput.builder(0).self(open).mechanisms(mechanisms).build());
+        FacilityEffectSource previous = FacilityEffects.source();
+        try {
+            FacilityEffects.source(new PublishedTraits(district.id(), id("farm"), area, Map.of(id, subarea)));
+            JsonObject reply = W90DeskProbe.subareaTraits(player, fixture.colony, body);
+            helper.assertTrue(reply.get("applied").getAsBoolean(), "the subarea traits answer applies: " + reply);
+            helper.assertValueEqual(reply.get("subarea").getAsString(), id, "the answer names the subarea");
+            helper.assertValueEqual(reply.get("style").getAsString(), "garden", "the current form is reported");
+            JsonArray traits = reply.getAsJsonArray("traits");
+            helper.assertValueEqual(traits.size(), 1, "one unlocked garden chain is listed: " + reply);
+            JsonObject row = traits.get(0).getAsJsonObject();
+            helper.assertValueEqual(row.get("chain").getAsString(), "garden_small", "the row names its chain");
+            helper.assertValueEqual(row.get("node").getAsString(), "small_garden", "the row names its tier node");
+            helper.assertValueEqual(row.get("tier").getAsInt(), 1, "the row reports its tier");
+            helper.assertValueEqual(row.get("total").getAsInt(), 3, "the row reports the chain length");
+            helper.assertValueEqual(reply.get("locked").getAsInt(), 1, "the second garden chain stays locked");
+            helper.assertValueEqual(reply.get("next").getAsString(), "flower_edge",
+                "the locked summary names the next tier");
+
+            JsonObject menu = W90DeskProbe.subareaStates(player, fixture.colony, body);
+            helper.assertTrue(menu.get("applied").getAsBoolean(), "the subarea menu opens");
+            helper.assertValueEqual(menu.getAsJsonArray("traits").size(), 1,
+                "the menu carries the same trait rows: " + menu);
+            helper.assertValueEqual(menu.get("locked").getAsInt(), 1, "the menu carries the locked count");
+            helper.assertValueEqual(menu.get("next").getAsString(), "flower_edge",
+                "the menu carries the next locked tier");
+
+            JsonObject nearby = W90DeskProbe.nearby(player, fixture.colony);
+            JsonObject entry = subareaEntry(nearby, district.id(), id);
+            helper.assertValueEqual(entry.getAsJsonArray("traits").size(), 1,
+                "the nearby subarea entry carries the trait rows: " + entry);
+            helper.assertValueEqual(entry.get("locked").getAsInt(), 1, "the nearby entry carries the locked count");
+            helper.assertValueEqual(entry.get("next").getAsString(), "flower_edge",
+                "the nearby entry carries the next locked tier");
+        } finally {
+            FacilityEffects.source(previous);
+        }
+        helper.succeed();
+    }
+
     // ------------------------------------------------------------------------------------------------ helpers
 
     private static ResourceLocation id(String path) {
@@ -1140,6 +1244,22 @@ public final class FarmSubareaConstructionGameTests {
             return flags;
         }
         throw new AssertionError("the nearby reply does not carry district " + districtId);
+    }
+
+    private static JsonObject subareaEntry(JsonObject reply, UUID districtId, String subareaId) {
+        for (JsonElement element : reply.getAsJsonArray("districts")) {
+            JsonObject view = element.getAsJsonObject();
+            if (!view.get("id").getAsString().equals(districtId.toString())) {
+                continue;
+            }
+            for (JsonElement entry : view.getAsJsonArray("subareas")) {
+                JsonObject subarea = entry.getAsJsonObject();
+                if (subarea.get("id").getAsString().equals(subareaId)) {
+                    return subarea;
+                }
+            }
+        }
+        throw new AssertionError("the nearby reply does not carry subarea " + subareaId + " of " + districtId);
     }
 
     private static JsonObject stateEntry(JsonObject menu, ResourceLocation state) {

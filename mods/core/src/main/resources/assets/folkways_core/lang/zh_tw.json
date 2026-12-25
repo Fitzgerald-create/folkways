@@ -1649,6 +1649,7 @@
   "folkways.district.subarea.menu.title": "子區狀態",
   "folkways.district.subarea.menu.current": "目前狀態",
   "folkways.district.subarea.menu.current_style": "目前形態",
+  "folkways.district.subarea.menu.traits": "詞條",
   "folkways.district.subarea.menu.unset": "未設定",
   "folkways.district.subarea.menu.under_construction": "施工中，完成前不能改狀態",
   "folkways.district.subarea.menu.current_mark": "目前",

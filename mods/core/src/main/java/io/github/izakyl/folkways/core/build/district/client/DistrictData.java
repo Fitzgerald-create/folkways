@@ -133,7 +133,17 @@ final class DistrictData {
     record Subarea(String id, boolean explicit, ResourceLocation role, Optional<ResourceLocation> kind,
             String kindLabel, int area, Set<Long> cells, Set<SurfaceCell> surfaces,
             Optional<String> currentStyle, Optional<String> currentStyleLabel, boolean missingStructure,
-            boolean underConstruction, Optional<CropPlan> cropPlan) {
+            boolean underConstruction, Optional<CropPlan> cropPlan, List<Trait> traits, int locked,
+            Optional<String> next) {
+
+        public Subarea {
+            traits = traits == null ? List.of() : List.copyOf(traits);
+            next = next == null ? Optional.empty() : next;
+        }
+    }
+
+    /** One displayed trait chain of a subarea as the server tells it: its chain, highest active node and tiers. */
+    record Trait(String chain, String node, int tier, int total) {
     }
 
     /**
@@ -350,7 +360,8 @@ final class DistrictData {
             subareas.add(new Subarea(subareaId, explicit, role, subareaKind, kindLabel,
                 integer(entry, "area", cells.size()), cells, Set.copyOf(covers),
                 text(entry, "current_style"), text(entry, "current_style_label"), missingStructure,
-                underConstruction, cropPlan(entry.get("crop_plan"))));
+                underConstruction, cropPlan(entry.get("crop_plan")), traits(entry.get("traits")),
+                integer(entry, "locked", 0), text(entry, "next")));
         }
         Optional<LotRule> lotRule = Optional.empty();
         if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {
@@ -493,6 +504,27 @@ final class DistrictData {
             crops(object.get("crops")), integer(object, "group", 0), string(object, "trigger", "HARVEST"),
             integer(object, "period", 1), integer(object, "cycle", 0), integer(object, "progress", 0),
             integer(object, "offset", 0), text(object, "growing"), flag(object, "resting")));
+    }
+
+    /** Reads the displayed trait chains of a subarea; an older server that sends none leaves it empty. */
+    static List<Trait> traits(JsonElement element) {
+        List<Trait> rows = new ArrayList<>();
+        if (element != null && element.isJsonArray()) {
+            for (JsonElement each : element.getAsJsonArray()) {
+                if (!each.isJsonObject()) {
+                    continue;
+                }
+                JsonObject row = each.getAsJsonObject();
+                String chain = string(row, "chain", "");
+                String node = string(row, "node", "");
+                int tier = integer(row, "tier", 0);
+                int total = integer(row, "total", 0);
+                if (!chain.isEmpty() && !node.isEmpty() && tier >= 1 && total >= tier) {
+                    rows.add(new Trait(chain, node, tier, total));
+                }
+            }
+        }
+        return List.copyOf(rows);
     }
 
     /** Reads a list of resource ids, such as the crops a host accepts or a plan plants. */

@@ -35,6 +35,7 @@ BUILD_API = {
     "build.district.FieldFence",
     "build.district.SubareaBuilds",
     "build.district.SubareaStyles",
+    "build.district.SubareaTraits",
 }
 # Native adapter entry points used by Vanilla gameplay.
 NATIVE_ADAPTER_API = {

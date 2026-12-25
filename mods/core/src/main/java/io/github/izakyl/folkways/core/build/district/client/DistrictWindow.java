@@ -174,6 +174,8 @@ final class DistrictWindow {
     }
 
     private static final String SUBAREA_MENU = "folkways.district.subarea.menu.";
+    /** How many unlocked trait chains the subarea menu shows at most. */
+    private static final int TRAIT_ROWS = 5;
 
     /**
      * Opens the state menu of an explicit subarea: what state it is in, what states the server offers and why a
@@ -239,6 +241,19 @@ final class DistrictWindow {
             });
             page.addChildren(edit);
         });
+        if (!menu.traits().isEmpty() || menu.locked() > 0) {
+            page.addChildren(Rows.heading(Component.translatable(SUBAREA_MENU + "traits")));
+            int shown = Math.min(TRAIT_ROWS, menu.traits().size());
+            for (int index = 0; index < shown; index++) {
+                DistrictData.Trait trait = menu.traits().get(index);
+                page.addChildren(Rows.note(Component.translatable("folkways.farm.card.trait_line",
+                    Component.translatable("folkways.farm.node." + trait.node()), trait.tier(), trait.total())));
+            }
+            if (menu.locked() > 0 && menu.next().isPresent()) {
+                page.addChildren(Rows.note(Component.translatable("folkways.farm.card.traits_locked",
+                    menu.locked(), Component.translatable("folkways.farm.node." + menu.next().get()))));
+            }
+        }
         if (menu.missingStructure()) {
             page.addChildren(Rows.text(Component.translatable("folkways.district.subdistrict.missing_structure")
                 .withStyle(ChatFormatting.GOLD)));
@@ -267,7 +282,10 @@ final class DistrictWindow {
             page.addChildren(candidateRow(district, menu, candidate));
         }
         dialog.setClickOutsideClose(false);
-        int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0);
+        int traits = menu.traits().isEmpty() && menu.locked() == 0 ? 0
+            : 16 + 12 * (Math.min(TRAIT_ROWS, menu.traits().size())
+                + (menu.locked() > 0 && menu.next().isPresent() ? 1 : 0));
+        int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0) + traits;
         popup = Picker.show(dialog, desk, 320, Math.min(360, 120 + menu.states().size() * 42 + extra));
     }
 

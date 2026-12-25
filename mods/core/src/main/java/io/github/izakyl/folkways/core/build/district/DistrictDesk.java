@@ -83,6 +83,7 @@ final class DistrictDesk {
             case "subarea_states" -> answer(player, ask, subareaStates(player, colony.get(), body));
             case "subarea_state" -> answer(player, ask, subareaState(player, colony.get(), body));
             case "subarea_plan" -> answer(player, ask, subareaPlan(player, colony.get(), body));
+            case "subarea_traits" -> answer(player, ask, subareaTraits(player, colony.get(), body));
             case "roads" -> answer(player, ask, roads(player, colony.get(), body));
             default -> answer(player, ask, refusal("invalid_arguments"));
         }
@@ -365,6 +366,7 @@ final class DistrictDesk {
         addForm(reply, SubareaStyles.read(level, district, subarea));
         SubareaPlans.view(level, colony, district, subarea.id())
             .ifPresent(plan -> reply.add("crop_plan", plan));
+        addTraits(reply, colony, district, subarea.id());
         JsonArray states = new JsonArray();
         for (SubareaKindConfig state : SubareaStates.candidates(district)) {
             JsonObject entry = new JsonObject();
@@ -389,6 +391,55 @@ final class DistrictDesk {
         }
         reply.add("states", states);
         return reply;
+    }
+
+    /** The read-only trait summary of one explicit subarea, as its module reports it now. */
+    private static JsonObject subareaTraits(ServerPlayer player, Colony colony, JsonObject body) {
+        if (!body.has("id") || !body.has("subarea") || !body.get("subarea").isJsonPrimitive()) {
+            return refusal("invalid_arguments");
+        }
+        District district = district(colony, body);
+        if (district == null) {
+            return refusal("unknown_district");
+        }
+        ServerLevel level = levelOf(player, district);
+        if (level == null) {
+            return refusal("invalid_arguments");
+        }
+        String subarea = body.get("subarea").getAsString();
+        if (Subareas.explicit(level, colony, district, subarea).isEmpty()) {
+            return refusal("unknown_subarea");
+        }
+        Optional<SubareaTraits.Summary> summary = SubareaTraits.read(colony, district, subarea);
+        if (summary.isEmpty()) {
+            return refusal("traits_unavailable");
+        }
+        JsonObject reply = new JsonObject();
+        reply.addProperty("applied", true);
+        reply.addProperty("subarea", subarea);
+        summary.get().style().ifPresent(style -> reply.addProperty("style", style));
+        addTraits(reply, summary.get());
+        return reply;
+    }
+
+    /** Adds a subarea's trait summary to a reply or a subarea entry when its module reports one. */
+    private static void addTraits(JsonObject target, Colony colony, District district, String subarea) {
+        SubareaTraits.read(colony, district, subarea).ifPresent(summary -> addTraits(target, summary));
+    }
+
+    private static void addTraits(JsonObject target, SubareaTraits.Summary summary) {
+        JsonArray traits = new JsonArray();
+        for (SubareaTraits.Row row : summary.rows()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("chain", row.chain());
+            entry.addProperty("node", row.node());
+            entry.addProperty("tier", row.tier());
+            entry.addProperty("total", row.total());
+            traits.add(entry);
+        }
+        target.add("traits", traits);
+        target.addProperty("locked", summary.locked());
+        summary.next().ifPresent(next -> target.addProperty("next", next));
     }
 
     /** Writes a state into an explicit subarea, as the right-click menu asks. */
@@ -716,6 +767,7 @@ final class DistrictDesk {
                     addForm(entry, SubareaStyles.read(nearbyLevel, district, subarea));
                     SubareaPlans.view(nearbyLevel, colony, district, subarea.id())
                         .ifPresent(plan -> entry.add("crop_plan", plan));
+                    addTraits(entry, colony, district, subarea.id());
                     entry.addProperty("under_construction", activity.underConstruction(nearbyLevel, subarea));
                     Set<Cell> columns = new TreeSet<>();
                     JsonArray subareaSurfaces = new JsonArray();

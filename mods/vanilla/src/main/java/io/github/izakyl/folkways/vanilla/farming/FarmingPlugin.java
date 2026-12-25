@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.vanilla.farming;
 
 import io.github.izakyl.folkways.core.build.district.SubareaBuilds;
 import io.github.izakyl.folkways.core.build.district.SubareaStyles;
+import io.github.izakyl.folkways.core.build.district.SubareaTraits;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelCropPlans;
 import io.github.izakyl.folkways.core.parcel.api.SubareaKindConfig;
@@ -34,6 +35,10 @@ public final class FarmingPlugin {
             }
         });
         SubareaStyles.register(FarmStyles.PROFILE, FarmStyles::subareaStyle);
+        SubareaTraits.register(FarmingContent.PLOT, (colony, zone, parcel) -> FarmStyles.subareaTraits(zone.id(), parcel.id())
+            .map(found -> new SubareaTraits.Summary(found.style(), found.traits().stream()
+                .map(row -> new SubareaTraits.Row(row.chain(), row.node(), row.tier(), row.total())).toList(),
+                found.locked(), found.next())));
         ParcelCropPlans.register(FarmingContent.PLOT, FarmCropPlans.INSTANCE);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::grown);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(CropCare::loaded);

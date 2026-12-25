@@ -9,6 +9,8 @@ import io.github.izakyl.folkways.core.building.api.BuildingInput;
 import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
 import io.github.izakyl.folkways.core.building.api.BuildingProfiles;
+import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,6 +24,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -378,6 +382,97 @@ public final class FarmTraitFrameworkGameTests {
             "a subarea first seen on the upgrade day starts at age zero");
         helper.assertTrue(!state.warmSteady("fresh", 40L * DAY_TICKS, false),
             "an upgraded farm is granted no warm buffer");
+        helper.succeed();
+    }
+
+    private static void collectCardKeys(List<Line> lines, List<String> keys, List<String> texts) {
+        for (Line line : lines) {
+            if (line instanceof Line.Text text) {
+                walkCard(text.component(), keys, texts);
+            }
+        }
+    }
+
+    private static void walkCard(Component component, List<String> keys, List<String> texts) {
+        if (component.getContents() instanceof TranslatableContents translated) {
+            keys.add(translated.getKey());
+            for (Object arg : translated.getArgs()) {
+                if (arg instanceof Component child) {
+                    walkCard(child, keys, texts);
+                } else if (arg != null) {
+                    texts.add(arg.toString());
+                }
+            }
+        } else {
+            texts.add(component.getString());
+        }
+        for (Component sibling : component.getSiblings()) {
+            walkCard(sibling, keys, texts);
+        }
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void areaPanelShowsOneRowPerUnlockedChainAndSummarizesLockedChains(GameTestHelper helper) {
+        BuildingProfile profile = BuildingProfiles.required(FarmStyles.PROFILE);
+        Set<String> mechanisms = new LinkedHashSet<>();
+        for (BuildingProfile.Node node : profile.nodes()) {
+            mechanisms.addAll(node.requiresMechanism());
+        }
+        for (BuildingProfile.Craft craft : profile.craft()) {
+            mechanisms.addAll(craft.requiresMechanism());
+        }
+        Map<String, MetricNeed> needs = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        for (BuildingProfile.Chain chain : profile.chains()) {
+            if (!"area".equals(chain.panel())) {
+                continue;
+            }
+            BuildingProfile.Node first = profile.node(chain.steps().getFirst()).orElseThrow();
+            collectNodeNeeds(profile, first, needs, seen);
+        }
+        collectNodeNeeds(profile, profile.node("by_water").orElseThrow(), needs, seen);
+        BuildingMetrics metrics = metrics(needs);
+        BuildingEvaluation evaluation = BuildingEvaluator.evaluate(profile,
+            BuildingInput.builder(2).self(metrics).mechanisms(mechanisms).build());
+        List<Line> lines = FarmCardLines.lines(profile, evaluation, metrics, 2);
+        List<String> keys = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        collectCardKeys(lines, keys, texts);
+        helper.assertValueEqual(keys.stream().filter(key -> key.equals("folkways.farm.card.trait_line")).count(), 5L,
+            "five unlocked area chains show five trait rows: " + keys);
+        helper.assertValueEqual(keys.stream()
+                .filter(key -> key.equals("folkways.farm.card.traits_locked")).count(), 0L,
+            "no locked summary appears while every area chain is unlocked: " + keys);
+        helper.assertTrue(keys.contains("folkways.farm.node.by_water"),
+            "the highest active tier of the water chain is named: " + keys);
+        helper.assertFalse(keys.contains("folkways.farm.node.bountiful"),
+            "lower tiers of an unlocked chain are not listed: " + keys);
+        helper.assertFalse(keys.contains("folkways.farm.node.ever_green"),
+            "a locked next tier is not listed as a row: " + keys);
+
+        List<Line> kept = FacilityPanel.keep(lines, key -> FacilityPanel.cardKey("folkways.farm", key));
+        List<String> keptKeys = new ArrayList<>();
+        collectCardKeys(kept, keptKeys, new ArrayList<>());
+        helper.assertValueEqual(keptKeys.stream()
+                .filter(key -> key.equals("folkways.farm.card.trait_line")).count(), 5L,
+            "the facility panel keeps the new trait rows: " + keptKeys);
+
+        BuildingMetrics empty = BuildingMetrics.builder().build();
+        BuildingEvaluation lockedOnly = BuildingEvaluator.evaluate(profile,
+            BuildingInput.builder(0).self(empty).mechanisms(mechanisms).build());
+        List<String> lockedKeys = new ArrayList<>();
+        List<String> lockedTexts = new ArrayList<>();
+        collectCardKeys(FarmCardLines.lines(profile, lockedOnly, empty, 0), lockedKeys, lockedTexts);
+        helper.assertValueEqual(lockedKeys.stream()
+                .filter(key -> key.equals("folkways.farm.card.trait_line")).count(), 0L,
+            "locked area chains produce no trait rows: " + lockedKeys);
+        helper.assertValueEqual(lockedKeys.stream()
+                .filter(key -> key.equals("folkways.farm.card.traits_locked")).count(), 1L,
+            "locked area chains are summarized in one line: " + lockedKeys);
+        helper.assertTrue(lockedTexts.contains("5"),
+            "the summary counts the five locked chains: " + lockedTexts);
+        helper.assertTrue(lockedKeys.contains("folkways.farm.node.bountiful"),
+            "the summary names the first locked chain's next tier: " + lockedKeys);
         helper.succeed();
     }
 }

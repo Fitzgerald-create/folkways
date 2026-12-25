@@ -30,6 +30,11 @@ final class W90DeskProbe {
             new Object[]{player, colony, body});
     }
 
+    static JsonObject subareaTraits(ServerPlayer player, Colony colony, JsonObject body) {
+        return call("subareaTraits", new Class<?>[]{ServerPlayer.class, Colony.class, JsonObject.class},
+            new Object[]{player, colony, body});
+    }
+
     private static JsonObject call(String name, Class<?>[] types, Object[] arguments) {
         try {
             Class<?> desk = Class.forName(DESK);

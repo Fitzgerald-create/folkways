@@ -1649,6 +1649,7 @@
   "folkways.district.subarea.menu.title": "Subarea state",
   "folkways.district.subarea.menu.current": "Current state",
   "folkways.district.subarea.menu.current_style": "Current form",
+  "folkways.district.subarea.menu.traits": "Traits",
   "folkways.district.subarea.menu.unset": "Not set",
   "folkways.district.subarea.menu.under_construction": "Under construction — the state cannot be changed until it is finished",
   "folkways.district.subarea.menu.current_mark": "current",

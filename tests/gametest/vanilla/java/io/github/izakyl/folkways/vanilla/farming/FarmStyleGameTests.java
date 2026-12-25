@@ -145,9 +145,11 @@ public final class FarmStyleGameTests {
         helper.assertTrue(nineKeys.contains("folkways.farm.card.root_active"),
             "the matched root is active: " + nineKeys);
         helper.assertTrue(nineKeys.contains("folkways.farm.card.entry_unsatisfied"),
-            "unmet chains and craft show their current values: " + nineKeys);
-        helper.assertTrue(nineKeys.contains("folkways.farm.card.entry_parent"),
-            "chained tiers wait for their previous tier: " + nineKeys);
+            "unmet craft shows its current values: " + nineKeys);
+        helper.assertTrue(nineKeys.contains("folkways.farm.card.traits_locked"),
+            "locked area chains are summarized below the rows: " + nineKeys);
+        helper.assertFalse(nineKeys.contains("folkways.farm.node.small_garden"),
+            "subarea chain rows stay off the area panel: " + nineKeys);
         helper.assertTrue(nineKeys.contains("folkways.farm.card.condition"), "condition lines are rendered");
         helper.assertValueEqual(nine.evaluation().entry("bee_pollination").orElseThrow().status(),
             BuildingEvaluation.EntryStatus.UNSATISFIED, "bee pollination needs hives and flowers");
@@ -293,10 +295,12 @@ public final class FarmStyleGameTests {
             List<String> texts = new ArrayList<>();
             collectKeys(FarmCardLines.lines(higher.profile(), higher.evaluation(), higher.metrics().self(),
                 higher.grade()), keys, texts);
-            helper.assertTrue(keys.contains("folkways.farm.card.entry_parent"),
-                "the child of an inactive node names its prerequisite: " + keys);
-            helper.assertTrue(keys.contains("folkways.farm.node.small_garden"),
-                "garden subarea trait names are shown: " + keys);
+            helper.assertTrue(keys.contains("folkways.farm.card.trait_line"),
+                "an unlocked area chain is drawn as one trait line: " + keys);
+            helper.assertTrue(keys.contains("folkways.farm.node.bee_pollination"),
+                "the trait line names the highest active tier: " + keys);
+            helper.assertFalse(keys.contains("folkways.farm.node.small_garden"),
+                "garden subarea chain rows stay off the area panel: " + keys);
         } finally {
             styles.close();
             FarmStyles.unpublish(zone.id());

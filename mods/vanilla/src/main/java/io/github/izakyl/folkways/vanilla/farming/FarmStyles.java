@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.building.api.BuildingEffect;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluator;
@@ -65,6 +66,8 @@ import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Samples the farm metrics that drive the farm building profile and publishes the stable evaluation to
@@ -74,6 +77,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
  */
 final class FarmStyles {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("folkways-farming");
     static final ResourceLocation PROFILE = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm");
 
     /** Mechanisms the current implementation can actually back; M10 (understory canopy scan) arrives in W23. */
@@ -1233,6 +1237,7 @@ final class FarmStyles {
             ? evaluation.style().matched().orElse(null) : null;
         List<TraitRow> rows = new ArrayList<>();
         int locked = 0;
+        int hidden = 0;
         String next = null;
         if (style != null) {
             for (BuildingProfile.Chain chain : profile.chains()) {
@@ -1251,7 +1256,11 @@ final class FarmStyles {
                     }
                 }
                 if (bestNode != null) {
-                    rows.add(new TraitRow(chain.id(), bestNode, bestTier, chain.steps().size()));
+                    if (rows.size() < Math.max(0, FolkwaysConfig.traitRowsPerPanel())) {
+                        rows.add(new TraitRow(chain.id(), bestNode, bestTier, chain.steps().size()));
+                    } else {
+                        hidden++;
+                    }
                 } else {
                     locked++;
                     if (next == null) {
@@ -1259,6 +1268,10 @@ final class FarmStyles {
                     }
                 }
             }
+        }
+        if (hidden > 0) {
+            LOGGER.warn("Subarea {} trait panel hides {} rows beyond the {} row cap", parcelId, hidden,
+                FolkwaysConfig.traitRowsPerPanel());
         }
         return Optional.of(new SubareaTraits(parcelId, Optional.ofNullable(style), List.copyOf(rows), locked,
             Optional.ofNullable(next)));

@@ -4,19 +4,27 @@ import io.github.izakyl.folkways.core.building.api.BuildingCondition;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardTags;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Renders the five farm card states with the current and required values of every unmet condition. */
 final class FarmCardLines {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("folkways-farming");
+    /** The panel whose trait chains the area card shows: the farm area itself, not the subarea panels. */
+    private static final String AREA_PANEL = "area";
 
     private static final Set<String> KNOWN_METRICS = Set.of("crop_cells", "canopy_ratio", "bee_hives",
         "flower_cells", "crop_coverage", "contiguous_cells", "path_cells", "hydration_ratio",
@@ -85,15 +93,75 @@ final class FarmCardLines {
                 }
             }
         }
-        style.matched().ifPresent(matched -> {
+        Set<String> chained = new HashSet<>();
+        for (BuildingProfile.Chain chain : profile.chains()) {
+            chained.addAll(chain.steps());
+        }
+        List<Component> traitRows = new ArrayList<>();
+        int lockedChains = 0;
+        String nextNode = null;
+        for (BuildingProfile.Chain chain : profile.chains()) {
+            if (!AREA_PANEL.equals(chain.panel())) {
+                continue;
+            }
+            String active = null;
+            int tier = 0;
+            for (int step = 0; step < chain.steps().size(); step++) {
+                String node = chain.steps().get(step);
+                if (evaluation.entry(node)
+                        .map(entry -> entry.status() == BuildingEvaluation.EntryStatus.ACTIVE).orElse(false)) {
+                    active = node;
+                    tier = step + 1;
+                }
+            }
+            if (active != null) {
+                traitRows.add(Component.translatable("folkways.farm.card.trait_line", name(profile, active), tier,
+                    chain.steps().size()));
+            } else {
+                lockedChains++;
+                if (nextNode == null) {
+                    nextNode = chain.steps().getFirst();
+                }
+            }
+        }
+        int cap = Math.max(0, FolkwaysConfig.traitRowsPerPanel());
+        List<Component> shown = new ArrayList<>();
+        for (Component row : traitRows) {
+            if (shown.size() < cap) {
+                shown.add(row);
+            }
+        }
+        int dropped = traitRows.size() - shown.size();
+        String matched = style.status() == BuildingEvaluation.AxisStatus.MATCHED
+            ? style.matched().orElse(null) : null;
+        if (matched != null) {
             for (BuildingProfile.Node node : profile.nodes()) {
-                if (node.layer() != BuildingProfile.Node.Layer.STYLE || !node.axisId().equals(matched)) {
+                if (node.layer() != BuildingProfile.Node.Layer.STYLE || !node.axisId().equals(matched)
+                        || chained.contains(node.id())) {
                     continue;
                 }
-                evaluation.entry(node.id()).ifPresent(entry ->
-                    lines.add(Line.text(entryLine(profile, entry, metrics, grade))));
+                BuildingEvaluation.EntryResult entry = evaluation.entry(node.id()).orElse(null);
+                if (entry == null) {
+                    continue;
+                }
+                if (shown.size() < cap) {
+                    shown.add(entryLine(profile, entry, metrics, grade));
+                } else {
+                    dropped++;
+                }
             }
-        });
+        }
+        if (dropped > 0) {
+            LOGGER.warn("Farm trait panel keeps {} rows and hides {} beyond the {} row cap",
+                shown.size(), dropped, cap);
+        }
+        for (Component row : shown) {
+            lines.add(Line.text(row));
+        }
+        if (lockedChains > 0 && dropped == 0 && nextNode != null) {
+            lines.add(Line.text(Component.translatable("folkways.farm.card.traits_locked", lockedChains,
+                name(profile, nextNode))));
+        }
         for (BuildingProfile.Craft craft : profile.craft()) {
             evaluation.entry(craft.id()).ifPresent(entry ->
                 lines.add(Line.text(entryLine(profile, entry, metrics, grade))));

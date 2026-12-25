@@ -45,6 +45,22 @@ public final class DistrictSubareaFormTest {
         shed.addProperty("current_style_label", "folkways.farm.style.garden");
         shed.addProperty("missing_structure", true);
         shed.addProperty("under_construction", true);
+        JsonArray shedTraits = new JsonArray();
+        JsonObject gardenRow = new JsonObject();
+        gardenRow.addProperty("chain", "garden_small");
+        gardenRow.addProperty("node", "small_garden");
+        gardenRow.addProperty("tier", 1);
+        gardenRow.addProperty("total", 3);
+        shedTraits.add(gardenRow);
+        JsonObject malformed = new JsonObject();
+        malformed.addProperty("chain", "garden_edge");
+        malformed.addProperty("node", "flower_edge");
+        malformed.addProperty("tier", 4);
+        malformed.addProperty("total", 3);
+        shedTraits.add(malformed);
+        shed.add("traits", shedTraits);
+        shed.addProperty("locked", 1);
+        shed.addProperty("next", "flower_edge");
         parts.add(shed);
         JsonObject unset = subarea("subarea-2", 9, 7, 2);
         unset.addProperty("current_style", "garden");
@@ -69,6 +85,14 @@ public final class DistrictSubareaFormTest {
         assertEquals(Optional.of("folkways.farm.style.garden"), shedPart.currentStyleLabel());
         assertTrue("the roof gap flag is read", shedPart.missingStructure());
         assertTrue("the under-construction flag is read", shedPart.underConstruction());
+        assertEquals("a malformed trait row is skipped", 1, shedPart.traits().size());
+        DistrictData.Trait trait = shedPart.traits().getFirst();
+        assertEquals("garden_small", trait.chain());
+        assertEquals("small_garden", trait.node());
+        assertEquals(1, trait.tier());
+        assertEquals(3, trait.total());
+        assertEquals(1, shedPart.locked());
+        assertEquals(Optional.of("flower_edge"), shedPart.next());
 
         DistrictData.Subarea unsetPart = plan.subareas().get(1);
         assertTrue(unsetPart.kind().isEmpty());
@@ -77,12 +101,18 @@ public final class DistrictSubareaFormTest {
         assertEquals(Optional.of("folkways.farm.style.garden"), unsetPart.currentStyleLabel());
         assertFalse(unsetPart.missingStructure());
         assertFalse(unsetPart.underConstruction());
+        assertTrue("a subarea without traits lists none", unsetPart.traits().isEmpty());
+        assertEquals(0, unsetPart.locked());
+        assertTrue(unsetPart.next().isEmpty());
 
         DistrictData.Subarea legacyPart = plan.subareas().get(2);
         assertTrue("an older server leaves the current form empty", legacyPart.currentStyle().isEmpty());
         assertTrue(legacyPart.currentStyleLabel().isEmpty());
         assertFalse(legacyPart.missingStructure());
         assertFalse("an older server leaves the subarea not under construction", legacyPart.underConstruction());
+        assertTrue("an older server leaves the subarea traits empty", legacyPart.traits().isEmpty());
+        assertEquals(0, legacyPart.locked());
+        assertTrue(legacyPart.next().isEmpty());
     }
 
     @Test
@@ -99,6 +129,16 @@ public final class DistrictSubareaFormTest {
         reply.addProperty("missing_structure", true);
         reply.addProperty("stale", true);
         reply.addProperty("replaces_structure", true);
+        JsonArray traits = new JsonArray();
+        JsonObject row = new JsonObject();
+        row.addProperty("chain", "garden_small");
+        row.addProperty("node", "small_garden");
+        row.addProperty("tier", 1);
+        row.addProperty("total", 3);
+        traits.add(row);
+        reply.add("traits", traits);
+        reply.addProperty("locked", 1);
+        reply.addProperty("next", "flower_edge");
         JsonArray states = new JsonArray();
         JsonObject shed = new JsonObject();
         shed.addProperty("id", "folkways_vanilla:farm.shed");
@@ -125,6 +165,10 @@ public final class DistrictSubareaFormTest {
         assertEquals("folkways_vanilla:farm.shed", menu.states().getFirst().id());
         assertTrue(menu.states().getFirst().build());
         assertTrue(menu.states().getFirst().files());
+        assertEquals(1, menu.traits().size());
+        assertEquals("small_garden", menu.traits().getFirst().node());
+        assertEquals(1, menu.locked());
+        assertEquals(Optional.of("flower_edge"), menu.next());
 
         JsonObject empty = new JsonObject();
         empty.addProperty("applied", true);
@@ -137,6 +181,9 @@ public final class DistrictSubareaFormTest {
         assertFalse(bare.missingStructure());
         assertFalse("an older server leaves the stale flag false", bare.stale());
         assertFalse("an older server leaves the replaces-structure flag false", bare.replacesStructure());
+        assertTrue("an older server leaves traits empty", bare.traits().isEmpty());
+        assertEquals(0, bare.locked());
+        assertTrue(bare.next().isEmpty());
 
         JsonObject refused = new JsonObject();
         refused.addProperty("applied", false);
@@ -149,5 +196,8 @@ public final class DistrictSubareaFormTest {
         assertFalse(none.missingStructure());
         assertFalse(none.stale());
         assertFalse(none.replacesStructure());
+        assertTrue(none.traits().isEmpty());
+        assertEquals(0, none.locked());
+        assertTrue(none.next().isEmpty());
     }
 }
