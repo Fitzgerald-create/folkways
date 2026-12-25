@@ -24,6 +24,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
 
 /**
  * What the client knows of districts, read from what the server tells: the kinds there are and the districts near
@@ -199,6 +200,54 @@ final class DistrictData {
 
         Optional<Lot> lotAt(int x, int z) {
             return lots.stream().filter(lot -> lot.contains(x, z)).findFirst();
+        }
+
+        /**
+         * The box around everything the district covers: its cells, the roads through and out of it, and its walls,
+         * from the lowest surface to the top of the highest block. Empty when neither cells nor surfaces are told.
+         * The height comes from the surfaces, so without any it lies flat at y 0.
+         */
+        Optional<AABB> bounds() {
+            int minX = Integer.MAX_VALUE;
+            int minZ = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int maxZ = Integer.MIN_VALUE;
+            int minY = Integer.MAX_VALUE;
+            int maxY = Integer.MIN_VALUE;
+            boolean any = false;
+            for (Set<Long> columns : List.of(cells, streets, connections, crossings)) {
+                for (long column : columns) {
+                    minX = Math.min(minX, Cells.x(column));
+                    maxX = Math.max(maxX, Cells.x(column));
+                    minZ = Math.min(minZ, Cells.z(column));
+                    maxZ = Math.max(maxZ, Cells.z(column));
+                    any = true;
+                }
+            }
+            for (Lot lot : lots) {
+                minX = Math.min(minX, lot.x());
+                maxX = Math.max(maxX, lot.x() + lot.width() - 1);
+                minZ = Math.min(minZ, lot.z());
+                maxZ = Math.max(maxZ, lot.z() + lot.depth() - 1);
+                any = true;
+            }
+            for (SurfaceCell surface : surfaces) {
+                minX = Math.min(minX, surface.x());
+                maxX = Math.max(maxX, surface.x());
+                minZ = Math.min(minZ, surface.z());
+                maxZ = Math.max(maxZ, surface.z());
+                minY = Math.min(minY, surface.block().getY());
+                maxY = Math.max(maxY, surface.block().getY());
+                any = true;
+            }
+            if (!any) {
+                return Optional.empty();
+            }
+            if (minY > maxY) {
+                minY = 0;
+                maxY = 0;
+            }
+            return Optional.of(new AABB(minX, minY, minZ, maxX + 1, maxY + 1, maxZ + 1));
         }
     }
 

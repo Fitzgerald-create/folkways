@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.izakyl.folkways.core.build.district.DistrictPackets;
+import io.github.izakyl.folkways.core.build.district.SurfaceCell;
 import io.github.izakyl.folkways.core.front.api.Books;
 import io.github.izakyl.folkways.core.front.api.ui.OverheadTools;
 import io.github.izakyl.folkways.core.front.client.Overhead;
@@ -16,8 +17,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The client's copy of the colony's districts near the player and of the kinds there are, kept while the view from
@@ -94,7 +100,7 @@ public final class ClientDistricts {
     }
 
     /** The district whose cells hold that cell. */
-    static Optional<DistrictData.Plan> at(io.github.izakyl.folkways.core.build.district.SurfaceCell cell) {
+    static Optional<DistrictData.Plan> at(SurfaceCell cell) {
         return near.stream().filter(plan -> plan.surfaces().contains(cell))
             .findFirst();
     }
@@ -104,7 +110,7 @@ public final class ClientDistricts {
     }
 
     /** The explicit subarea whose cells hold that cell, with the district it belongs to. */
-    static Optional<SubareaHit> subareaAt(io.github.izakyl.folkways.core.build.district.SurfaceCell cell) {
+    static Optional<SubareaHit> subareaAt(SurfaceCell cell) {
         long column = Cells.of(cell.x(), cell.z());
         return at(cell).filter(plan -> plan.id().isPresent())
             .flatMap(plan -> plan.subareas().stream()
@@ -122,6 +128,37 @@ public final class ClientDistricts {
     /** Whether the view from above is building now, where districts are drawn and painted. */
     static boolean building() {
         return Overhead.activeScreen() && OverheadTools.mode().equals(OverheadTools.BUILD);
+    }
+
+    // ------------------------------------------------------------------------------------ read from other packages
+
+    /**
+     * The ground cell a ray from {@code from} to {@code to} first strikes, as the tool's pointer finds it; empty when
+     * the ray strikes nothing or the client has no level.
+     */
+    public static Optional<SurfaceCell> cellAt(Vec3 from, Vec3 to, @Nullable Entity looker) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.level == null ? Optional.empty() : SurfaceCell.struck(minecraft.level, from, to, looker);
+    }
+
+    /** The id of the district whose ground holds that cell, when the client has been told it. */
+    public static Optional<UUID> districtAt(SurfaceCell cell) {
+        return cell == null ? Optional.empty() : at(cell).flatMap(DistrictData.Plan::id);
+    }
+
+    /** The id of the district under a ray from {@code from} to {@code to}, when the ray strikes its ground. */
+    public static Optional<UUID> districtUnder(Vec3 from, Vec3 to, @Nullable Entity looker) {
+        return cellAt(from, to, looker).flatMap(ClientDistricts::districtAt);
+    }
+
+    /** What the district of that id is called, as its kind is called. */
+    public static Optional<Component> title(UUID id) {
+        return id == null ? Optional.empty() : district(id).map(plan -> DistrictData.Kind.title(plan.kind()));
+    }
+
+    /** The box around the district of that id, when the client has been told its cells. */
+    public static Optional<AABB> bounds(UUID id) {
+        return id == null ? Optional.empty() : district(id).flatMap(DistrictData.Plan::bounds);
     }
 
     // ------------------------------------------------------------------------------------------------- asking

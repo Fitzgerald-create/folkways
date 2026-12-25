@@ -125,6 +125,17 @@ public final class KeyHints {
         CueLines.draw(graphics, font, cues, x, y + CueLines.LINE);
     }
 
+    /** How far the hints reach from the left edge now, for what keeps clear of them. */
+    static int railWidth() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.options.hideGui) {
+            return 0;
+        }
+        return HeldBook.any(minecraft.player)
+            .map(book -> MARGIN + PADDING + CueLines.width(minecraft.font, inHand(minecraft, book)))
+            .orElse(0);
+    }
+
     /** Each line no wider than the room: what it does cut short with an ellipsis, or left off if not even that fits. */
     private static List<Cue> fitted(Font font, List<Cue> cues, int room) {
         List<Cue> fitted = new ArrayList<>();

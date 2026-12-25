@@ -8,17 +8,22 @@ import io.github.izakyl.folkways.core.world.api.WorldSpaces;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.UUID;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -71,6 +76,9 @@ public final class Overhead {
     private static final OverheadLens LENS = new OverheadLens();
     private static OverheadBackdrop backdrop;
     private static OverheadLens.Angles alignmentStart;
+    /** A framing under way, and whether the camera stays where the last one put it until it is taken back. */
+    private static Flight flight;
+    private static boolean framed;
 
     public static void registerBackdrop(OverheadBackdrop map) {
         backdrop = map;
@@ -161,6 +169,22 @@ public final class Overhead {
             OverheadTools.selected().map(OverheadTools.Tool::id)));
     }
 
+    /** What the column the right button opens is about; a read-only observation, it owns and moves nothing. */
+    public record ColumnState(int size, int chosen, UUID id, Component title, Optional<AABB> bounds) {
+    }
+
+    /** What the column the right button opens shows, empty while it is closed. */
+    public static Optional<ColumnState> column() {
+        return ContextColumn.COLUMN.target()
+            .map(target -> new ColumnState(ContextColumn.COLUMN.stack().size(), ContextColumn.COLUMN.chosen(),
+                target.id(), target.title(), Optional.ofNullable(target.bounds())));
+    }
+
+    /** The room this view's own controls leave free of themselves, in GUI pixels. */
+    public static ScreenRectangle free() {
+        return OverheadScreen.free();
+    }
+
     /** Whether tools may currently interact with this view, rather than a book page or another screen. */
     public static boolean activeScreen() {
         return on() && Minecraft.getInstance().screen instanceof OverheadScreen;
@@ -230,6 +254,9 @@ public final class Overhead {
         OverheadTools.leave();
         CardDock.DOCK.reset();
         ControlMenus.reset();
+        ContextColumn.COLUMN.reset();
+        flight = null;
+        framed = false;
         eye = null;
         focus = null;
         subject = null;
@@ -251,6 +278,10 @@ public final class Overhead {
         if (minecraft.screen == null) {
             minecraft.setScreen(new OverheadScreen());
         }
+        if (flight != null) {
+            // A framing moves the camera by the frame, and aligns it there.
+            return;
+        }
         followSubject();
         if (focus == null) {
             acquireFocus(minecraft);
@@ -270,6 +301,12 @@ public final class Overhead {
         // A drag or a paint still in flight keeps the camera where the pointer started, so the ray under the
         // mouse does not jump between samples; the pending card focuses once the gesture has ended.
         if (OverheadTools.selectedHandler().map(OverheadTools.Handler::blocksCameraFocus).orElse(false)) {
+            return;
+        }
+        // A framing holds the camera where it put it, until the player takes it back or picks a card.
+        if (flight != null || framed) {
+            selectedCard = card;
+            subject = next;
             return;
         }
         if (selectedCard != card || subject == null || focus == null) {
@@ -362,6 +399,7 @@ public final class Overhead {
                 .scale(BLOCKS_A_SECOND * seconds * lens(minecraft)
                     .map(view -> Math.exp(LENS.stretch())).orElse(1.0D)));
         }
+        interrupt();
         place(eye.position().add(moved), eye.getYRot(), eye.getXRot());
         if (focus != null) {
             focus = focus.add(moved);
@@ -392,6 +430,7 @@ public final class Overhead {
         if (!on() || notches == 0) {
             return;
         }
+        interrupt();
         Minecraft minecraft = Minecraft.getInstance();
         followSubject();
         boolean lensBefore = LENS.active();
@@ -484,6 +523,7 @@ public final class Overhead {
         if (!on()) {
             return;
         }
+        interrupt();
         Minecraft minecraft = Minecraft.getInstance();
         followSubject();
         boolean lensBefore = LENS.active();
@@ -511,6 +551,18 @@ public final class Overhead {
      * window); from the view already open it only looks there. False when the view cannot be opened now.
      */
     public static boolean show(Minecraft minecraft, Vec3 spot) {
+        if (!enter(minecraft)) {
+            return false;
+        }
+        lookAt(spot);
+        return true;
+    }
+
+    /**
+     * Opens the view from above (or comes back to it), putting away the screen in front of it, and leaves the camera
+     * where it is. False when the view cannot be opened now.
+     */
+    public static boolean enter(Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
         if (player == null || HeldBook.bound(player).isEmpty()) {
             return false;
@@ -526,16 +578,13 @@ public final class Overhead {
         } else if (!(minecraft.screen instanceof OverheadScreen)) {
             minecraft.setScreen(new OverheadScreen());
         }
-        if (!activeScreen()) {
-            return false;
-        }
-        lookAt(spot);
-        return true;
+        return activeScreen();
     }
 
     /** Brings the camera, turned as it is, to where the spot is in the middle of its view. */
     public static void lookAt(Vec3 spot) {
         if (on()) {
+            interrupt();
             place(spot.subtract(eye.getLookAngle().scale(STAND_OFF)), eye.getYRot(), eye.getXRot());
             LENS.reset();
             alignmentStart = null;
@@ -543,11 +592,199 @@ public final class Overhead {
         }
     }
 
+    // Framing: the camera glides to a place and stands back until a whole range is in view. Nothing about the view
+    // moved by time before this; a framing is carried by the frame, and any deliberate move of the camera ends it.
+
+    /** How much of the room left free of the view's own controls a framed range may fill. */
+    private static final double FRAME_FILL = 0.86D;
+
+    /** A framing under way: where the view starts, where it is going, and how long it takes. */
+    private record Flight(Vec3 fromFocus, Vec3 toFocus, float fromYaw, float toYaw, float fromPitch, float toPitch,
+            double fromPosition, double toPosition, long startMs, double seconds) {
+    }
+
+    /** Whether a framing is under way, moving the camera by itself. */
+    public static boolean framing() {
+        return flight != null;
+    }
+
+    /** Lets a docked card's subject move the camera again, after a framing held it where it was put. */
+    public static void release() {
+        framed = false;
+    }
+
+    /** Any deliberate move of the camera takes over at once from a framing under way. */
+    private static void interrupt() {
+        flight = null;
+        framed = false;
+    }
+
+    /**
+     * Frames a range: the camera glides to its middle and stands back until the whole of it is in view, within the
+     * room the view's own controls leave free. False when the view is closed.
+     */
+    public static boolean frame(Minecraft minecraft, AABB bounds) {
+        if (!on() || bounds == null) {
+            return false;
+        }
+        Fit fit = fit(minecraft, bounds);
+        if (!fit.whole()) {
+            Draft.say(Component.translatable("folkways.overhead.column.whole"));
+        }
+        return start(minecraft, bounds.getCenter(), fit.position());
+    }
+
+    /** Frames the zone of that id, when the client has been told its bounds. */
+    public static boolean frameZone(Minecraft minecraft, UUID id) {
+        if (id == null || !on()) {
+            return false;
+        }
+        return ColonyHighlightState.zones().stream().filter(zone -> zone.id().equals(id)).findFirst()
+            .map(zone -> frame(minecraft, AABB.encapsulatingFullBlocks(zone.min(), zone.max())))
+            .orElse(false);
+    }
+
+    /** Glides to a spot, standing as far out as the view does now. */
+    public static boolean glide(Minecraft minecraft, Vec3 spot) {
+        if (!on()) {
+            return false;
+        }
+        return start(minecraft, spot, zoom(minecraft).orElse(0.0D));
+    }
+
+    private static boolean start(Minecraft minecraft, Vec3 toFocus, double toPosition) {
+        if (focus == null) {
+            acquireFocus(minecraft);
+        }
+        double base = minecraft.options.fov().get();
+        double from = OverheadLens.position(eye.position().distanceTo(focus), LENS.stretch(), base, aspect(minecraft),
+            radius(minecraft), mapSpanLimit(minecraft, focus));
+        // A view that has to stretch tips down first, as the zoom bar's own jump to a place does.
+        float pitch = eye.getXRot();
+        if (OverheadLens.setting(toPosition, eye.position().distanceTo(toFocus), base, aspect(minecraft),
+                radius(minecraft), mapSpanLimit(minecraft, toFocus)).stretch() > 0) {
+            pitch = Math.max(pitch, OverheadLens.MIN_LENS_PITCH);
+        }
+        double moved = Math.max(Math.abs(toPosition - from), Math.min(1.0D, focus.distanceTo(toFocus) / 96.0D));
+        flight = new Flight(focus, toFocus, eye.getYRot(), eye.getYRot(), eye.getXRot(), pitch, from, toPosition,
+            Util.getMillis(), 0.15D + 0.5D * moved);
+        framed = true;
+        return true;
+    }
+
+    /** Carries a framing on for the frame being drawn; the view is moved by the frame, as flying is. */
+    static void animate(Minecraft minecraft) {
+        if (flight == null || !on()) {
+            return;
+        }
+        double taken = (Util.getMillis() - flight.startMs()) / (flight.seconds() * 1000.0D);
+        double at = Mth.clamp(taken, 0.0D, 1.0D);
+        double eased = at * at * (3.0D - 2.0D * at);
+        stand(minecraft, flight.fromFocus().lerp(flight.toFocus(), eased),
+            Mth.rotLerp((float) eased, flight.fromYaw(), flight.toYaw()),
+            (float) Mth.lerp(eased, flight.fromPitch(), flight.toPitch()),
+            Mth.lerp(eased, flight.fromPosition(), flight.toPosition()));
+        // The map's own alignment follows the span, so a framing that ends in the map ends turned as the map turns.
+        align(minecraft);
+        if (at >= 1.0D) {
+            flight = null;
+        }
+    }
+
+    /** Stands the view at {@code position} on the zoom bar, looking at {@code at} as it is turned. */
+    private static void stand(Minecraft minecraft, Vec3 at, float yaw, float pitch, double position) {
+        double base = minecraft.options.fov().get();
+        double aspect = aspect(minecraft);
+        double radius = radius(minecraft);
+        double limit = mapSpanLimit(minecraft, at);
+        OverheadLens.Setting setting =
+            OverheadLens.setting(position, eye.position().distanceTo(at), base, aspect, radius, limit);
+        place(at.subtract(Vec3.directionFromRotation(pitch, yaw).scale(setting.distance())), yaw, pitch);
+        LENS.stretchTo(setting.stretch(), setting.distance(), base, aspect, radius, limit);
+        focus = at;
+        if (LENS.active()) {
+            // The game picks the sections it draws again only when the camera moves or turns; the lens widens what
+            // the camera sees without moving it.
+            minecraft.levelRenderer.needsUpdate();
+        }
+    }
+
+    /** Where on the zoom bar a range is framed from, and whether the whole of it fits there. */
+    private record Fit(double position, boolean whole) {
+    }
+
+    /** The nearest place on the zoom bar that shows the whole of {@code bounds} in the room left free. */
+    private static Fit fit(Minecraft minecraft, AABB bounds) {
+        var window = minecraft.getWindow();
+        ScreenRectangle free = OverheadScreen.free();
+        double halfWide = Math.min(window.getGuiScaledWidth() / 2.0D - free.left(),
+            free.right() - window.getGuiScaledWidth() / 2.0D) * FRAME_FILL;
+        double halfTall = Math.min(window.getGuiScaledHeight() / 2.0D - free.top(),
+            free.bottom() - window.getGuiScaledHeight() / 2.0D) * FRAME_FILL;
+        if (halfWide <= 1.0D || halfTall <= 1.0D) {
+            return new Fit(0.0D, false);
+        }
+        double nearer = 0.0D;
+        double farther = 1.0D;
+        if (!fits(minecraft, bounds, farther, halfWide, halfTall)) {
+            // As far out as the view goes and still not all of it: the farthest, and the range is cut off.
+            return new Fit(farther, false);
+        }
+        for (int step = 0; step < 24; step++) {
+            double middle = (nearer + farther) / 2.0D;
+            if (fits(minecraft, bounds, middle, halfWide, halfTall)) {
+                farther = middle;
+            } else {
+                nearer = middle;
+            }
+        }
+        return new Fit(farther, true);
+    }
+
+    private static boolean fits(Minecraft minecraft, AABB bounds, double position, double halfWide, double halfTall) {
+        double base = minecraft.options.fov().get();
+        double aspect = aspect(minecraft);
+        double radius = radius(minecraft);
+        Vec3 middle = bounds.getCenter();
+        OverheadLens.Setting setting = OverheadLens.setting(position, eye.position().distanceTo(middle), base, aspect,
+            radius, mapSpanLimit(minecraft, middle));
+        // Turned as the view will stand once it is there: a view that stretches tips down first.
+        float pitch = setting.stretch() > 0 ? Math.max(eye.getXRot(), OverheadLens.MIN_LENS_PITCH) : eye.getXRot();
+        Vec3 look = Vec3.directionFromRotation(pitch, eye.getYRot());
+        OverheadLens.View view = OverheadLens.calculate(setting.stretch(), setting.distance(), base, aspect, radius,
+            backdrop != null);
+        double half = view.tangent();
+        // Where the lens has the camera stand, which is where the projection takes its rays from.
+        Vec3 origin = middle.subtract(look.scale(setting.distance() + view.retreat()));
+        Vec3 across = new Vec3(0.0D, 1.0D, 0.0D).cross(look);
+        across = across.lengthSqr() < 1.0E-6D ? new Vec3(1.0D, 0.0D, 0.0D) : across.normalize();
+        Vec3 upright = look.cross(across).normalize();
+        double scaleX = minecraft.getWindow().getGuiScaledWidth() / (2.0D * half * aspect);
+        double scaleY = minecraft.getWindow().getGuiScaledHeight() / (2.0D * half);
+        for (double x : new double[] {bounds.minX, bounds.maxX}) {
+            for (double y : new double[] {bounds.minY, bounds.maxY}) {
+                for (double z : new double[] {bounds.minZ, bounds.maxZ}) {
+                    Vec3 relative = new Vec3(x, y, z).subtract(origin);
+                    double depth = relative.dot(look);
+                    if (depth <= 0.05D) {
+                        return false;
+                    }
+                    if (Math.abs(relative.dot(across) * scaleX / depth) > halfWide
+                            || Math.abs(relative.dot(upright) * scaleY / depth) > halfTall) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     /** Refresh once at the start of a gesture, then keep this actual pivot for the entire drag. */
     static void beginOrbitDrag(Minecraft minecraft, boolean orbit) {
         if (!on()) {
             return;
         }
+        interrupt();
         followSubject();
         if (!LENS.active()) {
             if (subject == null) {
@@ -629,6 +866,7 @@ public final class Overhead {
         if (!on()) {
             return;
         }
+        interrupt();
         if (focus == null) {
             acquireFocus(minecraft);
         }
@@ -648,6 +886,7 @@ public final class Overhead {
         if (!on() || focus == null || aligning()) {
             return;
         }
+        interrupt();
         double distance = eye.position().distanceTo(focus);
         float yaw = eye.getYRot() + (float) dragX * DEGREES_A_PIXEL;
         float pitch = Mth.clamp(eye.getXRot() + (float) dragY * DEGREES_A_PIXEL, 10, 85);

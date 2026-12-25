@@ -61,6 +61,8 @@ public final class DockCards {
         if (book.isEmpty()) {
             return false;
         }
+        // Picking a card is the player's own doing: a framing that held the camera lets its subject lead again.
+        Overhead.release();
         Aim aim = Aim.of(minecraft.player);
         Optional<EntityHitResult> entity = aim.entity(minecraft.player);
         Optional<BlockHitResult> block = aim.block(minecraft.player);
@@ -147,10 +149,14 @@ public final class DockCards {
             || !minecraft.level.dimension().equals(at.dimension()) || HeldBook.bound(minecraft.player).isEmpty()) {
             return false;
         }
-        if (!Overhead.show(minecraft, Vec3.atCenterOf(at.pos()))) {
+        if (!Overhead.enter(minecraft)) {
             return false;
         }
-        ColonyHighlightState.pingBlock(at.pos());
+        ColonyHighlightState.ping(at.pos());
+        // From the book the view opens onto the whole of a zone, and glides to anything else where it stands.
+        if (!Overhead.frameZone(minecraft, facility)) {
+            Overhead.glide(minecraft, Vec3.atCenterOf(at.pos()));
+        }
         Dock.command(facility);
         return true;
     }
@@ -158,10 +164,11 @@ public final class DockCards {
     /** Opens the view from above looking at a place, with nothing docked; false when it cannot be opened now. */
     public static boolean lookAt(BlockPos at) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!Overhead.show(minecraft, Vec3.atCenterOf(at))) {
+        if (!Overhead.enter(minecraft)) {
             return false;
         }
-        ColonyHighlightState.pingBlock(at);
+        ColonyHighlightState.ping(at);
+        Overhead.glide(minecraft, Vec3.atCenterOf(at));
         return true;
     }
 

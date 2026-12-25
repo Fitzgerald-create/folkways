@@ -109,7 +109,9 @@ Core.
    **Build** (settings and construction) and **Control** (commanding residents and facilities). Selecting a world
    object centres the camera on its card's subject. Scroll to move the camera toward or away from the pointer
    (or the selected subject), and continue scrolling out into the zoom bar's **Tabletop** and **Map** views.
-   Middle-drag pans the view and Alt-middle-drag orbits the focus in 3D.
+   Middle-drag pans the view and Alt-middle-drag orbits the focus in 3D. Right-click opens a column over whatever
+   the pointer is on, and the camera glides until the whole of it is in view; **Escape** takes one step back at a
+   time, and leaves the view only once nothing else is left to put away.
    In **Control**, hover over a facility marker to see a summary. Click the marker or the facility to open a menu
    with details and controls. Hover over or click a row marked › to open its submenu. Click an option to apply it
    immediately, or press Esc to dismiss just the submenu. Hover over the menu title or its status light to see

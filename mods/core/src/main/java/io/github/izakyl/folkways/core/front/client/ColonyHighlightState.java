@@ -146,6 +146,12 @@ public final class ColonyHighlightState {
         return Util.getMillis() <= conflictsUntilMs ? conflicts : List.of();
     }
 
+    /** Marks a place for a while without moving the view, for a view that is being glided there. */
+    public static void ping(BlockPos pos) {
+        pinged = pos.immutable();
+        pingUntilMs = Util.getMillis() + PING_WINDOW_MS;
+    }
+
     public static void pingBlock(BlockPos pos) {
         pinged = pos.immutable();
         pingUntilMs = Util.getMillis() + PING_WINDOW_MS;

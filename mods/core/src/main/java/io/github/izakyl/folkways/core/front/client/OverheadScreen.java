@@ -6,8 +6,10 @@ import io.github.izakyl.folkways.core.front.api.Category;
 import io.github.izakyl.folkways.core.front.api.Shape;
 import io.github.izakyl.folkways.core.front.api.ui.Cue;
 import io.github.izakyl.folkways.core.front.api.ui.OverheadTools;
+import io.github.izakyl.folkways.core.build.district.client.ClientDistricts;
 import io.github.izakyl.folkways.core.front.api.ui.Placing;
 import io.github.izakyl.folkways.core.front.engine.item.HeldBook;
+import io.github.izakyl.folkways.core.front.ui.screen.PageKinds;
 import io.github.izakyl.folkways.core.world.api.Fields;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,6 +31,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Frees the mouse over the view from above, and hands what it does in the world to the book. Its controls keep to the
@@ -75,6 +78,8 @@ final class OverheadScreen extends Screen {
     private static ScreenRectangle switched = ScreenRectangle.empty();
     private static ScreenRectangle modeSwitch = ScreenRectangle.empty();
     private static ScreenRectangle panel = ScreenRectangle.empty();
+    /** Where the column the right button opens stands, down the right. */
+    private static ScreenRectangle columnArea = ScreenRectangle.empty();
 
     /** The top of the dock down the right, clear of the mode switch and the layers. */
     static int dockTop() {
@@ -95,6 +100,7 @@ final class OverheadScreen extends Screen {
     static List<ScreenRectangle> aside() {
         List<ScreenRectangle> areas = new ArrayList<>(List.of(modeSwitch, panel));
         areas.addAll(CardDock.DOCK.covered());
+        areas.add(ContextColumn.COLUMN.covered());
         return areas.stream().filter(area -> area.width() > 0).toList();
     }
 
@@ -113,6 +119,8 @@ final class OverheadScreen extends Screen {
     }
 
     private long lastFrameMs = Util.getMillis();
+    /** What the column showed when the buttons were laid out. */
+    private long columnRevision;
     private Laid laid;
     private boolean panelGeneral;
     private int statusTop;
@@ -229,6 +237,7 @@ final class OverheadScreen extends Screen {
         switched = ScreenRectangle.empty();
         modeSwitch = ScreenRectangle.empty();
         panel = ScreenRectangle.empty();
+        columnArea = ScreenRectangle.empty();
         addRenderableWidget(zoomBar);
         if (HeldBook.bound(minecraft.player).isEmpty()) {
             return;
@@ -251,6 +260,8 @@ final class OverheadScreen extends Screen {
         if (laid.building()) {
             layers(dockTop);
         }
+        column(dockTop);
+        columnRevision = ContextColumn.COLUMN.revision();
         CardDock.DOCK.attach(this, this::addRenderableWidget);
     }
 
@@ -800,7 +811,8 @@ final class OverheadScreen extends Screen {
     @Override
     public void tick() {
         Lens.sync();
-        if (!Laid.now().equals(laid) || panelGeneral != Lens.general() && laid.building()) {
+        if (!Laid.now().equals(laid) || panelGeneral != Lens.general() && laid.building()
+                || columnRevision != ContextColumn.COLUMN.revision()) {
             rebuildWidgets();
         }
         inspect();
@@ -832,6 +844,7 @@ final class OverheadScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         long now = Util.getMillis();
         Overhead.fly(minecraft, (now - lastFrameMs) / 1000.0D);
+        Overhead.animate(minecraft);
         Overhead.drawBackdrop(graphics, partialTick);
         lastFrameMs = now;
 
@@ -890,6 +903,7 @@ final class OverheadScreen extends Screen {
             .orElse(List.of()));
         areas.addAll(CardDock.DOCK.covered());
         areas.addAll(ControlMenus.covered());
+        areas.add(ContextColumn.COLUMN.covered());
         for (int pass = 0; pass < 2; pass++) {
             for (ScreenRectangle area : areas) {
                 if (area.left() < left + ZoomBar.WIDTH + GAP && area.right() > left - GAP
@@ -907,6 +921,7 @@ final class OverheadScreen extends Screen {
             .orElse(List.of()));
         areas.addAll(CardDock.DOCK.covered());
         areas.addAll(ControlMenus.covered());
+        areas.add(ContextColumn.COLUMN.covered());
         return areas.stream().anyMatch(area -> mouseX >= area.left() && mouseX < area.right()
             && mouseY >= area.top() && mouseY < area.bottom());
     }
@@ -1002,6 +1017,19 @@ final class OverheadScreen extends Screen {
                 return DockCards.pick(minecraft);
             }
             if (button == InputConstants.MOUSE_BUTTON_RIGHT && !HeldPlacement.holding()) {
+                // Nothing in hand and nothing being drawn: the pointer opens the column over what it is on, and the
+                // camera frames it whole. The docked card gives way to the column.
+                if (BookTools.idle() && !CardDock.DOCK.inspecting()) {
+                    // Something of the colony's opens its own column, and the camera frames it; nothing does the
+                    // view's, and the camera stays.
+                    List<ContextColumn.Target> found = aimed(minecraft, mouseX, mouseY);
+                    ContextColumn.COLUMN.open(found.isEmpty() ? List.of(ContextColumn.view()) : found);
+                    CardDock.DOCK.reset();
+                    if (!found.isEmpty()) {
+                        Overhead.frame(minecraft, found.getFirst().bounds());
+                    }
+                    return true;
+                }
                 back();
                 return true;
             }
@@ -1011,6 +1039,155 @@ final class OverheadScreen extends Screen {
             case InputConstants.MOUSE_BUTTON_RIGHT -> FolkwaysClientGameEvents.use(minecraft);
             default -> false;
         };
+    }
+
+    /**
+     * The room the world keeps clear of this view's own controls, in GUI pixels: what a framing fits a range into.
+     */
+    static ScreenRectangle free() {
+        Minecraft minecraft = Minecraft.getInstance();
+        int wide = minecraft.getWindow().getGuiScaledWidth();
+        int tall = minecraft.getWindow().getGuiScaledHeight();
+        int top = MARGIN;
+        for (ScreenRectangle area : List.of(tools, switched, panel)) {
+            if (area.width() > 0) {
+                top = Math.max(top, area.bottom() + 2 * GAP);
+            }
+        }
+        int bottom = tall - Math.max(MARGIN, bottomBand + MARGIN);
+        int left = Math.max(MARGIN, KeyHints.railWidth() + 2 * GAP);
+        int right = wide - MARGIN;
+        for (ScreenRectangle area : aside()) {
+            if (area.width() > 0 && area.bottom() > top && area.top() < bottom) {
+                right = Math.min(right, area.left() - 2 * GAP);
+            }
+        }
+        return new ScreenRectangle(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
+    }
+
+    /**
+     * The column down the right, over what the right button opened it on. It stands where the dock does, under the
+     * mode switch and the layers, as narrow as its words and buttons.
+     */
+    private void column(int top) {
+        ContextColumn.Target target = ContextColumn.COLUMN.target().orElse(null);
+        if (target == null) {
+            columnArea = ScreenRectangle.empty();
+            ContextColumn.COLUMN.stood(columnArea);
+            return;
+        }
+        int line = font.lineHeight + 1;
+        // What else the pointer was on, outermost first: a press takes the column to it and frames it.
+        List<Chip> stack = new ArrayList<>();
+        List<ContextColumn.Target> found = ContextColumn.COLUMN.stack();
+        for (int index = 0; index < found.size(); index++) {
+            ContextColumn.Target each = found.get(index);
+            int chosen = index;
+            stack.add(new Chip(each.title(), ItemStack.EMPTY, () -> ContextColumn.COLUMN.chosen() == chosen, () -> {
+                ContextColumn.COLUMN.choose(chosen);
+                if (each.bounds() != null) {
+                    Overhead.frame(minecraft, each.bounds());
+                }
+            }).slim());
+        }
+        List<Component> words = new ArrayList<>();
+        words.add(target.title());
+        if (target.bounds() != null) {
+            words.add(Component.translatable("folkways.overhead.column.size",
+                Math.round(target.bounds().getXsize()), Math.round(target.bounds().getYsize()),
+                Math.round(target.bounds().getZsize())));
+            words.add(Component.translatable("folkways.overhead.column.centre",
+                Math.round(target.bounds().getCenter().x), Math.round(target.bounds().getCenter().y),
+                Math.round(target.bounds().getCenter().z)));
+        }
+        List<Chip> acts = new ArrayList<>();
+        if (target.bounds() != null) {
+            acts.add(new Chip(Component.translatable("folkways.overhead.column.frame"), ItemStack.EMPTY, () -> false,
+                () -> Overhead.frame(minecraft, target.bounds())).slim());
+            acts.add(new Chip(Component.translatable("folkways.overhead.column.card"), ItemStack.EMPTY, () -> false,
+                () -> card(target)).slim());
+            acts.add(new Chip(Component.translatable("folkways.overhead.column.book"), ItemStack.EMPTY, () -> false,
+                () -> book(target)).slim());
+        } else {
+            acts.add(new Chip(Component.translatable("folkways.overhead.column.here"), ItemStack.EMPTY, () -> false,
+                this::here).slim());
+        }
+        acts.add(new Chip(Component.translatable("folkways.overhead.column.close"), ItemStack.EMPTY, () -> false,
+            ContextColumn.COLUMN::close).slim());
+        int wide = 0;
+        for (Component word : words) {
+            wide = Math.max(wide, font.width(word));
+        }
+        for (Chip chip : acts) {
+            wide = Math.max(wide, chip.getWidth());
+        }
+        for (Chip chip : stack) {
+            wide = Math.max(wide, chip.getWidth());
+        }
+        int left = width - MARGIN - wide;
+        int at = top + PANEL_PADDING;
+        // One bed under the whole column, laid before its buttons, as the View panel's is.
+        addRenderableOnly((graphics, mouseX, mouseY, partialTick) -> {
+            if (columnArea.width() > 0) {
+                graphics.fill(columnArea.left(), columnArea.top(), columnArea.right(), columnArea.bottom(), PANEL_BED);
+            }
+        });
+        if (stack.size() > 1) {
+            at = lensRows(stack, left, at, wide, 1, false) + SECTION_GAP;
+        }
+        int wordsLeft = left;
+        for (int index = 0; index < words.size(); index++) {
+            Component word = words.get(index);
+            int wordAt = at;
+            int ink = index == 0 ? PANEL_TITLE : PANEL_SECTION;
+            addRenderableOnly((graphics, mouseX, mouseY, partialTick) ->
+                graphics.drawString(font, word, wordsLeft, wordAt, ink, true));
+            at += line;
+        }
+        at += SECTION_GAP;
+        at = lensRows(acts, left, at, wide, 1, false);
+        int bottom = at - GAP + PANEL_PADDING;
+        columnArea = new ScreenRectangle(left - PANEL_PADDING, top, wide + 2 * PANEL_PADDING, bottom - top);
+        ContextColumn.COLUMN.stood(columnArea);
+    }
+
+    /** The column's way into the book, at what it shows; the camera stays where it is. */
+    private void book(ContextColumn.Target target) {
+        ContextColumn.COLUMN.close();
+        BookPages.open(PageKinds.FACILITIES.id(), target.id());
+    }
+
+    /** The view column's way back to where the player stands. */
+    private void here() {
+        if (minecraft.player != null) {
+            Overhead.glide(minecraft, minecraft.player.getEyePosition());
+        }
+    }
+
+    /** The column's way into the card of what it shows; the column gives way to the card. */
+    private void card(ContextColumn.Target target) {
+        ContextColumn.COLUMN.close();
+        HeldBook.bound(minecraft.player).map(HeldBook::colonyId)
+            .ifPresent(colony -> DockCards.dock(colony, target.id()));
+    }
+
+    /**
+     * What the pointer is on that the column opens over, outermost first: a zone of the colony, and the district
+     * whose ground lies under the pointer.
+     */
+    private static List<ContextColumn.Target> aimed(Minecraft minecraft, double mouseX, double mouseY) {
+        List<ContextColumn.Target> found = new ArrayList<>();
+        ZoneSelection.aimedZone(minecraft.player).ifPresent(zone -> found.add(new ContextColumn.Target(zone.id(),
+            Component.translatable("folkways.delegation." + zone.delegation().getNamespace() + "."
+                + zone.delegation().getPath()),
+            AABB.encapsulatingFullBlocks(zone.min(), zone.max()))));
+        Overhead.screenRay(mouseX, mouseY)
+            .flatMap(ray -> ClientDistricts.districtUnder(ray.origin(),
+                ray.origin().add(ray.direction().scale(512)), minecraft.player))
+            .flatMap(id -> ClientDistricts.title(id)
+                .flatMap(title -> ClientDistricts.bounds(id).map(bounds -> new ContextColumn.Target(id, title, bounds))))
+            .ifPresent(found::add);
+        return found;
     }
 
     /**
@@ -1184,12 +1361,23 @@ final class OverheadScreen extends Screen {
     }
 
     /**
-     * Escape takes one step out at a time: the docked card or inspector put away (an inspector lets go of its shape),
-     * then the shape held or being drawn, then what was picked to draw; false once there is nothing left but the view.
+     * Escape takes one step out at a time, the same ladder as in the player's own eyes: a sub-area's marks, a path
+     * node being edited, the column, the docked card or inspector (an inspector lets go of its shape), what is held
+     * to be set down, the shape being drawn, then the tool and what was picked to draw; false once there is nothing
+     * left but the view.
      */
     private boolean escape() {
+        if (ZoneSubareas.active()) {
+            ZoneSubareas.reset();
+            Draft.say(Component.translatable("folkways.zone.subareas.closed"));
+            return true;
+        }
         if (PathNodeEditor.active()) {
             PathNodeEditor.cancel();
+            return true;
+        }
+        if (ContextColumn.COLUMN.shown()) {
+            ContextColumn.COLUMN.close();
             return true;
         }
         if (CardDock.DOCK.escape()) {

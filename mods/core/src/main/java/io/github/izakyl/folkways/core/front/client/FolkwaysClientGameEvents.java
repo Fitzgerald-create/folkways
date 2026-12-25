@@ -170,6 +170,12 @@ public final class FolkwaysClientGameEvents {
                 PathNodeEditor.cancel();
                 return;
             }
+            // A shape held to be set down is let go first, as it is from above, before what is being drawn.
+            if (HeldPlacement.holding()) {
+                event.setCanceled(true);
+                HeldPlacement.discard();
+                return;
+            }
             if (HeldBook.bound(minecraft.player).isPresent() && BookTools.drafting()) {
                 event.setCanceled(true);
                 BookTools.drop();
