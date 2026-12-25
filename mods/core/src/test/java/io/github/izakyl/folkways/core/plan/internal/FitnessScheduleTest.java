@@ -28,7 +28,7 @@ public final class FitnessScheduleTest {
     private static Crew.Hand hand(boolean workTime) {
         return new Crew.Hand(WHO, null, 27, 27, 1.0, List.of(), List.of(), Optional.empty(), List.of(),
             new ToolPolicy(Map.of()), null, false, Operators.Permissions.OPEN, ResidentAssignments.EMPTY,
-            FacilityWorkPolicies.empty(), workTime);
+            FacilityWorkPolicies.empty(), Crew.Duty.ON, workTime);
     }
 
     @Test

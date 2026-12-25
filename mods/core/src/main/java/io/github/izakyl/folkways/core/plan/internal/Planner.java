@@ -201,7 +201,7 @@ public final class Planner {
             hands.add(new Crew.Hand(hand.who(), hand.at(), hand.packCells(), hand.packCapacity(), hand.pace(),
                 hand.licences(), hand.tools(), Optional.ofNullable(held), hand.cargo(), hand.toolRules(),
                     hand.space(), hand.personalOnly(), hand.operators(), hand.assignments(), hand.facilityPolicies(),
-                    hand.workTime()));
+                    hand.duty(), hand.workTime()));
         }
         return new Crew(hands);
     }
@@ -211,7 +211,7 @@ public final class Planner {
     // The schedule adds what it asks for itself.
     private Asks asks(List<Shortfall> shortfalls, Crew crew) {
         boolean survey = false;
-        boolean hands = crew.hands().isEmpty() && weaver.asking();
+        boolean hands = crew.onDuty().hands().isEmpty() && weaver.asking();
         for (Shortfall shortfall : shortfalls) {
             survey |= shortfall.why() instanceof Why.NoSource || shortfall.why() instanceof Why.NoRoom;
             hands |= shortfall.why() instanceof Why.NoHand;

@@ -25,6 +25,7 @@ import io.github.izakyl.folkways.core.schedule.api.ScheduleClock;
 import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.vanilla.combat.ThreatMap;
 import io.github.izakyl.folkways.vanilla.leisure.LeisureContent;
+import io.github.izakyl.folkways.vanilla.pasture.PastureBounds;
 import io.github.izakyl.folkways.vanilla.person.ResidentEntity;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -116,6 +117,9 @@ final class Leisure {
         // The urge may have been offered before an activity was selected.
         if (sessions.containsKey(id)) { return new Activity(id, sessions.get(id), level); }
         long now = level.getGameTime();
+        BlockPos from = WorldSpaces.at(who.body()).block(level);
+        // Leisure never opens a pen: whoever is outside stays out, and whoever work left inside strolls there.
+        PastureBounds pastures = PastureBounds.of(colony, view);
         Session selected = null;
         int first = firstActivity(level);
         for (int offset = 0; offset < 2 && selected == null; offset++) {
@@ -130,7 +134,7 @@ final class Leisure {
                             || pet.getHealth() < pet.getMaxHealth() || pets.containsKey(pet.getUUID())
                             || pet.isPassenger()) { continue; }
                     BlockPos at = beside(level, WorldSpaces.at(pet).block(level));
-                    if (at == null) { continue; }
+                    if (at == null || pastures.crossed(from, at)) { continue; }
                     selected = new Session("petting", 400, 20, pet.getUUID(), at, now + 800, restBreak);
                     pets.put(pet.getUUID(), id);
                     break;
@@ -140,7 +144,7 @@ final class Leisure {
                 // it stands, exactly as it did before.
                 Optional<Spot> venue = venue(who, view);
                 BlockPos at = venue.map(Spot::at)
-                    .orElseGet(() -> walkTo(who, level, WorldSpaces.at(who.body()).block(level)));
+                    .orElseGet(() -> walkTo(who, level, from, pastures));
                 if (at != null) {
                     boolean garden = !level.getBlockState(at.below()).isAir()
                         && BlockPos.betweenClosedStream(at.offset(-2, 0, -2), at.offset(2, 1, 2))
@@ -151,7 +155,7 @@ final class Leisure {
             }
         }
         if (selected == null) {
-            selected = new Session("relaxing", 300, 10, null, WorldSpaces.at(who.body()).block(level), now + 600, restBreak);
+            selected = new Session("relaxing", 300, 10, null, from, now + 600, restBreak);
         }
         positions.put(WorldPos.of(level, selected.at), id);
         sessions.put(id, selected);
@@ -266,10 +270,11 @@ final class Leisure {
         return null;
     }
 
-    private static BlockPos walkTo(Worker who, ServerLevel level, BlockPos from) {
+    private static BlockPos walkTo(Worker who, ServerLevel level, BlockPos from, PastureBounds pastures) {
         for (int i = 0; i < 12; i++) {
             BlockPos at = from.offset(level.random.nextInt(13) - 6, level.random.nextInt(3) - 1, level.random.nextInt(13) - 6);
-            if (!level.isLoaded(at) || !Footing.withFeetAt(level, at) || !level.getFluidState(at).isEmpty()) { continue; }
+            if (!level.isLoaded(at) || !Footing.withFeetAt(level, at) || !level.getFluidState(at).isEmpty()
+                    || pastures.crossed(from, at)) { continue; }
             Path path = who.body().getNavigation().createPath(Set.of(at), 0);
             // The probe asks the live navigation; the stroll itself starts its own route from scratch.
             who.body().getNavigation().stop();

@@ -223,10 +223,8 @@ public final class PathNodeEditor {
         List<Double> radii = RouteGeometry.normalizeRadii(POINTS.size(), RADII);
         VertexConsumer fills = ModeOverlays.vertices(
             buffers.getBuffer(RenderType.debugFilledBox()), OverheadTools.BUILD);
-        for (BlockPos cell : PathSelection.ribbon(level, POINTS, radii)) {
-            ColonyHighlightState.ribbonCell(level, poseStack, fills, cell, NODE, ColonyHighlightState.RIBBON_FILL,
-                partialTick);
-        }
+        new PathRibbon(level, poseStack, fills, NODE, partialTick, cell -> true)
+            .draw(PathSelection.cellsOf(RouteGeometry.sample(POINTS, radii)), ColonyHighlightState.RIBBON_FILL);
         buffers.endBatch(RenderType.debugFilledBox());
         VertexConsumer lines = ModeOverlays.vertices(buffers.getBuffer(RenderType.lines()), OverheadTools.BUILD);
         List<BlockPos> sampled = PathSelection.cellsOf(RouteGeometry.sample(POINTS, radii));

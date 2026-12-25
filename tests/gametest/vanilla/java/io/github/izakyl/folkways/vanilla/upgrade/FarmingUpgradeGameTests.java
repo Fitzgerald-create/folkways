@@ -35,7 +35,7 @@ public final class FarmingUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v10SeedsCropPlansForExistingFarmsAndIsIdempotent(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 33, "schedule-derived fatigue raises the data version to thirty-three");
+        helper.assertValueEqual(DataVersion.CURRENT, 35, "schedule-derived fatigue and the upstream migrations raise the data version to thirty-five");
 
         CompoundTag keeps1 = new CompoundTag();
         CompoundTag farm1 = new CompoundTag();

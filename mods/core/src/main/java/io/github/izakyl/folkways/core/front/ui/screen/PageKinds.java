@@ -94,7 +94,7 @@ public final class PageKinds {
         event.page(OVERVIEW.id(), OverviewPage::new);
         event.page(MEMBERS.id(), MembersPage::new);
         event.page(COLONY_SETTINGS.id(), ColonySettingsPage::of);
-        event.page(CITIZENS.id(), () -> Sectioned.flowing(new ResidentsPage(), ColonyPanel.Page.RESIDENTS));
+        event.page(CITIZENS.id(), ResidentsPage::new);
         event.page(SCHEDULE.id(), SchedulePage::new);
         event.page(BLUEPRINTS.id(), BlueprintsPage::new);
         event.page(CONSTRUCTION.id(), ConstructionPage::of);

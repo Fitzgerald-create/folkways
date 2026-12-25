@@ -71,21 +71,16 @@ test("zone cards on camera", async ({}, testInfo) => {
     await input.key(client, { keyCode: 86, action: "release" });
     await screen.waitFor(client, "OverheadScreen");
     const catalog = ponderCatalog("en_us");
-    // Vanilla furniture tags keep the dining tool available without an optional table mod.
-    const housing = (await screen.widgets(client)).find(widget =>
-      widget.label === catalog["folkways.category.residential"]);
-    expect(housing?.enabled, "Housing is available").toBe(true);
-    await screen.clickWidget(client, { label: catalog["folkways.category.residential"] });
-    await frames(client, 5);
+    // Without a table provider nothing in Housing can be picked: the group stays shut and says why.
     const dining = (await screen.widgets(client)).find(widget =>
-      widget.label === catalog["folkways.delegation.folkways_vanilla.dining"]);
-    expect(dining, "Housing lists the dining tool").toBeDefined();
-    expect(dining!.enabled).toBe(true);
-    expect(dining!.tooltip).not.toContain(catalog["folkways.dining.requires_tables"]);
+      widget.label === catalog["folkways.category.residential"]);
+    expect(dining, "the toolbar lists Housing with no table provider").toBeDefined();
+    expect(dining!.enabled).toBe(false);
+    expect(dining!.tooltip).toContain(catalog["folkways.dining.requires_tables"]);
     await input.move(client, { x: dining!.x + dining!.width / 2, y: dining!.y + dining!.height / 2 });
     await frames(client, 15);
-    await run.shot(client, "dining-tooltip", {
-      subject: "The view from above offers dining areas with vanilla furniture",
+    await run.shot(client, "dining-disabled-tooltip", {
+      subject: "The view from above explains why dining is unavailable without a supported table mod",
       worldState: { dining }, hard: true,
     });
     await screen.dismiss(client);
@@ -172,7 +167,7 @@ test("zone cards on camera", async ({}, testInfo) => {
     await closeCard(server, client);
     await setBookGesture(server, client, playerName, "point");
     await captureZoneCards(server, client, run, playerName);
-    run.expectTaken(["dining-tooltip", "02-zone-settings-farm", "04-new-farm-card", "05-choice-picker", "path-world", "path-card"]);
+    run.expectTaken(["dining-disabled-tooltip", "02-zone-settings-farm", "04-new-farm-card", "05-choice-picker", "path-world", "path-card"]);
   } catch (error) {
     pair?.failing(error);
     throw error;

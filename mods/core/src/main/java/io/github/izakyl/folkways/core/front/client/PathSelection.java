@@ -424,14 +424,6 @@ public final class PathSelection {
         return Optional.empty();
     }
 
-    /** The cells of a rounded route's ribbon: sampled along its centreline, then laid cell by cell. */
-    static Set<BlockPos> ribbon(Level level, List<BlockPos> points, List<Double> radii) {
-        if (!RouteGeometry.any(radii) || points.size() < 3) {
-            return ColonyHighlightState.ribbon(level, points);
-        }
-        return ColonyHighlightState.ribbon(level, cellsOf(RouteGeometry.sample(points, radii)));
-    }
-
     static List<BlockPos> cellsOf(List<Vec3> line) {
         List<BlockPos> cells = new ArrayList<>(line.size());
         for (Vec3 point : line) {
@@ -461,21 +453,26 @@ public final class PathSelection {
         // down so far, running on, fainter, to the block the player is aiming at. Points are kept where the level
         // stores them, and each piece is drawn where it shows: on a ship, with the ship.
         Optional<BlockPos> next = POINTS.isEmpty() || POINTS.size() >= MAX_POINTS ? Optional.empty() : aimed(minecraft);
-        Set<BlockPos> laid = ribbon(level, POINTS, normalized(RADII, POINTS.size()));
         VertexConsumer fills = ModeOverlays.vertices(
             buffers.getBuffer(RenderType.debugFilledBox()), OverheadTools.BUILD);
-        for (BlockPos cell : laid) {
-            ColonyHighlightState.ribbonCell(level, poseStack, fills, cell, DRAFT, ColonyHighlightState.RIBBON_FILL,
-                partialTick);
-        }
+        PathRibbon ribbon = new PathRibbon(level, poseStack, fills, DRAFT, partialTick, cell -> true);
+        List<Double> radii = normalized(RADII, POINTS.size());
+        boolean rounded = RouteGeometry.any(radii) && POINTS.size() >= 3;
+        List<BlockPos> laid = rounded ? cellsOf(RouteGeometry.sample(POINTS, radii)) : List.of();
+        ribbon.draw(rounded ? laid : POINTS, ColonyHighlightState.RIBBON_FILL);
+        Set<BlockPos> draft = new java.util.HashSet<>(laid);
         next.ifPresent(aim -> {
+            if (!rounded) {
+                ribbon.draw(List.of(POINTS.getLast(), aim), NEXT_FILL);
+                return;
+            }
             List<BlockPos> preview = new ArrayList<>(POINTS);
             preview.add(aim);
-            List<Double> previewRadii = new ArrayList<>(normalized(RADII, POINTS.size()));
+            List<Double> previewRadii = new ArrayList<>(radii);
             previewRadii.add(RouteGeometry.NONE);
-            for (BlockPos cell : ribbon(level, preview, previewRadii)) {
-                if (!laid.contains(cell)) {
-                    ColonyHighlightState.ribbonCell(level, poseStack, fills, cell, DRAFT, NEXT_FILL, partialTick);
+            for (BlockPos cell : cellsOf(RouteGeometry.sample(preview, previewRadii))) {
+                if (!draft.contains(cell)) {
+                    ribbon.draw(List.of(cell), NEXT_FILL);
                 }
             }
         });

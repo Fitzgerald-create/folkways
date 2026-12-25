@@ -20,6 +20,10 @@ import io.github.izakyl.folkways.core.resident.api.Participations;
 import io.github.izakyl.folkways.core.resident.api.RefusalKind;
 import io.github.izakyl.folkways.core.resident.api.Stake;
 import io.github.izakyl.folkways.core.resident.api.TaskTools;
+import io.github.izakyl.folkways.core.resident.api.WorkingHours;
+import io.github.izakyl.folkways.core.testing.DayClock;
+import io.github.izakyl.folkways.core.testing.Levels;
+import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Disposition;
 import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.HoldingContext;
@@ -187,6 +191,47 @@ public final class UrgePreemptionGameTests {
             }
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void offDutyDropsWorkUrgesAndKeepsNeedsAndOrders(GameTestHelper helper) throws Exception {
+        try (Harness h = new Harness(helper)) {
+            h.enroll(h.body);
+            Urge need = h.urge("need", 1, true);
+            Urge post = h.urge("post", 1, true).asWork();
+            Urge order = h.control("order");
+            Urge rest = Urge.offDuty(id("rest"));
+            h.offers(need, post, order);
+            helper.assertTrue(offered(h).containsAll(List.of(need, post, order)), "on duty everything is offered");
+            h.offers(need, post, order, rest);
+            helper.assertTrue(offered(h).containsAll(List.of(need, order, rest)) && !offered(h).contains(post),
+                "off duty only the colony's work goes");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void workingHoursAloneTakeAResidentOffDuty(GameTestHelper helper) throws Exception {
+        try (Harness h = new Harness(helper)) {
+            h.enroll(h.body);
+            Urge post = h.urge("post", 1, true).asWork();
+            h.offers(post);
+            int now = (int) Math.floorMod(h.level.getDayTime() / 1000 * 1000, (long) WorkingHours.DAY);
+            Levels.hours(h.colony, h.body.id(), Optional.of(new WorkingHours(
+                (now + 12000) % WorkingHours.DAY, (now + 18000) % WorkingHours.DAY)));
+            try (DayClock ticking = DayClock.of(h.colony, true)) {
+                helper.assertTrue(Urges.offDuty(offered(h)) && !offered(h).contains(post), "outside its hours");
+            }
+            try (DayClock stopped = DayClock.of(h.colony, false)) {
+                helper.assertTrue(!Urges.offDuty(offered(h)) && offered(h).contains(post),
+                    "a stopped clock never ends a shift");
+            }
+        }
+        helper.succeed();
+    }
+
+    private static List<Urge> offered(Harness h) {
+        return new Urges().offered(h.data, h.view, h.body, TestWorker.of(h.body));
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")

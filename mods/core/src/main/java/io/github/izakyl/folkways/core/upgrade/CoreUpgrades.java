@@ -16,6 +16,10 @@ public final class CoreUpgrades {
         Upgrades.part("core/facilities", new V5_Facilities());
         Upgrades.part("core/comfort_fields", new V7_ComfortFields());
         Upgrades.part("core/zone_parcels", new V9_ZoneParcels());
+        Upgrades.part("core/seat_posts", new V34_SeatPosts());
+        Upgrades.part("core/vehicle_seats", new V34_VehicleSeats());
+        Upgrades.part("core/resident_settings", new V35_ResidentSettings());
+        Upgrades.part("core/work_rules", new V35_WorkRules());
         Upgrades.part("core/house_freezes", new V24_HouseFreezes());
         Upgrades.part("core/path_radii", new V25_PathRadii());
         Upgrades.part("core/street_routes", new V26_StreetRoutes());

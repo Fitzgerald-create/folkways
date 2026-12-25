@@ -82,8 +82,8 @@ public final class NamespaceUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v33DropsTheOldRestFieldAndLeavesTheRestOfTheLivingBag(GameTestHelper helper) throws Exception {
-        helper.assertValueEqual(DataVersion.CURRENT, 33,
-            "schedule-derived fatigue raises the data version to thirty-three");
+        helper.assertValueEqual(DataVersion.CURRENT, 35,
+            "schedule-derived fatigue and the upstream migrations raise the data version to thirty-five");
         var raw = TagParser.parseTag("""
             {colonies:[{keeps:{"folkways_vanilla:living":{moods:[],hunger:[],rest:[{resident:"a",Tired:950.0f}]},
               "folkways_vanilla:other":{rest:1}}},{keeps:{"folkways_vanilla:farming":{plans:{}}}}]}
@@ -114,7 +114,7 @@ public final class NamespaceUpgradeGameTests {
         helper.assertFalse(keeps.contains("folkways:patrol_loadouts")
             || keeps.contains("folkways_vanilla:patrol_loadouts"), "both old loadout keys are replaced");
         helper.assertValueEqual(keeps.getCompound("folkways_core:equipment"),
-            TagParser.parseTag("{profiles:[],assignments:[]}"), "namespace and equipment migrations compose");
+            TagParser.parseTag("{profiles:[]}"), "namespace and equipment migrations compose");
         helper.assertTrue(keeps.contains("folkways_vanilla:patrol_staffing"), "staffing keeps its namespaced bag");
         helper.succeed();
     }

@@ -130,6 +130,11 @@ public final class SharedStateGuard {
         end(level, "airport_watch_unload");
     }
 
+    @AfterBatch(batch = "assistant_cold_environment")
+    public static void afterAssistantColdEnvironment(ServerLevel level) {
+        end(level, "assistant_cold_environment");
+    }
+
     @AfterBatch(batch = "assistant_draft")
     public static void afterAssistantDraft(ServerLevel level) {
         end(level, "assistant_draft");
@@ -183,6 +188,56 @@ public final class SharedStateGuard {
     @AfterBatch(batch = "cart_navigation")
     public static void afterCartNavigation(ServerLevel level) {
         end(level, "cart_navigation");
+    }
+
+    @AfterBatch(batch = "cart_rest_departure")
+    public static void afterCartRestDeparture(ServerLevel level) {
+        end(level, "cart_rest_departure");
+    }
+
+    @AfterBatch(batch = "cart_rest_drowning")
+    public static void afterCartRestDrowning(ServerLevel level) {
+        end(level, "cart_rest_drowning");
+    }
+
+    @AfterBatch(batch = "cart_rest_drowning_order")
+    public static void afterCartRestDrowningOrder(ServerLevel level) {
+        end(level, "cart_rest_drowning_order");
+    }
+
+    @AfterBatch(batch = "cart_rest_fixed")
+    public static void afterCartRestFixed(ServerLevel level) {
+        end(level, "cart_rest_fixed");
+    }
+
+    @AfterBatch(batch = "cart_rest_flexible")
+    public static void afterCartRestFlexible(ServerLevel level) {
+        end(level, "cart_rest_flexible");
+    }
+
+    @AfterBatch(batch = "cart_rest_meal")
+    public static void afterCartRestMeal(ServerLevel level) {
+        end(level, "cart_rest_meal");
+    }
+
+    @AfterBatch(batch = "cart_rest_order")
+    public static void afterCartRestOrder(ServerLevel level) {
+        end(level, "cart_rest_order");
+    }
+
+    @AfterBatch(batch = "cart_rest_reload")
+    public static void afterCartRestReload(ServerLevel level) {
+        end(level, "cart_rest_reload");
+    }
+
+    @AfterBatch(batch = "cart_rest_return")
+    public static void afterCartRestReturn(ServerLevel level) {
+        end(level, "cart_rest_return");
+    }
+
+    @AfterBatch(batch = "cart_rest_shift")
+    public static void afterCartRestShift(ServerLevel level) {
+        end(level, "cart_rest_shift");
     }
 
     @AfterBatch(batch = "colony_pets")
@@ -263,6 +318,11 @@ public final class SharedStateGuard {
     @AfterBatch(batch = "district_railway_rollingTerrain")
     public static void afterDistrictRailwayRollingTerrain(ServerLevel level) {
         end(level, "district_railway_rollingTerrain");
+    }
+
+    @AfterBatch(batch = "district_residential_plan")
+    public static void afterDistrictResidentialPlan(ServerLevel level) {
+        end(level, "district_residential_plan");
     }
 
     @AfterBatch(batch = "district_road_bentWallIgnoresShortSpur")

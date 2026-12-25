@@ -48,7 +48,7 @@ final class SleepRhythm {
     }
 
     boolean onDuty() {
-        return !scheduled() || shift.contains(now);
+        return shift.onDuty(cycles, now);
     }
 
     boolean cycles() {

@@ -13,9 +13,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import io.github.izakyl.folkways.core.FolkwaysClientConfig;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.front.api.ui.Tick;
 import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.item.api.ItemFilter;
 import io.github.izakyl.folkways.core.preset.api.LifePreset;
+import io.github.izakyl.folkways.core.item.api.OptionQuery.Syntax;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
 import io.github.izakyl.folkways.core.vocation.api.Vocations;
 import io.github.izakyl.folkways.core.work.support.Tools;
@@ -88,7 +90,7 @@ public final class SettingsPage implements Draw {
         UIElement gameTable = Rows.table();
         lifePreset(gameTable);
         for (GameToggle setting : gameSettings) {
-            Toggle toggle = ScreenControls.tick();
+            Toggle toggle = Tick.bare();
             toggle.bind(DataBindingBuilder.bool(() -> setting.read().getAsBoolean(),
                 on -> setting.write().accept(on)).build());
             Component tip = setting.tooltipKey().map(key -> (Component) Component.translatable(key)).orElse(null);
@@ -108,7 +110,7 @@ public final class SettingsPage implements Draw {
             resetLayout));
 
         // The wheel is the player's own, kept in their client config: the server side of the page leaves it alone.
-        Toggle invertWheel = ScreenControls.tick();
+        Toggle invertWheel = Tick.bare();
         if (LDLib2.isRemote()) {
             invertWheel.setOn(FolkwaysClientConfig.invertWheel(), false);
             invertWheel.setOnToggleChanged(FolkwaysClientConfig::invertWheel);
@@ -116,7 +118,7 @@ public final class SettingsPage implements Draw {
         table.addChildren(toggleRow("folkways.settings.invert_wheel",
             Component.translatable("folkways.settings.invert_wheel"), invertWheel, null));
 
-        Toggle forgetDrawingSettings = ScreenControls.tick();
+        Toggle forgetDrawingSettings = Tick.bare();
         if (LDLib2.isRemote()) {
             forgetDrawingSettings.setOn(!FolkwaysClientConfig.rememberDrawingSettings(), false);
             forgetDrawingSettings.setOnToggleChanged(on -> FolkwaysClientConfig.rememberDrawingSettings(!on));
@@ -125,7 +127,7 @@ public final class SettingsPage implements Draw {
             Component.translatable("folkways.settings.forget_drawing_settings"), forgetDrawingSettings, null));
 
         // Like the wheel, the player's own, in their client config.
-        Toggle overlaysWithoutBook = ScreenControls.tick();
+        Toggle overlaysWithoutBook = Tick.bare();
         if (LDLib2.isRemote()) {
             overlaysWithoutBook.setOn(FolkwaysClientConfig.overlaysWithoutBook(), false);
             overlaysWithoutBook.setOnToggleChanged(FolkwaysClientConfig::overlaysWithoutBook);
@@ -135,7 +137,7 @@ public final class SettingsPage implements Draw {
             Component.translatable("folkways.settings.overlays_without_book.tooltip")));
 
         // The camera's steering is the player's own too.
-        Toggle edgeScrollCamera = ScreenControls.tick();
+        Toggle edgeScrollCamera = Tick.bare();
         if (LDLib2.isRemote()) {
             edgeScrollCamera.setOn(FolkwaysClientConfig.edgeScrollCamera(), false);
             edgeScrollCamera.setOnToggleChanged(FolkwaysClientConfig::edgeScrollCamera);
@@ -144,8 +146,25 @@ public final class SettingsPage implements Draw {
             Component.translatable("folkways.settings.edge_scroll_camera"), edgeScrollCamera,
             Component.translatable("folkways.settings.edge_scroll_camera.tooltip")));
 
+        String syntaxKey = "folkways.settings.item_search_syntax";
+        Button syntax = new Button();
+        if (LDLib2.isRemote()) {
+            syntax.setText(Component.literal(FolkwaysClientConfig.itemSearchSyntax().name()));
+            List<Picker.Row> viewers = Stream.of(Syntax.values())
+                .map(viewer -> new Picker.Row(viewer.name(), Component.literal(viewer.name()), ItemStack.EMPTY))
+                .toList();
+            syntax.setOnClick(event -> Picker.open(syntax, syntaxKey, viewers,
+                FolkwaysClientConfig.itemSearchSyntax().name(), selected -> {
+                    FolkwaysClientConfig.itemSearchSyntax(Syntax.valueOf(selected));
+                    syntax.setText(Component.literal(selected));
+                }));
+        }
+        Tokens.name(syntax, syntaxKey);
+        table.addChildren(Rows.row().addChildren(
+            Rows.icon(ItemStack.EMPTY), Rows.name(Component.translatable(syntaxKey)), syntax));
+
         UIElement advanced = Rows.table();
-        Toggle debugLogs = ScreenControls.tick();
+        Toggle debugLogs = Tick.bare();
         debugLogs.bind(DataBindingBuilder.bool(() -> LaborDebug.enabled(player), on -> LaborDebug.set(player, on)).build());
         advanced.addChildren(toggleRow("folkways.settings.debug_logs",
             Component.translatable("folkways.settings.debug_logs"), debugLogs,
@@ -274,16 +293,10 @@ public final class SettingsPage implements Draw {
         Schema.Setting.Items items = CoreSettings.tool(vocation);
         UIElement editor = opener(player, vocation.id(), items);
         Tokens.name(editor, "folkways.settings.open.tool." + Tokens.of(vocation.id()) + context);
-        UIElement icon = Rows.icon(emblem(vocation).orElseGet(() -> iconOf(items.icon())));
+        UIElement icon = Rows.icon(iconOf(items.icon()));
         icon.style(style -> style.tooltips(Component.translatable("folkways.vocation." + Tokens.of(vocation.id()))));
         return Rows.row().addChildren(icon,
             Rows.name(Component.translatable("folkways.settings.tools.allowed")), editor);
-    }
-
-    // The trade's first default tool stands for it; a trade with none keeps the generic pickaxe.
-    private static Optional<ItemStack> emblem(Vocation vocation) {
-        return Stream.concat(vocation.kit().stream(), Tools.sharedGoods(vocation.id()).stream())
-            .flatMap(spec -> Goods.members(spec).stream()).findFirst().map(ItemStack::new);
     }
 
     static UIElement control(Player player, ResourceLocation scope, Schema.Setting setting) {
@@ -300,7 +313,7 @@ public final class SettingsPage implements Draw {
             case Schema.Setting.Hours ignored -> throw new IllegalArgumentException("Use the colony scope card");
             case Schema.Setting.Choice choice -> picker(player, where, choice);
             case Schema.Setting.Flag flag -> {
-                Toggle toggle = ScreenControls.tick();
+                Toggle toggle = Tick.bare();
                 toggle.bind(DataBindingBuilder.bool(
                     () -> flagOf(player, where, flag),
                     on -> setFlag(player, where, flag, on)).build());

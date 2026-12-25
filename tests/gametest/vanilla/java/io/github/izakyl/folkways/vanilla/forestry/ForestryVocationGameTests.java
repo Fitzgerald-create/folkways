@@ -15,7 +15,6 @@ import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
 import io.github.izakyl.folkways.core.plan.api.Grown;
 import io.github.izakyl.folkways.core.resident.api.Body;
-import io.github.izakyl.folkways.core.resident.api.WorkPriorities;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.vocation.api.Keenness;
 import io.github.izakyl.folkways.core.vocation.api.Vocation;
@@ -213,8 +212,7 @@ public final class ForestryVocationGameTests {
         Vocation farming = Vocations.required(FarmingContent.VOCATION);
         helper.assertTrue(forestry.defaultPriority().ordinal() < farming.defaultPriority().ordinal(),
             "a resident licensed for both prefers forestry over farming");
-        WorkPriorities.Rule usual = WorkPriorities.defaults(ForestryContent.VOCATION);
-        helper.assertTrue(usual.allowed() && usual.priority() == Keenness.SECOND,
+        helper.assertTrue(forestry.defaultAllowed() && forestry.defaultPriority() == Keenness.SECOND,
             "new residents take forestry at the second rank by default");
         helper.assertTrue(forestry.kit().stream().anyMatch(spec -> Goods.matches(new ItemStack(Items.IRON_AXE), spec)),
             "the forestry kit carries axes");

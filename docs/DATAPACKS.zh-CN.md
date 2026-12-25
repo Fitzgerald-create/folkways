@@ -50,6 +50,7 @@
 **`district`（`.star`）**
 - 服务端的区划种类声明所属层（`base` 或 `right_of_way`）、参数、地块与街巷参数、角色对应的建筑样式模板、交叉样式及布局；
   布局用 `place(role, per = N)` 和加权的 `fill(weights)` 分配角色。
+- 区划副本可用 `pattern_namespace` 指定相对样式名所属的原始数据包命名空间。
 - 通行权种类的 `pattern` 若接受路径，就沿涂抹带的中心线绘制，涂抹带宽度传给 `breadth` 指定的参数。`bridge` 和 `bridge_knobs`
   选择跨越水面或空洞的样式，`fixed` 传入固定参数值，`requires` 列出该种类需要的模组。作为屏障的线状种类（如城墙）可设置
   `network = False`，并用 `crossings`（`street` 交叉，或写作 `"self"` 由自己绘制）声明道路如何穿过。
@@ -79,7 +80,7 @@
 **`blueprint`（`.nbt`）**
 - 原版结构文件，整体放置，不会被样式拼接；放置时按 `[blueprints]` 上限检查尺寸。
 - 蓝图可附带同名 `.star` 文件，像样式一样定义 `on_built(b)`。
-- 使用建设选区工具中的“采集蓝图”可以把选中的区域在服务器上同时保存为蓝图和构件，上限 2 MiB。采集的蓝图在共享给殖民地前仅创建者可见；数据包蓝图公开且只读。
+- 使用建设选区工具中的“采集蓝图”可以把选中的区域在服务器上同时保存为蓝图和构件，上限 2 MiB。采集的蓝图在共享给聚落前仅创建者可见；数据包蓝图公开且只读。
 
 **`resident_model`（每个模型一个文件夹）**
 
@@ -109,7 +110,7 @@ resident_model/<模型>/
 | 注册表 | 文件夹 | 内容 |
 |---|---|---|
 | `folkways_vanilla:resident_look` | `data/<ns>/folkways_vanilla/resident_look/` | 一种外观，可以是皮肤或模型 |
-| `folkways_vanilla:resident_look_set` | `data/<ns>/folkways_vanilla/resident_look_set/` | 一组外观，殖民地可在“模型池”页选用 |
+| `folkways_vanilla:resident_look_set` | `data/<ns>/folkways_vanilla/resident_look_set/` | 一组外观，聚落可在“模型池”页选用 |
 | `folkways_vanilla:resident_name` | `data/<ns>/folkways_vanilla/resident_name/` | 名字和姓氏，供“姓名池”页使用 |
 
 ```json
@@ -129,16 +130,16 @@ resident_model/<模型>/
 ```
 
 - 每个名字 1–16 个字符，`surnames` 可省略。
-- 新殖民地从所有姓名组合并后的列表中抽取。
+- 新聚落从所有姓名组合并后的列表中抽取。
 - 要替换内置名字，覆盖 `folkways_vanilla:default` 即可。
 
-`folkways:trait` 注册表从 `data/<ns>/folkways/trait/*.json` 读取人类居民的天生特质，每位居民抽取两个相容的特质。例如：
+`folkways:trait` 注册表从 `data/<ns>/folkways/trait/*.json` 读取人类居民的特质，每位居民抽取两个相容的特质。例如：
 
 ```json
 {"translation":"mypack.trait.careful","modifiers":[{"op":"multiply","stat":"folkways_core:work_speed","value":0.95}],"weights":{"comfort":1.2},"excludes":["folkways_vanilla:easygoing"]}
 ```
 
-`modifiers` 调整居民的数值或标志，可限定职业或活动；`weights` 调整聊天、追求舒适等行为倾向；`excludes` 和 `compatibility` 决定特质如何搭配。
+`modifiers` 调整居民的数值或标志，可限定工种或活动；`weights` 调整聊天、追求舒适等行为倾向；`excludes` 和 `compatibility` 决定特质如何搭配。
 
 Talk 的 `folkways_talk:persona` 注册表从 `data/<ns>/folkways_talk/persona/*.json` 读取附加人设，仅影响 AI 台词。
 `match` 按外观 ID、名字或两者选择居民，匹配最好的一项生效：
@@ -147,8 +148,8 @@ Talk 的 `folkways_talk:persona` 注册表从 `data/<ns>/folkways_talk/persona/*
 {"match":{"look":"mypack:resident","name":"青禾"},"priority":100,"description":"说话温和，称呼亲切。"}
 ```
 
-`folkways:immigration` 注册表从 `data/<ns>/folkways/immigration/*.json` 读取移民要求。殖民地人口达到 `population` 的条目全部生效，
-设定 `average_mood`、`average_bedroom_grade`、`average_bed_safety`、`average_bedroom_comfort` 等全殖民地的最低要求。空床和存粮始终必需。
+`folkways:immigration` 注册表从 `data/<ns>/folkways/immigration/*.json` 读取移民要求。聚落人口达到 `population` 的条目全部生效，
+设定 `average_mood`、`average_bedroom_grade`、`average_bed_safety`、`average_bedroom_comfort` 等全聚落的最低要求。空床和存粮始终必需。
 Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 
 ```json
@@ -175,7 +176,7 @@ Vanilla 提供 `founding`、`hamlet`、`village` 和 `town`。
 |---|---|
 | `data/<配方命名空间>/crafting_perks/<配方路径>.json` | 居民工匠拥有对应专长时，为某个配方返还材料或产出副产品，例如 `{"refund": true, "byproduct": "minecraft:wheat_seeds", "count": 1}`。没有对应文件的配方不会获得这些效果。 |
 | `folkways_vanilla:gameplay/fishing_discoveries`（战利品表） | 宝藏钓鱼专长找到的本地发现物。它们是主产出表之外的额外普通发现，不受风格/词条修正和品质判定影响；稀有鱼专长改为提高 M21 产出表的高阶概率，不再重采样 `minecraft:gameplay/fishing`。 |
-| `folkways_core:colony_book`（配方） | 殖民之书的配方。 |
+| `folkways_core:colony_book`（配方） | 聚落之书的配方。 |
 
 **设施主产出**
 
@@ -467,7 +468,7 @@ Exclusive 专属社交挂钩（M26）的调参文件放在 `data/<ns>/folkways/s
 
 ## 标签
 
-内置标签都没有使用 `"replace": true`，数据包可以直接追加条目。样式和殖民地设置中的物品过滤器也接受任意 `#标签`。
+内置标签都没有使用 `"replace": true`，数据包可以直接追加条目。样式和聚落设置中的物品过滤器也接受任意 `#标签`。
 
 **仓库与网络**
 
@@ -491,7 +492,7 @@ Exclusive 专属社交挂钩（M26）的调参文件放在 `data/<ns>/folkways/s
 
 | 标签 | 类型 | 作用 |
 |---|---|---|
-| `folkways_vanilla:resident_food` | 物品 | 殖民地食物设置的默认值，由 `resident_food_vanilla`、`_cookery` 和 `_farmers_delight` 组成 |
+| `folkways_vanilla:resident_food` | 物品 | 聚落食物设置的默认值，由 `resident_food_vanilla`、`_cookery` 和 `_farmers_delight` 组成 |
 | `folkways_vanilla:unsafe_food` | 物品 | 永远不会被食用 |
 | `folkways_vanilla:fine_meals` | 物品 | 吃到后心情提升 |
 | `folkways_vanilla:food_groups/{meat,fish,stew,grain,vegetable,fruit}` | 物品 | 用于心情的饮食多样性；未加标签的食物算作“其他” |
@@ -515,7 +516,7 @@ Exclusive 专属社交挂钩（M26）的调参文件放在 `data/<ns>/folkways/s
 **空间与用餐**
 
 空间由数据包的 `folkways/space/*.json` 定义。`region` 为 `enclosed`（从锚点方块标签 `anchor` 找出，功能件标签写在 `needs`）、
-`facility`（按 `delegation` 指定绘制的设施种类）或 `excavation`；`serves` 列出受益的职业、活动或用途；`criteria` 列出具名的世界评分项，
+`facility`（按 `delegation` 指定绘制的设施种类）或 `excavation`；`serves` 列出受益的工种、活动或用途；`criteria` 列出具名的世界评分项，
 可带参数，例如 `{"scorer":"light","minimum":8}`。Vanilla 提供卧室、餐厅、厨房、娱乐、工坊、铁匠铺、农田、牧场、林场、矿场和渔场空间。
 
 | 标签 | 类型 | 作用 |
@@ -523,7 +524,7 @@ Exclusive 专属社交挂钩（M26）的调参文件放在 `data/<ns>/folkways/s
 | `folkways_core:housing/{storage,table,lighting}` | 方块 | 房间用途需要的功能件 |
 | `folkways_core:field/<场>/<强度>` | 方块 | 局部舒适（`comfort`）与安全（`safety`）场源 |
 | `folkways_core:field/noisy_workstations` | 方块 | 在这些方块完成工作会产生临时噪声 |
-| `folkways_vanilla:dining/tables` | 方块 | 餐桌 |
+| `folkways_vanilla:dining/tables` | 方块 | 餐桌。默认为空。栅栏和半砖默认不算餐桌，除非数据包明确标记或模组集成提供支持。 |
 | `folkways_vanilla:dining/chairs` | 方块 | 座位；下半台阶始终算作座位 |
 
 **耕作、采集与清场**
@@ -666,6 +667,7 @@ Folkways 还会读取 `c:foods`、`c:tools` 和 `c:tools/melee_weapon`。
 
 | 段落 | 键 | 默认 | 作用 |
 |---|---|---|---|
+| `book` | `itemSearchSyntax` | `JEI` | 选择器的搜索语法：`JEI`、`EMI`、`REI` 或 `AE2`。将鼠标悬停在搜索框上可查看当前语法；切换语法不会改变已保存的物品规则 |
 | `book` | `invertWheel` | `false` | 向上滚动改为把滚轮当前持有的东西拉近而不是推远 |
 | `book` | `rememberDrawingSettings` | `true` | 只在设置页显示与切换，目前没有任何读取者（见下） |
 | `book` | `overlaysWithoutBook` | `false` | 手上没有殖民之书时仍把当前殖民地的区划、路径与工作画在世界上 |

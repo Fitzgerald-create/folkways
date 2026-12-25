@@ -160,9 +160,9 @@ public final class ZooDistrictGameTests {
                     && routines.contains(DistrictFacilities.RETRY)
                     && routines.contains(DistrictFacilities.DELETE),
                     "the zoo card offers the district actions");
-                helper.assertFalse(routines.contains(HeldFacilities.RELEASE)
-                    || routines.contains(HeldFacilities.EDIT_NODES),
-                    "the held release and node edit buttons are dropped from the zoo card");
+                helper.assertFalse(routines.contains(HeldFacilities.EDIT_NODES)
+                    || routines.contains(HeldFacilities.SUBAREAS),
+                    "the held node edit and subarea buttons are dropped from the zoo card");
 
                 Districts.delete(fixture.colony, id);
                 helper.assertTrue(ColonyFront.of(fixture.colony).zone(id).isEmpty(),

@@ -19,9 +19,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class ColonyLookCard {
-    static final int TITLE_COLOR = 0xFFFFFFFF;
-    static final int TEXT_COLOR = 0xFFAAAAAA;
-    static final int WARN_COLOR = 0xFFFF5555;
+    /** The desk's inks, so a card in the world reads as its menu and its window do. */
+    static final int TITLE_COLOR = Inks.TITLE;
+    static final int TEXT_COLOR = Inks.TEXT;
+    static final int NOTE_COLOR = Inks.QUIET;
+    static final int WARN_COLOR = Inks.BAD;
     /** Chips the world card keeps before the rest are counted on one that says how many were left out. */
     static final int MOST_CHIPS = 6;
 
@@ -155,7 +157,7 @@ public final class ColonyLookCard {
         }
 
         if (!notes.isEmpty()) {
-            rows.add(new Row.Text(String.join(" · ", notes), TEXT_COLOR));
+            rows.add(new Row.Text(String.join(" · ", notes), NOTE_COLOR));
         }
     }
 

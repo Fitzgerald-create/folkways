@@ -10,7 +10,12 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import io.github.izakyl.folkways.core.build.district.DistrictFacilities;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.card.client.CardLines;
+import io.github.izakyl.folkways.core.card.client.GroupList;
+import io.github.izakyl.folkways.core.card.net.GroupReply;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.facility.api.FacilityGroups;
+import io.github.izakyl.folkways.core.facility.api.Operators;
+import io.github.izakyl.folkways.core.front.engine.operation.SettingsDraft;
 import io.github.izakyl.folkways.core.facility.api.Operating;
 import io.github.izakyl.folkways.core.facility.api.Operations;
 import io.github.izakyl.folkways.core.facility.api.control.Value;
@@ -35,6 +40,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
@@ -55,21 +61,24 @@ import net.minecraft.world.item.Items;
  * that lists them; the client draws each as a row that opens the facility's card, or shows its place.
  */
 final class BookFacilities {
-    static final int MOST = 200;
+    static final int MOST = 512;
     private static final int PERIOD = 20;
     private static final int TITLE_SHARE = 40;
+    private static final int TITLE_SHUT = 60;
     static final int TROUBLE = Inks.BAD;
     static final ResourceLocation DEFINED = ResourceLocation.fromNamespaceAndPath("folkways_core", "defined");
+    private static final ResourceLocation DISTRICT = ResourceLocation.withDefaultNamespace("grass_block");
     private static final ResourceLocation FACILITY = ResourceLocation.withDefaultNamespace("lever");
 
     record Entry(UUID id, Component title, ResourceLocation icon, ResourceLocation kind, Component kindName,
-                 Group group, Optional<Line> line, boolean trouble, Optional<BlockPos> at, int categories) {
+                 Group group, Optional<Line> line, boolean trouble, Optional<BlockPos> at, int categories,
+                 ResourceLocation kindIcon, boolean grouped, Optional<UUID> in, boolean district, boolean shut) {
     }
 
+
     /**
-     * Where a facility sits on the page, by how the colony came to have it: ground marked out with the book's box,
-     * a route drawn with its line, a block taken in with its point, something a colony service keeps (a train, a
-     * network, an order), or a facility a player defined. Every source lands in one, an extension's included.
+     * One facility; {@code grouped} when it can be put in a group, {@code in} the one it is in;
+     * {@code shut} when its access list lets nobody in. A district has no card.
      */
     enum Group {
         ZONES("grass_block"),
@@ -122,8 +131,8 @@ final class BookFacilities {
     }
 
     /** What a page last heard: the facilities it lists, how many more there were, and the colony they belong to. */
-    record Listing(UUID colony, List<Entry> entries, int more) {
-        static final Listing NONE = new Listing(new UUID(0, 0), List.of(), 0);
+    record Listing(UUID colony, List<Entry> entries, int more, GroupList groups) {
+        static final Listing NONE = new Listing(new UUID(0, 0), List.of(), 0, GroupList.NONE);
     }
 
     /** The server side of one page's listing, read again once its period has passed. */
@@ -131,6 +140,15 @@ final class BookFacilities {
         private final Predicate<ResourceLocation> kinds;
         private long readAt = -PERIOD;
         private Tag read = new CompoundTag();
+        private FacilityGroups grouped;
+        private Operators listed;
+        private final boolean drafted;
+
+        /** {@code drafted} reads what the player's draft would make of the colony. */
+        Reader(boolean drafted) {
+            this.drafted = drafted;
+            this.kinds = kind -> true;
+        }
 
         Reader() {
             this(kind -> true);
@@ -142,10 +160,20 @@ final class BookFacilities {
 
         private Reader(Predicate<ResourceLocation> kinds) {
             this.kinds = kinds;
+            this.drafted = false;
+        }
+
+        private Reader(Predicate<ResourceLocation> kinds, boolean drafted) {
+            this.kinds = kinds;
+            this.drafted = drafted;
         }
 
         static Reader without(ResourceLocation kind) {
             return new Reader(other -> !other.equals(kind));
+        }
+
+        static Reader without(ResourceLocation kind, boolean drafted) {
+            return new Reader(other -> !other.equals(kind), drafted);
         }
 
         Tag tag(Player player) {
@@ -156,10 +184,16 @@ final class BookFacilities {
             }
             MinecraftServer server = level.get().getServer();
             long now = server.getTickCount();
-            if (now - readAt >= PERIOD || now < readAt) {
+            // Names and groups a player just changed show without waiting for the period.
+            Colony view = drafted ? SettingsDraft.view(player, colony.get()) : colony.get();
+            FacilityGroups groups = FacilityGroups.read(view);
+            Operators operators = Operators.read(view);
+            if (now - readAt >= PERIOD || now < readAt || groups != grouped || operators != listed) {
                 readAt = now;
-                read = BookFacilities.tag(player.registryAccess(), colony.get().id(),
-                    read(server, colony.get(), kinds));
+                grouped = groups;
+                listed = operators;
+                read = BookFacilities.tag(player.registryAccess(), view.id(), read(server, view, kinds),
+                    GroupReply.groups(view));
             }
             return read;
         }
@@ -178,8 +212,9 @@ final class BookFacilities {
             if (!kinds.test(operating.kind())) {
                 continue;
             }
-            entries.add(entry(server, operating));
+            entries.add(entry(server, colony, operating));
         }
+        // districts are listed as DistrictFacilities operatings; no separate raw rows here
         entries.sort(Comparator.comparing((Entry entry) -> !entry.trouble())
             .thenComparing(entry -> entry.kind().toString()));
         return entries;
@@ -201,7 +236,7 @@ final class BookFacilities {
                 "folkways.book.facilities.kind." + kind.getNamespace() + "." + kind.getPath(), kind.toString());
     }
 
-    private static Entry entry(MinecraftServer server, Operating operating) {
+    private static Entry entry(MinecraftServer server, Colony colony, Operating operating) {
         ResourceLocation kind = operating.kind();
         Component kindName = kindName(operating);
         List<Line> lines = List.of();
@@ -226,8 +261,11 @@ final class BookFacilities {
         Optional<Line> line = blocked.<Line>or(() -> chips).or(() -> told.stream().findFirst());
         Group group = Group.of(operating);
         boolean trouble = invalid || blocked.isPresent();
-        return new Entry(operating.id(), operating.title(), operating.icon().orElse(FACILITY), kind, kindName,
-            group, line, trouble, at, categories(operating, group, trouble));
+        return new Entry(operating.id(), operating.shownTitle(colony), operating.shownIcon(colony).orElse(FACILITY), kind,
+            kindName, group, line, trouble, at, categories(operating, group, trouble),
+            operating.icon().orElse(FACILITY), operating.operatorAssignment(),
+            FacilityGroups.read(colony).groupOf(operating.id()).map(FacilityGroups.Group::id), false,
+            operating.operatorAssignment() && Operators.read(colony).access(operating.id(), true).value().shut());
     }
 
     /** The filter bits a row matches: the instance's categories, area records and current trouble. */
@@ -246,9 +284,10 @@ final class BookFacilities {
         return mask;
     }
 
-    static Tag tag(RegistryAccess access, UUID colony, List<Entry> entries) {
+    static Tag tag(RegistryAccess access, UUID colony, List<Entry> entries, ListTag groups) {
         CompoundTag tag = new CompoundTag();
         tag.putUUID("colony", colony);
+        tag.put("groups", groups);
         ListTag list = new ListTag();
         for (Entry entry : entries.subList(0, Math.min(MOST, entries.size()))) {
             CompoundTag row = new CompoundTag();
@@ -257,9 +296,13 @@ final class BookFacilities {
             row.putString("icon", entry.icon().toString());
             row.putString("kind", entry.kind().toString());
             row.put("kindName", Pages.text(access, entry.kindName()));
-            row.putString("group", entry.group().key());
             row.putBoolean("trouble", entry.trouble());
             row.putInt("categories", entry.categories());
+            row.putString("kindIcon", entry.kindIcon().toString());
+            row.putBoolean("grouped", entry.grouped());
+            row.putBoolean("district", entry.district());
+            row.putBoolean("shut", entry.shut());
+            entry.in().ifPresent(group -> row.putUUID("in", group));
             entry.at().ifPresent(at -> row.putLong("at", at.asLong()));
             entry.line().ifPresent(line -> {
                 var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), access);
@@ -299,14 +342,18 @@ final class BookFacilities {
             }
             ResourceLocation icon = ResourceLocation.tryParse(row.getString("icon"));
             ResourceLocation kind = ResourceLocation.tryParse(row.getString("kind"));
+            ResourceLocation kindIcon = ResourceLocation.tryParse(row.getString("kindIcon"));
             entries.add(new Entry(row.getUUID("id"), Pages.readText(access, row.get("title")),
                 icon == null ? FACILITY : icon, kind == null ? DEFINED : kind,
                 Pages.readText(access, row.get("kindName")), Group.parse(row.getString("group")),
                 line, row.getBoolean("trouble"),
                 row.contains("at") ? Optional.of(BlockPos.of(row.getLong("at"))) : Optional.empty(),
-                row.getInt("categories")));
+                row.getInt("categories"), kindIcon == null ? FACILITY : kindIcon, row.getBoolean("grouped"),
+                row.hasUUID("in") ? Optional.of(row.getUUID("in")) : Optional.empty(),
+                row.getBoolean("district"), row.getBoolean("shut")));
         }
-        return new Listing(data.getUUID("colony"), List.copyOf(entries), data.getInt("more"));
+        return new Listing(data.getUUID("colony"), List.copyOf(entries), data.getInt("more"),
+            GroupList.parse(data.getList("groups", Tag.TAG_COMPOUND)));
     }
 
     /**
@@ -314,17 +361,37 @@ final class BookFacilities {
      * view from above, looking at the place with the card docked beside it.
      */
     static UIElement row(UUID colony, Entry entry) {
-        return row(colony, entry, null);
+        return row(colony, entry, (Consumer<Entry>) null, false);
     }
 
     /** One facility on a page; a page handler replaces the client card-open press when the page asks for details. */
     static UIElement row(UUID colony, Entry entry, Consumer<Entry> serverOpen) {
+        return row(colony, entry, serverOpen, false);
+    }
+
+    static UIElement row(UUID colony, Entry entry, boolean unsaved) {
+        return row(colony, entry, null, unsaved);
+    }
+
+    static UIElement row(UUID colony, Entry entry, Consumer<Entry> serverOpen, boolean unsaved) {
         UIElement mark = new UIElement()
             .layout(layout -> layout.width(2).heightPercent(100).flexShrink(0))
             .style(style -> style.background(new ColorRectTexture(entry.trouble() ? TROUBLE : 0)));
         Label title = Rows.value(entry.title());
-        title.layout(layout -> layout.widthPercent(TITLE_SHARE).flexShrink(0).minWidth(0));
+        title.setOverflowVisible(false);
+        title.layout(layout -> layout.width(Minecraft.getInstance().font.width(entry.title()) + 1).flexShrink(1)
+            .minWidth(0));
         title.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).adaptiveWidth(false));
+        UIElement named = new UIElement().addChildren(title);
+        named.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
+            .widthPercent(entry.shut() ? TITLE_SHUT : TITLE_SHARE).heightPercent(100).flexShrink(0).minWidth(0)
+            .gapAll(Rows.GAP));
+        if (entry.shut()) {
+            named.addChildren(shut("folkways.book.facility.shut." + entry.id(), false));
+        }
+        if (unsaved) {
+            named.addChildren(BookDraft.mark());
+        }
         UIElement status = new UIElement()
             .layout(layout -> layout.flexDirection(FlexDirection.ROW).flexGrow(1).flexShrink(1).minWidth(0)
                 .heightPercent(100).alignItems(AlignItems.CENTER));
@@ -335,7 +402,7 @@ final class BookFacilities {
             .heightPercent(100).alignItems(AlignItems.CENTER).gapAll(Rows.GAP).paddingAll(1).paddingRight(Rows.GAP));
         press.addClass("folkways_nav");
         press.setOverflowVisible(false);
-        press.addChildren(mark, Rows.icon(SettingsPage.iconOf(entry.icon())), title, status);
+        press.addChildren(mark, Rows.icon(SettingsPage.iconOf(entry.icon())), named, status);
         List<Component> tip = new ArrayList<>();
         tip.add(entry.title());
         tip.add(entry.kindName().copy().withStyle(ChatFormatting.GRAY));
@@ -364,11 +431,27 @@ final class BookFacilities {
             ping.style(style -> style.tooltips(Component.translatable("folkways.card.on_map"),
                 Component.translatable("folkways.book.facilities.at", at.getX(), at.getY(), at.getZ())
                     .withStyle(ChatFormatting.GRAY)));
-            ping.setOnClick(event -> BookCards.onMap(colony, entry.id(), at));
+            ping.setOnClick(event -> BookDraft.leaving(ping, () -> {
+                if (entry.district()) {
+                    BookCards.onMapOnly(at);
+                } else {
+                    BookCards.onMap(colony, entry.id(), at);
+                }
+            }));
             Tokens.name(ping, "folkways.book.facility.show." + entry.id());
             row.addChildren(ping);
         });
         return row;
+    }
+
+    /** Stands after the name of what lets nobody in. */
+    static Label shut(String token, boolean group) {
+        Label warning = Rows.value(Component.translatable("folkways.operators.residents.shut" + (group ? ".group" : "")));
+        warning.layout(layout -> layout.flexShrink(0));
+        warning.textStyle(style -> style.textColor(TROUBLE));
+        warning.style(style -> style.tooltips(Component.translatable("folkways.operators.residents.nobody")));
+        Tokens.name(warning, token);
+        return warning;
     }
 
     // The line in a row's height: words on one line, rolling when long; pictures as they are; a row of chips as the

@@ -297,7 +297,7 @@ public final class DistrictFacilities {
                         continue;
                     }
                     if (element instanceof Card.Element.Button button
-                            && (HeldFacilities.RELEASE.equals(button.routine())
+                            && (HeldFacilities.DELETE.equals(button.routine())
                                 || HeldFacilities.EDIT_NODES.equals(button.routine()))) {
                         continue;
                     }

@@ -71,6 +71,7 @@ A player's client reads its own `<game>/folkways/` too, but only for building:
 - Server-side district kinds declare a layer (`base` or `right_of_way`), knobs, lot and street parameters,
   role-to-pattern templates, crossing patterns and a layout, which assigns roles with `place(role, per = N)` and
   weighted `fill(weights)`.
+- District copies may set `pattern_namespace` to resolve relative pattern names in the original pack.
 - A right of way whose `pattern` accepts a path is drawn along the centre lines of its painted band, with the band's
   width passed to the knob named by `breadth`. `bridge` and `bridge_knobs` choose the pattern over water or gaps,
   `fixed` passes constant knob values and `requires` lists the mods the kind needs. Linear kinds may set
@@ -171,7 +172,7 @@ not change them.
 - New colonies draw from every name set merged.
 - To replace the built-in names, override `folkways_vanilla:default`.
 
-The `folkways:trait` registry loads innate human resident traits from `data/<ns>/folkways/trait/*.json`; each
+The `folkways:trait` registry loads traits for human residents from `data/<ns>/folkways/trait/*.json`; each
 resident draws two compatible ones. For example:
 
 ```json
@@ -901,7 +902,7 @@ into ordinary and premium stacks without changing the total.
 
 Spaces are defined in data-pack `folkways/space/*.json` files. `region` is `enclosed` (found from an `anchor` block
 tag, with functional block tags in `needs`), `facility` (a drawn facility kind, by `delegation`) or `excavation`;
-`serves` names the vocations, activities or uses it helps; `criteria` lists named world scorers, optionally with
+`serves` names the trades, activities or uses it helps; `criteria` lists named world scorers, optionally with
 parameters such as `{"scorer":"light","minimum":8}`. Vanilla ships bedroom, dining, kitchen, leisure, workshop,
 smithy, farm, pasture, forestry, mine and fishery spaces.
 
@@ -910,7 +911,7 @@ smithy, farm, pasture, forestry, mine and fishery spaces.
 | `folkways_core:housing/{storage,table,lighting}` | block | Functional furnishings required by room uses |
 | `folkways_core:field/<field>/<strength>` | block | Local `comfort` and `safety` sources |
 | `folkways_core:field/noisy_workstations` | block | Completed work at these blocks produces temporary noise |
-| `folkways_vanilla:dining/tables` | block | Dining tables |
+| `folkways_vanilla:dining/tables` | block | Dining tables. Empty by default. Fences and slabs do not count unless explicitly tagged or supported by an integration. |
 | `folkways_vanilla:dining/chairs` | block | Seats; bottom-half stairs always count |
 
 **Farming, foraging and clearing**
@@ -1065,6 +1066,7 @@ Client settings live in `config/`.
 
 | Section | Key | Default | What it sets |
 |---|---|---|---|
+| `book` | `itemSearchSyntax` | `JEI` | Picker search syntax: `JEI`, `EMI`, `REI` or `AE2`. Hover over the search box for the active syntax; saved item rules keep their meaning when you switch |
 | `book` | `invertWheel` | `false` | Scrolling up draws what the wheel holds in instead of pushing it away |
 | `book` | `rememberDrawingSettings` | `true` | Shown and toggled on the settings page; nothing reads it yet (see below) |
 | `book` | `overlaysWithoutBook` | `false` | Keep drawing the colony you act for over the world with no book in hand |

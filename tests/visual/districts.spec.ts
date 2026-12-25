@@ -21,7 +21,7 @@ import { newRunId } from "../shared/harness/run-id";
 
 const BOOK_ITEM = "folkways_core:colony_book";
 const CARD = "folkways.district.card";
-const CONFIRM = "Paint over them";
+const CONFIRM = "Overwrite";
 const OVERRIDE = "Paint over districts";
 const COMPLETE = "Complete immediately";
 const KEY_ENTER = 257;
@@ -100,7 +100,7 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
       .toEqual(["Housing", "Production", "Leisure", "Logistics", "Defense"]);
     expect(rows[2], "only the leaves of the group open are offered").toEqual(["Residential"]);
     expect(rows[3], "the settings of a build task")
-      .toEqual(["Paint", "Erase", "Settings", "Auto damage control", OVERRIDE]);
+      .toEqual(["Paint", "Erase", "Settings", "Auto repair", OVERRIDE]);
     expect(await buttonLabels(client), "finishing at once is for creative only").not.toContain(COMPLETE);
     await pick("Residential");
     expect((await toolRows(client))[3]).toContain("Settings");
@@ -157,7 +157,7 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     await frames(client, 5);
     await run.shot(client, "01-tool-options", {
       subject: "The district tool picked: its settings hang under it in the view's own buttons, the action tree "
-        + "of what is open, its group and leaves, then Paint or Erase, Settings, Auto damage control and Paint over "
+        + "of what is open, its group and leaves, then Paint or Erase, Settings, Auto repair and Paint over "
         + "districts; the brush of 9 outlined on "
         + "the ground, the status bar naming the kind and brush and the hints saying Ctrl and the wheel size it",
       worldState: { centre, brush: 9 },
@@ -302,7 +302,7 @@ test("view from above: the district tool's brush, eraser and line, a conflict to
     await park();
     await run.shot(client, "07-conflict-confirm", {
       subject: "The road would cross cells already holding planks: they show red on the ground, the status bar counts "
-        + "them and the buttons along the bottom ask Paint over them or Cancel",
+        + "them and the buttons along the bottom ask Overwrite or Cancel",
       worldState: { planks: { min: cell(3, -3), max: cell(7, 3) } },
       hard: true,
     });

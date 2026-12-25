@@ -81,7 +81,7 @@ test("view from above: the district tool paints, stops at or paints over other d
       .toEqual(["Housing", "Production", "Leisure", "Logistics", "Defense"]);
     expect(rows[2], "only the leaves of the group open are offered").toEqual(["Residential"]);
     expect(rows[3], "the settings of a build task")
-      .toEqual(["Paint", "Erase", "Settings", "Auto damage control", OVERRIDE]);
+      .toEqual(["Paint", "Erase", "Settings", "Auto repair", OVERRIDE]);
     expect(await buttonLabels(client), "finishing at once is for creative only").not.toContain(COMPLETE);
     // A mark draws no order: its two actions, how a road mark is laid down, and a pen alone.
     await pressOption(client, "Mark");
@@ -96,7 +96,7 @@ test("view from above: the district tool paints, stops at or paints over other d
     expect((await toolRows(client))[1], "the public tools").toEqual(["Clearing"]);
     await pressOption(client, "Build");
     await pressOption(client, "Residential");
-    await pressOption(client, "Auto damage control");
+    await pressOption(client, "Auto repair");
 
     // Ctrl and the wheel size the brush a cell each side a notch, from 3 to 15.
     const seen = await client.run(DISTRICT_PROJECT, { points: [centre.x + 0.5, centre.y, centre.z + 0.5] });

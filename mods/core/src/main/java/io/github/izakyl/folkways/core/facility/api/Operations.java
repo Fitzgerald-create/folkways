@@ -35,7 +35,8 @@ public final class Operations {
      */
     public static List<Operating> all(Colony colony) {
         java.util.Map<UUID, Operating> all = new java.util.LinkedHashMap<>();
-        LISTS.forEach(source -> source.apply(colony).forEach(operating -> all.putIfAbsent(operating.id(), operating)));
+        Colony real = Trial.real(colony);
+        LISTS.forEach(source -> source.apply(real).forEach(operating -> all.putIfAbsent(operating.id(), operating)));
         return List.copyOf(all.values());
     }
 
@@ -51,7 +52,7 @@ public final class Operations {
 
     public static Optional<Operating> find(Colony colony, UUID facility) {
         for (var source : SOURCES) {
-            Optional<? extends Operating> found = source.apply(colony, facility);
+            Optional<? extends Operating> found = source.apply(Trial.real(colony), facility);
             if (found.isPresent()) {
                 return Optional.of(found.get());
             }

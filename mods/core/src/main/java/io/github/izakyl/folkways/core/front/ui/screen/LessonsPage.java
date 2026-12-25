@@ -2,12 +2,18 @@ package io.github.izakyl.folkways.core.front.ui.screen;
 
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import dev.vfyjxf.taffy.style.AlignItems;
 import io.github.izakyl.folkways.core.front.api.ui.Draw;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -23,6 +29,11 @@ import org.appliedenergistics.yoga.YogaJustify;
 public final class LessonsPage implements Draw {
 
     private static final String PLAY = "▶";
+
+    static final int INDENT = 10;
+    static final int ARROW_WIDTH = 9;
+    private static final String CLOSED = "▸";
+    private static final String OPENED = "▾";
 
     // A node names the lesson it plays, if any: a leaf plays it on a click, a branch from the button at its end.
     public record Node(String token, String nameKey, Optional<ResourceLocation> icon,
@@ -41,6 +52,7 @@ public final class LessonsPage implements Draw {
     private static Consumer<ResourceLocation> player = lesson -> { };
     // The branch the player last walked into stays so for the session, across reopening the book.
     private static final List<String> SAVED = new ArrayList<>();
+    private static final Map<String, Boolean> FOLDED = new HashMap<>();
     private final List<Node> trail = new ArrayList<>();
     private Drilldown nav;
 
@@ -161,5 +173,81 @@ public final class LessonsPage implements Draw {
             }));
         }
         return steps;
+    }
+
+    /**
+     * A branch's head: a press folds its children open or shut in place, and what the player chose stays so for the
+     * session, across reopening the book. The book's other trees, such as its facilities, fold the same way.
+     */
+    static Button branch(String token, Component name, Optional<ResourceLocation> icon, int depth,
+                         boolean openByDefault, UIElement children) {
+        return branch(token, name, icon, depth, openByDefault, false, children);
+    }
+
+    static Button branch(String token, Component name, Optional<ResourceLocation> icon, int depth,
+                         boolean openByDefault, boolean held, UIElement children) {
+        boolean open = held || opened(token, openByDefault);
+        children.setDisplay(open);
+        return branch(token, name, icon, depth, open, held, children::setDisplay);
+    }
+
+    /** Whether a branch stands open: as the player left it, or as it is by default. */
+    static boolean opened(String token, boolean openByDefault) {
+        return FOLDED.getOrDefault(token, openByDefault);
+    }
+
+    static void fold(String token, boolean open) {
+        FOLDED.put(token, open);
+    }
+
+    static Label arrow(boolean open) {
+        Label arrow = new Label();
+        turn(arrow, open);
+        arrow.textStyle(style -> style.textWrap(TextWrap.NONE).textAlignHorizontal(Horizontal.CENTER));
+        return arrow;
+    }
+
+    static void turn(Label arrow, boolean open) {
+        arrow.setText(Component.literal(open ? OPENED : CLOSED));
+    }
+
+    // A head for children the caller folds itself. One a search holds open stands open whatever was chosen, and folding
+    // it then is not remembered.
+    static Button branch(String token, Component name, Optional<ResourceLocation> icon, int depth, boolean open,
+                         boolean held, Consumer<Boolean> turned) {
+        boolean[] now = {open};
+        Label arrow = arrow(open);
+        Button head = line(token, name, icon, depth, arrow);
+        head.setOnClick(event -> {
+            now[0] = !now[0];
+            if (!held) {
+                fold(token, now[0]);
+            }
+            turn(arrow, now[0]);
+            turned.accept(now[0]);
+        });
+        return head;
+    }
+
+    private static Button line(Node node, int depth, UIElement arrow) {
+        return line(node.token(), Component.translatable(node.nameKey()), node.icon(), depth, arrow);
+    }
+
+    // One row: the fold arrow's column (empty on a leaf, so names line up), its icon if any, its name.
+    private static Button line(String token, Component name, Optional<ResourceLocation> icon, int depth,
+                               UIElement arrow) {
+        Button row = Rows.wearing();
+        row.layout(layout -> layout.flexDirection(FlexDirection.ROW)
+            .widthPercent(100).flexShrink(1).minWidth(0).height(Rows.ROW_HEIGHT - 2).minHeight(Rows.ROW_HEIGHT - 2)
+            .paddingLeft(2 + depth * INDENT).gapAll(Rows.GAP - 1));
+        arrow.layout(layout -> layout.width(ARROW_WIDTH).flexShrink(0));
+        row.addChildren(arrow);
+        icon.ifPresent(item -> row.addChildren(Rows.icon(SettingsPage.iconOf(item))));
+        // The name clips to its own box: clipping the row would cut its glass down to the inside of its padding.
+        Label named = Rows.name(name);
+        named.setOverflowVisible(false);
+        row.addChildren(named);
+        Tokens.name(row, token);
+        return row;
     }
 }

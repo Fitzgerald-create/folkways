@@ -252,8 +252,9 @@ public final class DistrictUnificationGameTests {
         Set<String> routines = buttonRoutines(facility.card());
         helper.assertTrue(routines.contains(DistrictFacilities.PAUSE) && routines.contains(DistrictFacilities.RETRY)
             && routines.contains(DistrictFacilities.DELETE), "the field card keeps the district actions");
-        helper.assertFalse(routines.contains(HeldFacilities.RELEASE) || routines.contains(HeldFacilities.EDIT_NODES),
-            "the held release and node edit buttons are dropped from the district card");
+        helper.assertFalse(routines.contains(HeldFacilities.EDIT_NODES)
+            || routines.contains(HeldFacilities.SUBAREAS),
+            "the held node edit and subarea buttons are dropped from the district card");
         Operating found = Operations.find(fixture.colony, district.id()).orElseThrow();
         helper.assertTrue(found instanceof DistrictFacilities.DistrictFacility,
             "finding the field district returns the district facility");

@@ -8,9 +8,8 @@ import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.colony.internal.ColonyData;
 import io.github.izakyl.folkways.core.effect.Stats;
 import io.github.izakyl.folkways.core.effect.perk.PerkLibrary;
-import io.github.izakyl.folkways.core.front.api.Fronts;
-import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
-import io.github.izakyl.folkways.core.front.engine.colony.ColonySettings;
+import io.github.izakyl.folkways.core.facility.api.GroupTree;
+import io.github.izakyl.folkways.core.facility.api.ResidentSettings;
 import io.github.izakyl.folkways.core.inventory.internal.InventoryObservations;
 import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.resident.api.WorkingHours;
@@ -21,6 +20,7 @@ import io.github.izakyl.folkways.core.schedule.api.ScheduleGate;
 import io.github.izakyl.folkways.core.schedule.api.ScheduleKind;
 import io.github.izakyl.folkways.core.schedule.api.SchedulePlan;
 import io.github.izakyl.folkways.core.testing.DayClock;
+import io.github.izakyl.folkways.core.testing.Levels;
 import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.work.api.Urge;
@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -75,31 +76,31 @@ public final class SleepRhythmGameTests {
         atHour(helper, () -> {
             ServerLevel level = helper.getLevel();
             Fixture fixture = new Fixture(helper, true, 0);
+            fixture.hold();
             try {
                 UUID id = fixture.body.id();
-                var living = fixture.living;
-                living.setShift(id, Optional.of(new WorkingHours(4000, 10000)));
+                Levels.hours(fixture.colony, id, Optional.of(new WorkingHours(4000, 10000)));
                 level.setDayTime(10000);
-                helper.assertFalse(living.onDuty(level, id), "16:00 is outside the window");
+                helper.assertFalse(ResidentSettings.read(fixture.colony).onDuty(level, id), "16:00 is outside the window");
                 helper.assertTrue(fixture.settledSleep().isEmpty(),
                     "a work slot asks for no sleep, whatever the shift says");
                 helper.assertTrue(fixture.offDuty(), "an off-duty shift still holds the resident out of labour");
                 level.setDayTime(24000 + 4000);
-                helper.assertTrue(living.onDuty(level, id) && fixture.settledSleep().isEmpty()
-                    && !fixture.offDuty(), "work begins at 10:00");
+                helper.assertTrue(ResidentSettings.read(fixture.colony).onDuty(level, id)
+                    && fixture.settledSleep().isEmpty() && !fixture.offDuty(), "work begins at 10:00");
 
-                living.setShift(id, Optional.of(new WorkingHours(16000, 2000)));
+                Levels.hours(fixture.colony, id, Optional.of(new WorkingHours(16000, 2000)));
                 level.setDayTime(24000 + 18000);
-                helper.assertTrue(living.onDuty(level, id), "22:00 to 08:00 includes midnight");
+                helper.assertTrue(ResidentSettings.read(fixture.colony).onDuty(level, id), "22:00 to 08:00 includes midnight");
                 level.setDayTime(2 * 24000);
-                helper.assertTrue(living.onDuty(level, id), "work continues past tick zero");
+                helper.assertTrue(ResidentSettings.read(fixture.colony).onDuty(level, id), "work continues past tick zero");
                 level.setDayTime(2 * 24000 + 2000);
                 helper.assertTrue(fixture.settledSleep().isEmpty(),
                     "an on-duty morning in a work slot is not a rest");
                 level.setDayTime(2 * 24000 + 16800);
                 helper.assertValueEqual(ticks(fixture.settledSleep().orElseThrow()), 24000 - 16800,
                     "the fixed block runs to the 06:00 day boundary, shift or no shift");
-                living.setShift(id, Optional.of(WorkingHours.DEFAULT));
+                Levels.hours(fixture.colony, id, Optional.of(WorkingHours.DEFAULT));
                 helper.assertTrue(fixture.settledSleep().isPresent(),
                     "changing to active hours does not release a sleeper the schedule sent to bed");
             } finally {
@@ -115,33 +116,29 @@ public final class SleepRhythmGameTests {
             ServerLevel level = helper.getLevel();
             level.setDayTime(6000);
             Fixture fixture = new Fixture(helper, true, 0);
+            fixture.hold();
             try {
                 UUID id = fixture.body.id();
-                var front = (ColonyFront) Fronts.of(fixture.colony);
-                var view = fixture.colony.view(level);
-                var living = fixture.living;
-                helper.assertTrue(living.onDuty(level, id), "flexible by default");
-                front.setSetting(LivingContent.ID, LivingContent.SHIFT.key(),
-                    new ColonySettings.Value.Hours(new WorkingHours(12500, 23500)));
+                BooleanSupplier onDuty = () -> ResidentSettings.read(fixture.colony).onDuty(level, id);
+                helper.assertTrue(onDuty.getAsBoolean(), "flexible by default");
+                Levels.hours(fixture.colony, GroupTree.COLONY, Optional.of(new WorkingHours(12500, 23500)));
                 helper.assertTrue(fixture.offDuty(),
                     "the night shift is excluded from daytime labour");
                 helper.assertTrue(fixture.settledSleep().isEmpty(),
                     "a work slot asks for no sleep, night shift or not");
                 level.setDayTime(SleepRhythm.DUSK);
-                helper.assertTrue(fixture.settledSleep().isEmpty() && living.onDuty(level, id),
+                helper.assertTrue(fixture.settledSleep().isEmpty() && onDuty.getAsBoolean(),
                     "handover puts the night shift on duty");
-                living.setShift(id, Optional.of(WorkingHours.DEFAULT));
+                Levels.hours(fixture.colony, id, Optional.of(WorkingHours.DEFAULT));
                 helper.assertTrue(fixture.settledSleep().isEmpty(),
                     "a personal day shift buys no sleep in a work slot");
-                var reloaded = new LivingPresence(fixture.colony);
-                helper.assertFalse(reloaded.onDuty(level, id), "a personal shift survives reload");
-                helper.assertValueEqual(reloaded.reading(id, view).getCompound("shift"), WorkingHours.DEFAULT.save(),
-                    "detail shows the override");
-                reloaded.setShift(id, Optional.empty());
-                helper.assertTrue(new LivingPresence(fixture.colony).onDuty(level, id), "clearing restores inheritance");
-                front.setSetting(LivingContent.ID, LivingContent.SHIFT.key(),
-                    new ColonySettings.Value.Hours(WorkingHours.DEFAULT));
-                helper.assertFalse(reloaded.onDuty(level, id), "later changes reach inheriting residents");
+                helper.assertFalse(onDuty.getAsBoolean(), "a personal shift overrides the colony's");
+                helper.assertValueEqual(ResidentSettings.read(fixture.colony).hours(id).value(),
+                    WorkingHours.DEFAULT, "the override is kept for the resident");
+                Levels.hours(fixture.colony, id, Optional.empty());
+                helper.assertTrue(onDuty.getAsBoolean(), "clearing restores inheritance");
+                Levels.hours(fixture.colony, GroupTree.COLONY, Optional.of(WorkingHours.DEFAULT));
+                helper.assertFalse(onDuty.getAsBoolean(), "later changes reach inheriting residents");
             } finally {
                 fixture.close();
             }
@@ -155,6 +152,7 @@ public final class SleepRhythmGameTests {
             ServerLevel level = helper.getLevel();
             level.setDayTime(6000);
             Fixture fixture = new Fixture(helper, false, 0);
+            fixture.hold();
             try {
                 UUID id = fixture.body.id();
                 SleepRhythm rhythm = SleepRhythm.of(fixture.colony, level, WorkingHours.FLEXIBLE);
@@ -165,9 +163,9 @@ public final class SleepRhythmGameTests {
                 SleepRhythm shifted = SleepRhythm.of(fixture.colony, level, WorkingHours.DEFAULT);
                 helper.assertValueEqual(shifted.now(), Math.floorMod(level.getGameTime(), (long) SleepRhythm.DAY),
                     "a stopped clock reads the same age whatever the shift");
-                fixture.living.setShift(id, Optional.of(WorkingHours.DEFAULT));
-                helper.assertValueEqual(fixture.living.reading(id, fixture.colony.view(level)).getCompound("shift"),
-                    WorkingHours.DEFAULT.save(), "detail shows the shift");
+                Levels.hours(fixture.colony, id, Optional.of(WorkingHours.DEFAULT));
+                helper.assertValueEqual(ResidentSettings.read(fixture.colony).hours(id).value(),
+                    WorkingHours.DEFAULT, "detail shows the shift");
             } finally {
                 fixture.close();
             }
@@ -782,6 +780,7 @@ public final class SleepRhythmGameTests {
             body.joinColony(colony.id());
             InventoryObservations.publish(colony, level, Map.of(body.id(), body));
         }
+
 
         Optional<Urge> sleep() {
             return living.urges(TestWorker.of(body), colony.view(helper.getLevel())).stream()

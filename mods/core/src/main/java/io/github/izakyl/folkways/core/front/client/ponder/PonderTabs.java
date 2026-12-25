@@ -2,14 +2,17 @@ package io.github.izakyl.folkways.core.front.client.ponder;
 
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import io.github.izakyl.folkways.core.FolkwaysCoreMod;
 import io.github.izakyl.folkways.core.front.client.Lessons;
 import io.github.izakyl.folkways.core.front.ui.screen.BookSection;
+import io.github.izakyl.folkways.core.front.ui.screen.FacilityResidents;
 import io.github.izakyl.folkways.core.front.ui.screen.PageKinds.BookPage;
 import io.github.izakyl.folkways.core.front.ui.screen.PageKinds;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -22,6 +25,12 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 
 @EventBusSubscriber(modid = FolkwaysCoreMod.CORE_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class PonderTabs {
+
+    private static final ResourceLocation SEARCH =
+        ResourceLocation.fromNamespaceAndPath(FolkwaysCoreMod.CORE_ID, "book_search");
+    /** The book's search boxes, which play the lesson on searching. */
+    private static final Set<String> SEARCHES = Set.of("folkways.book.facilities.search", "folkways.resident.search",
+        "folkways.resident.facilities.search", FacilityResidents.TOKEN + "search");
 
     private static Map<String, BookPage> byToken;
     private static Map<String, BookSection> sectionsByToken;
@@ -72,6 +81,12 @@ public final class PonderTabs {
             String token = element.getId();
             if (token == null) {
                 continue;
+            }
+            // While it is typed into, the ponder key is a letter like any other.
+            if (SEARCHES.contains(token) && Lessons.has(SEARCH)
+                    && !(element instanceof TextField field && field.isFocused())) {
+                PonderHint.hover(SEARCH, null);
+                return;
             }
             BookPage kind = pages.get(token);
             if (kind != null) {
