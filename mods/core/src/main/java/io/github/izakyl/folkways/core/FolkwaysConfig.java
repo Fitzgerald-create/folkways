@@ -3,11 +3,15 @@ package io.github.izakyl.folkways.core;
 import io.github.izakyl.folkways.core.building.api.FacilityEffectKeys;
 import io.github.izakyl.folkways.core.building.api.FacilityLevels;
 import io.github.izakyl.folkways.core.building.effect.api.FacilityEffectSettings;
+import io.github.izakyl.folkways.core.parcel.api.CropPlan;
+import io.github.izakyl.folkways.core.parcel.api.CropPlanEffects;
 import io.github.izakyl.folkways.core.preset.api.LifePreset;
 import io.github.izakyl.folkways.core.quality.api.PremiumChance;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
@@ -82,6 +86,20 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.DoubleValue ROAD_CROWD_CAP;
     private static final ModConfigSpec.DoubleValue ROAD_SCENERY_CAP;
     private static final ModConfigSpec.IntValue TRAIT_ROWS_PER_PANEL;
+
+    private record CropPlanKindValues(ModConfigSpec.ConfigValue<Double> growthSpeed,
+            ModConfigSpec.ConfigValue<Double> scenery, ModConfigSpec.ConfigValue<Double> premiumChance,
+            ModConfigSpec.ConfigValue<Double> output) {
+    }
+
+    private static final Map<CropPlan.Kind, CropPlanKindValues> CROP_PLAN_KINDS =
+        new EnumMap<>(CropPlan.Kind.class);
+    private static final ModConfigSpec.ConfigValue<Double> CROP_PLAN_GROWTH_CAP;
+    private static final ModConfigSpec.ConfigValue<Double> CROP_PLAN_SCENERY_CAP;
+    private static final ModConfigSpec.ConfigValue<Double> CROP_PLAN_PREMIUM_CAP;
+    private static final ModConfigSpec.ConfigValue<Double> CROP_PLAN_OUTPUT_CAP;
+    private static volatile CropPlanEffects.Settings cropPlanRaw;
+    private static volatile CropPlanEffects.Settings cropPlanClean;
 
     public static final ModConfigSpec.EnumValue<BuildingScripts> BUILDING_SCRIPTS;
 
@@ -272,6 +290,53 @@ public final class FolkwaysConfig {
         TRAIT_ROWS_PER_PANEL = BUILDER
             .comment("Most trait chain rows an area or subarea trait panel shows. Default 5.")
             .defineInRange("traitRowsPerPanel", 5, 1, 16);
+        BUILDER.pop();
+
+        CropPlanEffects.Settings planDefaults = CropPlanEffects.defaults();
+        BUILDER.push("crop_plan");
+        BUILDER.push("kinds");
+        for (CropPlan.Kind kind : CropPlan.Kind.values()) {
+            CropPlanEffects.Effect effect = planDefaults.kind(kind);
+            String name = kind.name().toLowerCase(Locale.ROOT);
+            BUILDER.push(name);
+            ModConfigSpec.ConfigValue<Double> growth = BUILDER
+                .comment("Growth speed bonus of the " + name + " planting mode, as a fraction of the base rate.",
+                    "Default " + effect.growthSpeed() + "; capped by crop_plan.caps.growth_speed.")
+                .define("growth_speed", effect.growthSpeed());
+            ModConfigSpec.ConfigValue<Double> scenery = BUILDER
+                .comment("Scenery points the " + name + " planting mode adds per parcel.",
+                    "Default " + effect.scenery() + "; capped by crop_plan.caps.scenery.")
+                .define("scenery", effect.scenery());
+            ModConfigSpec.ConfigValue<Double> premium = BUILDER
+                .comment("Premium chance bonus of the " + name + " planting mode, as a fraction (0.01 is 1pp).",
+                    "Default " + effect.premiumChance() + "; capped by crop_plan.caps.premium_chance.")
+                .define("premium_chance", effect.premiumChance());
+            ModConfigSpec.ConfigValue<Double> output = BUILDER
+                .comment("Main output bonus of the " + name + " planting mode, as a fraction of the base count.",
+                    "Default " + effect.output() + "; capped by crop_plan.caps.output.")
+                .define("output", effect.output());
+            CROP_PLAN_KINDS.put(kind, new CropPlanKindValues(growth, scenery, premium, output));
+            BUILDER.pop();
+        }
+        BUILDER.pop();
+        BUILDER.push("caps");
+        CROP_PLAN_GROWTH_CAP = BUILDER
+            .comment("Most growth speed bonus one planting mode may add, as a fraction. Default "
+                + planDefaults.caps().growthSpeed() + ".")
+            .define("growth_speed", planDefaults.caps().growthSpeed());
+        CROP_PLAN_SCENERY_CAP = BUILDER
+            .comment("Most scenery points one planting mode may add per parcel. Default "
+                + planDefaults.caps().scenery() + ".")
+            .define("scenery", planDefaults.caps().scenery());
+        CROP_PLAN_PREMIUM_CAP = BUILDER
+            .comment("Most premium chance bonus one planting mode may add, as a fraction. Default "
+                + planDefaults.caps().premiumChance() + ".")
+            .define("premium_chance", planDefaults.caps().premiumChance());
+        CROP_PLAN_OUTPUT_CAP = BUILDER
+            .comment("Most main output bonus one planting mode may add, as a fraction of the base count. Default "
+                + planDefaults.caps().output() + ".")
+            .define("output", planDefaults.caps().output());
+        BUILDER.pop();
         BUILDER.pop();
 
         BUILDER.push("quality");
@@ -498,6 +563,31 @@ public final class FolkwaysConfig {
             bonuses.add(value.doubleValue());
         }
         return bonuses.isEmpty() ? FacilityLevels.DEFAULT_OUTPUT_BONUSES : List.copyOf(bonuses);
+    }
+
+    /**
+     * The configured crop-plan kind effects and their ceilings, cleaned once per distinct set of raw values: a
+     * missing kind is zero, a non-finite or negative value is zero, and a value above its cap is cut to the cap.
+     */
+    public static CropPlanEffects.Settings cropPlan() {
+        Map<CropPlan.Kind, CropPlanEffects.Effect> kinds = new EnumMap<>(CropPlan.Kind.class);
+        for (Map.Entry<CropPlan.Kind, CropPlanKindValues> entry : CROP_PLAN_KINDS.entrySet()) {
+            CropPlanKindValues values = entry.getValue();
+            kinds.put(entry.getKey(), new CropPlanEffects.Effect(read(values.growthSpeed()), read(values.scenery()),
+                read(values.premiumChance()), read(values.output())));
+        }
+        CropPlanEffects.Caps caps = new CropPlanEffects.Caps(read(CROP_PLAN_GROWTH_CAP),
+            read(CROP_PLAN_SCENERY_CAP), read(CROP_PLAN_PREMIUM_CAP), read(CROP_PLAN_OUTPUT_CAP));
+        CropPlanEffects.Settings raw = new CropPlanEffects.Settings(kinds, caps);
+        CropPlanEffects.Settings known = cropPlanRaw;
+        CropPlanEffects.Settings cleaned = cropPlanClean;
+        if (cleaned != null && raw.equals(known)) {
+            return cleaned;
+        }
+        cleaned = CropPlanEffects.sanitize(kinds, caps);
+        cropPlanRaw = raw;
+        cropPlanClean = cleaned;
+        return cleaned;
     }
 
     private static <T> T read(ModConfigSpec.ConfigValue<T> value) {

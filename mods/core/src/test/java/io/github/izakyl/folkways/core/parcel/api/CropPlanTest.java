@@ -19,7 +19,6 @@ public final class CropPlanTest {
     @Test
     public void factoriesAndValidationCoverEveryKind() {
         assertEquals(CropPlan.Kind.SINGLE, CropPlan.single(WHEAT).kind());
-        assertEquals(CropPlan.Kind.NURSERY, CropPlan.nursery(WHEAT).kind());
         assertEquals(CropPlan.Kind.FALLOW, CropPlan.fallow().kind());
         assertTrue(CropPlan.fallow().rests());
         assertFalse(CropPlan.single(WHEAT).rests());
@@ -42,7 +41,9 @@ public final class CropPlanTest {
             List.of(WHEAT, CARROTS, POTATOES, WHEAT, ResourceLocation.withDefaultNamespace("beetroots")), 0,
             CropPlan.Trigger.HARVEST, 1));
         assertThrows(IllegalArgumentException.class, () -> CropPlan.Kind.parse("unknown"));
+        assertThrows(IllegalArgumentException.class, () -> CropPlan.Kind.parse("nursery"));
         assertThrows(IllegalArgumentException.class, () -> CropPlan.Trigger.parse("unknown"));
+        assertEquals(5, CropPlan.Kind.values().length);
     }
 
     @Test
@@ -85,22 +86,37 @@ public final class CropPlanTest {
     }
 
     @Test
-    public void plansSaveAndLoadWithFormat() {
+    public void plansSaveAndLoadWithFormatTwoAndLegacyFormatOne() {
         CropPlan original = CropPlan.rotation(List.of(WHEAT, CARROTS, CropPlan.FALLOW_CROP), 7,
-            CropPlan.Trigger.DAYS, 30);
+            CropPlan.Trigger.DAYS, 30).withPreferPremium(true);
         CompoundTag saved = original.save();
-        assertEquals(1, saved.getInt("format"));
+        assertEquals(2, saved.getInt("format"));
+        assertTrue(saved.getBoolean("prefer_premium"));
+        assertEquals(2, CropPlan.FORMAT);
         assertEquals(original, CropPlan.load(saved));
+        assertFalse(CropPlan.single(WHEAT).preferPremium());
+        assertTrue(CropPlan.single(WHEAT).withPreferPremium(true).preferPremium());
         assertEquals(CropPlan.mixChecker(List.of(WHEAT, CARROTS)),
             CropPlan.load(CropPlan.mixChecker(List.of(WHEAT, CARROTS)).save()));
         assertEquals(CropPlan.fallow(), CropPlan.load(CropPlan.fallow().save()));
-        assertEquals(CropPlan.nursery(CARROTS), CropPlan.load(CropPlan.nursery(CARROTS).save()));
+
+        CompoundTag legacy = original.save();
+        legacy.putInt("format", 1);
+        legacy.remove("prefer_premium");
+        CropPlan read = CropPlan.load(legacy);
+        assertEquals(CropPlan.Kind.ROTATION, read.kind());
+        assertFalse("a legacy plan without the flag reads premium-first off", read.preferPremium());
 
         CompoundTag badFormat = original.save();
-        badFormat.putInt("format", 2);
+        badFormat.putInt("format", 3);
         assertThrows(IllegalArgumentException.class, () -> CropPlan.load(badFormat));
+        CompoundTag legacyNursery = new CompoundTag();
+        legacyNursery.putInt("format", 1);
+        legacyNursery.putString("kind", "nursery");
+        legacyNursery.put("crops", new net.minecraft.nbt.ListTag());
+        assertThrows(IllegalArgumentException.class, () -> CropPlan.load(legacyNursery));
         CompoundTag badKind = new CompoundTag();
-        badKind.putInt("format", 1);
+        badKind.putInt("format", 2);
         badKind.putString("kind", "missing");
         assertThrows(IllegalArgumentException.class, () -> CropPlan.load(badKind));
     }

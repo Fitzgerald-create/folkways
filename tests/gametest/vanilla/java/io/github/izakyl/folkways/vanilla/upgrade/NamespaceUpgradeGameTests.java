@@ -82,8 +82,8 @@ public final class NamespaceUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v33DropsTheOldRestFieldAndLeavesTheRestOfTheLivingBag(GameTestHelper helper) throws Exception {
-        helper.assertValueEqual(DataVersion.CURRENT, 35,
-            "schedule-derived fatigue and the upstream migrations raise the data version to thirty-five");
+        helper.assertValueEqual(DataVersion.CURRENT, 37,
+            "crop-plan modes raise the data version to thirty-seven");
         var raw = TagParser.parseTag("""
             {colonies:[{keeps:{"folkways_vanilla:living":{moods:[],hunger:[],rest:[{resident:"a",Tired:950.0f}]},
               "folkways_vanilla:other":{rest:1}}},{keeps:{"folkways_vanilla:farming":{plans:{}}}}]}

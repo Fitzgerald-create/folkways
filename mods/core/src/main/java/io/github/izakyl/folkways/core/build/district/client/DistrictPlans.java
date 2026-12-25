@@ -1,7 +1,10 @@
 package io.github.izakyl.folkways.core.build.district.client;
 
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.front.api.ui.Picker;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
+import io.github.izakyl.folkways.core.parcel.api.CropPlanEffects;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -79,6 +82,62 @@ final class DistrictPlans {
             return Optional.of(Component.translatable(KEY + "resting"));
         }
         return Optional.empty();
+    }
+
+    /**
+     * The configured effects of a plan's kind in one line: only the non-zero fields, in the fixed order growth,
+     * scenery, premium chance and output; a kind without effects reads as having none.
+     */
+    static Component effectsLine(DistrictData.CropPlan plan) {
+        return effectsLine(plan.kind(), plan.effects());
+    }
+
+    /** The configured effects of one kind, read from configuration: what the editor shows before a plan is applied. */
+    static Component effectsLine(CropPlan.Kind kind) {
+        CropPlanEffects.Effect effect = FolkwaysConfig.cropPlan().kind(kind);
+        return effectsLine(effect);
+    }
+
+    private static Component effectsLine(String kind, DistrictData.Effects effects) {
+        return effectsLine(new CropPlanEffects.Effect(effects.growthSpeed(), effects.scenery(),
+            effects.premiumChance(), effects.output()));
+    }
+
+    private static Component effectsLine(CropPlanEffects.Effect effect) {
+        List<Component> parts = new ArrayList<>();
+        if (effect.growthSpeed() > 0.0D) {
+            parts.add(Component.translatable(KEY + "effects.growth", percent(effect.growthSpeed())));
+        }
+        if (effect.scenery() > 0.0D) {
+            parts.add(Component.translatable(KEY + "effects.scenery", number(effect.scenery())));
+        }
+        if (effect.premiumChance() > 0.0D) {
+            parts.add(Component.translatable(KEY + "effects.premium", percent(effect.premiumChance())));
+        }
+        if (effect.output() > 0.0D) {
+            parts.add(Component.translatable(KEY + "effects.output", percent(effect.output())));
+        }
+        if (parts.isEmpty()) {
+            return Component.translatable(KEY + "effects.none");
+        }
+        Component line = parts.getFirst();
+        for (int index = 1; index < parts.size(); index++) {
+            line = Component.translatable(KEY + "effects.join", line, parts.get(index));
+        }
+        return line;
+    }
+
+    private static String percent(double fraction) {
+        return number(fraction * 100.0D);
+    }
+
+    private static String number(double value) {
+        double rounded = Math.round(value * 100.0D) / 100.0D;
+        if (rounded == Math.rint(rounded)) {
+            return Long.toString((long) rounded);
+        }
+        String written = Double.toString(rounded);
+        return written.endsWith(".0") ? written.substring(0, written.length() - 2) : written;
     }
 
     private static Component periodText(DistrictData.CropPlan plan) {

@@ -14,26 +14,28 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * One parcel's crop plan: a single crop, a striped or checkerboard mix, a fallow bed, a rotation group member or a
- * nursery. The plan is data, stored with the colony's farming state and read back across saves; rotation cycles and
- * their progress are kept separately, so the same plan object stays immutable.
+ * One parcel's crop plan: a single crop, a striped or checkerboard mix, a fallow bed or a rotation group member. Two
+ * flags travel with the plan: whether planting prefers premium-marked seed, and whether the plan is a rotation. The
+ * plan is data, stored with the colony's farming state and read back across saves; rotation cycles and their
+ * progress are kept separately, so the same plan object stays immutable.
  */
-public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGroup, Trigger trigger, int period) {
+public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGroup, Trigger trigger, int period,
+        boolean preferPremium) {
 
     public static final ResourceLocation FALLOW_CROP =
         ResourceLocation.fromNamespaceAndPath("folkways_core", "fallow");
     public static final int MAX_CROPS = 4;
     public static final int MAX_GROUP = 63;
     public static final int MAX_PERIOD = 3650;
-    public static final int FORMAT = 1;
+    public static final int FORMAT = 2;
+    private static final int LEGACY_FORMAT = 1;
 
     public enum Kind {
         SINGLE,
         MIX_STRIPES,
         MIX_CHECKER,
         FALLOW,
-        ROTATION,
-        NURSERY;
+        ROTATION;
 
         public static Kind parse(String value) {
             for (Kind kind : values()) {
@@ -57,6 +59,11 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
             }
             throw new IllegalArgumentException("unknown crop plan trigger '" + value + "'");
         }
+    }
+
+    /** A plan without premium-first planting; the shape older callers and legacy saves use. */
+    public CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGroup, Trigger trigger, int period) {
+        this(kind, crops, rotationGroup, trigger, period, false);
     }
 
     public CropPlan {
@@ -84,7 +91,7 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
             throw new IllegalArgumentException("crop plan period must be between 1 and " + MAX_PERIOD + ": " + period);
         }
         switch (kind) {
-            case SINGLE, NURSERY -> {
+            case SINGLE -> {
                 if (copied.size() != 1) {
                     throw new IllegalArgumentException(kind + " plan needs exactly one crop: " + copied);
                 }
@@ -112,10 +119,6 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
         return new CropPlan(Kind.SINGLE, List.of(crop), 0, Trigger.HARVEST, 1);
     }
 
-    public static CropPlan nursery(ResourceLocation crop) {
-        return new CropPlan(Kind.NURSERY, List.of(crop), 0, Trigger.HARVEST, 1);
-    }
-
     public static CropPlan mixStripes(List<ResourceLocation> crops) {
         return new CropPlan(Kind.MIX_STRIPES, crops, 0, Trigger.HARVEST, 1);
     }
@@ -132,6 +135,11 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
         return new CropPlan(Kind.ROTATION, crops, group, trigger, period);
     }
 
+    /** The same plan with premium-marked seed taken first when sowing. */
+    public CropPlan withPreferPremium(boolean prefer) {
+        return new CropPlan(kind, crops, rotationGroup, trigger, period, prefer);
+    }
+
     /** Whether this plan grows no crop at all (a resting bed). */
     public boolean rests() {
         return kind == Kind.FALLOW;
@@ -139,7 +147,7 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
 
     /**
      * Which crop of the plan a cell belongs to. Stripes run along the longer side of the parcel's box, split into
-     * even bands; a checkerboard alternates cell by cell. Single crops, rotations and nurseries use the one crop.
+     * even bands; a checkerboard alternates cell by cell. Single crops and rotations use the one crop.
      */
     public int patternIndex(int dx, int dz, int width, int depth) {
         int count = crops.size();
@@ -194,12 +202,13 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
         tag.putInt("rotation_group", rotationGroup);
         tag.putString("trigger", trigger.name());
         tag.putInt("period", period);
+        tag.putBoolean("prefer_premium", preferPremium);
         return tag;
     }
 
     public static CropPlan load(CompoundTag tag) {
         int format = tag.getInt("format");
-        if (format != FORMAT) {
+        if (format != FORMAT && format != LEGACY_FORMAT) {
             throw new IllegalArgumentException("unsupported crop plan format " + format);
         }
         if (!tag.contains("kind", Tag.TAG_STRING)) {
@@ -218,6 +227,8 @@ public record CropPlan(Kind kind, List<ResourceLocation> crops, int rotationGrou
             ? Trigger.parse(tag.getString("trigger")) : Trigger.HARVEST;
         int group = tag.contains("rotation_group", Tag.TAG_INT) ? tag.getInt("rotation_group") : 0;
         int period = tag.contains("period", Tag.TAG_INT) ? tag.getInt("period") : 1;
-        return new CropPlan(kind, crops, group, trigger, period);
+        boolean preferPremium = tag.contains("prefer_premium", Tag.TAG_BYTE)
+            && tag.getBoolean("prefer_premium");
+        return new CropPlan(kind, crops, group, trigger, period, preferPremium);
     }
 }

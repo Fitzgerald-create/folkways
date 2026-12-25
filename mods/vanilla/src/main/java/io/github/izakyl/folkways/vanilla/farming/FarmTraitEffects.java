@@ -77,11 +77,31 @@ public final class FarmTraitEffects {
         return FacilityEffects.query(subarea.contributions(), context, settings, subarea.grade());
     }
 
-    /** The output modifiers of a farm settlement with the level's baseline applied once across both layers. */
+    /**
+     * The output modifiers of a farm settlement with the level's baseline applied once across both layers. A
+     * parcel's crop-plan output joins the buildings' output bonus before the one configured count cap cuts the
+     * total, so the combined multiplier never exceeds the cap.
+     */
     public static List<OutputModifier> outputModifiers(ResourceLocation source, WorkContext work, int level) {
         FacilityEffectLedger ledger = merged(work.facility(), work.facilityType(), work.parcelRole(), work.parcelId(),
             work.work(), level);
-        return FacilityEffects.outputModifiers(source, ledger, work);
+        double planOutput = FarmCropPlanEffects.output(work.facility(), work.parcelId());
+        if (planOutput <= 0.0D) {
+            return FacilityEffects.outputModifiers(source, ledger, work);
+        }
+        OutputModifier.Scope scope = new OutputModifier.Scope(Optional.of(work.facilityType()), work.area(),
+            work.work(), Optional.empty());
+        List<OutputModifier> modifiers = new ArrayList<>(2);
+        double countBonus = Math.min(ledger.primaryOutputBonus() + planOutput,
+            ledger.settings().primaryOutputCountCap());
+        if (countBonus > 0.0D) {
+            modifiers.add(OutputModifier.multiply(source, OutputModifier.Target.COUNT, 1.0D + countBonus, scope));
+        }
+        double highTierBonus = ledger.highTierChanceBonus();
+        if (highTierBonus > 0.0D) {
+            modifiers.add(OutputModifier.add(source, OutputModifier.Target.HIGH_TIER_CHANCE, highTierBonus, scope));
+        }
+        return List.copyOf(modifiers);
     }
 
     /** The premium-chance modifiers passing the merged, clamped trait bonus to the quality roll. */
@@ -89,9 +109,14 @@ public final class FarmTraitEffects {
         return List.of(FarmTraitEffects::premiumChanceBonus);
     }
 
-    /** The merged, clamped premium-chance bonus for one settlement context. */
+    /**
+     * The merged, clamped premium-chance bonus for one settlement context: the trait layers' bonus plus the
+     * crop-plan bonus of the settlement's parcel. Both travel as one modifier so the quality roll caps their sum
+     * once, at the facility-side +10pp ceiling and the overall 25% ceiling.
+     */
     public static double premiumChanceBonus(PremiumChanceModifier.Context context) {
-        return ledger(context).premiumChanceBonus();
+        return ledger(context).premiumChanceBonus()
+            + FarmCropPlanEffects.premium(context.facility(), context.parcelId());
     }
 
     /** The ticks one piece of farm work takes when its trait work-time reduction is applied, rounding up. */

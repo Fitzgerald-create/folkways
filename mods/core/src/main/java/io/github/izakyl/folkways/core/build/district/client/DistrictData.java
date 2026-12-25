@@ -151,7 +151,14 @@ final class DistrictData {
      * whether it was stored or derived, the rotation cycle and progress, and the crop growing now (or that it rests).
      */
     record CropPlan(String parcel, boolean stored, String kind, List<String> crops, int group, String trigger,
-            int period, int cycle, int progress, int offset, Optional<String> growing, boolean resting) {
+            int period, int cycle, int progress, int offset, Optional<String> growing, boolean resting,
+            boolean preferPremium, Effects effects) {
+
+        CropPlan(String parcel, boolean stored, String kind, List<String> crops, int group, String trigger,
+                int period, int cycle, int progress, int offset, Optional<String> growing, boolean resting) {
+            this(parcel, stored, kind, crops, group, trigger, period, cycle, progress, offset, growing, resting,
+                false, Effects.NONE);
+        }
 
         boolean rotation() {
             return "ROTATION".equals(kind);
@@ -160,6 +167,12 @@ final class DistrictData {
         boolean fallow() {
             return "FALLOW".equals(kind) || resting;
         }
+    }
+
+    /** The configured effects of the plan's kind as the server reports them; absent effects read as zero. */
+    record Effects(double growthSpeed, double scenery, double premiumChance, double output) {
+
+        static final Effects NONE = new Effects(0.0D, 0.0D, 0.0D, 0.0D);
     }
 
     /** The least lot a kind that plans lots asks of its ground, and the street width it lays. */
@@ -503,7 +516,18 @@ final class DistrictData {
         return Optional.of(new CropPlan(string(object, "parcel", ""), flag(object, "stored"), kind,
             crops(object.get("crops")), integer(object, "group", 0), string(object, "trigger", "HARVEST"),
             integer(object, "period", 1), integer(object, "cycle", 0), integer(object, "progress", 0),
-            integer(object, "offset", 0), text(object, "growing"), flag(object, "resting")));
+            integer(object, "offset", 0), text(object, "growing"), flag(object, "resting"),
+            flag(object, "prefer_premium"), effects(object.get("effects"))));
+    }
+
+    /** Reads the configured plan effects a reply names; an older server that sends none reports zero. */
+    private static Effects effects(JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return Effects.NONE;
+        }
+        JsonObject object = element.getAsJsonObject();
+        return new Effects(decimal(object, "growth_speed"), decimal(object, "scenery"),
+            decimal(object, "premium_chance"), decimal(object, "output"));
     }
 
     /** Reads the displayed trait chains of a subarea; an older server that sends none leaves it empty. */
@@ -575,6 +599,16 @@ final class DistrictData {
             return element != null && element.isJsonPrimitive() ? element.getAsInt() : fallback;
         } catch (NumberFormatException unreadable) {
             return fallback;
+        }
+    }
+
+    static double decimal(JsonObject object, String key) {
+        JsonElement element = object.get(key);
+        try {
+            double value = element != null && element.isJsonPrimitive() ? element.getAsDouble() : 0.0D;
+            return Double.isFinite(value) && value > 0.0D ? value : 0.0D;
+        } catch (NumberFormatException unreadable) {
+            return 0.0D;
         }
     }
 }

@@ -254,15 +254,17 @@ final class HarvestNode extends FarmNode {
         }
         List<net.minecraft.world.item.Item> seeds = crop.behavior().map(CropBehavior::seeds)
             .orElseGet(() -> List.of(crop.seed()));
+        List<ItemStack> stacks = PremiumSowing.replantOrder(crop, taken, chore.job().preferPremium());
         for (var seed : seeds) {
-            for (ItemStack stack : taken) {
+            for (ItemStack stack : stacks) {
                 int before = stack.getCount();
                 if (!stack.isEmpty() && stack.is(seed) && crop.plant(level, who, cell, stack)) {
                     if (level.random.nextDouble() < who.effects().value(FarmingContent.SEED_SAVING)) {
                         stack.grow(Math.max(0, before - stack.getCount()));
                     }
                     CropCare.refresh(level).tend(cell, level.getBlockState(cell),
-                        who.effects().value(FarmingContent.GROWTH));
+                        who.effects().value(FarmingContent.GROWTH)
+                            + FarmCropPlanEffects.growth(chore.job().planKind()));
                     return Optional.of(WorkNoise.placed(cell, level.getBlockState(cell)));
                 }
             }

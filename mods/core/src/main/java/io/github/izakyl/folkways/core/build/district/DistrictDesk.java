@@ -558,7 +558,11 @@ final class DistrictDesk {
             if (!body.has("kind") || !body.get("kind").isJsonPrimitive()) {
                 return refusal("invalid_plan");
             }
-            CropPlan.Kind kind = CropPlan.Kind.parse(body.get("kind").getAsString());
+            String asked = body.get("kind").getAsString();
+            if ("nursery".equalsIgnoreCase(asked)) {
+                return refusal("nursery_retired");
+            }
+            CropPlan.Kind kind = CropPlan.Kind.parse(asked);
             java.util.List<ResourceLocation> crops = new java.util.ArrayList<>();
             if (body.has("crops")) {
                 if (!body.get("crops").isJsonArray()) {
@@ -585,7 +589,9 @@ final class DistrictDesk {
                 trigger = CropPlan.Trigger.HARVEST;
                 period = 1;
             }
-            plan = new CropPlan(kind, crops, group, trigger, period);
+            boolean preferPremium = body.has("prefer_premium") && body.get("prefer_premium").isJsonPrimitive()
+                && body.get("prefer_premium").getAsBoolean();
+            plan = new CropPlan(kind, crops, group, trigger, period, preferPremium);
         } catch (RuntimeException invalid) {
             return refusal("invalid_plan");
         }

@@ -6,6 +6,8 @@ import io.github.izakyl.folkways.core.inventory.api.StoreRule;
 import io.github.izakyl.folkways.core.inventory.internal.Stores;
 import io.github.izakyl.folkways.core.item.api.Containers;
 import io.github.izakyl.folkways.core.item.api.Goods;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.resident.api.Resident;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
 import io.github.izakyl.folkways.core.work.api.Need;
@@ -123,7 +125,8 @@ public final class Commit {
             }
             long want = Math.min(left, one.left);
             long got = want - drawFrom(source,
-                stack -> Goods.matches(stack, need.spec()) && Goods.matches(stack, one.draw.spec()), want, drawn);
+                stack -> Goods.matches(stack, need.spec()) && Goods.matches(stack, one.draw.spec()), want, drawn,
+                need.preferPremium());
             one.left -= got;
             left -= got;
         }
@@ -131,12 +134,12 @@ public final class Commit {
             return left <= 0;
         }
         Predicate<ItemStack> matching = stack -> Goods.matches(stack, need.spec());
-        left = drawFrom(who.pack(), matching, left, drawn);
+        left = drawFrom(who.pack(), matching, left, drawn, need.preferPremium());
         if (!need.carried()) {
             for (Worker.Store store : who.within()) {
                 if (StoreRule.takes(Stores.rulesAt((ServerLevel) who.body().level(), store.at()))) {
                     long before = left;
-                    left = drawFrom(store.contents(), matching, left, drawn);
+                    left = drawFrom(store.contents(), matching, left, drawn, need.preferPremium());
                     if (before > 0 && who.body().level() instanceof ServerLevel level) {
                         InventoryFeedback.store(level, store.at());
                     }
@@ -156,8 +159,19 @@ public final class Commit {
         return null;
     }
 
-    // Draws up to `left` matching goods from one container; answers what is still to draw.
-    private static long drawFrom(Container source, Predicate<ItemStack> matching, long left, List<Drawn> drawn) {
+    // Draws up to `left` matching goods from one container; answers what is still to draw. When premium goods
+    // are preferred, premium-marked stacks are taken first and ordinary stacks make up the rest.
+    private static long drawFrom(Container source, Predicate<ItemStack> matching, long left, List<Drawn> drawn,
+            boolean preferPremium) {
+        if (preferPremium) {
+            left = drawMatching(source, stack -> matching.test(stack)
+                && QualityApi.is(stack, QualityDefinitions.PREMIUM_ID), left, drawn);
+        }
+        return drawMatching(source, matching, left, drawn);
+    }
+
+    private static long drawMatching(Container source, Predicate<ItemStack> matching, long left,
+            List<Drawn> drawn) {
         while (left > 0) {
             ItemStack taken = Containers.extract(source, matching, (int) Math.min(left, Integer.MAX_VALUE));
             if (taken.isEmpty()) {

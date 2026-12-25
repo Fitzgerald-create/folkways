@@ -204,6 +204,14 @@ public final class FarmPresence implements HoldingKind {
                 }
                 presentPlans.put(plot.id(), parcelIds);
                 List<CropSlot> slots = resolveSlots(plot, farmParcels);
+                Map<String, CropPlan.Kind> kindsByParcel = new LinkedHashMap<>();
+                for (Parcel parcel : parts.parcels()) {
+                    if (!FarmPlans.farmParcel(parcel)) {
+                        continue;
+                    }
+                    kindsByParcel.put(parcel.id(), FarmPlans.resolve(plans, plot.id(), plot, parcel).kind());
+                }
+                FarmCropPlanEffects.publish(plot.id(), kindsByParcel);
                 for (Parcel parcel : parts.explicitParcels()) {
                     presentSubareas.add(parcel.id());
                 }
@@ -245,7 +253,7 @@ public final class FarmPresence implements HoldingKind {
                         ignored -> new BonemealBudget(sweep::nudge, made, allowance));
                     budget.cap(count(plot, slot.parcel(), FarmingContent.BONE_MEAL_PER_DAY.key()));
                     field.scan(level, plot, slot.cells(), crop, stamp, budget, slot.parcel().scopeRole(),
-                        slot.parcel().id());
+                        slot.parcel().id(), slot.plan().kind(), slot.plan().preferPremium());
                     chosen.add(key);
                     zones.computeIfAbsent(key, ignored -> new ArrayList<>()).add(plot);
                     presentBudgets.add(budgetKey);
@@ -255,6 +263,7 @@ public final class FarmPresence implements HoldingKind {
         styles.retain(present);
         traits.retain(presentSubareas);
         plans.retain(presentPlans);
+        FarmCropPlanEffects.retain(present);
         Set<UUID> active = new LinkedHashSet<>();
         zones.values().forEach(plots -> plots.forEach(zone -> active.add(zone.id())));
         budgets.entrySet().removeIf(entry -> {
@@ -274,6 +283,7 @@ public final class FarmPresence implements HoldingKind {
 
     public void closed(Closing why) {
         styles.close();
+        FarmCropPlanEffects.clear();
         made.untally();
         budgets.values().forEach(BonemealBudget::close);
         budgets.clear();
@@ -356,7 +366,7 @@ public final class FarmPresence implements HoldingKind {
             CropPlan plan = planById.get(parcel.id());
             switch (plan.kind()) {
                 case FALLOW -> { }
-                case SINGLE, NURSERY -> slots.add(new CropSlot(parcel, plan, plan.crops().getFirst(), parcel.cells()));
+                case SINGLE -> slots.add(new CropSlot(parcel, plan, plan.crops().getFirst(), parcel.cells()));
                 case MIX_STRIPES, MIX_CHECKER -> {
                     int minX = Integer.MAX_VALUE;
                     int minZ = Integer.MAX_VALUE;

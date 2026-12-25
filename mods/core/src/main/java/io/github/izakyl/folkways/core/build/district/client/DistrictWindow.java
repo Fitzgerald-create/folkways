@@ -230,6 +230,11 @@ final class DistrictWindow {
         menu.cropPlan().ifPresent(plan -> {
             page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "title"),
                 DistrictPlans.summary(plan)));
+            page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "effects",
+                DistrictPlans.effectsLine(plan))));
+            if (plan.preferPremium()) {
+                page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "prefer_premium")));
+            }
             DistrictPlans.progress(plan).ifPresent(line -> page.addChildren(Rows.note(line)));
             Button edit = new Button().setText(Component.translatable(DistrictPlans.KEY + "edit"));
             Tokens.name(edit, "folkways.district.plan.edit");
@@ -425,9 +430,11 @@ final class DistrictWindow {
     }
 
     /**
-     * The crop plan editor: the plan a parcel follows now, the kind chosen among single, striped or checker mix,
-     * fallow, rotation and nursery, the ordered crops (a rotation may add a resting step), the rotation trigger,
-     * period and group. Apply stores the plan, clear hands the parcel back to its role and settings.
+     * The crop plan editor: the plan a parcel follows now, then the planting mode chosen first among single,
+     * striped or checker mix, fallow and rotation, the mode's configured effects, the ordered crops that mode
+     * allows (a rotation may add a resting step), premium-first sowing, and the rotation trigger, period and
+     * group when the mode is a rotation. Apply stores the plan, clear hands the parcel back to its role and
+     * settings.
      */
     private void openPlan(UUID district, String subarea, DistrictData.CropPlan current, List<String> catalogue) {
         Dialog dialog = new Dialog();
@@ -450,12 +457,18 @@ final class DistrictWindow {
                 ? CropPlan.Trigger.DAYS : CropPlan.Trigger.HARVEST;
             int period = Math.max(1, Math.min(CropPlan.MAX_PERIOD, current.period()));
             int group = Math.max(0, Math.min(CropPlan.MAX_GROUP, current.group()));
+            boolean preferPremium = current.preferPremium();
+            int trimmedTo = 0;
             Runnable refresh = () -> { };
 
             CropPlan built() {
                 boolean rotation = kind == CropPlan.Kind.ROTATION;
                 return new CropPlan(kind, crops, rotation ? group : 0,
-                    rotation ? trigger : CropPlan.Trigger.HARVEST, rotation ? period : 1);
+                    rotation ? trigger : CropPlan.Trigger.HARVEST, rotation ? period : 1, preferPremium);
+            }
+
+            int cropLimit() {
+                return kind == CropPlan.Kind.SINGLE ? 1 : CropPlan.MAX_CROPS;
             }
 
             boolean valid() {
@@ -479,7 +492,8 @@ final class DistrictWindow {
                 page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "current"),
                     DistrictPlans.summary(current)));
                 DistrictPlans.progress(current).ifPresent(line -> page.addChildren(Rows.note(line)));
-                page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "kind")));
+                page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "mode_title")));
+                page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "mode_note")));
                 UIElement kinds = Rows.row().layout(layout -> layout.flexWrap(dev.vfyjxf.taffy.style.FlexWrap.WRAP)
                     .heightAuto().gapAll(2));
                 for (CropPlan.Kind option : CropPlan.Kind.values()) {
@@ -493,19 +507,26 @@ final class DistrictWindow {
                             return;
                         }
                         kind = option;
+                        trimmedTo = 0;
                         if (kind == CropPlan.Kind.FALLOW) {
                             crops.clear();
-                        }
-                        if (kind == CropPlan.Kind.SINGLE || kind == CropPlan.Kind.NURSERY) {
+                        } else if (kind == CropPlan.Kind.SINGLE && crops.size() > 1) {
                             while (crops.size() > 1) {
                                 crops.removeLast();
                             }
+                            trimmedTo = 1;
                         }
                         rebuild();
                     });
                     kinds.addChildren(press);
                 }
                 page.addChildren(kinds);
+                if (trimmedTo > 0) {
+                    page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "too_many", trimmedTo)
+                        .withStyle(ChatFormatting.GOLD)));
+                }
+                page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "effects"),
+                    DistrictPlans.effectsLine(kind)));
                 if (kind == CropPlan.Kind.FALLOW) {
                     page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "fallow_note")));
                 } else {
@@ -522,6 +543,7 @@ final class DistrictWindow {
                             others.remove(at);
                             pickCrop(change, kind, others, catalogue, picked -> {
                                 crops.set(at, picked);
+                                trimmedTo = 0;
                                 rebuild();
                             });
                         });
@@ -546,6 +568,7 @@ final class DistrictWindow {
                             Button remove = new Button().setText(Component.literal("×"));
                             remove.setOnClick(event -> {
                                 crops.remove(at);
+                                trimmedTo = 0;
                                 rebuild();
                             });
                             row.addChildren(up, down, remove);
@@ -553,18 +576,31 @@ final class DistrictWindow {
                         page.addChildren(row);
                     }
                     int least = kind == CropPlan.Kind.MIX_STRIPES || kind == CropPlan.Kind.MIX_CHECKER ? 2 : 1;
-                    if (crops.size() < CropPlan.MAX_CROPS) {
+                    if (crops.size() < cropLimit()) {
                         Button add = new Button().setText(Component.translatable(DistrictPlans.KEY + "add_crop"));
                         add.setOnClick(event -> pickCrop(add, kind, crops, catalogue, picked -> {
                             crops.add(picked);
+                            trimmedTo = 0;
                             rebuild();
                         }));
                         page.addChildren(add);
                     }
                     if (crops.size() < least) {
-                        page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY
-                            + (least == 2 ? "need_two" : "need_one"))));
+                        page.addChildren(Rows.note(least == 2
+                            ? Component.translatable(DistrictPlans.KEY + "need_crops", least)
+                            : Component.translatable(DistrictPlans.KEY + "need_one")));
                     }
+                    if (kind == CropPlan.Kind.SINGLE && crops.size() >= 1) {
+                        page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY
+                            + "need_one_single")));
+                    }
+                    Button premium = new Button().setText(preferLabel(preferPremium));
+                    premium.setOnClick(event -> {
+                        preferPremium = !preferPremium;
+                        rebuild();
+                    });
+                    page.addChildren(premium);
+                    page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "prefer_premium_note")));
                     if (kind == CropPlan.Kind.ROTATION) {
                         page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "rotation")));
                         UIElement triggers = Rows.row();
@@ -655,6 +691,12 @@ final class DistrictWindow {
         return DistrictPlans.kindName(kind.name());
     }
 
+    private static Component preferLabel(boolean on) {
+        Component label = Component.translatable(DistrictPlans.KEY + "prefer_premium");
+        return on ? label.copy().append(" · ").append(Component.translatable(SUBAREA_MENU + "current_mark"))
+            : label;
+    }
+
     private static CropPlan.Kind kindOf(String written) {
         try {
             return CropPlan.Kind.parse(written);
@@ -722,6 +764,7 @@ final class DistrictWindow {
         args.addProperty("group", plan.rotationGroup());
         args.addProperty("trigger", plan.trigger().name());
         args.addProperty("period", plan.period());
+        args.addProperty("prefer_premium", plan.preferPremium());
         ClientDistricts.ask("subarea_plan", args, this::planSaved);
     }
 

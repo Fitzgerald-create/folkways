@@ -1,5 +1,6 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.build.Roads;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluator;
@@ -14,6 +15,8 @@ import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.colony.api.Colonies;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.output.api.OutputCycle;
+import io.github.izakyl.folkways.core.output.api.OutputModifier;
+import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.quality.api.QualityApi;
 import io.github.izakyl.folkways.core.quality.api.QualityRoll;
@@ -242,6 +245,80 @@ public final class FarmTraitEffectsGameTests {
         helper.assertTrue(Math.abs(capped - 1.0D) < 1.0E-9D, "the boosted reading never exceeds one: " + capped);
         helper.assertTrue(Math.abs(StreetCrowdPlans.crowdDensity(0.9D, 0.25D) - 1.0D) < 1.0E-9D,
             "crowd density stays within one");
+        helper.succeed();
+    }
+
+    private static double countFactor(List<OutputModifier> modifiers) {
+        double factor = 1.0D;
+        for (OutputModifier modifier : modifiers) {
+            if (modifier.target() == OutputModifier.Target.COUNT
+                    && modifier.operation() == OutputModifier.Operation.MULTIPLY) {
+                factor *= modifier.value();
+            }
+        }
+        return factor;
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void cropPlanEffectsJoinTraitsUnderTheOneOutputAndPremiumCaps(GameTestHelper helper) {
+        UUID facility = new UUID(0L, 0x37A7L);
+        BuildingProfile profile = BuildingProfiles.required(FIXTURE);
+        BuildingEvaluation area = areaEvaluation(profile);
+        BuildingEvaluation subarea = subareaEvaluation(profile);
+        FacilityEffectSource previous = FacilityEffects.source();
+        var rawValue = FolkwaysConfig.SPEC.getValues().get("crop_plan.kinds.rotation.output");
+        helper.assertTrue(rawValue instanceof net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<?>,
+            "the rotation output config exists: " + rawValue);
+        @SuppressWarnings("unchecked")
+        net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<Double> outputValue =
+            (net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<Double>) rawValue;
+        double original = outputValue.get();
+        try {
+            FarmCropPlanEffects.publish(facility, Map.of(PARCEL, CropPlan.Kind.ROTATION));
+            WorkContext parcelWork = new WorkContext(facility, FarmingContent.PLOT, Optional.empty(),
+                Optional.of(FarmingContent.HARVESTING), new OutputCycle(1), Optional.of(ROLE), Optional.of(PARCEL));
+            helper.assertTrue(Math.abs(FarmCropPlanEffects.premium(facility, Optional.of(PARCEL)) - 0.01D)
+                < 1.0E-9D, "the published rotation parcel adds its configured 1pp premium chance");
+
+            FacilityEffects.source(new Published(facility, FarmingContent.PLOT, area, Map.of(PARCEL, subarea)));
+            double mergedPremium = FarmTraitEffects.premiumChanceBonus(parcelWork.premiumChanceContext());
+            helper.assertTrue(Math.abs(mergedPremium - 0.11D) < 1.0E-9D,
+                "the trait 10pp and the plan 1pp sum before the cap: " + mergedPremium);
+            double chance = QualityRoll.forFacility(parcelWork.premiumChanceContext(), 2,
+                FarmTraitEffects.premiumChanceModifiers()).chance();
+            helper.assertTrue(Math.abs(chance - 0.15D) < 1.0E-9D,
+                "level two 5% plus the capped 10pp facility bonus is 15%: " + chance);
+
+            FacilityEffects.source(new Published(facility, FarmingContent.PLOT, area, Map.of()));
+            double areaPremium = FarmTraitEffects.premiumChanceBonus(parcelWork.premiumChanceContext());
+            helper.assertTrue(Math.abs(areaPremium - 0.07D) < 1.0E-9D,
+                "the area trait 6pp plus the plan 1pp sums to 7pp: " + areaPremium);
+            double areaChance = QualityRoll.forFacility(parcelWork.premiumChanceContext(), 2,
+                FarmTraitEffects.premiumChanceModifiers()).chance();
+            helper.assertTrue(Math.abs(areaChance - 0.12D) < 1.0E-9D, "5% plus 7pp is 12%: " + areaChance);
+
+            double plainFactor = countFactor(FarmTraitEffects.outputModifiers(FarmingContent.PLOT, parcelWork, 0));
+            helper.assertTrue(Math.abs(plainFactor - 1.30D) < 1.0E-9D,
+                "with the default zero plan output the area trait alone gives its 30%: " + plainFactor);
+
+            outputValue.set(0.02D);
+            helper.assertTrue(Math.abs(FolkwaysConfig.cropPlan().kind(CropPlan.Kind.ROTATION).output() - 0.02D)
+                < 1.0E-9D, "the changed crop plan output takes effect");
+            helper.assertTrue(Math.abs(FarmCropPlanEffects.output(facility, Optional.of(PARCEL)) - 0.02D)
+                < 1.0E-9D, "the published rotation parcel reads the configured output");
+            double underFactor = countFactor(FarmTraitEffects.outputModifiers(FarmingContent.PLOT, parcelWork, 0));
+            helper.assertTrue(Math.abs(underFactor - 1.32D) < 1.0E-9D,
+                "the area trait 30% plus the plan 2% gives one 32% multiplier: " + underFactor);
+
+            FacilityEffects.source(new Published(facility, FarmingContent.PLOT, area, Map.of(PARCEL, subarea)));
+            double cappedFactor = countFactor(FarmTraitEffects.outputModifiers(FarmingContent.PLOT, parcelWork, 0));
+            helper.assertTrue(Math.abs(cappedFactor - 1.40D) < 1.0E-9D,
+                "the trait 40% plus the plan 2% is cut once at the 40% cap: " + cappedFactor);
+        } finally {
+            outputValue.set(original);
+            FarmCropPlanEffects.clear();
+            FacilityEffects.source(previous);
+        }
         helper.succeed();
     }
 }

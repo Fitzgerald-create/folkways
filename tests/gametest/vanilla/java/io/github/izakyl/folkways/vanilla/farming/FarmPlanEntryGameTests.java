@@ -1,7 +1,9 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
 import io.github.izakyl.folkways.core.build.district.District;
 import io.github.izakyl.folkways.core.build.district.DistrictKinds;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
@@ -47,6 +49,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -56,6 +59,7 @@ import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -267,20 +271,32 @@ public final class FarmPlanEntryGameTests {
                 && SubareaPlans.crops(yard.level, yard.colony, district).contains(CARROTS),
             "the entry offers the farming crop catalogue");
 
-        CropPlan stripes = CropPlan.mixStripes(List.of(WHEAT, CARROTS));
+        CropPlan stripes = CropPlan.mixStripes(List.of(WHEAT, CARROTS)).withPreferPremium(true);
         helper.assertTrue(SubareaPlans.apply(yard.level, yard.colony, district, a, stripes).applied(),
             "the striped mix is stored through the entry");
         CropPlan rotation = CropPlan.rotation(List.of(WHEAT, CARROTS), 5, CropPlan.Trigger.HARVEST, 1);
         helper.assertTrue(SubareaPlans.apply(yard.level, yard.colony, district, b, rotation).applied(),
             "the rotation is stored through the entry");
-        CropPlan nursery = CropPlan.nursery(CARROTS);
-        helper.assertTrue(SubareaPlans.apply(yard.level, yard.colony, district, c, nursery).applied(),
-            "the nursery is stored through the entry");
+        CropPlan single = CropPlan.single(CARROTS).withPreferPremium(true);
+        helper.assertTrue(SubareaPlans.apply(yard.level, yard.colony, district, c, single).applied(),
+            "the single-crop plan is stored through the entry");
 
         JsonObject storedA = SubareaPlans.view(yard.level, yard.colony, district, a).orElseThrow();
         assertPlan(helper, storedA, "MIX_STRIPES", List.of("minecraft:wheat", "minecraft:carrots"),
             "the striped mix reads back");
         helper.assertTrue(storedA.get("stored").getAsBoolean(), "the stored mix is marked stored");
+        helper.assertTrue(storedA.get("prefer_premium").getAsBoolean(), "the stored mix keeps premium-first on");
+        helper.assertValueEqual(storedA.get("kind_name").getAsString(),
+            "folkways.district.plan.kind.mix_stripes", "the stored mix names its kind key");
+        JsonObject effectsA = storedA.getAsJsonObject("effects");
+        helper.assertTrue(Math.abs(effectsA.get("scenery").getAsDouble() - 0.5D) < 1.0E-9D,
+            "the stored mix echoes its configured scenery: " + effectsA);
+        helper.assertTrue(Math.abs(effectsA.get("premium_chance").getAsDouble() - 0.01D) < 1.0E-9D,
+            "the stored mix echoes its configured premium chance: " + effectsA);
+        helper.assertTrue(Math.abs(effectsA.get("growth_speed").getAsDouble()) < 1.0E-9D,
+            "the stored mix echoes its configured growth speed: " + effectsA);
+        helper.assertTrue(Math.abs(effectsA.get("output").getAsDouble()) < 1.0E-9D,
+            "the stored mix echoes its configured output: " + effectsA);
         JsonObject storedB = SubareaPlans.view(yard.level, yard.colony, district, b).orElseThrow();
         assertPlan(helper, storedB, "ROTATION", List.of("minecraft:wheat", "minecraft:carrots"),
             "the rotation reads back");
@@ -288,6 +304,12 @@ public final class FarmPlanEntryGameTests {
         helper.assertValueEqual(storedB.get("group").getAsInt(), 5, "the rotation keeps its group");
         helper.assertValueEqual(storedB.get("growing").getAsString(), "minecraft:wheat",
             "the rotation grows its first crop in cycle zero");
+        helper.assertFalse(storedB.get("prefer_premium").getAsBoolean(),
+            "a rotation without the flag keeps premium-first off");
+        JsonObject storedC = SubareaPlans.view(yard.level, yard.colony, district, c).orElseThrow();
+        assertPlan(helper, storedC, "SINGLE", List.of("minecraft:carrots"), "the single crop reads back");
+        helper.assertTrue(storedC.get("prefer_premium").getAsBoolean(),
+            "the single crop keeps premium-first on");
 
         FarmPresence presence = presence(yard.colony);
         presence.refresh(yard.level.getServer());
@@ -304,9 +326,20 @@ public final class FarmPlanEntryGameTests {
             "the rotation starts on wheat");
         helper.assertTrue(work.stream().filter(item -> c.equals(item.parcelId()))
             .allMatch(item -> item.crop().equals(CARROTS)),
-            "the nursery plants its crop");
+            "the single crop plants its crop");
         helper.assertValueEqual(work.stream().filter(item -> c.equals(item.parcelId())).count(), 8L,
-            "the nursery covers every cell of its parcel");
+            "the single crop covers every cell of its parcel");
+        helper.assertTrue(work.stream().filter(item -> a.equals(item.parcelId()))
+            .allMatch(item -> item.chore.job().preferPremium()
+                && item.chore.job().planKind() == CropPlan.Kind.MIX_STRIPES),
+            "the striped parcel carries premium-first and its plan kind to its jobs");
+        helper.assertTrue(work.stream().filter(item -> b.equals(item.parcelId()))
+            .noneMatch(item -> item.chore.job().preferPremium()),
+            "a rotation without the flag keeps premium-first off in its jobs");
+        helper.assertTrue(work.stream().filter(item -> c.equals(item.parcelId()))
+            .allMatch(item -> item.chore.job().preferPremium()
+                && item.chore.job().planKind() == CropPlan.Kind.SINGLE),
+            "the single parcel carries premium-first and its plan kind to its jobs");
 
         helper.assertValueEqual(SubareaPlans.apply(yard.level, yard.colony, district, a,
             CropPlan.single(ResourceLocation.withDefaultNamespace("not_a_crop"))).reason(), "unknown_crop",
@@ -324,6 +357,8 @@ public final class FarmPlanEntryGameTests {
         JsonObject cleared = SubareaPlans.view(yard.level, yard.colony, district, a).orElseThrow();
         assertPlan(helper, cleared, "SINGLE", List.of("minecraft:wheat"), "a cleared parcel follows its field");
         helper.assertFalse(cleared.get("stored").getAsBoolean(), "a cleared plan is derived again");
+        helper.assertFalse(cleared.get("prefer_premium").getAsBoolean(),
+            "a cleared plan is derived without premium-first");
         presence.refresh(yard.level.getServer());
         List<Planned> after = planned(presence.goals(yard.colony.view(yard.level)));
         helper.assertTrue(after.stream().filter(item -> a.equals(item.parcelId()))
@@ -476,6 +511,78 @@ public final class FarmPlanEntryGameTests {
         helper.assertTrue(cropKinds >= 4.0, "four crop kinds are counted: " + cropKinds);
         helper.assertTrue(cropBeds >= 2.0, "two planted beds are counted: " + cropBeds);
         helper.assertTrue(fallowBeds >= 1.0, "the fallow subarea is counted as a fallow bed: " + fallowBeds);
+        helper.succeed();
+    }
+
+    private static JsonObject deskPlan(ServerPlayer player, Colony colony, JsonObject body) {
+        try {
+            Class<?> desk = Class.forName("io.github.izakyl.folkways.core.build.district.DistrictDesk");
+            java.lang.reflect.Method method = desk.getDeclaredMethod("subareaPlan", ServerPlayer.class, Colony.class,
+                JsonObject.class);
+            method.setAccessible(true);
+            return (JsonObject) method.invoke(null, player, colony, body);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("the district desk could not be asked for a subarea plan", failure);
+        }
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void planEntryDeskRefusesRetiredNurseryAndEchoesEffects(GameTestHelper helper) {
+        Yard yard = new Yard(helper, 16, 14);
+        Cleanup.on(helper, yard::close);
+        District district = yard.farm("minecraft:wheat");
+        Set<Cell> zone = ColonyFront.of(yard.colony).zone(district.id()).orElseThrow().cells().stream()
+            .map(at -> new Cell(at.getX(), at.getZ())).collect(Collectors.toSet());
+        Set<Cell> first = block(zone, new HashSet<>(), 4, 2);
+        helper.assertTrue(Subareas.brush(yard.level, yard.colony, district, first, false, null).applied(),
+            "the farm subarea is brushed");
+        String a = partWith(yard.level, yard.colony, district, first).id();
+        ServerPlayer player = FakePlayerFactory.get(yard.level,
+            new GameProfile(UUID.randomUUID(), "plan_desk"));
+        player.moveTo(yard.origin.getX() + 1.5, yard.origin.getY(), yard.origin.getZ() + 1.5, 0f, 0f);
+
+        JsonObject nursery = new JsonObject();
+        nursery.addProperty("id", district.id().toString());
+        nursery.addProperty("subarea", a);
+        nursery.addProperty("action", "set");
+        nursery.addProperty("kind", "nursery");
+        JsonArray nurseryCrops = new JsonArray();
+        nurseryCrops.add("minecraft:carrots");
+        nursery.add("crops", nurseryCrops);
+        JsonObject refused = deskPlan(player, yard.colony, nursery);
+        helper.assertFalse(refused.get("applied").getAsBoolean(), "the retired nursery plan is refused");
+        helper.assertValueEqual(refused.get("reason").getAsString(), "nursery_retired",
+            "the refusal names the retired nursery mode");
+
+        JsonObject stripes = new JsonObject();
+        stripes.addProperty("id", district.id().toString());
+        stripes.addProperty("subarea", a);
+        stripes.addProperty("action", "set");
+        stripes.addProperty("kind", "mix_stripes");
+        stripes.addProperty("prefer_premium", true);
+        JsonArray crops = new JsonArray();
+        crops.add("minecraft:wheat");
+        crops.add("minecraft:carrots");
+        stripes.add("crops", crops);
+        JsonObject stored = deskPlan(player, yard.colony, stripes);
+        helper.assertTrue(stored.get("applied").getAsBoolean(), "a legal plan is stored through the desk: " + stored);
+        JsonObject plan = stored.getAsJsonObject("crop_plan");
+        helper.assertValueEqual(plan.get("kind").getAsString(), "MIX_STRIPES", "the desk echoes the stored kind");
+        helper.assertTrue(plan.get("prefer_premium").getAsBoolean(), "the desk echoes premium-first on");
+        JsonObject effects = plan.getAsJsonObject("effects");
+        helper.assertTrue(Math.abs(effects.get("scenery").getAsDouble() - 0.5D) < 1.0E-9D,
+            "the desk echoes the configured scenery: " + effects);
+        helper.assertTrue(Math.abs(effects.get("premium_chance").getAsDouble() - 0.01D) < 1.0E-9D,
+            "the desk echoes the configured premium chance: " + effects);
+        JsonObject get = new JsonObject();
+        get.addProperty("id", district.id().toString());
+        get.addProperty("subarea", a);
+        get.addProperty("action", "get");
+        JsonObject read = deskPlan(player, yard.colony, get);
+        helper.assertTrue(read.get("applied").getAsBoolean(), "the desk reads the stored plan back");
+        helper.assertTrue(read.getAsJsonObject("crop_plan").get("prefer_premium").getAsBoolean(),
+            "the read-back plan keeps premium-first on");
+        helper.assertTrue(read.getAsJsonArray("crops").size() >= 2, "the desk lists the crop catalogue");
         helper.succeed();
     }
 }

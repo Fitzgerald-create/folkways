@@ -51,7 +51,7 @@ record Edge(UUID id, UUID consumer, Need need, Set<ItemSpec> trail) {
     }
 
     Edge covering(long count) {
-        return new Edge(id, consumer, new Need(need.spec(), count, need.carried()), trail);
+        return new Edge(id, consumer, new Need(need.spec(), count, need.carried(), need.preferPremium()), trail);
     }
 
     // What a source grown for this edge may not be made from.

@@ -157,6 +157,13 @@ final class DistrictCard implements Dock.Content {
             stack.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "title"),
                 DistrictPlans.summary(cropPlan)));
             rows++;
+            stack.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "effects",
+                DistrictPlans.effectsLine(cropPlan))));
+            rows++;
+            if (cropPlan.preferPremium()) {
+                stack.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "prefer_premium")));
+                rows++;
+            }
             DistrictPlans.progress(cropPlan).ifPresent(line -> stack.addChildren(Rows.note(line)));
             if (DistrictPlans.progress(cropPlan).isPresent()) {
                 rows++;
@@ -181,6 +188,13 @@ final class DistrictCard implements Dock.Content {
                     stack.addChildren(Rows.note(Component.translatable(KEY + "subdistrict.plan",
                         DistrictPlans.summary(cropPlan))));
                     rows++;
+                    stack.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "effects",
+                        DistrictPlans.effectsLine(cropPlan))));
+                    rows++;
+                    if (cropPlan.preferPremium()) {
+                        stack.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "prefer_premium")));
+                        rows++;
+                    }
                     if (DistrictPlans.progress(cropPlan).isPresent()) {
                         stack.addChildren(Rows.note(DistrictPlans.progress(cropPlan).get()));
                         rows++;

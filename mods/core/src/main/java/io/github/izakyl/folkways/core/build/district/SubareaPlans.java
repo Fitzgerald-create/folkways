@@ -2,6 +2,7 @@ package io.github.izakyl.folkways.core.build.district;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
@@ -189,6 +190,17 @@ public final class SubareaPlans {
         entry.addProperty("offset", status.offset());
         status.growing().ifPresent(crop -> entry.addProperty("growing", crop.toString()));
         entry.addProperty("resting", status.resting());
+        entry.addProperty("prefer_premium", plan.preferPremium());
+        entry.addProperty("kind_name",
+            "folkways.district.plan.kind." + plan.kind().name().toLowerCase(java.util.Locale.ROOT));
+        io.github.izakyl.folkways.core.parcel.api.CropPlanEffects.Effect effects =
+            FolkwaysConfig.cropPlan().kind(plan.kind());
+        JsonObject configured = new JsonObject();
+        configured.addProperty("growth_speed", effects.growthSpeed());
+        configured.addProperty("scenery", effects.scenery());
+        configured.addProperty("premium_chance", effects.premiumChance());
+        configured.addProperty("output", effects.output());
+        entry.add("effects", configured);
         return entry;
     }
 }

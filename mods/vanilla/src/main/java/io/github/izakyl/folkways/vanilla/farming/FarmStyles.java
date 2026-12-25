@@ -267,7 +267,7 @@ final class FarmStyles {
         state.latestGrade = grade;
         state.latestSubareas = sampled.subareas();
         state.latestScenery = combinedScenery(profile, accepted, sampled.subareas(),
-            homesteadScenery(sampled.parcels(), sampled.scans()));
+            homesteadScenery(sampled.parcels(), sampled.scans()), plans, zone);
         FacilitySubareaEvaluations.replace(zone.id(), FarmingContent.PLOT, sampled.subareas());
         if (accepted != state.published) {
             state.published = accepted;
@@ -365,11 +365,13 @@ final class FarmStyles {
     }
 
     /**
-     * The farm's own scenery: the area evaluation's scenery effects, every subarea evaluation's scenery effects
-     * and one point per qualifying homestead subarea, all under the one facility SCENERY ceiling.
+     * The farm's own scenery: the area evaluation's scenery effects, every subarea evaluation's scenery effects,
+     * one point per qualifying homestead subarea and each parcel's configured crop-plan scenery, all under the one
+     * facility SCENERY ceiling. Every parcel of the zone — explicit or the implicit default — counts its plan once.
      */
     private static FacilitySceneryValue.Reading combinedScenery(BuildingProfile profile,
-            BuildingEvaluation area, Map<String, BuildingEvaluation> subareas, int homesteadScenery) {
+            BuildingEvaluation area, Map<String, BuildingEvaluation> subareas, int homesteadScenery,
+            FarmPlans plans, ZoneView zone) {
         Map<String, Double> raw = new LinkedHashMap<>();
         boolean keyed = collectScenery(area, raw);
         for (BuildingEvaluation subarea : subareas.values()) {
@@ -378,6 +380,20 @@ final class FarmStyles {
         if (homesteadScenery > 0) {
             raw.merge("folkways.subarea.state.farm.homestead", (double) homesteadScenery, Double::sum);
             keyed = true;
+        }
+        if (plans != null && zone != null) {
+            for (Parcel parcel : zone.parts().parcels()) {
+                if (!FarmPlans.farmParcel(parcel)) {
+                    continue;
+                }
+                CropPlan plan = FarmPlans.resolve(plans, zone.id(), zone, parcel);
+                double points = FarmCropPlanEffects.scenery(plan.kind());
+                if (points > 0.0D) {
+                    raw.merge("folkways.crop_plan." + plan.kind().name().toLowerCase(java.util.Locale.ROOT),
+                        points, Double::sum);
+                    keyed = true;
+                }
+            }
         }
         if (!keyed) {
             return FacilitySceneryValue.of(area);
@@ -512,7 +528,7 @@ final class FarmStyles {
                 return null;
             }
             return combinedScenery(profile, sampled.evaluation(), sampled.subareas(),
-                homesteadScenery(sampled.parcels(), sampled.scans()));
+                homesteadScenery(sampled.parcels(), sampled.scans()), plans, zone);
         } catch (RuntimeException unreadable) {
             return null;
         }

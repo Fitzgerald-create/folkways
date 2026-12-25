@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The colony's persisted crop plans and rotation progress. Plans are keyed by zone and parcel id; a parcel without a
@@ -22,7 +24,9 @@ import net.minecraft.resources.ResourceLocation;
  */
 final class FarmPlans {
 
-    static final int FORMAT = 1;
+    static final int FORMAT = 2;
+    private static final int LEGACY_FORMAT = 1;
+    private static final Logger LOGGER = LoggerFactory.getLogger("folkways-farming");
     private static final String TAG_FORMAT = "format";
     private static final String TAG_PLANS = "plans";
     private static final String TAG_ROTATIONS = "rotations";
@@ -64,17 +68,25 @@ final class FarmPlans {
         Reader reader = Reader.of(tag);
         int format = reader.integer(TAG_FORMAT).orElseThrow(
             () -> new IllegalArgumentException("farming plan store has no format"));
-        if (format != FORMAT) {
+        if (format != FORMAT && format != LEGACY_FORMAT) {
             throw new IllegalArgumentException("unsupported farming plan store format " + format);
         }
         for (Reader entry : reader.children(TAG_PLANS)) {
-            UUID zone = entry.uuid(TAG_ZONE).orElseThrow(
-                () -> new IllegalArgumentException("a crop plan has no zone"));
-            String parcel = entry.string(TAG_PARCEL).orElseThrow(
-                () -> new IllegalArgumentException("a crop plan has no parcel"));
-            CompoundTag planTag = entry.blob(TAG_PLAN).orElseThrow(
-                () -> new IllegalArgumentException("a crop plan entry has no plan"));
-            loaded.plans.put(new PlanKey(zone, parcel), CropPlan.load(planTag));
+            try {
+                UUID zone = entry.uuid(TAG_ZONE).orElseThrow(
+                    () -> new IllegalArgumentException("a crop plan has no zone"));
+                String parcel = entry.string(TAG_PARCEL).orElseThrow(
+                    () -> new IllegalArgumentException("a crop plan has no parcel"));
+                CompoundTag planTag = entry.blob(TAG_PLAN).orElseThrow(
+                    () -> new IllegalArgumentException("a crop plan entry has no plan"));
+                PlanKey key = new PlanKey(zone, parcel);
+                CropPlan plan = CropPlan.load(planTag);
+                if (loaded.plans.put(key, plan) != null) {
+                    LOGGER.warn("Keeping the last of two crop plans for zone {} parcel {}", zone, parcel);
+                }
+            } catch (RuntimeException unreadable) {
+                LOGGER.warn("Dropping an unreadable crop plan entry: {}", unreadable.getMessage());
+            }
         }
         for (Reader entry : reader.children(TAG_ROTATIONS)) {
             UUID zone = entry.uuid(TAG_ZONE).orElseThrow(
@@ -147,9 +159,6 @@ final class FarmPlans {
             return CropPlan.fallow();
         }
         ResourceLocation crop = cropOf(zone, parcel);
-        if (ParcelRoles.PLANT_NURSERY.equals(parcel.role())) {
-            return CropPlan.nursery(crop);
-        }
         return CropPlan.single(crop);
     }
 

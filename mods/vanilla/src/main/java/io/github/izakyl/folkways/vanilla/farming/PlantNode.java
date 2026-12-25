@@ -33,10 +33,12 @@ final class PlantNode extends FarmNode {
 
     private static List<Need> materials(Chore chore) {
         List<Need> needs = new ArrayList<>();
-        needs.add(new Need(chore.crop().seedSpec(), chore.job().cells().size()));
+        needs.add(new Need(chore.crop().seedSpec(), chore.job().cells().size(), false,
+            chore.job().preferPremium()));
         chore.crop().behavior().ifPresent(b -> needs.addAll(b.plantingMaterials(chore.job().cells().size())));
         return List.copyOf(needs);
     }
+
 
     @Override
     Outcome work(ServerLevel level, Worker who, Job job) {
@@ -62,14 +64,14 @@ final class PlantNode extends FarmNode {
             if (!standing.isAir() && !standing.canBeReplaced() && !crop.bare(level, base)) {
                 continue;
             }
-            ItemStack seed = seeds.stream().filter(stack -> Goods.matches(stack, crop.seedSpec()))
-                .findFirst().orElse(ItemStack.EMPTY);
+            ItemStack seed = PremiumSowing.choose(crop, seeds, job.preferPremium());
             if (seed.isEmpty() || !crop.behavior().map(b -> b.plant(level, who, base, seed, seeds))
                     .orElseGet(() -> crop.plant(level, who, base, seed))) {
                 barren = true;
                 continue;
             }
-            CropCare.refresh(level).tend(base, level.getBlockState(base), who.effects().value(FarmingContent.GROWTH));
+            CropCare.refresh(level).tend(base, level.getBlockState(base),
+                who.effects().value(FarmingContent.GROWTH) + FarmCropPlanEffects.growth(job.planKind()));
             heard.add(WorkNoise.placed(base, sown));
         }
         if (heard.isEmpty()) {

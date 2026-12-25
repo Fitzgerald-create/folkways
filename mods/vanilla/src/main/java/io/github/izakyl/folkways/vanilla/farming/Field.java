@@ -53,6 +53,8 @@ final class Field {
 
     private String activeRole = "";
     private String activeId = "";
+    private io.github.izakyl.folkways.core.parcel.api.CropPlan.Kind activeKind;
+    private boolean activePreferPremium;
 
     private final Set<BlockPos> allowed = new LinkedHashSet<>();
     private final Map<BlockPos, UUID> owners = new HashMap<>();
@@ -120,10 +122,19 @@ final class Field {
     // One parcel's cells scanned as its own plot; the parcel's role and id travel with every job it offers.
     Tally scan(ServerLevel level, ZoneView zone, Set<BlockPos> cells, Crop parsed, long stamp,
             BonemealBudget budget, String parcelRole, String parcelId) {
+        return scan(level, zone, cells, parsed, stamp, budget, parcelRole, parcelId, null, false);
+    }
+
+    // One parcel's cells scanned under its crop plan: the plan's mode and premium-first flag travel with every job.
+    Tally scan(ServerLevel level, ZoneView zone, Set<BlockPos> cells, Crop parsed, long stamp,
+            BonemealBudget budget, String parcelRole, String parcelId,
+            io.github.izakyl.folkways.core.parcel.api.CropPlan.Kind planKind, boolean preferPremium) {
         begin(stamp);
         crop = parsed;
         activeRole = parcelRole == null ? "" : parcelRole;
         activeId = parcelId == null ? "" : parcelId;
+        activeKind = planKind;
+        activePreferPremium = preferPremium;
         int ripeBefore = harvest.size();
         int tillBefore = till.size();
         int sowBefore = plant.size() + frame.size();
@@ -165,7 +176,7 @@ final class Field {
                 if (budget.canFeed(level, cell) && !budget.chores().busyAt(cell)) {
                     Stances.of(level, footings(level, cell.above(), footed)).ifPresent(from ->
                         feeding.add(new Job(at, List.of(cell.above()), from, cell)
-                            .withParcel(activeRole, activeId)));
+                            .withParcel(activeRole, activeId, activeKind, activePreferPremium)));
                 }
             }
             if (ripe.isEmpty() && !hoe) {
@@ -186,19 +197,19 @@ final class Field {
                     for (BlockPos leaf : ripe) {
                         claimed.add(leaf);
                         harvest.add(new Job(at, List.of(leaf), List.of(), harvestStances.get(), cell, leaf)
-                            .withParcel(activeRole, activeId));
+                            .withParcel(activeRole, activeId, activeKind, activePreferPremium));
                     }
                 } else if (harvestStances.isPresent()) {
                     claimed.addAll(ripe);
                     List<BlockPos> canopy = new ArrayList<>(cut.canopy());
                     canopy.removeIf(leaf -> !claimed.add(leaf));
                     harvest.add(new Job(at, ripe, canopy, harvestStances.get(), cell)
-                        .withParcel(activeRole, activeId));
+                        .withParcel(activeRole, activeId, activeKind, activePreferPremium));
                 }
             }
             if (hoe) {
                 Stances.of(level, feet).ifPresent(footings -> till.add(new Job(at, List.of(cell), footings, cell)
-                    .withParcel(activeRole, activeId)));
+                    .withParcel(activeRole, activeId, activeKind, activePreferPremium)));
             }
         }
         stakeFrame(level, plot, zone.id());
@@ -460,7 +471,7 @@ final class Field {
             sown.add(ground.above());
         }
         return Optional.of(new Job(WorldPos.of(level, cell), bare, footings.get(), cell)
-            .withParcel(activeRole, activeId));
+            .withParcel(activeRole, activeId, activeKind, activePreferPremium));
     }
 
     // Each frame cell ready to lay is its own work, kept under the plot cell it stands over, and done from wherever in
@@ -493,7 +504,7 @@ final class Field {
             }
             Stances.of(level, overhead(level, at))
                 .ifPresent(footings -> frame.add(new Job(WorldPos.of(level, at), List.of(at), footings, ground)
-                    .withParcel(activeRole, activeId)));
+                    .withParcel(activeRole, activeId, activeKind, activePreferPremium)));
         }
     }
 
