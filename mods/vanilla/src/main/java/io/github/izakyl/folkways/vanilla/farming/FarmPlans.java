@@ -24,8 +24,9 @@ import org.slf4j.LoggerFactory;
  */
 final class FarmPlans {
 
-    static final int FORMAT = 2;
-    private static final int LEGACY_FORMAT = 1;
+    static final int FORMAT = 3;
+    private static final int LEGACY_FORMAT_TWO = 2;
+    private static final int LEGACY_FORMAT_ONE = 1;
     private static final Logger LOGGER = LoggerFactory.getLogger("folkways-farming");
     private static final String TAG_FORMAT = "format";
     private static final String TAG_PLANS = "plans";
@@ -68,7 +69,7 @@ final class FarmPlans {
         Reader reader = Reader.of(tag);
         int format = reader.integer(TAG_FORMAT).orElseThrow(
             () -> new IllegalArgumentException("farming plan store has no format"));
-        if (format != FORMAT && format != LEGACY_FORMAT) {
+        if (format != FORMAT && format != LEGACY_FORMAT_TWO && format != LEGACY_FORMAT_ONE) {
             throw new IllegalArgumentException("unsupported farming plan store format " + format);
         }
         for (Reader entry : reader.children(TAG_PLANS)) {
@@ -178,12 +179,6 @@ final class FarmPlans {
         }
     }
 
-    void clearPlan(UUID zone, String parcelId) {
-        if (plans.remove(new PlanKey(zone, parcelId)) != null) {
-            changed = true;
-        }
-    }
-
     /** Drops plans and rotation progress for zones or parcels that no longer exist. */
     void retain(Map<UUID, Set<String>> present) {
         boolean removed = plans.keySet().removeIf(key -> !present.getOrDefault(key.zone(), Set.of())
@@ -214,8 +209,8 @@ final class FarmPlans {
         Rotation rotation = rotations.computeIfAbsent(new RotationKey(zone, plan.rotationGroup()), ignored -> new Rotation());
         rotation.progress++;
         boolean moved = false;
-        while (rotation.progress >= plan.period()) {
-            rotation.progress -= plan.period();
+        while (rotation.progress >= plan.stepPeriod(rotation.cycle)) {
+            rotation.progress -= plan.stepPeriod(rotation.cycle);
             rotation.cycle++;
             moved = true;
         }
@@ -225,9 +220,10 @@ final class FarmPlans {
 
     /**
      * Advances a day-driven rotation group to the current game day. A group touched for the first time starts its
-     * count at that day; each later day adds one step and a full period turns the cycle.
+     * count at that day; each later day adds one step and a full step turns the cycle, using each crop step's own
+     * length.
      */
-    boolean advanceDays(UUID zone, int group, int period, long today) {
+    boolean advanceDays(UUID zone, int group, CropPlan plan, long today) {
         Rotation rotation = rotations.computeIfAbsent(new RotationKey(zone, group), ignored -> new Rotation());
         if (rotation.day == Long.MIN_VALUE) {
             rotation.day = today;
@@ -241,8 +237,8 @@ final class FarmPlans {
         rotation.day = today;
         rotation.progress += (int) Math.min(Integer.MAX_VALUE, days);
         boolean moved = false;
-        while (rotation.progress >= period) {
-            rotation.progress -= period;
+        while (rotation.progress >= plan.stepPeriod(rotation.cycle)) {
+            rotation.progress -= plan.stepPeriod(rotation.cycle);
             rotation.cycle++;
             moved = true;
         }

@@ -51,6 +51,9 @@ public final class V37_CropPlanModes implements Step {
                 continue;
             }
             CompoundTag plans = farming.getCompound(PLANS);
+            if (plans.contains(FORMAT, Tag.TAG_INT) && plans.getInt(FORMAT) >= 3) {
+                continue;
+            }
             ListTag entries = plans.getList(ENTRIES, Tag.TAG_COMPOUND);
             Map<String, CompoundTag> unique = new LinkedHashMap<>();
             for (Tag item : entries) {
@@ -59,12 +62,15 @@ public final class V37_CropPlanModes implements Step {
                 String key = zone + "|" + entry.getString(PARCEL);
                 if (entry.contains(PLAN, Tag.TAG_COMPOUND)) {
                     CompoundTag plan = entry.getCompound(PLAN);
-                    if (plan.contains(KIND, Tag.TAG_STRING) && NURSERY.equalsIgnoreCase(plan.getString(KIND))) {
-                        plan.putString(KIND, SINGLE);
-                    }
-                    plan.putInt(FORMAT, NEW_FORMAT);
-                    if (!plan.contains(PREFER_PREMIUM, Tag.TAG_BYTE)) {
-                        plan.putBoolean(PREFER_PREMIUM, false);
+                    int planFormat = plan.contains(FORMAT, Tag.TAG_INT) ? plan.getInt(FORMAT) : 1;
+                    if (planFormat < NEW_FORMAT) {
+                        if (plan.contains(KIND, Tag.TAG_STRING) && NURSERY.equalsIgnoreCase(plan.getString(KIND))) {
+                            plan.putString(KIND, SINGLE);
+                        }
+                        plan.putInt(FORMAT, NEW_FORMAT);
+                        if (!plan.contains(PREFER_PREMIUM, Tag.TAG_BYTE)) {
+                            plan.putBoolean(PREFER_PREMIUM, false);
+                        }
                     }
                     entry.put(PLAN, plan);
                 }

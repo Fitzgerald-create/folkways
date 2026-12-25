@@ -13,15 +13,15 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * The one doorway to the crop plans a module keeps for its parcels: which crops a module may plant, what plan a
  * parcel follows now (stored or derived from its role and settings) with its rotation progress, and how a player's
- * chosen plan is stored or cleared. The module that owns the delegation registers its host; nothing is persisted here.
+ * chosen plan is stored. The module that owns the delegation registers its host; nothing is persisted here.
  */
 public final class ParcelCropPlans {
 
     /**
-     * One parcel's plan as its host tells it: the plan itself, whether it was stored or derived, and, for a rotation
-     * member, the cycle, progress and the offset the parcel takes among its group's members.
+     * One parcel's plan as its host tells it: the plan itself and, for a rotation member, the cycle, progress and
+     * the offset the parcel takes among its group's members.
      */
-    public record Status(CropPlan plan, boolean stored, int cycle, int progress, int offset) {
+    public record Status(CropPlan plan, int cycle, int progress, int offset) {
 
         public Status {
             Objects.requireNonNull(plan, "plan");
@@ -50,14 +50,16 @@ public final class ParcelCropPlans {
         /** The crops a plan of this host may name, as item or block ids; a rotation may also rest on {@link CropPlan#FALLOW_CROP}. */
         List<ResourceLocation> crops(ServerLevel level);
 
+        /** Approximate days from sowing to maturity for each crop of this host; crops without an estimate are absent. */
+        default Map<ResourceLocation, Integer> maturityDays(ServerLevel level) {
+            return Map.of();
+        }
+
         /** The plan a parcel follows now, or empty when the parcel is not this host's to plan. */
         Optional<Status> status(Colony colony, ZoneView zone, Parcel parcel);
 
         /** Stores a plan for one parcel; false when this host cannot take it now. */
         boolean set(Colony colony, ZoneView zone, Parcel parcel, CropPlan plan);
-
-        /** Clears a parcel's stored plan so it falls back to what its role and settings give; false when not taken. */
-        boolean clear(Colony colony, ZoneView zone, Parcel parcel);
     }
 
     private static final Map<ResourceLocation, Host> HOSTS = new ConcurrentHashMap<>();

@@ -706,9 +706,14 @@ final class FarmStyles {
             }
             minLight = Math.min(minLight, brightness);
         }
-        // Planned crops of this farm's own parcels count as kinds; a legacy zone also counts neighboring crops.
-        for (CropPlan plan : parcelPlans) {
-            ownKinds.addAll(plan.grownCrops());
+        // Planned crops of this farm's own parcels count as kinds; a mixed parcel counts only crops a cell gets.
+        for (int index = 0; index < parcelPlans.size(); index++) {
+            CropPlan plan = parcelPlans.get(index);
+            if (plan.kind() == CropPlan.Kind.MIX_STRIPES || plan.kind() == CropPlan.Kind.MIX_CHECKER) {
+                ownKinds.addAll(plan.assignedCrops(farmParcels.get(index).cells()));
+            } else {
+                ownKinds.addAll(plan.grownCrops());
+            }
         }
 
         int hives = 0;
@@ -915,7 +920,7 @@ final class FarmStyles {
             Set<ResourceLocation> parcelActive = new LinkedHashSet<>();
             Set<ResourceLocation> planted = parcelKinds.getOrDefault(parcel.id(), Set.of());
             if (plan.kind() == CropPlan.Kind.MIX_STRIPES || plan.kind() == CropPlan.Kind.MIX_CHECKER) {
-                parcelActive.addAll(plan.grownCrops());
+                parcelActive.addAll(plan.assignedCrops(parcel.cells()));
                 parcelActive.addAll(planted);
             } else if (plan.kind() == CropPlan.Kind.ROTATION) {
                 Optional<ResourceLocation> crop = activeRotation.getOrDefault(parcel.id(), Optional.empty());

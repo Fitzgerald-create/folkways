@@ -3,6 +3,7 @@ package io.github.izakyl.folkways.vanilla.upgrade;
 import io.github.izakyl.folkways.core.base.persist.upgrade.DataVersion;
 import io.github.izakyl.folkways.core.base.persist.upgrade.Surface;
 import io.github.izakyl.folkways.core.base.persist.upgrade.Upgrades;
+import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -11,6 +12,7 @@ import net.minecraft.nbt.ListTag;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -37,7 +39,7 @@ public final class FarmingUpgradeGameTests {
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
     public static void v10SeedsCropPlansForExistingFarmsAndIsIdempotent(GameTestHelper helper) {
-        helper.assertValueEqual(DataVersion.CURRENT, 37, "crop-plan modes raise the data version to thirty-seven");
+        helper.assertValueEqual(DataVersion.CURRENT, 38, "crop-plan periods raise the data version to thirty-eight");
 
         CompoundTag keeps1 = new CompoundTag();
         CompoundTag farm1 = new CompoundTag();
@@ -68,15 +70,15 @@ public final class FarmingUpgradeGameTests {
         helper.assertTrue(firstFarming.contains("plans", Tag.TAG_COMPOUND),
             "an existing farm gains an empty crop-plan store");
         CompoundTag plans = firstFarming.getCompound("plans");
-        helper.assertValueEqual(plans.getInt("format"), 2, "the plan store reaches format two by the latest upgrade");
+        helper.assertValueEqual(plans.getInt("format"), 3, "the plan store reaches format three by the latest upgrade");
         helper.assertTrue(plans.getList("plans", Tag.TAG_COMPOUND).isEmpty(), "no plans are invented");
         helper.assertTrue(plans.getList("rotations", Tag.TAG_COMPOUND).isEmpty(), "no rotations are invented");
         helper.assertValueEqual(firstFarming.getInt("made_marker"), 42, "existing farming state is preserved");
 
         CompoundTag secondPlans = upgraded.getCompound(1).getCompound("keeps").getCompound(FARMING)
             .getCompound("plans");
-        helper.assertValueEqual(secondPlans.getInt("format"), 2,
-            "a farm that already has plans is carried to format two");
+        helper.assertValueEqual(secondPlans.getInt("format"), 3,
+            "a farm that already has plans is carried to format three");
         helper.assertValueEqual(secondPlans.getInt("marker"), 7, "existing plan entries are untouched");
         CompoundTag thirdKeeps = upgraded.getCompound(2).getCompound("keeps");
         helper.assertFalse(thirdKeeps.contains(FARMING), "colonies without farming gain nothing");
@@ -138,8 +140,8 @@ public final class FarmingUpgradeGameTests {
                 && first.getCompound("made").getInt("marker") == 11,
             "the existing made state is preserved");
         helper.assertTrue(first.contains("plans", Tag.TAG_COMPOUND)
-                && first.getCompound("plans").getInt("format") == 2,
-            "the existing crop plans are preserved and reach format two");
+                && first.getCompound("plans").getInt("format") == 3,
+            "the existing crop plans are preserved and reach format three");
 
         CompoundTag second = upgraded.getCompound(1).getCompound("keeps").getCompound(FARMING);
         helper.assertTrue(second.getCompound("traits").equals(existing),
@@ -225,7 +227,7 @@ public final class FarmingUpgradeGameTests {
         CompoundTag upgradedFarm = upgraded.getCompound(0).getCompound("keeps").getCompound(FARMING);
         helper.assertValueEqual(upgradedFarm.getInt("made_marker"), 9, "other farming state is kept");
         CompoundTag upgradedPlans = upgradedFarm.getCompound("plans");
-        helper.assertValueEqual(upgradedPlans.getInt("format"), 2, "the plan store is format two");
+        helper.assertValueEqual(upgradedPlans.getInt("format"), 3, "the plan store is format three");
         ListTag migrated = upgradedPlans.getList("plans", Tag.TAG_COMPOUND);
         helper.assertValueEqual(migrated.size(), 3, "duplicate zone/parcel entries collapse to one keeping the last");
         CompoundTag keptA = migrated.getCompound(0);
@@ -233,7 +235,10 @@ public final class FarmingUpgradeGameTests {
         CompoundTag planA = keptA.getCompound("plan");
         helper.assertValueEqual(planA.getString("kind"), "single", "the duplicate's last single plan wins");
         helper.assertTrue(planA.getBoolean("prefer_premium"), "the kept plan preserves its premium-first flag");
-        helper.assertValueEqual(planA.getInt("format"), 2, "each migrated plan is format two");
+        helper.assertValueEqual(planA.getInt("format"), 3, "each migrated plan is format three");
+        helper.assertFalse(planA.contains("period"), "the migrated plan no longer carries the old single period");
+        helper.assertTrue(planA.getList("periods", Tag.TAG_INT).isEmpty(),
+            "a non-rotation plan records no per-step periods");
         helper.assertValueEqual(planA.getList("crops", Tag.TAG_STRING).getString(0), "minecraft:wheat",
             "the duplicate keeps the last plan's crop");
         CompoundTag keptB = migrated.getCompound(1);
@@ -241,7 +246,9 @@ public final class FarmingUpgradeGameTests {
         CompoundTag planB = keptB.getCompound("plan");
         helper.assertValueEqual(planB.getString("kind"), "mix_stripes", "other modes are not rewritten");
         helper.assertFalse(planB.getBoolean("prefer_premium"), "a plan without the flag gains premium-first off");
-        helper.assertValueEqual(planB.getInt("format"), 2, "the stripe plan is format two");
+        helper.assertValueEqual(planB.getInt("format"), 3, "the stripe plan is format three");
+        helper.assertTrue(planB.getList("periods", Tag.TAG_INT).isEmpty(),
+            "the stripe plan records no per-step periods");
         CompoundTag keptC = migrated.getCompound(2);
         helper.assertValueEqual(keptC.getString("parcel"), "c", "the third parcel stays");
         CompoundTag planC = keptC.getCompound("plan");
@@ -249,7 +256,9 @@ public final class FarmingUpgradeGameTests {
         helper.assertValueEqual(planC.getList("crops", Tag.TAG_STRING).getString(0), "minecraft:potatoes",
             "the retired nursery keeps its one crop");
         helper.assertFalse(planC.getBoolean("prefer_premium"), "the migrated single gains premium-first off");
-        helper.assertValueEqual(planC.getInt("format"), 2, "the migrated single is format two");
+        helper.assertValueEqual(planC.getInt("format"), 3, "the migrated single is format three");
+        helper.assertTrue(planC.getList("periods", Tag.TAG_INT).isEmpty(),
+            "the migrated single records no per-step periods");
         helper.assertTrue(upgradedPlans.getList("rotations", Tag.TAG_COMPOUND).getCompound(0).equals(rotation),
             "rotation progress is kept as it stands");
         helper.assertFalse(upgraded.getCompound(1).getCompound("keeps").getCompound(FARMING).contains("plans"),
@@ -260,6 +269,77 @@ public final class FarmingUpgradeGameTests {
         CompoundTag once = raw.copy();
         Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 36);
         helper.assertTrue(raw.equals(once), "running the v37 step again changes nothing");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core")
+    public static void v38CropPlanPeriodsSpreadOldPeriodsAndAreIdempotent(GameTestHelper helper) {
+        UUID zone = UUID.fromString("00000000-0000-0000-0000-000000000038");
+        CompoundTag rotationPlan = new CompoundTag();
+        rotationPlan.putInt("format", 2);
+        rotationPlan.putString("kind", "rotation");
+        ListTag crops = new ListTag();
+        crops.add(net.minecraft.nbt.StringTag.valueOf("minecraft:wheat"));
+        crops.add(net.minecraft.nbt.StringTag.valueOf("minecraft:carrots"));
+        crops.add(net.minecraft.nbt.StringTag.valueOf("folkways_core:fallow"));
+        rotationPlan.put("crops", crops);
+        rotationPlan.putInt("rotation_group", 3);
+        rotationPlan.putString("trigger", "DAYS");
+        rotationPlan.putInt("period", 4);
+        rotationPlan.putBoolean("prefer_premium", false);
+        CompoundTag rotationEntry = new CompoundTag();
+        rotationEntry.putUUID("zone", zone);
+        rotationEntry.putString("parcel", "r");
+        rotationEntry.put("plan", rotationPlan);
+        CompoundTag singlePlan = CropPlan.single(ResourceLocation.withDefaultNamespace("wheat")).save();
+        singlePlan.putInt("format", 2);
+        singlePlan.remove("periods");
+        singlePlan.putInt("period", 1);
+        CompoundTag singleEntry = new CompoundTag();
+        singleEntry.putUUID("zone", zone);
+        singleEntry.putString("parcel", "s");
+        singleEntry.put("plan", singlePlan);
+        ListTag entries = new ListTag();
+        entries.add(rotationEntry);
+        entries.add(singleEntry);
+        CompoundTag plans = new CompoundTag();
+        plans.putInt("format", 2);
+        plans.put("plans", entries);
+        plans.put("rotations", new ListTag());
+        CompoundTag farm = new CompoundTag();
+        farm.put("plans", plans);
+        CompoundTag keeps = new CompoundTag();
+        keeps.put(FARMING, farm);
+        ListTag colonies = new ListTag();
+        colonies.add(colony(keeps));
+        CompoundTag raw = new CompoundTag();
+        raw.put("colonies", colonies);
+
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 37);
+        CompoundTag upgradedPlans = raw.getList("colonies", Tag.TAG_COMPOUND).getCompound(0)
+            .getCompound("keeps").getCompound(FARMING).getCompound("plans");
+        helper.assertValueEqual(upgradedPlans.getInt("format"), 3, "the plan store reaches format three at V38");
+        ListTag migrated = upgradedPlans.getList("plans", Tag.TAG_COMPOUND);
+        CompoundTag rotated = migrated.getCompound(0).getCompound("plan");
+        helper.assertValueEqual(rotated.getInt("format"), 3, "the rotation plan is format three");
+        helper.assertFalse(rotated.contains("period"), "the old single period is removed");
+        ListTag periods = rotated.getList("periods", Tag.TAG_INT);
+        helper.assertValueEqual(periods.size(), 3, "one period is written per rotation step");
+        for (int index = 0; index < periods.size(); index++) {
+            helper.assertValueEqual(((net.minecraft.nbt.IntTag) periods.get(index)).getAsInt(), 4,
+                "every old rotation step keeps the old period");
+        }
+        CompoundTag single = migrated.getCompound(1).getCompound("plan");
+        helper.assertValueEqual(single.getInt("format"), 3, "the single plan is format three");
+        helper.assertFalse(single.contains("period"), "the single plan removes the old single period");
+        helper.assertTrue(single.getList("periods", Tag.TAG_INT).isEmpty(),
+            "a non-rotation plan gets no per-step periods");
+
+        CompoundTag once = raw.copy();
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 36);
+        helper.assertTrue(raw.equals(once), "re-running the older steps over format three changes nothing");
+        Upgrades.upgrade(Surface.COLONY_REGISTRY, raw, 37);
+        helper.assertTrue(raw.equals(once), "running the v38 step again changes nothing");
         helper.succeed();
     }
 }

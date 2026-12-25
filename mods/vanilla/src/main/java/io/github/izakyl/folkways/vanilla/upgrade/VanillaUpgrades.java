@@ -18,6 +18,7 @@ public final class VanillaUpgrades {
         Upgrades.part("vanilla/farming_plans", new V10_CropPlans());
         Upgrades.part("vanilla/farm_traits", new V36_FarmTraits());
         Upgrades.part("vanilla/crop_plan_modes", new V37_CropPlanModes());
+        Upgrades.part("vanilla/crop_plan_periods", new V38_CropPlanPeriods());
         Upgrades.part("vanilla/resident_shifts", new V32_ResidentShifts());
         Upgrades.part("vanilla/schedule_fatigue", new V33_ScheduleFatigue());
     }

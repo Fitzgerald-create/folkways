@@ -335,15 +335,15 @@ public final class FarmPresence implements HoldingKind {
 
     private boolean advanceDayRotations(ServerLevel level, ZoneView zone, List<Parcel> farmParcels) {
         long today = level.getDayTime() / 24000;
-        Map<Integer, Integer> periods = new LinkedHashMap<>();
+        Map<Integer, CropPlan> dayPlans = new LinkedHashMap<>();
         for (Parcel parcel : farmParcels) {
             CropPlan plan = FarmPlans.resolve(plans, zone.id(), zone, parcel);
             if (plan.kind() == CropPlan.Kind.ROTATION && plan.trigger() == CropPlan.Trigger.DAYS) {
-                periods.putIfAbsent(plan.rotationGroup(), plan.period());
+                dayPlans.putIfAbsent(plan.rotationGroup(), plan);
             }
         }
         boolean cycleMoved = false;
-        for (Map.Entry<Integer, Integer> entry : periods.entrySet()) {
+        for (Map.Entry<Integer, CropPlan> entry : dayPlans.entrySet()) {
             cycleMoved |= plans.advanceDays(zone.id(), entry.getKey(), entry.getValue(), today);
         }
         return cycleMoved;
@@ -368,23 +368,10 @@ public final class FarmPresence implements HoldingKind {
                 case FALLOW -> { }
                 case SINGLE -> slots.add(new CropSlot(parcel, plan, plan.crops().getFirst(), parcel.cells()));
                 case MIX_STRIPES, MIX_CHECKER -> {
-                    int minX = Integer.MAX_VALUE;
-                    int minZ = Integer.MAX_VALUE;
-                    int maxX = Integer.MIN_VALUE;
-                    int maxZ = Integer.MIN_VALUE;
-                    for (BlockPos cell : parcel.cells()) {
-                        minX = Math.min(minX, cell.getX());
-                        minZ = Math.min(minZ, cell.getZ());
-                        maxX = Math.max(maxX, cell.getX());
-                        maxZ = Math.max(maxZ, cell.getZ());
-                    }
-                    int width = maxX - minX + 1;
-                    int depth = maxZ - minZ + 1;
                     Map<ResourceLocation, Set<BlockPos>> byCrop = new LinkedHashMap<>();
-                    for (BlockPos cell : parcel.cells()) {
-                        int index = plan.patternIndex(cell, minX, minZ, width, depth);
-                        ResourceLocation cropId = plan.crops().get(index);
-                        byCrop.computeIfAbsent(cropId, ignored -> new LinkedHashSet<>()).add(cell);
+                    for (Map.Entry<BlockPos, Integer> assignment : plan.assignments(parcel.cells()).entrySet()) {
+                        ResourceLocation cropId = plan.crops().get(assignment.getValue());
+                        byCrop.computeIfAbsent(cropId, ignored -> new LinkedHashSet<>()).add(assignment.getKey());
                     }
                     byCrop.forEach((cropId, cells) ->
                         slots.add(new CropSlot(parcel, plan, cropId, Set.copyOf(cells))));
@@ -520,7 +507,7 @@ public final class FarmPresence implements HoldingKind {
         return zone.parcelSettings().count(key);
     }
 
-    /** How one parcel's plan stands now: stored or derived, and its rotation cycle, progress and group offset. */
+    /** How one parcel's plan stands now: its rotation cycle, progress and group offset. */
     Optional<ParcelCropPlans.Status> planStatus(ZoneView zone, Parcel parcel) {
         boolean explicit = zone.parts().explicitParcels().stream()
             .anyMatch(own -> own.id().equals(parcel.id()));
@@ -530,10 +517,10 @@ public final class FarmPresence implements HoldingKind {
         CropPlan stored = plans.plan(zone.id(), parcel.id());
         CropPlan plan = stored != null ? stored : FarmPlans.derived(zone, parcel);
         if (plan.kind() != CropPlan.Kind.ROTATION) {
-            return Optional.of(new ParcelCropPlans.Status(plan, stored != null, 0, 0, 0));
+            return Optional.of(new ParcelCropPlans.Status(plan, 0, 0, 0));
         }
         int group = plan.rotationGroup();
-        return Optional.of(new ParcelCropPlans.Status(plan, stored != null, plans.cycle(zone.id(), group),
+        return Optional.of(new ParcelCropPlans.Status(plan, plans.cycle(zone.id(), group),
             plans.progress(zone.id(), group), rotationOffset(zone, parcel, group)));
     }
 
@@ -615,14 +602,6 @@ public final class FarmPresence implements HoldingKind {
     /** Stores one parcel's crop plan and marks it for persistence. */
     void setPlan(UUID zone, String parcel, CropPlan plan) {
         plans.putPlan(zone, parcel, plan);
-        keepState();
-        styles.markDirty(zone);
-        sweep.nudge();
-    }
-
-    /** Removes a parcel's stored plan so it falls back to its zone settings. */
-    void clearPlan(UUID zone, String parcel) {
-        plans.clearPlan(zone, parcel);
         keepState();
         styles.markDirty(zone);
         sweep.nudge();

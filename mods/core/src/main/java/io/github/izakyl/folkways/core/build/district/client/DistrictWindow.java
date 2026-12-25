@@ -24,6 +24,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -426,17 +427,18 @@ final class DistrictWindow {
             DistrictTool.TOOL.refuse("not_planable");
             return;
         }
-        openPlan(district, subarea, plan.get(), DistrictData.crops(reply.get("crops")));
+        openPlan(district, subarea, plan.get(), DistrictData.crops(reply.get("crops")),
+            DistrictData.maturityDays(reply.get("maturity_days")));
     }
 
     /**
      * The crop plan editor: the plan a parcel follows now, then the planting mode chosen first among single,
-     * striped or checker mix, fallow and rotation, the mode's configured effects, the ordered crops that mode
-     * allows (a rotation may add a resting step), premium-first sowing, and the rotation trigger, period and
-     * group when the mode is a rotation. Apply stores the plan, clear hands the parcel back to its role and
-     * settings.
+     * striped or checker mix, rotation and fallow, the chosen mode's configured effects, the ordered crops that
+     * mode allows (a rotation may add a resting step), premium-first sowing, and the rotation trigger, each step's
+     * length with its crop's maturity and the group when the mode is a rotation. Apply stores the plan.
      */
-    private void openPlan(UUID district, String subarea, DistrictData.CropPlan current, List<String> catalogue) {
+    private void openPlan(UUID district, String subarea, DistrictData.CropPlan current, List<String> catalogue,
+            Map<String, Integer> maturity) {
         Dialog dialog = new Dialog();
         Tokens.name(dialog, "folkways.district.plan");
         dialog.titleBar.addChildren(new Label().setText(Component.translatable(DistrictPlans.KEY + "title")));
@@ -450,12 +452,32 @@ final class DistrictWindow {
             .widthPercent(100).heightPercent(100).gapAll(Rows.GAP)).addChildren(column);
         dialog.addContent(body);
 
+        CropPlan.Kind initialKind = kindOf(current.kind());
+        List<ResourceLocation> initialCrops = cropsOf(current.crops());
+        CropPlan.Trigger initialTrigger = "DAYS".equals(current.trigger())
+            ? CropPlan.Trigger.DAYS : CropPlan.Trigger.HARVEST;
+        List<Integer> initialPeriods = new ArrayList<>();
+        for (int index = 0; index < initialCrops.size(); index++) {
+            ResourceLocation crop = initialCrops.get(index);
+            int step = 1;
+            if (initialKind == CropPlan.Kind.ROTATION) {
+                List<Integer> saved = current.periods();
+                if (saved.size() == initialCrops.size()) {
+                    step = saved.get(index);
+                } else if (saved.size() == 1) {
+                    step = saved.getFirst();
+                } else if (saved.isEmpty()) {
+                    step = defaultPeriod(crop, initialTrigger, maturity);
+                }
+            }
+            initialPeriods.add(Math.max(1, Math.min(CropPlan.MAX_PERIOD, step)));
+        }
+
         class Editor {
-            CropPlan.Kind kind = kindOf(current.kind());
-            List<ResourceLocation> crops = cropsOf(current.crops());
-            CropPlan.Trigger trigger = "DAYS".equals(current.trigger())
-                ? CropPlan.Trigger.DAYS : CropPlan.Trigger.HARVEST;
-            int period = Math.max(1, Math.min(CropPlan.MAX_PERIOD, current.period()));
+            CropPlan.Kind kind = initialKind;
+            List<ResourceLocation> crops = new ArrayList<>(initialCrops);
+            CropPlan.Trigger trigger = initialTrigger;
+            List<Integer> periods = new ArrayList<>(initialPeriods);
             int group = Math.max(0, Math.min(CropPlan.MAX_GROUP, current.group()));
             boolean preferPremium = current.preferPremium();
             int trimmedTo = 0;
@@ -464,7 +486,13 @@ final class DistrictWindow {
             CropPlan built() {
                 boolean rotation = kind == CropPlan.Kind.ROTATION;
                 return new CropPlan(kind, crops, rotation ? group : 0,
-                    rotation ? trigger : CropPlan.Trigger.HARVEST, rotation ? period : 1, preferPremium);
+                    rotation ? trigger : CropPlan.Trigger.HARVEST, rotation ? periods : List.of(), preferPremium);
+            }
+
+            void resetPeriods() {
+                for (int index = 0; index < periods.size(); index++) {
+                    periods.set(index, defaultPeriod(crops.get(index), trigger, maturity));
+                }
             }
 
             int cropLimit() {
@@ -493,7 +521,6 @@ final class DistrictWindow {
                     DistrictPlans.summary(current)));
                 DistrictPlans.progress(current).ifPresent(line -> page.addChildren(Rows.note(line)));
                 page.addChildren(Rows.heading(Component.translatable(DistrictPlans.KEY + "mode_title")));
-                page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "mode_note")));
                 UIElement kinds = Rows.row().layout(layout -> layout.flexWrap(dev.vfyjxf.taffy.style.FlexWrap.WRAP)
                     .heightAuto().gapAll(2));
                 for (CropPlan.Kind option : CropPlan.Kind.values()) {
@@ -510,9 +537,13 @@ final class DistrictWindow {
                         trimmedTo = 0;
                         if (kind == CropPlan.Kind.FALLOW) {
                             crops.clear();
+                            periods.clear();
                         } else if (kind == CropPlan.Kind.SINGLE && crops.size() > 1) {
                             while (crops.size() > 1) {
                                 crops.removeLast();
+                                if (periods.size() > 1) {
+                                    periods.removeLast();
+                                }
                             }
                             trimmedTo = 1;
                         }
@@ -521,12 +552,14 @@ final class DistrictWindow {
                     kinds.addChildren(press);
                 }
                 page.addChildren(kinds);
+                page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "effects_title")));
+                for (Component line : DistrictPlans.effectsDetail(kind)) {
+                    page.addChildren(Rows.note(line));
+                }
                 if (trimmedTo > 0) {
                     page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "too_many", trimmedTo)
                         .withStyle(ChatFormatting.GOLD)));
                 }
-                page.addChildren(Rows.figure(Component.translatable(DistrictPlans.KEY + "effects"),
-                    DistrictPlans.effectsLine(kind)));
                 if (kind == CropPlan.Kind.FALLOW) {
                     page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "fallow_note")));
                 } else {
@@ -543,6 +576,7 @@ final class DistrictWindow {
                             others.remove(at);
                             pickCrop(change, kind, others, catalogue, picked -> {
                                 crops.set(at, picked);
+                                periods.set(at, defaultPeriod(picked, trigger, maturity));
                                 trimmedTo = 0;
                                 rebuild();
                             });
@@ -555,6 +589,9 @@ final class DistrictWindow {
                                 ResourceLocation held = crops.get(at);
                                 crops.set(at, crops.get(at - 1));
                                 crops.set(at - 1, held);
+                                int heldPeriod = periods.get(at);
+                                periods.set(at, periods.get(at - 1));
+                                periods.set(at - 1, heldPeriod);
                                 rebuild();
                             });
                             Button down = new Button().setText(Component.literal("↓"));
@@ -563,11 +600,15 @@ final class DistrictWindow {
                                 ResourceLocation held = crops.get(at);
                                 crops.set(at, crops.get(at + 1));
                                 crops.set(at + 1, held);
+                                int heldPeriod = periods.get(at);
+                                periods.set(at, periods.get(at + 1));
+                                periods.set(at + 1, heldPeriod);
                                 rebuild();
                             });
                             Button remove = new Button().setText(Component.literal("×"));
                             remove.setOnClick(event -> {
                                 crops.remove(at);
+                                periods.remove(at);
                                 trimmedTo = 0;
                                 rebuild();
                             });
@@ -580,6 +621,7 @@ final class DistrictWindow {
                         Button add = new Button().setText(Component.translatable(DistrictPlans.KEY + "add_crop"));
                         add.setOnClick(event -> pickCrop(add, kind, crops, catalogue, picked -> {
                             crops.add(picked);
+                            periods.add(defaultPeriod(picked, trigger, maturity));
                             trimmedTo = 0;
                             rebuild();
                         }));
@@ -611,29 +653,46 @@ final class DistrictWindow {
                                     .append(Component.translatable(SUBAREA_MENU + "current_mark")));
                             }
                             press.setOnClick(event -> {
-                                trigger = option;
+                                if (trigger != option) {
+                                    trigger = option;
+                                    resetPeriods();
+                                }
                                 rebuild();
                             });
                             triggers.addChildren(press);
                         }
                         page.addChildren(triggers);
-                        TextField periodField = new TextField();
-                        periodField.setNumbersOnlyInt(1, CropPlan.MAX_PERIOD);
-                        periodField.textFieldStyle(style -> style.placeholder(Component.empty()));
-                        periodField.setValue(Integer.toString(period), false);
-                        periodField.setTextResponder(typed -> {
-                            try {
-                                period = Integer.parseInt(typed.trim());
-                                changed();
-                            } catch (NumberFormatException unfinished) {
-                                // Half-typed: the last whole number stands.
+                        page.addChildren(Rows.note(Component.translatable(DistrictPlans.KEY + "period")));
+                        String unit = trigger == CropPlan.Trigger.DAYS
+                            ? DistrictPlans.KEY + "period_unit.days" : DistrictPlans.KEY + "period_unit.harvest";
+                        for (int index = 0; index < crops.size(); index++) {
+                            final int at = index;
+                            ResourceLocation stepCrop = crops.get(index);
+                            UIElement stepRow = Rows.row();
+                            stepRow.addChildren(Rows.name(DistrictPlans.cropName(stepCrop.toString())));
+                            if (!CropPlan.FALLOW_CROP.equals(stepCrop)) {
+                                Integer days = maturity.get(stepCrop.toString());
+                                if (days != null && days > 0) {
+                                    stepRow.addChildren(Rows.note(Component.translatable(
+                                        DistrictPlans.KEY + "maturity", days)));
+                                }
                             }
-                        });
-                        periodField.layout(layout -> layout.width(44).flexShrink(0));
-                        UIElement periodRow = Rows.row();
-                        periodRow.addChildren(Rows.name(Component.translatable(DistrictPlans.KEY + "period")),
-                            periodField);
-                        page.addChildren(periodRow);
+                            TextField stepField = new TextField();
+                            stepField.setNumbersOnlyInt(1, CropPlan.MAX_PERIOD);
+                            stepField.textFieldStyle(style -> style.placeholder(Component.empty()));
+                            stepField.setValue(Integer.toString(periods.get(index)), false);
+                            stepField.setTextResponder(typed -> {
+                                try {
+                                    periods.set(at, Integer.parseInt(typed.trim()));
+                                    changed();
+                                } catch (NumberFormatException unfinished) {
+                                    // Half-typed: the last whole number stands.
+                                }
+                            });
+                            stepField.layout(layout -> layout.width(44).flexShrink(0));
+                            stepRow.addChildren(stepField, Rows.note(Component.translatable(unit)));
+                            page.addChildren(stepRow);
+                        }
                         TextField groupField = new TextField();
                         groupField.setNumbersOnlyInt(0, CropPlan.MAX_GROUP);
                         groupField.textFieldStyle(style -> style.placeholder(Component.empty()));
@@ -665,12 +724,6 @@ final class DistrictWindow {
         Button cancel = new Button().setText(Component.translatable("folkways.action.cancel"));
         cancel.setOnClick(event -> closeAllPopups());
         dialog.addButton(cancel);
-        if (current.stored()) {
-            Button reset = new Button().setText(Component.translatable(DistrictPlans.KEY + "clear"));
-            Tokens.name(reset, "folkways.district.plan.clear");
-            reset.setOnClick(event -> clearPlan(district, subarea));
-            dialog.addButton(reset);
-        }
         Button apply = new Button().setText(Component.translatable(DistrictPlans.KEY + "apply"));
         Tokens.name(apply, "folkways.district.plan.apply");
         editor.refresh = () -> apply.setActive(editor.valid());
@@ -695,6 +748,17 @@ final class DistrictWindow {
         Component label = Component.translatable(DistrictPlans.KEY + "prefer_premium");
         return on ? label.copy().append(" · ").append(Component.translatable(SUBAREA_MENU + "current_mark"))
             : label;
+    }
+
+    private static final int DEFAULT_MATURITY_DAYS = 3;
+
+    /** The step length a newly chosen crop or trigger starts with: one harvest, or its days to maturity. */
+    private static int defaultPeriod(ResourceLocation crop, CropPlan.Trigger trigger, Map<String, Integer> maturity) {
+        if (trigger != CropPlan.Trigger.DAYS || CropPlan.FALLOW_CROP.equals(crop)) {
+            return 1;
+        }
+        return Math.max(1, Math.min(CropPlan.MAX_PERIOD,
+            maturity.getOrDefault(crop.toString(), DEFAULT_MATURITY_DAYS)));
     }
 
     private static CropPlan.Kind kindOf(String written) {
@@ -763,19 +827,12 @@ final class DistrictWindow {
         args.add("crops", crops);
         args.addProperty("group", plan.rotationGroup());
         args.addProperty("trigger", plan.trigger().name());
-        args.addProperty("period", plan.period());
-        args.addProperty("prefer_premium", plan.preferPremium());
-        ClientDistricts.ask("subarea_plan", args, this::planSaved);
-    }
-
-    private void clearPlan(UUID district, String subarea) {
-        if (desk == null) {
-            return;
+        JsonArray periods = new JsonArray();
+        for (int step : plan.periods()) {
+            periods.add(step);
         }
-        JsonObject args = new JsonObject();
-        args.addProperty("id", district.toString());
-        args.addProperty("subarea", subarea);
-        args.addProperty("action", "clear");
+        args.add("periods", periods);
+        args.addProperty("prefer_premium", plan.preferPremium());
         ClientDistricts.ask("subarea_plan", args, this::planSaved);
     }
 

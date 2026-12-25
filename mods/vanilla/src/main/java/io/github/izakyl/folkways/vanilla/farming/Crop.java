@@ -66,6 +66,8 @@ record Crop(ResourceLocation id, Block block, Set<Block> standing, Item seed, It
         new Shape(Substrate.FARMLAND, new Habit.Stem(Blocks.PUMPKIN),
             Set.of(Blocks.PUMPKIN_STEM, Blocks.ATTACHED_PUMPKIN_STEM)));
 
+    private static final int DEFAULT_MATURITY_DAYS = 3;
+
     private static volatile List<ResourceLocation> sowable;
 
     static void forgetSowable() {
@@ -94,6 +96,30 @@ record Crop(ResourceLocation id, Block block, Set<Block> standing, Item seed, It
             sowable = known;
         }
         return known;
+    }
+
+    /** Rough days from sowing to maturity: a crop's growth stages over the usual ~1.95 stages a day. */
+    static int maturityDays(ResourceLocation id) {
+        String variant = java.util.stream.Stream.of(SQUARE, FELL, FRUIT).filter(id.getPath()::endsWith)
+            .findFirst().orElse("");
+        ResourceLocation blockId = id.withPath(id.getPath().substring(0, id.getPath().length() - variant.length()));
+        return BuiltInRegistries.BLOCK.getOptional(blockId).map(Crop::maturityDays).orElse(DEFAULT_MATURITY_DAYS);
+    }
+
+    private static int maturityDays(Block block) {
+        int maxAge = -1;
+        if (block instanceof CropBlock crop) {
+            maxAge = crop.getMaxAge();
+        } else {
+            Optional<IntegerProperty> age = ageOf(block.defaultBlockState());
+            if (age.isPresent()) {
+                maxAge = age.get().getPossibleValues().stream().max(Comparator.naturalOrder()).orElse(0);
+            }
+        }
+        if (maxAge <= 0) {
+            return block instanceof SaplingBlock ? 1 : DEFAULT_MATURITY_DAYS;
+        }
+        return Math.max(1, (int) Math.ceil(maxAge * 9.0D / 17.58D));
     }
 
     static Optional<Crop> of(LevelReader level, BlockPos where, ResourceLocation id) {

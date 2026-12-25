@@ -266,7 +266,6 @@ public final class FarmPlanEntryGameTests {
         JsonObject initial = SubareaPlans.view(yard.level, yard.colony, district, a).orElseThrow();
         assertPlan(helper, initial, "SINGLE", List.of("minecraft:wheat"),
             "an unplanned farm parcel keeps the field crop");
-        helper.assertFalse(initial.get("stored").getAsBoolean(), "the default plan is derived, not stored");
         helper.assertTrue(SubareaPlans.crops(yard.level, yard.colony, district).contains(WHEAT)
                 && SubareaPlans.crops(yard.level, yard.colony, district).contains(CARROTS),
             "the entry offers the farming crop catalogue");
@@ -284,7 +283,6 @@ public final class FarmPlanEntryGameTests {
         JsonObject storedA = SubareaPlans.view(yard.level, yard.colony, district, a).orElseThrow();
         assertPlan(helper, storedA, "MIX_STRIPES", List.of("minecraft:wheat", "minecraft:carrots"),
             "the striped mix reads back");
-        helper.assertTrue(storedA.get("stored").getAsBoolean(), "the stored mix is marked stored");
         helper.assertTrue(storedA.get("prefer_premium").getAsBoolean(), "the stored mix keeps premium-first on");
         helper.assertValueEqual(storedA.get("kind_name").getAsString(),
             "folkways.district.plan.kind.mix_stripes", "the stored mix names its kind key");
@@ -302,6 +300,10 @@ public final class FarmPlanEntryGameTests {
             "the rotation reads back");
         helper.assertValueEqual(storedB.get("trigger").getAsString(), "HARVEST", "the rotation keeps its trigger");
         helper.assertValueEqual(storedB.get("group").getAsInt(), 5, "the rotation keeps its group");
+        helper.assertValueEqual(storedB.getAsJsonArray("periods").size(), 2,
+            "the rotation keeps one period per step");
+        helper.assertValueEqual(storedB.getAsJsonArray("periods").get(0).getAsInt(), 1,
+            "the rotation's first step keeps its period");
         helper.assertValueEqual(storedB.get("growing").getAsString(), "minecraft:wheat",
             "the rotation grows its first crop in cycle zero");
         helper.assertFalse(storedB.get("prefer_premium").getAsBoolean(),
@@ -352,17 +354,6 @@ public final class FarmPlanEntryGameTests {
         assertPlan(helper, SubareaPlans.view(yard.level, yard.colony, district, a).orElseThrow(), "MIX_STRIPES",
             List.of("minecraft:wheat", "minecraft:carrots"), "a refused plan leaves the stored plan as it was");
 
-        helper.assertTrue(SubareaPlans.clear(yard.level, yard.colony, district, a).applied(),
-            "clearing a stored plan is accepted");
-        JsonObject cleared = SubareaPlans.view(yard.level, yard.colony, district, a).orElseThrow();
-        assertPlan(helper, cleared, "SINGLE", List.of("minecraft:wheat"), "a cleared parcel follows its field");
-        helper.assertFalse(cleared.get("stored").getAsBoolean(), "a cleared plan is derived again");
-        helper.assertFalse(cleared.get("prefer_premium").getAsBoolean(),
-            "a cleared plan is derived without premium-first");
-        presence.refresh(yard.level.getServer());
-        List<Planned> after = planned(presence.goals(yard.colony.view(yard.level)));
-        helper.assertTrue(after.stream().filter(item -> a.equals(item.parcelId()))
-            .allMatch(item -> item.crop().equals(WHEAT)), "the cleared parcel grows the field crop again");
         helper.succeed();
     }
 
@@ -394,9 +385,14 @@ public final class FarmPlanEntryGameTests {
             "the harvest rotation is stored on the first parcel");
         helper.assertTrue(SubareaPlans.apply(yard.level, yard.colony, district, b, harvest).applied(),
             "the harvest rotation is stored on the second parcel");
-        CropPlan days = CropPlan.rotation(List.of(WHEAT, POTATOES), 2, CropPlan.Trigger.DAYS, 3);
+        CropPlan days = CropPlan.rotation(List.of(WHEAT, POTATOES), 2, CropPlan.Trigger.DAYS, List.of(3, 5));
         helper.assertTrue(SubareaPlans.apply(yard.level, yard.colony, district, c, days).applied(),
             "the day rotation is stored on the third parcel");
+        JsonObject storedDays = SubareaPlans.view(yard.level, yard.colony, district, c).orElseThrow();
+        helper.assertValueEqual(storedDays.getAsJsonArray("periods").get(0).getAsInt(), 3,
+            "the day rotation stores its first step length");
+        helper.assertValueEqual(storedDays.getAsJsonArray("periods").get(1).getAsInt(), 5,
+            "the day rotation stores its second step length");
 
         FarmPresence presence = presence(yard.colony);
         presence.refresh(yard.level.getServer());
@@ -441,8 +437,18 @@ public final class FarmPlanEntryGameTests {
         helper.assertValueEqual(turnedC.get("progress").getAsInt(), 0, "the turned day cycle starts fresh");
         yard.level.setDayTime((today + 5L) * 24000L);
         presence.refresh(yard.level.getServer());
+        helper.assertValueEqual(presence.rotationCycle(district.id(), 2), 1,
+            "two days do not turn a five-day second step");
         helper.assertValueEqual(SubareaPlans.view(yard.level, yard.colony, district, c).orElseThrow()
             .get("progress").getAsInt(), 2, "two days are kept as rotation progress");
+        yard.level.setDayTime((today + 8L) * 24000L);
+        presence.refresh(yard.level.getServer());
+        helper.assertValueEqual(presence.rotationCycle(district.id(), 2), 2,
+            "the five-day second step turns the cycle on its own length");
+        JsonObject turnedAgain = SubareaPlans.view(yard.level, yard.colony, district, c).orElseThrow();
+        helper.assertValueEqual(turnedAgain.get("growing").getAsString(), "minecraft:wheat",
+            "the cycle wraps back to wheat after the second step");
+        helper.assertValueEqual(turnedAgain.get("progress").getAsInt(), 0, "the wrapped cycle starts fresh");
         helper.succeed();
     }
 
@@ -583,6 +589,55 @@ public final class FarmPlanEntryGameTests {
         helper.assertTrue(read.getAsJsonObject("crop_plan").get("prefer_premium").getAsBoolean(),
             "the read-back plan keeps premium-first on");
         helper.assertTrue(read.getAsJsonArray("crops").size() >= 2, "the desk lists the crop catalogue");
+        JsonObject maturity = read.getAsJsonObject("maturity_days");
+        helper.assertTrue(maturity.has("minecraft:wheat")
+                && maturity.get("minecraft:wheat").getAsInt() > 0,
+            "the desk reports wheat's approximate days to maturity: " + maturity);
+        helper.assertTrue(maturity.has("minecraft:carrots")
+                && maturity.get("minecraft:carrots").getAsInt() > 0,
+            "the desk reports carrots' approximate days to maturity: " + maturity);
+
+        JsonObject rotation = new JsonObject();
+        rotation.addProperty("id", district.id().toString());
+        rotation.addProperty("subarea", a);
+        rotation.addProperty("action", "set");
+        rotation.addProperty("kind", "rotation");
+        rotation.addProperty("trigger", "DAYS");
+        rotation.addProperty("group", 3);
+        rotation.add("crops", crops.deepCopy());
+        JsonArray periods = new JsonArray();
+        periods.add(2);
+        periods.add(3);
+        rotation.add("periods", periods);
+        JsonObject rotated = deskPlan(player, yard.colony, rotation);
+        helper.assertTrue(rotated.get("applied").getAsBoolean(), "a rotation with per-step periods is stored: "
+            + rotated);
+        JsonObject rotatedPlan = rotated.getAsJsonObject("crop_plan");
+        helper.assertValueEqual(rotatedPlan.getAsJsonArray("periods").size(), 2,
+            "the desk echoes one period per rotation step");
+        helper.assertValueEqual(rotatedPlan.getAsJsonArray("periods").get(0).getAsInt(), 2,
+            "the desk echoes the first step's period");
+        helper.assertValueEqual(rotatedPlan.getAsJsonArray("periods").get(1).getAsInt(), 3,
+            "the desk echoes the second step's period");
+        JsonObject readRotation = deskPlan(player, yard.colony, get);
+        helper.assertValueEqual(readRotation.getAsJsonObject("crop_plan").getAsJsonArray("periods")
+            .get(1).getAsInt(), 3, "the read-back rotation keeps its per-step periods");
+
+        JsonObject wrongPeriods = new JsonObject();
+        wrongPeriods.addProperty("id", district.id().toString());
+        wrongPeriods.addProperty("subarea", a);
+        wrongPeriods.addProperty("action", "set");
+        wrongPeriods.addProperty("kind", "rotation");
+        wrongPeriods.addProperty("trigger", "DAYS");
+        wrongPeriods.add("crops", crops.deepCopy());
+        JsonArray onePeriod = new JsonArray();
+        onePeriod.add(2);
+        wrongPeriods.add("periods", onePeriod);
+        JsonObject refusedPeriods = deskPlan(player, yard.colony, wrongPeriods);
+        helper.assertFalse(refusedPeriods.get("applied").getAsBoolean(),
+            "a rotation with one period for two crops is refused");
+        helper.assertValueEqual(refusedPeriods.get("reason").getAsString(), "invalid_plan",
+            "the refusal names the invalid plan");
         helper.succeed();
     }
 }

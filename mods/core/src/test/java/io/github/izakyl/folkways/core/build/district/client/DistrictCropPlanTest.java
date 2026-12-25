@@ -7,21 +7,20 @@ import static org.junit.Assert.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.Test;
 
 /**
- * The client reads a parcel's crop plan (kind, ordered crops, rotation group, trigger, period, stored flag,
- * cycle, progress, offset and the crop growing now) from the district plan, a subarea entry and the subarea
- * states menu, leaving older servers' absent fields empty.
+ * The client reads a parcel's crop plan (kind, ordered crops, rotation group, trigger, per-step periods, cycle,
+ * progress, offset and the crop growing now) from the district plan, a subarea entry and the subarea states menu,
+ * leaving older servers' absent fields empty or spread into one period per step.
  */
 public final class DistrictCropPlanTest {
 
-    private static JsonObject rotationPlan(String parcel, boolean stored, int cycle, int progress, int offset,
-            String growing) {
+    private static JsonObject rotationPlan(String parcel, int cycle, int progress, int offset, String growing) {
         JsonObject plan = new JsonObject();
         plan.addProperty("parcel", parcel);
-        plan.addProperty("stored", stored);
         plan.addProperty("kind", "ROTATION");
         JsonArray crops = new JsonArray();
         crops.add("minecraft:wheat");
@@ -29,7 +28,10 @@ public final class DistrictCropPlanTest {
         plan.add("crops", crops);
         plan.addProperty("group", 3);
         plan.addProperty("trigger", "DAYS");
-        plan.addProperty("period", 4);
+        JsonArray periods = new JsonArray();
+        periods.add(4);
+        periods.add(6);
+        plan.add("periods", periods);
         plan.addProperty("cycle", cycle);
         plan.addProperty("progress", progress);
         plan.addProperty("offset", offset);
@@ -44,7 +46,7 @@ public final class DistrictCropPlanTest {
     public void planReadsCropPlansOfTheDistrictAndItsSubareas() {
         JsonObject view = new JsonObject();
         view.addProperty("kind", "folkways_vanilla:farm");
-        view.add("crop_plan", rotationPlan("default", false, 0, 0, 0, "minecraft:wheat"));
+        view.add("crop_plan", rotationPlan("default", 2, 3, 0, "minecraft:wheat"));
         JsonArray parts = new JsonArray();
         JsonObject mixed = new JsonObject();
         mixed.addProperty("id", "subarea-1");
@@ -57,7 +59,6 @@ public final class DistrictCropPlanTest {
         mixed.add("cells", cells);
         JsonObject mixPlan = new JsonObject();
         mixPlan.addProperty("parcel", "subarea-1");
-        mixPlan.addProperty("stored", true);
         mixPlan.addProperty("kind", "MIX_STRIPES");
         JsonArray mixCrops = new JsonArray();
         mixCrops.add("minecraft:wheat");
@@ -65,7 +66,7 @@ public final class DistrictCropPlanTest {
         mixPlan.add("crops", mixCrops);
         mixPlan.addProperty("group", 0);
         mixPlan.addProperty("trigger", "HARVEST");
-        mixPlan.addProperty("period", 1);
+        mixPlan.add("periods", new JsonArray());
         mixPlan.addProperty("cycle", 0);
         mixPlan.addProperty("progress", 0);
         mixPlan.addProperty("offset", 0);
@@ -84,21 +85,35 @@ public final class DistrictCropPlanTest {
         DistrictData.CropPlan whole = plan.cropPlan().orElseThrow();
         assertTrue("the district-level plan is read", whole.rotation());
         assertEquals("default", whole.parcel());
-        assertFalse(whole.stored());
         assertEquals("DAYS", whole.trigger());
         assertEquals(3, whole.group());
-        assertEquals(4, whole.period());
+        assertEquals(List.of(4, 6), whole.periods());
+        assertEquals(6, whole.stepPeriod(1));
         assertEquals(Optional.of("minecraft:wheat"), whole.growing());
         assertEquals(List.of("minecraft:wheat", "minecraft:carrots"), whole.crops());
 
         DistrictData.CropPlan mixedPlan = plan.subareas().getFirst().cropPlan().orElseThrow();
         assertEquals("subarea-1", mixedPlan.parcel());
-        assertTrue(mixedPlan.stored());
         assertEquals("MIX_STRIPES", mixedPlan.kind());
         assertFalse("a mix is not a rotation", mixedPlan.rotation());
         assertEquals(List.of("minecraft:wheat", "minecraft:carrots"), mixedPlan.crops());
         assertTrue("an older server leaves a subarea's plan empty",
             plan.subareas().get(1).cropPlan().isEmpty());
+
+        // An older server sends one period; the client spreads it over every step.
+        JsonObject legacy = rotationPlan("legacy", 0, 0, 0, "minecraft:wheat");
+        legacy.remove("periods");
+        legacy.addProperty("period", 5);
+        DistrictData.CropPlan legacyPlan = DistrictData.cropPlan(legacy).orElseThrow();
+        assertEquals(List.of(5, 5), legacyPlan.periods());
+        assertEquals(5, legacyPlan.stepPeriod(0));
+
+        JsonObject maturity = new JsonObject();
+        maturity.addProperty("minecraft:wheat", 11);
+        maturity.addProperty("minecraft:carrots", 5);
+        assertEquals(Map.of("minecraft:wheat", 11, "minecraft:carrots", 5),
+            DistrictData.maturityDays(maturity));
+        assertTrue(DistrictData.maturityDays(null).isEmpty());
     }
 
     @Test
@@ -109,12 +124,11 @@ public final class DistrictCropPlanTest {
         reply.addProperty("area", 8);
         JsonObject fallow = new JsonObject();
         fallow.addProperty("parcel", "subarea-1");
-        fallow.addProperty("stored", false);
         fallow.addProperty("kind", "FALLOW");
         fallow.add("crops", new JsonArray());
         fallow.addProperty("group", 0);
         fallow.addProperty("trigger", "HARVEST");
-        fallow.addProperty("period", 1);
+        fallow.add("periods", new JsonArray());
         fallow.addProperty("cycle", 0);
         fallow.addProperty("progress", 0);
         fallow.addProperty("offset", 0);

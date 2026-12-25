@@ -10,19 +10,20 @@ import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelCropPlans;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 /**
  * The district side of a parcel's crop plan: resolves the held zone of a district, the parcel a subarea id names
- * (an explicit subarea or the implicit default parcel) and its module's {@link ParcelCropPlans.Host}, then reads,
- * stores or clears the plan. The plan itself, its rotation cycles and the crops it accepts all belong to the host;
- * nothing is stored here and an unplanned parcel keeps exactly the plan its role and settings give.
+ * (an explicit subarea or the implicit default parcel) and its module's {@link ParcelCropPlans.Host}, then reads or
+ * stores the plan. The plan itself, its rotation cycles and the crops it accepts all belong to the host; nothing is
+ * stored here and an unplanned parcel keeps exactly the plan its role and settings give.
  */
 public final class SubareaPlans {
 
-    /** What storing or clearing a plan did: whether it was taken, and why it was refused when it was not. */
+    /** What storing a plan did: whether it was taken, and why it was refused when it was not. */
     public record Outcome(boolean applied, String reason) {
 
         public static Outcome ok() {
@@ -80,6 +81,20 @@ public final class SubareaPlans {
             .orElse(List.of());
     }
 
+    /** Approximate days to maturity for each crop a district's host accepts; empty when it gives none. */
+    public static Map<ResourceLocation, Integer> maturityDays(ServerLevel level, Colony colony, District district) {
+        if (level == null || colony == null || district == null) {
+            return Map.of();
+        }
+        ColonyZone zone = zoneOf(colony, district);
+        if (zone == null) {
+            return Map.of();
+        }
+        return ParcelCropPlans.host(zone.delegation())
+            .map(host -> host.maturityDays(level))
+            .orElse(Map.of());
+    }
+
     /**
      * Stores one parcel's crop plan. Every crop must be one the host accepts (a rotation may also name
      * {@link CropPlan#FALLOW_CROP} to rest for a step); the plan's kind, crop count, group and period are already
@@ -132,36 +147,6 @@ public final class SubareaPlans {
         return Outcome.ok();
     }
 
-    /** Clears a parcel's stored plan so it follows its role and settings again. */
-    public static Outcome clear(ServerLevel level, Colony colony, District district, String parcelId) {
-        if (level == null || colony == null || district == null || parcelId == null || parcelId.isBlank()) {
-            return Outcome.refused("invalid_arguments");
-        }
-        ColonyZone zone = zoneOf(colony, district);
-        if (zone == null) {
-            return Outcome.refused("plan_unavailable");
-        }
-        ParcelCropPlans.Host host = ParcelCropPlans.host(zone.delegation()).orElse(null);
-        if (host == null) {
-            return Outcome.refused("plan_unavailable");
-        }
-        Parcel parcel = zone.parts().parcel(parcelId).orElse(null);
-        if (parcel == null) {
-            return Outcome.refused("unknown_subarea");
-        }
-        try {
-            if (host.status(colony, zone, parcel).isEmpty()) {
-                return Outcome.refused("not_planable");
-            }
-            if (!host.clear(colony, zone, parcel)) {
-                return Outcome.refused("plan_unavailable");
-            }
-        } catch (RuntimeException unavailable) {
-            return Outcome.refused("plan_unavailable");
-        }
-        return Outcome.ok();
-    }
-
     private static ColonyZone zoneOf(Colony colony, District district) {
         try {
             return ColonyFront.of(colony).zone(district.id()).orElse(null);
@@ -175,7 +160,6 @@ public final class SubareaPlans {
         CropPlan plan = status.plan();
         JsonObject entry = new JsonObject();
         entry.addProperty("parcel", parcelId);
-        entry.addProperty("stored", status.stored());
         entry.addProperty("kind", plan.kind().name());
         JsonArray crops = new JsonArray();
         for (ResourceLocation crop : plan.crops()) {
@@ -184,7 +168,11 @@ public final class SubareaPlans {
         entry.add("crops", crops);
         entry.addProperty("group", plan.rotationGroup());
         entry.addProperty("trigger", plan.trigger().name());
-        entry.addProperty("period", plan.period());
+        JsonArray periods = new JsonArray();
+        for (int step : plan.periods()) {
+            periods.add(step);
+        }
+        entry.add("periods", periods);
         entry.addProperty("cycle", status.cycle());
         entry.addProperty("progress", status.progress());
         entry.addProperty("offset", status.offset());

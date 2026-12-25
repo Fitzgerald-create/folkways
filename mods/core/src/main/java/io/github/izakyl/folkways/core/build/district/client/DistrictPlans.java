@@ -76,7 +76,7 @@ final class DistrictPlans {
             Component growing = plan.growing().map(DistrictPlans::cropName)
                 .orElseGet(() -> Component.translatable(KEY + "fallow_step"));
             return Optional.of(Component.translatable(KEY + "progress.rotation", growing,
-                plan.cycle() + 1, plan.progress(), plan.period()));
+                plan.cycle() + 1, plan.progress(), plan.stepPeriod(plan.cycle())));
         }
         if (plan.resting()) {
             return Optional.of(Component.translatable(KEY + "resting"));
@@ -96,6 +96,19 @@ final class DistrictPlans {
     static Component effectsLine(CropPlan.Kind kind) {
         CropPlanEffects.Effect effect = FolkwaysConfig.cropPlan().kind(kind);
         return effectsLine(effect);
+    }
+
+    /**
+     * Every configured effect of one kind, one line each in the fixed order growth, scenery, premium chance and
+     * output, zeros included: the editor's live description of the mode chosen now.
+     */
+    static List<Component> effectsDetail(CropPlan.Kind kind) {
+        CropPlanEffects.Effect effect = FolkwaysConfig.cropPlan().kind(kind);
+        return List.of(
+            Component.translatable(KEY + "effects.growth", percent(effect.growthSpeed())),
+            Component.translatable(KEY + "effects.scenery", number(effect.scenery())),
+            Component.translatable(KEY + "effects.premium", percent(effect.premiumChance())),
+            Component.translatable(KEY + "effects.output", percent(effect.output())));
     }
 
     private static Component effectsLine(String kind, DistrictData.Effects effects) {
@@ -142,7 +155,15 @@ final class DistrictPlans {
 
     private static Component periodText(DistrictData.CropPlan plan) {
         String unit = "DAYS".equals(plan.trigger()) ? KEY + "period.days" : KEY + "period.harvest";
-        return Component.translatable(unit, plan.period());
+        List<Integer> steps = plan.periods().isEmpty() ? List.of(1) : plan.periods();
+        MutableComponent line = Component.empty();
+        for (int index = 0; index < steps.size(); index++) {
+            if (index > 0) {
+                line.append(Component.literal(SLASH));
+            }
+            line.append(Component.translatable(unit, steps.get(index)));
+        }
+        return line;
     }
 
     private static Component firstCrop(DistrictData.CropPlan plan) {

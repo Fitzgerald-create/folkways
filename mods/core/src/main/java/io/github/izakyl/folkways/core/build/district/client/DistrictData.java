@@ -147,16 +147,17 @@ final class DistrictData {
     }
 
     /**
-     * One parcel's crop plan as the server tells it: its kind, ordered crops, rotation group, trigger and period,
-     * whether it was stored or derived, the rotation cycle and progress, and the crop growing now (or that it rests).
+     * One parcel's crop plan as the server tells it: its kind, ordered crops, rotation group, trigger and each
+     * step's length, the rotation cycle and progress, and the crop growing now (or that it rests).
      */
-    record CropPlan(String parcel, boolean stored, String kind, List<String> crops, int group, String trigger,
-            int period, int cycle, int progress, int offset, Optional<String> growing, boolean resting,
+    record CropPlan(String parcel, String kind, List<String> crops, int group, String trigger,
+            List<Integer> periods, int cycle, int progress, int offset, Optional<String> growing, boolean resting,
             boolean preferPremium, Effects effects) {
 
-        CropPlan(String parcel, boolean stored, String kind, List<String> crops, int group, String trigger,
-                int period, int cycle, int progress, int offset, Optional<String> growing, boolean resting) {
-            this(parcel, stored, kind, crops, group, trigger, period, cycle, progress, offset, growing, resting,
+        CropPlan(String parcel, String kind, List<String> crops, int group, String trigger,
+                List<Integer> periods, int cycle, int progress, int offset, Optional<String> growing,
+                boolean resting) {
+            this(parcel, kind, crops, group, trigger, periods, cycle, progress, offset, growing, resting,
                 false, Effects.NONE);
         }
 
@@ -166,6 +167,11 @@ final class DistrictData {
 
         boolean fallow() {
             return "FALLOW".equals(kind) || resting;
+        }
+
+        /** How long the rotation step of a cycle lasts; a plan without steps reads as one. */
+        int stepPeriod(int cycle) {
+            return periods.isEmpty() ? 1 : periods.get(Math.floorMod(cycle, periods.size()));
         }
     }
 
@@ -513,11 +519,55 @@ final class DistrictData {
         if (kind.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new CropPlan(string(object, "parcel", ""), flag(object, "stored"), kind,
-            crops(object.get("crops")), integer(object, "group", 0), string(object, "trigger", "HARVEST"),
-            integer(object, "period", 1), integer(object, "cycle", 0), integer(object, "progress", 0),
-            integer(object, "offset", 0), text(object, "growing"), flag(object, "resting"),
-            flag(object, "prefer_premium"), effects(object.get("effects"))));
+        List<String> crops = crops(object.get("crops"));
+        return Optional.of(new CropPlan(string(object, "parcel", ""), kind, crops, integer(object, "group", 0),
+            string(object, "trigger", "HARVEST"), periods(object, crops, kind), integer(object, "cycle", 0),
+            integer(object, "progress", 0), integer(object, "offset", 0), text(object, "growing"),
+            flag(object, "resting"), flag(object, "prefer_premium"), effects(object.get("effects"))));
+    }
+
+    /** Reads a rotation's per-step periods; an older server that sends one period has it spread over the steps. */
+    private static List<Integer> periods(JsonObject object, List<String> crops, String kind) {
+        if (!"ROTATION".equals(kind)) {
+            return List.of();
+        }
+        List<Integer> read = new ArrayList<>();
+        JsonElement element = object.get("periods");
+        if (element != null && element.isJsonArray()) {
+            for (JsonElement step : element.getAsJsonArray()) {
+                if (step.isJsonPrimitive() && step.getAsJsonPrimitive().isNumber()) {
+                    read.add(Math.max(1, step.getAsInt()));
+                }
+            }
+        }
+        if (read.isEmpty()) {
+            int legacy = Math.max(1, integer(object, "period", 1));
+            int count = Math.max(1, crops.size());
+            for (int index = 0; index < count; index++) {
+                read.add(legacy);
+            }
+        } else if (read.size() == 1 && crops.size() > 1) {
+            int only = read.getFirst();
+            read.clear();
+            for (int index = 0; index < crops.size(); index++) {
+                read.add(only);
+            }
+        }
+        return List.copyOf(read);
+    }
+
+    /** Reads the approximate days to maturity of each crop a host accepts; absent maps read as empty. */
+    static Map<String, Integer> maturityDays(JsonElement element) {
+        Map<String, Integer> read = new LinkedHashMap<>();
+        if (element != null && element.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+                JsonElement value = entry.getValue();
+                if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+                    read.put(entry.getKey(), Math.max(1, value.getAsInt()));
+                }
+            }
+        }
+        return Map.copyOf(read);
     }
 
     /** Reads the configured plan effects a reply names; an older server that sends none reports zero. */

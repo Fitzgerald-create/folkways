@@ -421,7 +421,8 @@ public final class FarmPlanGameTests {
             front.addParcel(level, zone.id(), new Parcel("d", ParcelRoles.CROP_PLOT, cells,
                 ParcelSettings.empty(), Optional.of("D"))).orElseThrow();
             FarmPresence presence = presence(colony);
-            CropPlan plan = CropPlan.rotation(List.of(WHEAT, POTATOES), 2, CropPlan.Trigger.DAYS, 3);
+            CropPlan plan = CropPlan.rotation(List.of(WHEAT, POTATOES), 2, CropPlan.Trigger.DAYS,
+                List.of(3, 5));
             presence.setPlan(zone.id(), "d", plan);
             presence.refresh(level.getServer());
             helper.assertValueEqual(presence.rotationCycle(zone.id(), 2), 0, "day rotation starts at cycle zero");
@@ -430,7 +431,7 @@ public final class FarmPlanGameTests {
             level.setDayTime((today + 3L) * 24000L);
             presence.refresh(level.getServer());
             helper.assertValueEqual(presence.rotationCycle(zone.id(), 2), 1,
-                "three days turn a three-day rotation");
+                "three days turn the rotation's three-day first step");
             helper.assertValueEqual(presence.rotationProgress(zone.id(), 2), 0, "the new cycle has no progress");
             List<Planned> afterThree = planned(presence.goals(colony.view(level)));
             helper.assertTrue(afterThree.stream().anyMatch(item -> item.crop().equals(POTATOES)
@@ -445,13 +446,19 @@ public final class FarmPlanGameTests {
             level.setDayTime((today + 5L) * 24000L);
             reloaded.refresh(level.getServer());
             helper.assertValueEqual(reloaded.rotationCycle(zone.id(), 2), 1,
-                "two days do not yet turn a three-day rotation");
+                "two days do not yet turn the rotation's five-day second step");
             helper.assertValueEqual(reloaded.rotationProgress(zone.id(), 2), 2,
                 "two days of progress are kept across reload");
             level.setDayTime((today + 6L) * 24000L);
             reloaded.refresh(level.getServer());
+            helper.assertValueEqual(reloaded.rotationCycle(zone.id(), 2), 1,
+                "three days still do not turn the five-day second step");
+            helper.assertValueEqual(reloaded.rotationProgress(zone.id(), 2), 3,
+                "the third day adds one more day of progress");
+            level.setDayTime((today + 8L) * 24000L);
+            reloaded.refresh(level.getServer());
             helper.assertValueEqual(reloaded.rotationCycle(zone.id(), 2), 2,
-                "the third day turns the cycle after reload");
+                "the fifth day of the second step turns the cycle after reload");
             helper.assertValueEqual(reloaded.rotationProgress(zone.id(), 2), 0, "progress resets on the turn");
         } finally {
             if (reloaded != null) {

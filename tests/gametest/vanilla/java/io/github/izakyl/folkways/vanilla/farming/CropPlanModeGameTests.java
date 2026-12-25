@@ -11,7 +11,11 @@ import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.parcel.api.ParcelRoles;
 import io.github.izakyl.folkways.core.parcel.api.ParcelSettings;
+import io.github.izakyl.folkways.core.plan.api.Grown;
+import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +67,7 @@ public final class CropPlanModeGameTests {
         store.putPlan(zone, "a", first);
         store.putPlan(zone, "a", second);
         CompoundTag saved = store.save();
-        helper.assertValueEqual(saved.getInt("format"), 2, "the plan store saves as format two");
+        helper.assertValueEqual(saved.getInt("format"), 3, "the plan store saves as format three");
         ListTag entries = saved.getList("plans", Tag.TAG_COMPOUND);
         helper.assertValueEqual(entries.size(), 1, "writing the same parcel twice leaves one plan");
         helper.assertValueEqual(entries.getCompound(0).getCompound("plan").getString("kind"), "SINGLE",
@@ -77,7 +81,7 @@ public final class CropPlanModeGameTests {
         duplicated.add(entry(zone, "a", CropPlan.single(WHEAT).save()));
         duplicated.add(entry(zone, "a", second.save()));
         CompoundTag bad = new CompoundTag();
-        bad.putInt("format", 2);
+        bad.putInt("format", 3);
         bad.putString("kind", "nursery");
         duplicated.add(entry(zone, "b", bad));
         CropPlan mixed = CropPlan.mixStripes(List.of(WHEAT, CARROTS)).withPreferPremium(true);
@@ -90,7 +94,7 @@ public final class CropPlanModeGameTests {
         helper.assertValueEqual(loaded.plan(zone, "c"), mixed,
             "other entries still load with their premium-first flag");
         CompoundTag resaved = loaded.save();
-        helper.assertValueEqual(resaved.getInt("format"), 2, "a legacy store is rewritten as format two");
+        helper.assertValueEqual(resaved.getInt("format"), 3, "a legacy store is rewritten as format three");
         helper.assertValueEqual(resaved.getList("plans", Tag.TAG_COMPOUND).size(), 2,
             "only the valid, deduplicated plans are written back");
         helper.succeed();
@@ -154,6 +158,187 @@ public final class CropPlanModeGameTests {
             FacilityDetail fallow = styles.sceneryDetail(level, view, plans, FarmStyles.Neighborhood.NONE);
             helper.assertTrue(Math.abs(fallow.scenery().orElse(0.0D) - base) < 1.0E-9D,
                 "a fallow parcel keeps the base scenery: " + fallow);
+        } finally {
+            FarmCropPlanEffects.clear();
+            ColonyFront.forget(colony.id());
+            colony.raze();
+        }
+        helper.succeed();
+    }
+
+    private record Assigned(BlockPos cell, ResourceLocation crop, String parcel) { }
+
+    private static FarmPresence presence(Colony colony) {
+        return colony.service(FarmingContent.ID, FarmPresence.class).orElseThrow(
+            () -> new AssertionError("the farming presence service is available"));
+    }
+
+    private static FarmNode.Chore choreOf(Node node) throws ReflectiveOperationException {
+        var held = FarmNode.class.getDeclaredField("chore");
+        held.setAccessible(true);
+        return (FarmNode.Chore) held.get(node);
+    }
+
+    private static List<Assigned> workOf(FarmPresence presence, Colony colony, ServerLevel level)
+            throws ReflectiveOperationException {
+        List<Assigned> work = new ArrayList<>();
+        for (Grown goal : presence.goals(colony.view(level))) {
+            for (Node node : goal.nodes()) {
+                FarmNode.Chore chore = choreOf(node);
+                work.add(new Assigned(chore.job().cell(), chore.crop().id(), chore.job().parcelId()));
+            }
+        }
+        return work;
+    }
+
+    private static Map<BlockPos, ResourceLocation> layoutOf(CropPlan plan, Set<BlockPos> cells) {
+        Map<BlockPos, ResourceLocation> expected = new HashMap<>();
+        plan.assignments(cells).forEach((cell, index) -> expected.put(cell, plan.crops().get(index)));
+        return expected;
+    }
+
+    private static Map<BlockPos, ResourceLocation> uniform(Set<BlockPos> cells, ResourceLocation crop) {
+        Map<BlockPos, ResourceLocation> expected = new HashMap<>();
+        for (BlockPos cell : cells) {
+            expected.put(cell, crop);
+        }
+        return expected;
+    }
+
+    private static void assertCovered(GameTestHelper helper, List<Assigned> work, String parcel,
+            Set<BlockPos> cells, Map<BlockPos, ResourceLocation> expected, String label) {
+        List<Assigned> rows = work.stream().filter(row -> parcel.equals(row.parcel())).toList();
+        helper.assertValueEqual(rows.size(), cells.size(), label + " has one job per actual cell");
+        Map<BlockPos, ResourceLocation> seen = new HashMap<>();
+        for (Assigned row : rows) {
+            helper.assertTrue(cells.contains(row.cell()), label + " job stays inside its parcel: " + row.cell());
+            helper.assertTrue(seen.put(row.cell(), row.crop()) == null, label + " assigns each cell once");
+            helper.assertValueEqual(row.crop(), expected.get(row.cell()),
+                label + " cell crop follows the actual-cell layout");
+        }
+        helper.assertTrue(seen.keySet().equals(cells), label + " covers every actual parcel cell");
+    }
+
+    @GameTest(template = "empty_large", templateNamespace = "folkways_core", timeoutTicks = 1200)
+    public static void irregularSubareasGiveEveryCellOneModeAndCrop(GameTestHelper helper) throws Exception {
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1)).atY(100);
+        // An L-shape striped plot.
+        Set<BlockPos> stripesCells = new LinkedHashSet<>();
+        for (int x = 0; x <= 4; x++) {
+            stripesCells.add(origin.offset(x, 0, 0));
+        }
+        for (int z = 1; z <= 3; z++) {
+            stripesCells.add(origin.offset(0, 0, z));
+        }
+        // A checkerboard plot with a hole and a missing corner.
+        Set<BlockPos> checkerCells = new LinkedHashSet<>();
+        for (int x = 6; x <= 9; x++) {
+            for (int z = 0; z <= 3; z++) {
+                if ((x == 7 && z == 1) || (x == 9 && z == 3)) {
+                    continue;
+                }
+                checkerCells.add(origin.offset(x, 0, z));
+            }
+        }
+        // A plot cut in two by a one-cell road.
+        Set<BlockPos> cutCells = new LinkedHashSet<>();
+        for (int z = 5; z <= 6; z++) {
+            for (int x : new int[] {0, 1, 4, 5}) {
+                cutCells.add(origin.offset(x, 0, z));
+            }
+        }
+        // An L-shaped fallow plot.
+        Set<BlockPos> fallowCells = new LinkedHashSet<>();
+        fallowCells.add(origin.offset(7, 0, 5));
+        fallowCells.add(origin.offset(8, 0, 5));
+        fallowCells.add(origin.offset(7, 0, 6));
+        // An L-shaped rotation plot.
+        Set<BlockPos> rotationCells = new LinkedHashSet<>();
+        rotationCells.add(origin.offset(10, 0, 0));
+        rotationCells.add(origin.offset(11, 0, 0));
+        rotationCells.add(origin.offset(12, 0, 0));
+        rotationCells.add(origin.offset(10, 0, 1));
+        rotationCells.add(origin.offset(10, 0, 2));
+        // One cell with two named crops: only the crop a cell gets is real.
+        Set<BlockPos> tinyCells = Set.of(origin.offset(11, 0, 5));
+        Set<BlockPos> zoneCells = new LinkedHashSet<>();
+        zoneCells.addAll(stripesCells);
+        zoneCells.addAll(checkerCells);
+        zoneCells.addAll(cutCells);
+        zoneCells.addAll(fallowCells);
+        zoneCells.addAll(rotationCells);
+        zoneCells.addAll(tinyCells);
+        for (BlockPos cell : zoneCells) {
+            level.getChunkAt(cell);
+            level.setBlockAndUpdate(cell, Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(cell.above(), Blocks.AIR.defaultBlockState());
+        }
+        Colony colony = Colonies.mint(level.getServer());
+        try {
+            ColonyFront front = ColonyFront.of(colony);
+            ColonySettings settings = ColonySettings.empty()
+                .with(FarmingContent.CROP, new ColonySettings.Value.Choice(WHEAT));
+            ColonyZone zone = front.addZone(level, FarmingContent.PLOT, zoneCells, settings).orElseThrow();
+            for (Map.Entry<String, Set<BlockPos>> part : Map.of(
+                    "stripes", stripesCells, "checker", checkerCells, "cut", cutCells,
+                    "fallow", fallowCells, "rotation", rotationCells, "tiny", tinyCells).entrySet()) {
+                helper.assertTrue(front.addParcel(level, zone.id(), new Parcel(part.getKey(),
+                        ParcelRoles.CROP_PLOT, part.getValue(), ParcelSettings.empty(),
+                        Optional.of(part.getKey()))).isPresent(),
+                    "the irregular parcel is accepted: " + part.getKey());
+            }
+            ResourceLocation potatoes = ResourceLocation.withDefaultNamespace("potatoes");
+            CropPlan stripes = CropPlan.mixStripes(List.of(WHEAT, CARROTS, potatoes));
+            CropPlan checker = CropPlan.mixChecker(List.of(WHEAT, CARROTS, potatoes));
+            CropPlan cut = CropPlan.mixStripes(List.of(WHEAT, CARROTS));
+            CropPlan rotation = CropPlan.rotation(List.of(WHEAT, CARROTS), 7, CropPlan.Trigger.DAYS,
+                List.of(1, 2));
+            CropPlan tiny = CropPlan.mixChecker(List.of(WHEAT, CARROTS));
+            FarmPresence presence = presence(colony);
+            presence.setPlan(zone.id(), "stripes", stripes);
+            presence.setPlan(zone.id(), "checker", checker);
+            presence.setPlan(zone.id(), "cut", cut);
+            presence.setPlan(zone.id(), "fallow", CropPlan.fallow());
+            presence.setPlan(zone.id(), "rotation", rotation);
+            presence.setPlan(zone.id(), "tiny", tiny);
+            presence.refresh(level.getServer());
+            List<Assigned> work = workOf(presence, colony, level);
+            int actualCells = stripesCells.size() + checkerCells.size() + cutCells.size()
+                + rotationCells.size() + tinyCells.size();
+            helper.assertValueEqual(work.size(), actualCells,
+                "jobs cover only the actual cells, never a bounding box around holes or gaps");
+            assertCovered(helper, work, "stripes", stripesCells, layoutOf(stripes, stripesCells), "stripes");
+            assertCovered(helper, work, "checker", checkerCells, layoutOf(checker, checkerCells), "checker");
+            assertCovered(helper, work, "cut", cutCells, layoutOf(cut, cutCells), "cut");
+            assertCovered(helper, work, "tiny", tinyCells, layoutOf(tiny, tinyCells), "tiny");
+            assertCovered(helper, work, "rotation", rotationCells, uniform(rotationCells, WHEAT), "rotation");
+            helper.assertTrue(work.stream().noneMatch(row -> "fallow".equals(row.parcel())),
+                "a fallow parcel has no planting or harvesting work");
+            helper.assertTrue(stripes.assignedCrops(stripesCells).size() == 3,
+                "the striped L-shape gives all three crops cells");
+            helper.assertTrue(checker.assignedCrops(checkerCells).size() == 3,
+                "the holed checkerboard gives all three crops cells");
+            helper.assertTrue(tiny.assignedCrops(tinyCells).size() == 1,
+                "a one-cell mix counts only the crop that really gets its cell");
+
+            long today = level.getDayTime() / 24000L;
+            level.setDayTime((today + 1L) * 24000L);
+            presence.refresh(level.getServer());
+            helper.assertValueEqual(presence.rotationCycle(zone.id(), 7), 1,
+                "one day turns the rotation's first step");
+            List<Assigned> afterOne = workOf(presence, colony, level);
+            assertCovered(helper, afterOne, "rotation", rotationCells, uniform(rotationCells, CARROTS),
+                "rotation after one day");
+            helper.assertValueEqual(afterOne.size(), actualCells,
+                "the turned rotation still covers every cell with one job each");
+            level.setDayTime((today + 3L) * 24000L);
+            presence.refresh(level.getServer());
+            helper.assertValueEqual(presence.rotationCycle(zone.id(), 7), 2,
+                "the two-day second step turns the rotation on its own length");
+            List<Assigned> afterThree = workOf(presence, colony, level);
+            assertCovered(helper, afterThree, "rotation", rotationCells, uniform(rotationCells, WHEAT),
+                "rotation after three days");
         } finally {
             FarmCropPlanEffects.clear();
             ColonyFront.forget(colony.id());

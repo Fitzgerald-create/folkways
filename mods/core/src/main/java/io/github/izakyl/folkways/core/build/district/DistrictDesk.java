@@ -24,6 +24,7 @@ import io.github.izakyl.folkways.core.state.api.OperationRegistry;
 import io.github.izakyl.folkways.core.state.api.StateContext;
 import io.github.izakyl.folkways.core.state.api.StateRegistry;
 import io.github.izakyl.folkways.core.state.api.ToolReply;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -502,9 +503,9 @@ final class DistrictDesk {
     }
 
     /**
-     * Reads, stores or clears one parcel's crop plan: {@code action} is {@code get} (the plan now and the crops
-     * the host accepts), {@code set} (a plan from its kind, crops, group, trigger and period) or {@code clear}
-     * (back to what the parcel's role and settings give). A plan the host cannot take is refused whole.
+     * Reads or stores one parcel's crop plan: {@code action} is {@code get} (the plan now, the crops the host
+     * accepts and their approximate days to maturity) or {@code set} (a plan from its kind, crops, group, trigger
+     * and per-step periods). A plan the host cannot take is refused whole.
      */
     private static JsonObject subareaPlan(ServerPlayer player, Colony colony, JsonObject body) {
         if (!body.has("id") || !body.has("subarea") || !body.get("subarea").isJsonPrimitive()) {
@@ -536,14 +537,16 @@ final class DistrictDesk {
                     crops.add(crop.toString());
                 }
                 reply.add("crops", crops);
+                JsonObject maturity = new JsonObject();
+                for (Map.Entry<ResourceLocation, Integer> step
+                        : SubareaPlans.maturityDays(level, colony, district).entrySet()) {
+                    maturity.addProperty(step.getKey().toString(), step.getValue());
+                }
+                reply.add("maturity_days", maturity);
                 return reply;
             }
             case "set" -> {
                 return subareaPlanSet(player, colony, level, district, subarea, body);
-            }
-            case "clear" -> {
-                SubareaPlans.Outcome outcome = SubareaPlans.clear(level, colony, district, subarea);
-                return subareaPlanReply(player, colony, level, district, subarea, outcome);
             }
             default -> {
                 return refusal("invalid_arguments");
@@ -582,16 +585,32 @@ final class DistrictDesk {
             int group = body.has("group") && body.get("group").isJsonPrimitive() ? body.get("group").getAsInt() : 0;
             CropPlan.Trigger trigger = body.has("trigger") && body.get("trigger").isJsonPrimitive()
                 ? CropPlan.Trigger.parse(body.get("trigger").getAsString()) : CropPlan.Trigger.HARVEST;
-            int period = body.has("period") && body.get("period").isJsonPrimitive()
-                ? body.get("period").getAsInt() : 1;
-            if (kind != CropPlan.Kind.ROTATION) {
+            List<Integer> periods = new ArrayList<>();
+            if (kind == CropPlan.Kind.ROTATION) {
+                if (body.has("periods")) {
+                    if (!body.get("periods").isJsonArray()) {
+                        return refusal("invalid_plan");
+                    }
+                    for (JsonElement element : body.getAsJsonArray("periods")) {
+                        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+                            return refusal("invalid_plan");
+                        }
+                        periods.add(element.getAsInt());
+                    }
+                } else {
+                    int period = body.has("period") && body.get("period").isJsonPrimitive()
+                        ? body.get("period").getAsInt() : 1;
+                    for (int index = 0; index < crops.size(); index++) {
+                        periods.add(period);
+                    }
+                }
+            } else {
                 group = 0;
                 trigger = CropPlan.Trigger.HARVEST;
-                period = 1;
             }
             boolean preferPremium = body.has("prefer_premium") && body.get("prefer_premium").isJsonPrimitive()
                 && body.get("prefer_premium").getAsBoolean();
-            plan = new CropPlan(kind, crops, group, trigger, period, preferPremium);
+            plan = new CropPlan(kind, crops, group, trigger, periods, preferPremium);
         } catch (RuntimeException invalid) {
             return refusal("invalid_plan");
         }
