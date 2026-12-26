@@ -180,18 +180,25 @@ public final class PanelLeanGameTests {
             "the raw farm lines carry the past-day goods sentence");
         List<Line> panel = farm.panelLines(fixture.level, Map.of());
         List<String> panelKeys = keys(panel);
-        helper.assertTrue(panelKeys.contains("folkways.farm.card.grade"),
-            "the farm panel keeps its grade: " + panelKeys);
+        helper.assertFalse(panelKeys.contains("folkways.farm.card.grade"),
+            "the farm panel drops its grade line: " + panelKeys);
         helper.assertTrue(panelKeys.stream().filter(key -> key.equals("folkways.card.scenery")).count() == 1,
             "the farm panel shows exactly one compact scenery line: " + panelKeys);
         helper.assertTrue(panelKeys.stream().noneMatch(key -> key.startsWith("folkways.card.")
                 && !key.equals("folkways.card.scenery")),
             "the farm panel drops output ledgers and the scenery breakdown: " + panelKeys);
-        helper.assertTrue(panelKeys.stream().anyMatch(key -> key.startsWith("folkways.farm.card.entry_")
-                || key.startsWith("folkways.farm.card.root_")),
-            "the farm panel keeps its entries and gaps: " + panelKeys);
+        helper.assertTrue(panelKeys.stream().noneMatch(key -> key.startsWith("folkways.farm.card.entry_")
+                || key.startsWith("folkways.farm.card.root_") || key.startsWith("folkways.farm.card.style_")
+                || key.equals("folkways.farm.card.traits_locked") || key.equals("folkways.farm.card.locked_tier")),
+            "the farm panel keeps only unlocked traits, effects and scenery: " + panelKeys);
         helper.assertFalse(panel.stream().anyMatch(Line.Told.class::isInstance),
             "the farm panel drops the past-day goods sentence: " + panel);
+        List<Line> detail = farm.detailLines(fixture.level, Map.of());
+        List<String> detailKeys = keys(detail);
+        helper.assertTrue(detailKeys.contains("folkways.farm.card.grade")
+                || detailKeys.contains("folkways.farm.card.style_active")
+                || detailKeys.contains("folkways.farm.card.traits_locked"),
+            "the colony book detail keeps the moved trait and grading lines: " + detailKeys);
         helper.succeed();
     }
 

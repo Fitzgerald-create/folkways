@@ -450,7 +450,23 @@ public final class FarmTraitFrameworkGameTests {
         helper.assertFalse(keys.contains("folkways.farm.node.ever_green"),
             "a locked next tier is not listed as a row: " + keys);
 
-        List<Line> kept = FacilityPanel.keep(lines, key -> FacilityPanel.cardKey("folkways.farm", key));
+        List<Line> panel = FarmCardLines.panelLines(profile, evaluation);
+        List<String> panelKeys = new ArrayList<>();
+        collectCardKeys(panel, panelKeys, new ArrayList<>());
+        helper.assertValueEqual(panelKeys.stream()
+                .filter(key -> key.equals("folkways.farm.card.trait_line")).count(), 5L,
+            "the facility panel keeps the unlocked trait rows: " + panelKeys);
+        helper.assertTrue(panelKeys.stream().noneMatch(key -> key.equals("folkways.farm.card.grade")
+                || key.startsWith("folkways.farm.card.style_") || key.startsWith("folkways.farm.card.root_")
+                || key.startsWith("folkways.farm.card.entry_") || key.equals("folkways.farm.card.traits_locked")
+                || key.equals("folkways.farm.card.locked_tier")),
+            "the facility panel drops grading, gaps and locked tiers: " + panelKeys);
+        if (!evaluation.contributions().isEmpty()) {
+            helper.assertTrue(panelKeys.contains("folkways.farm.card.trait_effects")
+                    && panelKeys.contains("folkways.farm.card.trait_effect"),
+                "the panel lists the merged effects: " + panelKeys);
+        }
+        List<Line> kept = FacilityPanel.keep(panel, key -> FacilityPanel.cardKey("folkways.farm", key));
         List<String> keptKeys = new ArrayList<>();
         collectCardKeys(kept, keptKeys, new ArrayList<>());
         helper.assertValueEqual(keptKeys.stream()

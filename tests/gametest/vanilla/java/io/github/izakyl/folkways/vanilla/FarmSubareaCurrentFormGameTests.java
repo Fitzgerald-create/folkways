@@ -177,8 +177,11 @@ public final class FarmSubareaCurrentFormGameTests {
         helper.assertValueEqual(panelTold.entries().size(), 4, "the detail lists every subarea on its own line");
         helper.assertTrue(rawTold.keys().contains(STYLE_ACTIVE) && rawTold.keys().contains(FIELD_NAME),
             "the whole district's own farm style stays beside the subarea lines: " + rawTold.keys());
-        helper.assertTrue(panelTold.keys().contains(STYLE_ACTIVE) && panelTold.keys().contains(FIELD_NAME),
-            "the whole district's farm style stays on the panel beside the subarea lines: " + panelTold.keys());
+        List<String> detailKeys = told(facility.detailLines(fixture.level, Map.of())).keys();
+        helper.assertTrue(detailKeys.contains(STYLE_ACTIVE) && detailKeys.contains(FIELD_NAME),
+            "the whole district's farm style is kept in the colony book detail: " + detailKeys);
+        helper.assertFalse(panelTold.keys().contains(STYLE_ACTIVE) || panelTold.keys().contains(FIELD_NAME),
+            "the panel drops the farm style and grading lines: " + panelTold.keys());
 
         for (Told current : List.of(rawTold, panelTold)) {
             Entry shedEntry = entryOf(current, 25);
