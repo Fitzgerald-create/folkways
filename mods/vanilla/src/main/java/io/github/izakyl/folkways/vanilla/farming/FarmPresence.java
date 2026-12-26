@@ -419,8 +419,14 @@ public final class FarmPresence implements HoldingKind {
     private List<Line> eventLines(ServerLevel level, ZoneView zone) {
         FarmStyles.Observation observation = observations.get(zone.id());
         int grade = observation != null ? observation.grade() : FarmStyles.grade(level, zone);
-        return FarmEventLines.lines(grade, FarmEventConfig.current(), events.get(zone.id()),
-            level.getDayTime() / 24000L);
+        FarmEventConfig.Settings config = FarmEventConfig.current();
+        int lightMin = config.params("C-20").integer("light_min", 8);
+        FarmEventLines.Probe probe = observation == null ? null
+            : new FarmEventLines.Probe(observation.lamps(), observation.fences(),
+                FarmStyles.litCrops(level, zone, lightMin), level.getDayTime() % 24000L,
+                config.params("C-20").integer("at", 13000));
+        return FarmEventLines.lines(grade, config, events.get(zone.id()),
+            level.getDayTime() / 24000L, probe);
     }
 
     private Set<String> busyParcels() {
@@ -504,11 +510,14 @@ public final class FarmPresence implements HoldingKind {
                 break;
             }
         }
+        // The lamp-night event reads the night light the crops receive right now, not the day's last sample.
+        int litCrops = FarmStyles.litCrops(level, plot,
+            FarmEventConfig.current().params("C-20").integer("light_min", 8));
         return new FarmEvents.Facts(observation.grade(), observation.evaluation(), observation.subareas(),
             observation.scans(), observation.parcels(), observation.metrics(), apiaryNeighbors, nearbyLivestock,
             pastureNeighbors, otherFacilities, producingNeighbors, roadAdjacent, busySubareas,
             FacilityProductionDays.producedToday(level, plot.id(), today), observation.baseScenery(),
-            observation.lamps(), observation.fences(), observation.litCrops(), today,
+            observation.lamps(), observation.fences(), litCrops, today,
             level.getDayTime() % 24000L, level.getGameTime());
     }
 

@@ -2164,7 +2164,12 @@
   "folkways.farm.event.percent": "今日已收 %s%%",
   "folkways.farm.event.days_left": "尚餘 %s 天",
   "folkways.farm.event.next_in": "%s 日後",
-  "folkways.farm.event.ready": "等待觸發",
+      "folkways.farm.event.ready": "等待觸發",
+    "folkways.farm.event.c20_progress": "領地內燈籠 %s/%s · 柵欄 %s · 夜間受光作物 %s/%s",
+    "folkways.farm.event.c20_missing_lamps": " · 還差 %s 盞燈",
+    "folkways.farm.event.c20_missing_lit": " · 還差 %s 株受光作物",
+    "folkways.farm.event.c20_wait_night": " · 入夜後生效",
+    "folkways.farm.card.event_hint_c20": "只統計領地格內的燈籠、柵欄和作物；燈籠不要直接放在耕地上（會把耕地變回泥土）。",
   "folkways.farm.event.waiting": "尚未開始",
   "folkways.farm.event.today_effect": "今日"
 }

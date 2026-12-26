@@ -535,15 +535,36 @@ public final class FarmShedGameTests {
                 helper.assertValueEqual(fixture.traits().shedUsed(PARCEL, today), harvest,
                     "each shed harvest spends one portion of the daily quota");
             }
+            ModConfigSpec.ConfigValue<Boolean> fallback = config("buildings.shedFallbackOrdinaryHarvest");
+            boolean originalFallback = fallback.get();
             level.setBlockAndUpdate(base, Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            fallback.set(false);
             Worker spent = TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE);
             Outcome refused = Commit.run(level,
                 harvestNode(level, ground, carrots, Optional.of(fixture.facility()), ROLE, PARCEL), spent);
             helper.assertTrue(refused instanceof Outcome.Failed failed && failed.why() == FarmRefusal.SHED_QUOTA_SPENT,
-                "a spent quota refuses the harvest: " + refused);
+                "a spent quota refuses the harvest when the fallback is off: " + refused);
             helper.assertTrue(level.getBlockState(base).is(Blocks.CARROTS)
                 && level.getBlockState(base).getValue(CropBlock.AGE) == 7,
-                "the ripe carrots stay standing when the quota is spent");
+                "the ripe carrots stay standing when the quota is spent and the fallback is off");
+
+            fallback.set(true);
+            level.setBlockAndUpdate(base, Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            Outcome ordinary = Commit.run(level,
+                harvestNode(level, ground, carrots, Optional.of(fixture.facility()), ROLE, PARCEL),
+                TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE));
+            helper.assertTrue(ordinary instanceof Outcome.Done,
+                "a spent quota falls back to an ordinary harvest: " + ordinary);
+            List<ItemStack> plain = ((Outcome.Done) ordinary).made();
+            helper.assertTrue(plain.stream().anyMatch(stack -> stack.is(Items.CARROT)),
+                "the fallback harvest still yields carrots: " + plain);
+            helper.assertValueEqual(premiumCount(plain), 0,
+                "the fallback harvest is an ordinary field harvest without the premium guarantee: " + plain);
+            helper.assertFalse(level.getBlockState(base).is(Blocks.CARROTS),
+                "the fallback harvest clears the ripe crop from the cell");
+            helper.assertValueEqual(fixture.traits().shedUsed(PARCEL, today), 4,
+                "the fallback harvest spends no further shed quota");
+            fallback.set(originalFallback);
 
             level.setDayTime(originalTime + 24000L);
             level.setBlockAndUpdate(base, Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
@@ -599,13 +620,40 @@ public final class FarmShedGameTests {
             helper.assertValueEqual(fixture.traits().takeShedSeeds(PARCEL, today, 3, 4), 3,
                 "the rest of the daily shed quota is taken");
 
+            ModConfigSpec.ConfigValue<Boolean> fallback = config("buildings.shedFallbackOrdinaryHarvest");
+            boolean originalFallback = fallback.get();
+            ModConfigSpec.ConfigValue<Double> totalCap = config("quality.totalCap");
+            double originalQualityCap = totalCap.get();
             level.setBlockAndUpdate(base, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+            fallback.set(false);
             Outcome refused = Commit.run(level,
                 harvestNode(level, ground, wheat, Optional.of(fixture.facility()), ROLE, PARCEL),
                 TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE));
             helper.assertTrue(refused instanceof Outcome.Failed failed && failed.why() == FarmRefusal.SHED_QUOTA_SPENT,
-                "a spent quota refuses the wheat harvest: " + refused);
-            helper.assertTrue(level.getBlockState(base).is(Blocks.WHEAT), "the ripe wheat stays standing");
+                "a spent quota refuses the wheat harvest when the fallback is off: " + refused);
+            helper.assertTrue(level.getBlockState(base).is(Blocks.WHEAT),
+                "the ripe wheat stays standing when the quota is spent and the fallback is off");
+
+            fallback.set(true);
+            totalCap.set(0.0D);
+            level.setBlockAndUpdate(base, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+            Outcome ordinary = Commit.run(level,
+                harvestNode(level, ground, wheat, Optional.of(fixture.facility()), ROLE, PARCEL),
+                TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE));
+            helper.assertTrue(ordinary instanceof Outcome.Done,
+                "a spent quota falls back to an ordinary wheat harvest: " + ordinary);
+            List<ItemStack> plain = ((Outcome.Done) ordinary).made();
+            helper.assertTrue(plain.stream().anyMatch(stack -> stack.is(Items.WHEAT)),
+                "the fallback wheat harvest yields grain: " + plain);
+            helper.assertValueEqual(premiumCount(plain), 0,
+                "the fallback wheat harvest forces no premium outcome: " + plain);
+            helper.assertTrue(plain.stream().filter(stack -> stack.is(Items.WHEAT_SEEDS))
+                    .allMatch(stack -> QualityApi.id(stack).isEmpty()),
+                "the fallback wheat seeds carry no premium mark: " + plain);
+            helper.assertFalse(level.getBlockState(base).is(Blocks.WHEAT),
+                "the fallback harvest clears the ripe wheat from the cell");
+            totalCap.set(originalQualityCap);
+            fallback.set(originalFallback);
 
             level.setDayTime(originalTime + 24000L);
             level.setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
@@ -626,6 +674,111 @@ public final class FarmShedGameTests {
             FacilityEffects.source(previous);
             body.mob().discard();
             fixture.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 200)
+    public static void premiumPlanEndToEndSpendsPremiumSeedAndEarnsTheFloorUnderTotalCap(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos ground = helper.absolutePos(new BlockPos(2, 2, 2));
+        BlockPos base = ground.above();
+        level.setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+        level.setBlockAndUpdate(base, Blocks.AIR.defaultBlockState());
+        ModConfigSpec.ConfigValue<Double> totalCap = config("quality.totalCap");
+        double originalCap = totalCap.get();
+        Body body = PersonBody.RESIDENT.get().create(level);
+        try {
+            totalCap.set(0.25D);
+            Crop carrots = Crop.of(level, ground, CARROTS).orElseThrow();
+            SimpleContainer pack = new SimpleContainer(9);
+            pack.setItem(0, new ItemStack(Items.CARROT));
+            pack.setItem(1, premium(new ItemStack(Items.CARROT)));
+            TestWorker planter = TestWorker.of(body).pack(pack).effects(Effects.NONE);
+            body.mob().setPos(ground.getX() + .5, ground.getY() + 1, ground.getZ() + .5);
+            Outcome planted = Commit.run(level, plantNode(level, ground, carrots, true), planter);
+            helper.assertTrue(planted instanceof Outcome.Done, "the premium-first plan plants: " + planted);
+            helper.assertTrue(level.getBlockState(base).is(Blocks.CARROTS), "a carrot stands in the field cell");
+            helper.assertTrue(pack.getItem(0).getCount() == 1
+                    && !QualityApi.is(pack.getItem(0), QualityDefinitions.PREMIUM_ID),
+                "the ordinary carrot is kept when the premium one is spent first");
+            helper.assertTrue(pack.getItem(1).isEmpty(), "the premium carrot is spent as the seed");
+            helper.assertTrue(CropCare.refresh(level).isPremiumSown(base),
+                "the premium-first planting records the premium-sown mark");
+
+            // The floor is numeric and does not spend the quality cap: even at a 25% total cap a two-piece
+            // batch still gets exactly one premium piece and keeps its quantity.
+            List<ItemStack> batch = ProduceSeedPremium.applyFloor(carrots,
+                List.of(new ItemStack(Items.CARROT), new ItemStack(Items.CARROT)));
+            helper.assertValueEqual(total(batch), 2, "the floor preserves quantity under the total cap");
+            helper.assertValueEqual(premiumCount(batch), 1,
+                "the floor sets exactly one premium piece even under the 25% total cap: " + batch);
+
+            level.setBlockAndUpdate(base, Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            level.random.setSeed(5L);
+            Outcome harvested = Commit.run(level,
+                harvestNode(level, ground, carrots, Optional.empty(), "", ""),
+                TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE));
+            helper.assertTrue(harvested instanceof Outcome.Done,
+                "the premium-sown carrots are harvested: " + harvested);
+            List<ItemStack> made = ((Outcome.Done) harvested).made();
+            int count = total(made);
+            helper.assertTrue(count >= 1 && made.stream().allMatch(stack -> stack.is(Items.CARROT)),
+                "the carrot harvest yields carrots: " + made);
+            helper.assertValueEqual(premiumCount(made), count >= 2 ? 1 : 0,
+                "a premium-sown carrot batch of two or more sets one premium carrot under the cap: " + made);
+            helper.assertFalse(CropCare.refresh(level).isPremiumSown(base),
+                "harvesting clears the premium-sown mark");
+        } finally {
+            totalCap.set(originalCap);
+            body.mob().discard();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 200)
+    public static void ordinaryPlanEndToEndKeepsPremiumSeedAndEarnsNoFloor(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos ground = helper.absolutePos(new BlockPos(2, 2, 2));
+        BlockPos base = ground.above();
+        level.setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+        level.setBlockAndUpdate(base, Blocks.AIR.defaultBlockState());
+        ModConfigSpec.ConfigValue<Double> totalCap = config("quality.totalCap");
+        double originalCap = totalCap.get();
+        Body body = PersonBody.RESIDENT.get().create(level);
+        try {
+            totalCap.set(0.25D);
+            Crop carrots = Crop.of(level, ground, CARROTS).orElseThrow();
+            SimpleContainer pack = new SimpleContainer(9);
+            pack.setItem(0, new ItemStack(Items.CARROT));
+            pack.setItem(1, premium(new ItemStack(Items.CARROT)));
+            TestWorker planter = TestWorker.of(body).pack(pack).effects(Effects.NONE);
+            body.mob().setPos(ground.getX() + .5, ground.getY() + 1, ground.getZ() + .5);
+            Outcome planted = Commit.run(level, plantNode(level, ground, carrots, false), planter);
+            helper.assertTrue(planted instanceof Outcome.Done, "the ordinary plan plants: " + planted);
+            helper.assertTrue(level.getBlockState(base).is(Blocks.CARROTS), "a carrot stands in the field cell");
+            helper.assertTrue(pack.getItem(0).isEmpty(),
+                "with premium-first off the ordinary carrot is spent first");
+            helper.assertTrue(pack.getItem(1).getCount() == 1
+                    && QualityApi.is(pack.getItem(1), QualityDefinitions.PREMIUM_ID),
+                "with premium-first off the premium carrot is left alone");
+            helper.assertFalse(CropCare.refresh(level).isPremiumSown(base),
+                "an ordinary planting records no premium-sown mark");
+
+            level.setBlockAndUpdate(base, Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            level.random.setSeed(5L);
+            Outcome harvested = Commit.run(level,
+                harvestNode(level, ground, carrots, Optional.empty(), "", ""),
+                TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE));
+            helper.assertTrue(harvested instanceof Outcome.Done, "the ordinary carrots are harvested: " + harvested);
+            List<ItemStack> made = ((Outcome.Done) harvested).made();
+            helper.assertTrue(total(made) >= 1 && made.stream().allMatch(stack -> stack.is(Items.CARROT)),
+                "the carrot harvest yields carrots: " + made);
+            helper.assertValueEqual(premiumCount(made), 0,
+                "without a premium-sown mark no floor applies under the total cap: " + made);
+        } finally {
+            totalCap.set(originalCap);
+            body.mob().discard();
         }
         helper.succeed();
     }

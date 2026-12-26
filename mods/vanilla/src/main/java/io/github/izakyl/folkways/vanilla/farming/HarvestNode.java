@@ -14,6 +14,7 @@ import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
 import io.github.izakyl.folkways.core.work.api.Xp;
 import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.work.support.Leaves;
 import io.github.izakyl.folkways.vanilla.output.FacilityOutputs;
 import java.util.ArrayList;
@@ -91,7 +92,10 @@ final class HarvestNode extends FarmNode {
     Outcome work(ServerLevel level, Worker who, Job job) {
         boolean shed = FarmShed.produces(level, chore, crop);
         if (shed && FarmShed.remaining(level, chore) <= 0) {
-            return refuse(FarmRefusal.SHED_QUOTA_SPENT);
+            if (!FolkwaysConfig.shedFallbackOrdinaryHarvest()) {
+                return refuse(FarmRefusal.SHED_QUOTA_SPENT);
+            }
+            shed = false;
         }
         if (crop.harvestMethod().isPresent()) {
             boolean anySown = sown(level, job.cells());
@@ -312,13 +316,29 @@ final class HarvestNode extends FarmNode {
         for (var seed : seeds) {
             for (ItemStack stack : stacks) {
                 int before = stack.getCount();
-                if (!stack.isEmpty() && stack.is(seed) && crop.plant(level, who, cell, stack)) {
+                if (!stack.isEmpty() && stack.is(seed)) {
+                    boolean productIsSeed = PremiumSowing.produceIsSeed(crop);
+                    boolean premiumSeed = productIsSeed
+                        && QualityApi.is(stack, QualityDefinitions.PREMIUM_ID);
+                    if (!crop.plant(level, who, cell, stack)) {
+                        continue;
+                    }
                     if (level.random.nextDouble() < who.effects().value(FarmingContent.SEED_SAVING)) {
                         stack.grow(Math.max(0, before - stack.getCount()));
                     }
-                    CropCare.refresh(level).tend(cell, level.getBlockState(cell),
+                    CropCare care = CropCare.refresh(level);
+                    care.tend(cell, level.getBlockState(cell),
                         who.effects().value(FarmingContent.GROWTH)
                             + FarmCropPlanEffects.growth(chore.job().planKind()));
+                    if (productIsSeed) {
+                        // A replanted cell carries the same premium-sown mark as a first planting, so the floor
+                        // keeps applying to later harvests; a shed cell never carries it.
+                        if (FarmShed.activeAt(level, cell)) {
+                            care.clearPremiumSown(cell);
+                        } else {
+                            care.markPremiumSown(cell, premiumSeed);
+                        }
+                    }
                     return Optional.of(WorkNoise.placed(cell, level.getBlockState(cell)));
                 }
             }

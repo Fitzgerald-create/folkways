@@ -119,6 +119,11 @@ public final class HousingRooms {
                 || use.needs().stream().anyMatch(state::is)));
     private final Map<Cached, BlockWatch.Handle> roomWatches = new IdentityHashMap<>();
     private static final int SPACE_STALE = 1200;
+    // Light and safety are re-read on a fixed cadence so a graded space follows slow light changes on its own.
+    private static final int SPACE_LIGHT_STALE = 100;
+    // A grade tier drop is held this many ticks before it is published, so one moment's sample cannot knock a
+    // facility down; an equal or higher grade publishes at once.
+    private static final int GRADE_DROP_HOLD = 40;
 
     private record SpaceKey(RoomUses.Use use, Set<BlockPos> cells, int hash) {
         SpaceKey(RoomUses.Use use, Set<BlockPos> cells) {
@@ -169,6 +174,9 @@ public final class HousingRooms {
         final Set<BlockWatch.Change> changes = Collections.newSetFromMap(new IdentityHashMap<>());
         final Set<BlockPos> lightChanges = new HashSet<>();
         long lightDue;
+        long lightSampled = Long.MIN_VALUE;
+        long dropSince;
+        Cached dropHold;
 
         OpenSpace(ServerLevel level, SpaceKey key, Set<BlockPos> stores) {
             this.level = level;
@@ -190,6 +198,8 @@ public final class HousingRooms {
     private final ArrayDeque<OpenSpace> dirtySpaces = new ArrayDeque<>();
     private final Set<OpenSpace> changedSpaces = new LinkedHashSet<>();
     private final Set<OpenSpace> lightingSpaces = new LinkedHashSet<>();
+    private final Set<OpenSpace> holdingDrops = new LinkedHashSet<>();
+    private long spaceTicks;
     private int spaceSurveys;
 
     int spaceSurveys() {
@@ -225,8 +235,35 @@ public final class HousingRooms {
             space.queued = true;
             dirtySpaces.addLast(space);
         } else if (!space.queued) {
-            space.cached = space.counters.result();
+            publish(space, space.counters.result());
         }
+    }
+
+    /**
+     * Publishes a freshly read space result. A drop in grade tier waits {@link #GRADE_DROP_HOLD} ticks while the
+     * previous result stays visible; an equal or higher tier publishes at once.
+     */
+    private void publish(OpenSpace space, Cached fresh) {
+        if (fresh == null) {
+            space.cached = null;
+            space.dropHold = null;
+            holdingDrops.remove(space);
+            return;
+        }
+        Cached previous = space.cached;
+        if (previous != null && fresh.room().grade().tier < previous.room().grade().tier) {
+            if (space.dropHold == null) {
+                space.dropSince = spaceTicks;
+                holdingDrops.add(space);
+            }
+            space.dropHold = fresh;
+            if (spaceTicks - space.dropSince < GRADE_DROP_HOLD) {
+                return;
+            }
+        }
+        space.cached = fresh;
+        space.dropHold = null;
+        holdingDrops.remove(space);
     }
 
     public void refreshSpaces(ServerLevel level, Map<RoomUses.Use, List<Set<BlockPos>>> regions, Set<BlockPos> stores) {
@@ -274,6 +311,7 @@ public final class HousingRooms {
             dirtySpaces.remove(removed);
             changedSpaces.remove(removed);
             lightingSpaces.remove(removed);
+            holdingDrops.remove(removed);
             removed.close();
             for (long section : removed.sections) {
                 index.computeIfPresent(section, (ignored, spaces) -> {
@@ -286,6 +324,19 @@ public final class HousingRooms {
     }
 
     private void tickSpaces() {
+        spaceTicks++;
+        for (OpenSpace space : List.copyOf(holdingDrops)) {
+            if (space.dropHold == null || space.cached == null) {
+                holdingDrops.remove(space);
+                space.dropHold = null;
+                continue;
+            }
+            if (spaceTicks - space.dropSince >= GRADE_DROP_HOLD) {
+                space.cached = space.dropHold;
+                space.dropHold = null;
+                holdingDrops.remove(space);
+            }
+        }
         for (OpenSpace space : changedSpaces) {
             var changes = List.copyOf(space.changes);
             space.changes.clear();
@@ -308,6 +359,24 @@ public final class HousingRooms {
             queueSamples(space);
             return true;
         });
+        // Re-read light and safety on a fixed cadence, so light propagation and slow changes land without a
+        // block write and without waiting for the stale survey.
+        for (var spaces : openSpaces.values()) {
+            for (OpenSpace space : spaces.values()) {
+                if (space.queued || space.counters == null) {
+                    continue;
+                }
+                long now = space.level.getGameTime();
+                if (space.lightSampled != Long.MIN_VALUE && now >= space.lightSampled
+                        && now - space.lightSampled < SPACE_LIGHT_STALE) {
+                    continue;
+                }
+                space.lightSampled = now;
+                if (space.counters.resampleLightAll()) {
+                    queueSamples(space);
+                }
+            }
+        }
         for (int budget = 64; budget > 0 && !dirtySpaces.isEmpty(); budget--) {
             OpenSpace space = dirtySpaces.getFirst();
             if (space.survey == null) {
@@ -319,10 +388,11 @@ public final class HousingRooms {
             space.watchEnclosure(complete);
             if (complete) {
                 if (!space.dirty) {
-                    space.cached = space.survey.result();
+                    publish(space, space.survey.result());
                 }
                 space.counters = space.survey;
                 space.checked = space.level.getGameTime();
+                space.lightSampled = space.checked;
                 space.survey = null;
                 space.queued = false;
                 dirtySpaces.removeFirst();
@@ -768,6 +838,8 @@ public final class HousingRooms {
         dirtySpaces.clear();
         changedSpaces.clear();
         lightingSpaces.clear();
+        holdingDrops.clear();
+        spaceTicks = 0;
         interiors.clear();
         if (survey != null) {
             survey.watch.close();

@@ -155,7 +155,7 @@ public final class Fields {
         if ((how == MobSpawnType.NATURAL || how == MobSpawnType.PATROL)
                 && event.getEntity() instanceof Enemy
                 && value(event.getLevel().getLevel(), SAFETY,
-                    BlockPos.containing(event.getX(), event.getY(), event.getZ()), false) >= 2) {
+                    BlockPos.containing(event.getX(), event.getY(), event.getZ()), false, false) >= 2) {
             event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
         }
     }
@@ -279,10 +279,18 @@ public final class Fields {
     }
 
     public static double value(ServerLevel level, Kind kind, BlockPos at) {
-        return value(level, kind, at, true);
+        return value(level, kind, at, true, false);
     }
 
-    private static double value(ServerLevel level, Kind kind, BlockPos at, boolean query) {
+    /**
+     * A field value read against structural light: raw sky light and block light only, ignoring the night sky
+     * darkening, so a graded space does not lose and regain its grade with the day/night cycle.
+     */
+    public static double daylightValue(ServerLevel level, Kind kind, BlockPos at) {
+        return value(level, kind, at, true, true);
+    }
+
+    private static double value(ServerLevel level, Kind kind, BlockPos at, boolean query, boolean stableLight) {
         Set<BlockPos> room = ownerRoom(level, at);
         Cache cache = cache(level);
         long now = level.getGameTime();
@@ -299,12 +307,12 @@ public final class Fields {
             cache.queried.put(cell, true);
         }
         if (!query && room == null && !cache.queried.containsKey(cell)) {
-            return localValue(level, cache, kind, at, room, total(kind, dynamic, at, now));
+            return localValue(level, cache, kind, at, room, total(kind, dynamic, at, now), stableLight);
         }
         Sample key = new Sample(kind, at.immutable());
         Map<Sample, Double> values = cache.values.computeIfAbsent(cell, unused -> new HashMap<>());
         if (values.containsKey(key)) {
-            return localValue(level, cache, kind, at, room, values.get(key));
+            return localValue(level, cache, kind, at, room, values.get(key), stableLight);
         }
         List<Source> sources = new ArrayList<>(dynamic);
         if (kind.equals(COMFORT)) {
@@ -333,15 +341,17 @@ public final class Fields {
         if (complete) {
             values.put(key, result);
         }
-        return localValue(level, cache, kind, at, room, result);
+        return localValue(level, cache, kind, at, room, result, stableLight);
     }
 
     private static double localValue(ServerLevel level, Cache cache, Kind kind, BlockPos at,
-            Set<BlockPos> room, double result) {
+            Set<BlockPos> room, double result, boolean stableLight) {
         if (kind.equals(SAFETY)) {
             // Sample live light rather than caching it: propagation and the day/night cycle are independent
             // of block-tag changes. A dark cell can lose two points, but a surveyed room keeps its floor.
-            if (level.getBrightness(LightLayer.BLOCK, at) == 0 && level.getMaxLocalRawBrightness(at) <= 7) {
+            // A structural read ignores the sky darkening, so a space grade holds through the night.
+            int light = stableLight ? level.getBrightness(LightLayer.SKY, at) : level.getMaxLocalRawBrightness(at);
+            if (level.getBrightness(LightLayer.BLOCK, at) == 0 && light <= 7) {
                 result -= 2;
             }
             if (room != null) {
@@ -405,7 +415,7 @@ public final class Fields {
         sources.addAll(blocks);
         return Math.clamp((int) Math.round(cells.stream().mapToDouble(at ->
             localValue(level, cache(level), COMFORT, at, cells,
-                total(COMFORT, sources, at, level.getGameTime()))).average().orElse(0)), 0, 4);
+                total(COMFORT, sources, at, level.getGameTime()), false)).average().orElse(0)), 0, 4);
     }
 
     record Improvement(Block block, int score) { }

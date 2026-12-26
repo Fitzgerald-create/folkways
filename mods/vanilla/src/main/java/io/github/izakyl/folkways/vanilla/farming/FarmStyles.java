@@ -243,7 +243,8 @@ final class FarmStyles {
         if (state == null) {
             ZoneStyle created = new ZoneStyle(zone.id(), level.dimension(), sampling);
             created.configRevision = FarmEventConfig.revision();
-            created.watch = BlockWatch.watch(level, BlockWatch.Shape.box(bounds), Interests.BLOCK_TYPE,
+            created.watch = BlockWatch.watch(level, BlockWatch.Shape.box(bounds),
+                Interests.BLOCK_TYPE | Interests.CROP,
                 changes -> created.dirty = true);
             created.remember(bounds);
             styles.put(zone.id(), created);
@@ -262,7 +263,8 @@ final class FarmStyles {
             if (reshape) {
                 if (state.watch == null) {
                     final ZoneStyle existing = state;
-                    state.watch = BlockWatch.watch(level, BlockWatch.Shape.box(bounds), Interests.BLOCK_TYPE,
+                    state.watch = BlockWatch.watch(level, BlockWatch.Shape.box(bounds),
+                        Interests.BLOCK_TYPE | Interests.CROP,
                         changes -> existing.dirty = true);
                 } else {
                     state.watch.reshape(BlockWatch.Shape.box(bounds));
@@ -275,12 +277,12 @@ final class FarmStyles {
                 state.dirty = true;
             }
         }
-        if (!state.dirty) {
+        int grade = grade(level, zone);
+        if (!state.dirty && (state.latestObservation == null || grade == state.latestGrade)) {
             return state.latestObservation;
         }
         Neighborhood neighbors = neighborhood == null ? Neighborhood.NONE : neighborhood;
         long today = level.getDayTime() / 24000L;
-        int grade = grade(level, zone);
         Sampled sampled = sample(level, zone, profile, grade, MECHANISMS, plans, neighbors, traits,
             state.published, today);
         if (sampled == null) {
@@ -897,7 +899,9 @@ final class FarmStyles {
             if (brightness >= lightMin) {
                 lit++;
             }
-            if (brightness >= eventLightMin) {
+            // The lamp-night event reads the light the crop actually receives now: block light and sky light after
+            // the night sky darkening, so unlit crops do not count after dusk.
+            if (level.getMaxLocalRawBrightness(base) >= eventLightMin) {
                 litCrops++;
             }
             minLight = Math.min(minLight, brightness);
@@ -1279,6 +1283,29 @@ final class FarmStyles {
             longest = Math.max(longest, size);
         }
         return longest;
+    }
+
+    /**
+     * The crop cells of a farm zone that receive at least {@code minimum} light right now, counting block light and
+     * sky light after the night sky darkening. Read at the moment it is needed instead of from the last sample, so
+     * a standing field follows dusk and dawn without a block change.
+     */
+    static int litCrops(ServerLevel level, ZoneView zone, int minimum) {
+        int lit = 0;
+        for (BlockPos ground : zone.cells()) {
+            if (!level.isLoaded(ground)) {
+                continue;
+            }
+            BlockPos base = ground.above();
+            if (!level.isLoaded(base)) {
+                continue;
+            }
+            if (kindOf(level.getBlockState(base)).isPresent()
+                    && level.getMaxLocalRawBrightness(base) >= minimum) {
+                lit++;
+            }
+        }
+        return lit;
     }
 
     static int grade(ServerLevel level, ZoneView zone) {

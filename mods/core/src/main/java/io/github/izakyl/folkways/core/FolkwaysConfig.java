@@ -89,6 +89,7 @@ public final class FolkwaysConfig {
     private static final ModConfigSpec.IntValue SHED_PREMIUM_SEED_DAILY_CAP;
     private static final ModConfigSpec.IntValue SHED_PREMIUM_SEED_PER_CELL;
     private static final ModConfigSpec.DoubleValue SHED_GROWTH_MULTIPLIER;
+    private static final ModConfigSpec.BooleanValue SHED_FALLBACK_ORDINARY_HARVEST;
 
     private record CropPlanKindValues(ModConfigSpec.ConfigValue<Double> growthSpeed,
             ModConfigSpec.ConfigValue<Double> scenery, ModConfigSpec.ConfigValue<Double> premiumChance,
@@ -305,6 +306,10 @@ public final class FolkwaysConfig {
             .comment("Growth event rate multiplier for crops inside an active experimental shed subarea.",
                 "Default 0.5 (half as often); 1.0 leaves growth unchanged.")
             .defineInRange("shedGrowthMultiplier", 0.5D, 0.1D, 1.0D);
+        SHED_FALLBACK_ORDINARY_HARVEST = BUILDER
+            .comment("When an experimental shed subarea has spent its daily premium seed quota, harvest its ripe",
+                "crops as ordinary field harvests instead of refusing them. Default true; false refuses them.")
+            .define("shedFallbackOrdinaryHarvest", true);
         BUILDER.pop();
 
         CropPlanEffects.Settings planDefaults = CropPlanEffects.defaults();
@@ -575,6 +580,14 @@ public final class FolkwaysConfig {
     /** Growth event rate multiplier for crops inside an active experimental shed subarea. */
     public static double shedGrowthMultiplier() {
         return read(SHED_GROWTH_MULTIPLIER);
+    }
+
+    /**
+     * Whether an experimental shed with its daily premium seed quota spent falls back to an ordinary field
+     * harvest instead of refusing the ripe crop.
+     */
+    public static boolean shedFallbackOrdinaryHarvest() {
+        return read(SHED_FALLBACK_ORDINARY_HARVEST);
     }
 
     /** The configured space-tier to facility-level mapping; falls back to the defaults if the list is empty. */

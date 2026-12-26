@@ -2164,7 +2164,12 @@
   "folkways.farm.event.percent": "%s%% harvested",
   "folkways.farm.event.days_left": "%s days left",
   "folkways.farm.event.next_in": "next in %s days",
-  "folkways.farm.event.ready": "waiting for trigger",
+      "folkways.farm.event.ready": "waiting for trigger",
+    "folkways.farm.event.c20_progress": "Territory lamps %s/%s · fences %s · night-lit crops %s/%s",
+    "folkways.farm.event.c20_missing_lamps": " · %s more lamps needed",
+    "folkways.farm.event.c20_missing_lit": " · %s more lit crops needed",
+    "folkways.farm.event.c20_wait_night": " · takes effect after dusk",
+    "folkways.farm.card.event_hint_c20": "Only lamps, fences and crops inside the territory count; never place a lamp directly on farmland (it turns to dirt).",
   "folkways.farm.event.waiting": "not yet started",
   "folkways.farm.event.today_effect": "today"
 }

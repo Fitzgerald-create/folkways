@@ -422,6 +422,9 @@ final class FarmTraitMetrics {
         double shadedRatio = canopyRatio;
         double enclosureRatio = totalEdges == 0 ? 0.0D : (double) enclosedEdges / totalEdges;
         double flowerRatio = (double) allFlowerCells.size() / subareaCells;
+        // Crop-derived readings report the subarea's capacity as their confidence, so harvesting one plant does
+        // not drop the sample count below a measurement's min_sample and blank the subarea's traits.
+        int cropSamples = Math.max(cropCells, subareaCells);
         int edgedSides = 0;
         for (int i = 0; i < 4; i++) {
             if (sideEdges[i] > 0 && sideEdged[i] == sideEdges[i]) {
@@ -433,7 +436,7 @@ final class FarmTraitMetrics {
         put(values, "edged_sides", edgedSides, 1);
         put(values, "enclosure_ratio", enclosureRatio, totalEdges);
         put(values, "has_entry", hasEntry ? 1 : 0, 1);
-        put(values, "translucent_roof_ratio", translucentRatio, cropCells);
+        put(values, "translucent_roof_ratio", translucentRatio, cropSamples);
         put(values, "roof_clear_height", roofClearHeight, 1);
         put(values, "heat_span", heatSpan, 1);
         put(values, "covered_walkway", FarmStyles.longestRun(coveredWalk), 1);
@@ -444,7 +447,7 @@ final class FarmTraitMetrics {
         put(values, "rectangularity_gap", rectangularityGap, subareaCells);
         put(values, "aspect_ratio", aspectRatio, subareaCells);
         put(values, "threshing_floor_cells", FarmStyles.longestRun(floorCells), 1);
-        put(values, "shaded_crop_ratio", shadedRatio, cropCells);
+        put(values, "shaded_crop_ratio", shadedRatio, cropSamples);
         put(values, "nearby_tall_obstacles", tallObstacles, 1);
         put(values, "open_ground_cells", openGround, 1);
         put(values, "edge_workstations", edgeWorkstations, 1);
@@ -452,13 +455,13 @@ final class FarmTraitMetrics {
         put(values, "bed_count", beds, 1);
         put(values, "growing_cells", growingCells, 1);
         put(values, "crop_cells", cropCells, scanned);
-        put(values, "canopy_ratio", canopyRatio, cropCells);
+        put(values, "canopy_ratio", canopyRatio, cropSamples);
         put(values, "heat_sources", heatCount, Math.max(1, scanned));
         put(values, "water_sources", waterCount, Math.max(1, scanned));
-        put(values, "light_level", lightLevel, cropCells);
-        put(values, "light_coverage", lightCoverage, cropCells);
+        put(values, "light_level", lightLevel, cropSamples);
+        put(values, "light_coverage", lightCoverage, cropSamples);
         put(values, "path_cells", pathCells, Math.max(1, scanned));
-        put(values, "irrigation_coverage", irrigationCoverage, cropCells);
+        put(values, "irrigation_coverage", irrigationCoverage, cropSamples);
         put(values, "crop_coverage", cropCoverage, scanned);
         put(values, "contiguous_cells", FarmStyles.contiguousCells(cropGrounds), scanned);
         put(values, "own_workstations", ownWorkstations.size(), 1);

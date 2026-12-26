@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -250,6 +251,34 @@ final class SpaceCriteria {
                 resample("safety", cell, 15);
                 resampleShelter(cell);
             }
+        }
+
+        /**
+         * Re-reads every cell the light and safety scores sampled and publishes the scores at once. Used by the
+         * host on a fixed cadence so a graded space follows slow light changes (block writes, propagation) without
+         * waiting for a block change or the full stale survey. Returns whether any score moved.
+         */
+        boolean resampleLightAll() {
+            if (unavailable || criterion != use.criteria().size()) {
+                return false;
+            }
+            boolean changed = false;
+            for (String name : List.of("light", "safety")) {
+                Score counter = counters.get(name);
+                if (counter == null || counter.sampled.isEmpty()) {
+                    continue;
+                }
+                for (BlockPos cell : List.copyOf(counter.sampled.keySet())) {
+                    if (level.isLoaded(cell)) {
+                        counter.resample(cell, level.getBlockState(cell));
+                    }
+                }
+                int before = scores.getOrDefault(name, 0);
+                int after = counter.result();
+                scores.put(name, after);
+                changed |= before != after;
+            }
+            return changed;
         }
 
         private void resampleShelter(BlockPos changed) {
@@ -493,10 +522,13 @@ final class SpaceCriteria {
                     return;
                 }
                 double value = switch (name) {
-                    case "light" -> level.getMaxLocalRawBrightness(cell) >= RoomUses.parameter(use, name, "minimum", 8)
+                    // Structural light: block light or raw sky light, ignoring the night sky darkening, so a graded
+                    // space keeps its grade at night instead of falling when the sun sets.
+                    case "light" -> Math.max(level.getBrightness(LightLayer.BLOCK, cell),
+                        level.getBrightness(LightLayer.SKY, cell)) >= RoomUses.parameter(use, name, "minimum", 8)
                         ? 1 : 0;
                     case "comfort" -> Fields.value(level, Fields.COMFORT, cell);
-                    case "safety" -> Fields.value(level, Fields.SAFETY, cell);
+                    case "safety" -> Fields.daylightValue(level, Fields.SAFETY, cell);
                     case "shelter" -> level.canSeeSky(cell) ? 0 : 1;
                     default -> 0;
                 };
