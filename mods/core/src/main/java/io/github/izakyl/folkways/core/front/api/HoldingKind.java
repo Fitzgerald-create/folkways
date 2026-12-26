@@ -97,6 +97,11 @@ public interface HoldingKind {
         return lines(held, view);
     }
 
+    /** What the colony book's detail shows of the held thing; by default the same as its panel lines. */
+    default List<Line> detailLines(Held held, ColonyView view) {
+        return panelLines(held, view);
+    }
+
     /** Whether nearby stalled work belongs on this holding's card. */
     default boolean showsStall(Held held, Stall stall) {
         return true;

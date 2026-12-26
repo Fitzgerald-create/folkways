@@ -431,10 +431,19 @@ public final class HeldFacilities {
 
         @Override
         public List<Line> panelLines(ServerLevel level, Map<String, Value> readings) {
-            return lines(level, true);
+            return lines(level, true, false);
+        }
+
+        @Override
+        public List<Line> detailLines(ServerLevel level, Map<String, Value> readings) {
+            return lines(level, true, true);
         }
 
         private List<Line> lines(ServerLevel level, boolean panel) {
+            return lines(level, panel, false);
+        }
+
+        private List<Line> lines(ServerLevel level, boolean panel, boolean detail) {
             ColonyView view = colony.view(level);
             HoldingKind.Held held = view();
             List<Line> lines = new ArrayList<>();
@@ -442,7 +451,8 @@ public final class HeldFacilities {
             if (invalid.isPresent()) {
                 return List.of(Line.text(invalid.get()));
             }
-            kinds().forEach(kind -> lines.addAll(panel ? kind.panelLines(held, view) : kind.lines(held, view)));
+            kinds().forEach(kind -> lines.addAll(detail ? kind.detailLines(held, view)
+                : panel ? kind.panelLines(held, view) : kind.lines(held, view)));
             held.zone().ifPresent(zone -> lines.addAll(ColonyStalls.lines(colony, level, zone.cells()::contains,
                 stall -> kinds().stream().allMatch(kind -> kind.showsStall(held, stall)))));
             return lines;

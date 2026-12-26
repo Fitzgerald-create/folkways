@@ -135,16 +135,21 @@ final class DistrictData {
             String kindLabel, int area, Set<Long> cells, Set<SurfaceCell> surfaces,
             Optional<String> currentStyle, Optional<String> currentStyleLabel, boolean missingStructure,
             boolean underConstruction, Optional<CropPlan> cropPlan, List<Trait> traits, int locked,
-            Optional<String> next) {
+            Optional<String> next, List<Effect> effects) {
 
         public Subarea {
             traits = traits == null ? List.of() : List.copyOf(traits);
             next = next == null ? Optional.empty() : next;
+            effects = effects == null ? List.of() : List.copyOf(effects);
         }
     }
 
     /** One displayed trait chain of a subarea as the server tells it: its chain, highest active node and tiers. */
     record Trait(String chain, String node, int tier, int total) {
+    }
+
+    /** One merged trait effect as the server tells it: the key's path, its current value and whether it reads as %. */
+    record Effect(String stat, double value, boolean percent) {
     }
 
     /**
@@ -429,7 +434,7 @@ final class DistrictData {
                 integer(entry, "area", cells.size()), cells, Set.copyOf(covers),
                 text(entry, "current_style"), text(entry, "current_style_label"), missingStructure,
                 underConstruction, cropPlan(entry.get("crop_plan")), traits(entry.get("traits")),
-                integer(entry, "locked", 0), text(entry, "next")));
+                integer(entry, "locked", 0), text(entry, "next"), traitEffects(entry.get("effects"))));
         }
         Optional<LotRule> lotRule = Optional.empty();
         if (view.has("lotRule") && view.get("lotRule").isJsonObject()) {
@@ -644,6 +649,24 @@ final class DistrictData {
                 int total = integer(row, "total", 0);
                 if (!chain.isEmpty() && !node.isEmpty() && tier >= 1 && total >= tier) {
                     rows.add(new Trait(chain, node, tier, total));
+                }
+            }
+        }
+        return List.copyOf(rows);
+    }
+
+    /** Reads the merged trait effects of a subarea; an older server that sends none leaves it empty. */
+    static List<Effect> traitEffects(JsonElement element) {
+        List<Effect> rows = new ArrayList<>();
+        if (element != null && element.isJsonArray()) {
+            for (JsonElement each : element.getAsJsonArray()) {
+                if (!each.isJsonObject()) {
+                    continue;
+                }
+                JsonObject row = each.getAsJsonObject();
+                String stat = string(row, "stat", "");
+                if (!stat.isEmpty()) {
+                    rows.add(new Effect(stat, decimal(row, "value"), flag(row, "percent")));
                 }
             }
         }

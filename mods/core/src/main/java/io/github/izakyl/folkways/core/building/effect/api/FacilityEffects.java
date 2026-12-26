@@ -13,11 +13,14 @@ import io.github.izakyl.folkways.core.output.api.WorkContext;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
 import io.github.izakyl.folkways.core.quality.api.PremiumChanceModifier;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 
@@ -251,6 +254,39 @@ public final class FacilityEffects {
             values.put(accumulator.key.id(), accumulator.value(settings));
         }
         return new FacilityEffectLedger(context, settings, values, matching);
+    }
+
+    /**
+     * Aggregates only the contributions named by source ids, with no scope filtering and no level baseline: the
+     * merged ledger a panel shows for its unlocked trait nodes. Each key is clamped once by the ceilings.
+     */
+    public static FacilityEffectLedger traitLedger(BuildingEvaluation evaluation, Collection<String> sourceIds) {
+        return traitLedger(evaluation, sourceIds, settings());
+    }
+
+    public static FacilityEffectLedger traitLedger(BuildingEvaluation evaluation, Collection<String> sourceIds,
+            FacilityEffectSettings settings) {
+        Objects.requireNonNull(evaluation, "evaluation");
+        Objects.requireNonNull(sourceIds, "sourceIds");
+        Objects.requireNonNull(settings, "settings");
+        Set<String> wanted = new HashSet<>(sourceIds);
+        List<BuildingEvaluation.Contribution> matching = new ArrayList<>();
+        Map<ResourceLocation, Accumulator> accumulators = new LinkedHashMap<>();
+        for (BuildingEvaluation.Contribution contribution : evaluation.contributions()) {
+            if (contribution == null || !wanted.contains(contribution.sourceId())) {
+                continue;
+            }
+            BuildingEffect effect = contribution.effect();
+            FacilityEffectKeys.validate(effect);
+            FacilityEffectKey key = FacilityEffectKeys.require(effect.stat());
+            matching.add(contribution);
+            accumulators.computeIfAbsent(key.id(), id -> new Accumulator(key)).add(effect);
+        }
+        Map<ResourceLocation, FacilityEffectLedger.Value> values = new LinkedHashMap<>();
+        for (Accumulator accumulator : accumulators.values()) {
+            values.put(accumulator.key.id(), accumulator.value(settings));
+        }
+        return new FacilityEffectLedger(EffectContext.facility(), settings, values, matching);
     }
 
     // ---- Output (W4) and premium-chance (W5) adapters ----

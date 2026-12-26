@@ -98,7 +98,8 @@ public final class FacilityPanel {
         }
         String rest = key.substring(card.length());
         return rest.equals("grade") || rest.equals("unavailable") || rest.equals("trait_line")
-            || rest.equals("traits_locked") || rest.startsWith("style_") || rest.startsWith("mode_")
+            || rest.equals("traits_locked") || rest.equals("trait_effects") || rest.equals("trait_effect")
+            || rest.equals("locked_tier") || rest.startsWith("style_") || rest.startsWith("mode_")
             || rest.startsWith("root_") || rest.startsWith("entry_") || rest.startsWith("event_");
     }
 

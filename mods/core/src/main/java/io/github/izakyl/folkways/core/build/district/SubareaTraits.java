@@ -1,6 +1,8 @@
 package io.github.izakyl.folkways.core.build.district;
 
+import io.github.izakyl.folkways.core.card.api.notice.Line;
 import io.github.izakyl.folkways.core.colony.api.Colony;
+import io.github.izakyl.folkways.core.front.api.TraitEffectText;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyZone;
@@ -47,9 +49,12 @@ public final class SubareaTraits {
         }
     }
 
-    /** The read-only trait summary of one subarea: its current style, displayed rows, locked chains and next tier. */
+    /**
+     * The read-only trait summary of one subarea: its current style, displayed rows, locked chains and next tier,
+     * the merged effects its unlocked traits give and the condition lines of its next locked tiers.
+     */
     public record Summary(Optional<String> style, List<Row> rows, int locked, Optional<String> next,
-            Optional<Scenery> scenery) {
+            Optional<Scenery> scenery, List<TraitEffectText.Effect> effects, List<Line> lockedLines) {
 
         public Summary {
             style = style == null ? Optional.empty() : style;
@@ -57,10 +62,17 @@ public final class SubareaTraits {
             next = next == null ? Optional.empty() : next;
             locked = Math.max(0, locked);
             scenery = scenery == null ? Optional.empty() : scenery;
+            effects = effects == null ? List.of() : List.copyOf(effects);
+            lockedLines = lockedLines == null ? List.of() : List.copyOf(lockedLines);
+        }
+
+        public Summary(Optional<String> style, List<Row> rows, int locked, Optional<String> next,
+                Optional<Scenery> scenery) {
+            this(style, rows, locked, next, scenery, List.of(), List.of());
         }
 
         public Summary(Optional<String> style, List<Row> rows, int locked, Optional<String> next) {
-            this(style, rows, locked, next, Optional.empty());
+            this(style, rows, locked, next, Optional.empty(), List.of(), List.of());
         }
     }
 

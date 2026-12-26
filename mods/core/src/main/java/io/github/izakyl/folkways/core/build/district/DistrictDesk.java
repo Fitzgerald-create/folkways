@@ -10,6 +10,7 @@ import io.github.izakyl.folkways.core.build.draft.Face;
 import io.github.izakyl.folkways.core.build.district.DistrictPlan.Cell;
 import io.github.izakyl.folkways.core.colony.api.Colony;
 import io.github.izakyl.folkways.core.front.api.Books;
+import io.github.izakyl.folkways.core.front.api.TraitEffectText;
 import io.github.izakyl.folkways.core.front.engine.Enrollments;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyFront;
 import io.github.izakyl.folkways.core.front.api.Schema;
@@ -489,6 +490,15 @@ final class DistrictDesk {
             traits.add(entry);
         }
         target.add("traits", traits);
+        JsonArray effects = new JsonArray();
+        for (TraitEffectText.Effect effect : summary.effects()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("stat", effect.stat());
+            entry.addProperty("value", effect.value());
+            entry.addProperty("percent", effect.percent());
+            effects.add(entry);
+        }
+        target.add("effects", effects);
         target.addProperty("locked", summary.locked());
         summary.next().ifPresent(next -> target.addProperty("next", next));
         summary.scenery().ifPresent(scenery -> {

@@ -332,6 +332,15 @@ public final class DistrictFacilities {
 
         @Override
         public List<Line> panelLines(ServerLevel level, Map<String, Value> readings) {
+            return lines(level, readings, false);
+        }
+
+        @Override
+        public List<Line> detailLines(ServerLevel level, Map<String, Value> readings) {
+            return lines(level, readings, true);
+        }
+
+        private List<Line> lines(ServerLevel level, Map<String, Value> readings, boolean detail) {
             Operating.Role role = role();
             if (role == Operating.Role.ROAD) {
                 List<Roads.Road> roads = Roads.of(colony).stream()
@@ -339,7 +348,8 @@ public final class DistrictFacilities {
                 return FacilityPanel.roadLines(colony, level, roads);
             }
             List<Line> lines = new ArrayList<>();
-            held.ifPresent(zone -> lines.addAll(zone.panelLines(level, readings)));
+            held.ifPresent(zone -> lines.addAll(detail ? zone.detailLines(level, readings)
+                : zone.panelLines(level, readings)));
             Subareas.Listing listing = Subareas.of(level, colony, district);
             subdistrictLine(listing).ifPresent(lines::add);
             lines.addAll(subdistrictLines(level, listing));

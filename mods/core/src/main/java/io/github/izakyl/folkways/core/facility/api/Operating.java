@@ -65,6 +65,14 @@ public interface Operating {
         return facility().lines(level, readings);
     }
 
+    /**
+     * Its status lines as the colony book's facility detail shows them. By default the same as the panel lines;
+     * kinds that moved detail off their panel (trait conditions, progress and grading) return the fuller list here.
+     */
+    default List<Line> detailLines(ServerLevel level, Map<String, Value> readings) {
+        return panelLines(level, readings);
+    }
+
     /** The kind used to group facilities in the colony book. */
     default ResourceLocation kind() {
         return ResourceLocation.fromNamespaceAndPath("folkways_core", "defined");

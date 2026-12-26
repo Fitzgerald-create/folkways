@@ -1,5 +1,7 @@
 package io.github.izakyl.folkways.core.front.ui.screen;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -18,6 +20,7 @@ import io.github.izakyl.folkways.core.build.district.Subareas;
 import io.github.izakyl.folkways.core.build.district.SubareaPlans;
 import io.github.izakyl.folkways.core.build.district.SubareaStyles;
 import io.github.izakyl.folkways.core.build.district.SubareaTexts;
+import io.github.izakyl.folkways.core.build.district.DistrictStats;
 import io.github.izakyl.folkways.core.build.district.SubareaTraits;
 import io.github.izakyl.folkways.core.build.district.client.DistrictClient;
 import io.github.izakyl.folkways.core.build.district.client.SubareaPlanText;
@@ -37,6 +40,7 @@ import io.github.izakyl.folkways.core.front.api.FacilityPanel;
 import io.github.izakyl.folkways.core.front.api.FacilitySceneryLine;
 import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.front.api.HoldingKind;
+import io.github.izakyl.folkways.core.front.api.TraitEffectText;
 import io.github.izakyl.folkways.core.front.api.ui.Pages;
 import io.github.izakyl.folkways.core.front.api.ui.Pane;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
@@ -242,7 +246,7 @@ final class FacilityDetails {
                 Map<String, Value> taken = new LinkedHashMap<>();
                 operating.facility().readings(world).forEach((name, reading) ->
                     reading.read(world).ifPresent(value -> taken.put(name, value)));
-                lines = operating.panelLines(world, taken);
+                lines = operating.detailLines(world, taken);
             } catch (RuntimeException unreadable) {
                 lines = List.of();
                 invalidReason = Optional.empty();
@@ -316,8 +320,20 @@ final class FacilityDetails {
             tag.putString("operationsMode", "lines");
             List<Line> operations = withoutCompactScenery(lines);
             List<Line> areaTraits = new ArrayList<>();
-            if (operating instanceof DistrictFacilities.DistrictFacility) {
+            if (operating instanceof DistrictFacilities.DistrictFacility districtFacility) {
                 operations = splitAreaTraits(operations, areaTraits);
+                if (loaded != null) {
+                    try {
+                        List<Line> moved = upgradeLines(loaded, colony, districtFacility.district(), access);
+                        if (!moved.isEmpty()) {
+                            List<Line> combined = new ArrayList<>(moved);
+                            combined.addAll(operations);
+                            operations = List.copyOf(combined);
+                        }
+                    } catch (RuntimeException unreadable) {
+                        // The upgrade read stays out when it cannot be read.
+                    }
+                }
             }
             tag.putByteArray("operations", encode(operations, access));
             if (!areaTraits.isEmpty()) {
@@ -363,15 +379,16 @@ final class FacilityDetails {
         return tag;
     }
 
-    /** The panel lines that name a farm area's trait levels, shown in the traits section instead of operations. */
+    /** The panel lines that name a farm area's traits and merged effects, shown in the traits section instead. */
     private static final Set<String> AREA_TRAIT_KEYS = Set.of(
-        "folkways.farm.card.trait_line", "folkways.farm.card.traits_locked");
+        "folkways.farm.card.trait_line", "folkways.farm.card.traits_locked",
+        "folkways.farm.card.trait_effects", "folkways.farm.card.locked_tier");
 
     private static List<Line> splitAreaTraits(List<Line> lines, List<Line> traits) {
         List<Line> kept = new ArrayList<>();
         for (Line line : lines) {
             String key = line instanceof Line.Text text ? FacilityPanel.key(text.component()).orElse("") : "";
-            if (AREA_TRAIT_KEYS.contains(key)) {
+            if (AREA_TRAIT_KEYS.contains(key) || key.startsWith("folkways.farm.card.trait_effect")) {
                 traits.add(line);
             } else if (!"folkways.district.subdistrict.entry".equals(key)) {
                 // The per-subarea lines are listed as the subareas section of the shell instead.
@@ -379,6 +396,60 @@ final class FacilityDetails {
             }
         }
         return kept;
+    }
+
+    /**
+     * The upgrade read moved off the world card: the facility level, the current mainline and the space criteria
+     * the next level lacks, in the same words the card once used.
+     */
+    private static List<Line> upgradeLines(ServerLevel level, Colony colony, District district, RegistryAccess access) {
+        JsonObject found = DistrictStats.upgrade(level, colony, district).orElse(null);
+        if (found == null) {
+            return List.of();
+        }
+        int levelValue = found.has("level") ? found.get("level").getAsInt() : 0;
+        boolean surveyed = found.has("surveyed") && found.get("surveyed").getAsBoolean();
+        boolean top = found.has("top") && found.get("top").getAsBoolean();
+        Component mainline = Component.empty();
+        if (found.has("mainline") && found.get("mainline").isJsonPrimitive()) {
+            try {
+                mainline = Component.Serializer.fromJson(JsonParser.parseString(found.get("mainline").getAsString()),
+                    access);
+            } catch (RuntimeException malformed) {
+                mainline = Component.empty();
+            }
+        }
+        List<JsonObject> gaps = new ArrayList<>();
+        if (found.has("shortfalls") && found.get("shortfalls").isJsonArray()) {
+            for (JsonElement element : found.getAsJsonArray("shortfalls")) {
+                if (element.isJsonObject()) {
+                    gaps.add(element.getAsJsonObject());
+                }
+            }
+        }
+        Component next = !surveyed ? Component.translatable("folkways.district.card.upgrade.pending")
+            : top ? Component.translatable("folkways.district.card.upgrade.top")
+            : Component.translatable("folkways.district.card.upgrade.next", gaps.size());
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.text(Component.translatable("folkways.district.card.upgrade.summary",
+            Component.translatable("folkways.district.card.upgrade.level", levelValue), mainline, next)));
+        if (!gaps.isEmpty()) {
+            MutableComponent list = Component.empty();
+            for (int index = 0; index < gaps.size(); index++) {
+                if (index > 0) {
+                    list.append(Component.translatable("folkways.district.card.upgrade.separator"));
+                }
+                JsonObject gap = gaps.get(index);
+                String criterion = gap.has("criterion") ? gap.get("criterion").getAsString() : "";
+                int current = gap.has("current") ? gap.get("current").getAsInt() : 0;
+                int target = gap.has("target") ? gap.get("target").getAsInt() : 0;
+                list.append(Component.translatable("folkways.district.card.upgrade.gap",
+                    Component.translatableWithFallback("folkways.room.card." + criterion, criterion),
+                    current, target));
+            }
+            lines.add(Line.text(Component.translatable("folkways.district.card.upgrade.gaps", list)));
+        }
+        return List.copyOf(lines);
     }
 
     /**
@@ -473,6 +544,13 @@ final class FacilityDetails {
                         summary.get().locked(),
                         Component.translatable("folkways.farm.node." + summary.get().next().get()))));
                 }
+                if (!summary.get().effects().isEmpty()) {
+                    traitLines.add(Line.text(Component.translatable(TraitEffectText.HEADING)));
+                    for (TraitEffectText.Effect effect : summary.get().effects()) {
+                        traitLines.add(Line.text(TraitEffectText.line(effect)));
+                    }
+                }
+                traitLines.addAll(summary.get().lockedLines());
                 summary.get().scenery().ifPresent(scenery -> {
                     tag.putDouble("sceneryOwn", scenery.own());
                     tag.putDouble("sceneryFarmBonus", scenery.farmBonus());

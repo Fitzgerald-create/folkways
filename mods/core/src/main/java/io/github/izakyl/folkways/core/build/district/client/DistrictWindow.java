@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import io.github.izakyl.folkways.core.build.draft.client.KnobValues;
+import io.github.izakyl.folkways.core.front.api.TraitEffectText;
 import io.github.izakyl.folkways.core.front.api.ui.Picker;
 import io.github.izakyl.folkways.core.front.api.ui.Rows;
 import io.github.izakyl.folkways.core.front.api.ui.Tokens;
@@ -187,8 +188,6 @@ final class DistrictWindow {
     }
 
     private static final String SUBAREA_MENU = "folkways.district.subarea.menu.";
-    /** How many unlocked trait chains the subarea menu shows at most. */
-    private static final int TRAIT_ROWS = 5;
 
     /**
      * Opens the state menu of an explicit subarea: what state it is in, what states the server offers and why a
@@ -265,17 +264,18 @@ final class DistrictWindow {
             });
             page.addChildren(edit);
         });
-        if (!menu.traits().isEmpty() || menu.locked() > 0) {
+        if (!menu.traits().isEmpty() || !menu.effects().isEmpty()) {
             page.addChildren(Rows.heading(Component.translatable(SUBAREA_MENU + "traits")));
-            int shown = Math.min(TRAIT_ROWS, menu.traits().size());
-            for (int index = 0; index < shown; index++) {
-                DistrictData.Trait trait = menu.traits().get(index);
+            for (DistrictData.Trait trait : menu.traits()) {
                 page.addChildren(Rows.note(Component.translatable("folkways.farm.card.trait_line",
                     Component.translatable("folkways.farm.node." + trait.node()), trait.tier(), trait.total())));
             }
-            if (menu.locked() > 0 && menu.next().isPresent()) {
-                page.addChildren(Rows.note(Component.translatable("folkways.farm.card.traits_locked",
-                    menu.locked(), Component.translatable("folkways.farm.node." + menu.next().get()))));
+            if (!menu.effects().isEmpty()) {
+                page.addChildren(Rows.heading(Component.translatable(TraitEffectText.HEADING)));
+                for (DistrictData.Effect effect : menu.effects()) {
+                    page.addChildren(Rows.note(TraitEffectText.line(
+                        new TraitEffectText.Effect(effect.stat(), effect.value(), effect.percent()))));
+                }
             }
         }
         menu.shed().ifPresent(shed -> page.addChildren(Rows.note(Component.translatable(
@@ -308,9 +308,9 @@ final class DistrictWindow {
             page.addChildren(candidateRow(district, menu, candidate));
         }
         dialog.setClickOutsideClose(false);
-        int traits = menu.traits().isEmpty() && menu.locked() == 0 ? 0
-            : 16 + 12 * (Math.min(TRAIT_ROWS, menu.traits().size())
-                + (menu.locked() > 0 && menu.next().isPresent() ? 1 : 0));
+        int traits = menu.traits().isEmpty() && menu.effects().isEmpty() ? 0
+            : 16 + 12 * (menu.traits().size()
+                + (menu.effects().isEmpty() ? 0 : 1 + menu.effects().size()));
         int extra = (menu.stale() ? 46 : 0) + (menu.cropPlan().isPresent() ? 46 : 0) + traits
             + (menu.shed().isPresent() ? 12 : 0) + (menu.scenery().isPresent() ? 24 : 0);
         popup = Picker.show(dialog, desk, 320, Math.min(360, 120 + menu.states().size() * 42 + extra));

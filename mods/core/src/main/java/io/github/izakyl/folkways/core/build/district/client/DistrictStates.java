@@ -47,19 +47,20 @@ final class DistrictStates {
             Optional<String> currentStyleLabel, boolean missingStructure, boolean stale,
             boolean replacesStructure, Optional<DistrictData.CropPlan> cropPlan,
             List<DistrictData.Trait> traits, int locked, Optional<String> next, Optional<Shed> shed,
-            Optional<Scenery> scenery) {
+            Optional<Scenery> scenery, List<DistrictData.Effect> effects) {
 
         public Menu {
             traits = traits == null ? List.of() : List.copyOf(traits);
             next = next == null ? Optional.empty() : next;
             shed = shed == null ? Optional.empty() : shed;
             scenery = scenery == null ? Optional.empty() : scenery;
+            effects = effects == null ? List.of() : List.copyOf(effects);
         }
 
         static Menu refused(String reason) {
             return new Menu(false, reason, "", 0, false, Optional.empty(), List.of(),
                 Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), List.of(), 0,
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), List.of());
         }
     }
 
@@ -85,7 +86,7 @@ final class DistrictStates {
             flag(reply, "stale"), flag(reply, "replaces_structure"),
             DistrictData.cropPlan(reply.get("crop_plan")), DistrictData.traits(reply.get("traits")),
             DistrictData.integer(reply, "locked", 0), DistrictData.text(reply, "next"), shed(reply.get("shed")),
-            scenery(reply.get("scenery")));
+            scenery(reply.get("scenery")), DistrictData.traitEffects(reply.get("effects")));
     }
 
     private static Optional<Scenery> scenery(JsonElement element) {

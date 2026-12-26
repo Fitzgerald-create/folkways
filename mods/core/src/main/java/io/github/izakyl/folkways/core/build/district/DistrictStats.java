@@ -370,8 +370,8 @@ public final class DistrictStats {
         return reply;
     }
 
-    /** The upgrade read the district card shows at its top, when the district's own holding kind offers one. */
-    private static Optional<JsonObject> upgrade(ServerLevel level, Colony colony, District district) {
+    /** The upgrade read a district shows (its world card and the book's detail), when its holding kind offers one. */
+    public static Optional<JsonObject> upgrade(ServerLevel level, Colony colony, District district) {
         DistrictKind kind = DistrictKinds.find(district.kind()).orElse(null);
         if (kind == null || kind.field() == null) {
             return Optional.empty();
