@@ -1,6 +1,5 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
-import io.github.izakyl.folkways.core.FolkwaysConfig;
 import io.github.izakyl.folkways.core.building.api.BuildingEffect;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluator;
@@ -20,6 +19,7 @@ import io.github.izakyl.folkways.core.scenery.api.FacilityScenerySources;
 import io.github.izakyl.folkways.core.scenery.api.FacilitySceneryValue;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.front.api.TraitEffectText;
 import io.github.izakyl.folkways.core.front.api.ZoneView;
 import io.github.izakyl.folkways.core.parcel.api.CropPlan;
 import io.github.izakyl.folkways.core.parcel.api.Parcel;
@@ -69,8 +69,6 @@ import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Samples the farm metrics that drive the farm building profile and publishes the stable evaluation to
@@ -80,7 +78,6 @@ import org.slf4j.LoggerFactory;
  */
 final class FarmStyles {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("folkways-farming");
     static final ResourceLocation PROFILE = ResourceLocation.fromNamespaceAndPath("folkways_vanilla", "farm");
 
     /** Mechanisms the current implementation can actually back; M10 (understory canopy scan) arrives in W23. */
@@ -89,6 +86,8 @@ final class FarmStyles {
     private static final Map<UUID, BuildingEvaluation> PUBLISHED = new ConcurrentHashMap<>();
     /** Per-subarea scenery of each zone's latest sample: own value and points added to the farm's area scenery. */
     private static final Map<UUID, Map<String, SubareaScenery>> SUBAREA_SCENERY = new ConcurrentHashMap<>();
+    /** Per-subarea metrics of each zone's latest sample, so trait detail lines read without a rescan. */
+    private static final Map<UUID, Map<String, BuildingMetrics>> SUBAREA_METRICS = new ConcurrentHashMap<>();
     private static final FacilityEffectSource SOURCE = (facility, facilityType) -> {
         if (!FarmingContent.PLOT.equals(facilityType)) {
             return Optional.empty();
@@ -125,6 +124,7 @@ final class FarmStyles {
     static void unpublish(UUID facility) {
         PUBLISHED.remove(facility);
         SUBAREA_SCENERY.remove(facility);
+        SUBAREA_METRICS.remove(facility);
         FacilitySubareaEvaluations.clear(facility, FarmingContent.PLOT);
         FacilityScenerySources.remove(FarmingContent.PLOT, facility);
     }
@@ -132,6 +132,7 @@ final class FarmStyles {
     static void clearPublished() {
         PUBLISHED.clear();
         SUBAREA_SCENERY.clear();
+        SUBAREA_METRICS.clear();
         FacilitySubareaEvaluations.reset();
         FacilityScenerySources.clearFamily(FarmingContent.PLOT);
     }
@@ -294,6 +295,7 @@ final class FarmStyles {
         state.latestMetrics = sampled.metrics();
         state.latestGrade = grade;
         state.latestSubareas = sampled.subareas();
+        SUBAREA_METRICS.put(zone.id(), sampled.subareaMetrics());
         SceneryRaw scenery = sceneryRaw(accepted, sampled.subareas(),
             sampled.parcels(), sampled.scans(), plans, zone);
         state.latestSceneryRaw = scenery.raw();
@@ -344,7 +346,8 @@ final class FarmStyles {
 
     private record Sampled(BuildingMetrics metrics, int cropCells, int coveredCrops, int scannedCells, int hives,
             int flowers, BuildingEvaluation evaluation, Map<String, BuildingEvaluation> subareas,
-            List<Parcel> parcels, Map<String, FarmTraitMetrics.SubareaScan> scans, BuildingMetrics linked,
+            Map<String, BuildingMetrics> subareaMetrics, List<Parcel> parcels,
+            Map<String, FarmTraitMetrics.SubareaScan> scans, BuildingMetrics linked,
             int lamps, int fences, int litCrops) {
     }
 
@@ -387,12 +390,14 @@ final class FarmStyles {
             traits.settleDay(today, now, base.growingCells() >= 64, warm);
         }
         Map<String, BuildingEvaluation> subareas = new LinkedHashMap<>();
+        Map<String, BuildingMetrics> subareaMetrics = new LinkedHashMap<>();
         for (FarmTraitMetrics.SubareaScan scan : scans.values()) {
             String id = scan.parcel.id();
             int ageDays = traits == null ? 0 : traits.ageDays(id, today);
             boolean warmSteady = traits == null ? scan.warm : traits.warmSteady(id, now, scan.warm);
-            BuildingInput input = BuildingInput.builder(grade).self(scan.metrics(ageDays, warmSteady))
-                .mechanisms(mechanisms).build();
+            BuildingMetrics own = scan.metrics(ageDays, warmSteady);
+            subareaMetrics.put(id, own);
+            BuildingInput input = BuildingInput.builder(grade).self(own).mechanisms(mechanisms).build();
             subareas.put(id, BuildingEvaluator.evaluateSubarea(profile, input));
         }
         Map<String, BuildingMetrics.Sample> all = new LinkedHashMap<>(base.values());
@@ -404,8 +409,8 @@ final class FarmStyles {
         }
         BuildingEvaluation evaluation = evaluate(profile, self, linked, grade, mechanisms);
         return new Sampled(self, base.cropCells(), base.coveredCrops(), base.scannedCells(), base.hives(),
-            base.flowers(), evaluation, subareas, parcels, scans, linked, base.lamps(), base.fences(),
-            base.litCrops());
+            base.flowers(), evaluation, subareas, subareaMetrics, parcels, scans, linked, base.lamps(),
+            base.fences(), base.litCrops());
     }
 
     /** One subarea's own scenery value and the points it adds to the farm area's own scenery sources. */
@@ -658,6 +663,26 @@ final class FarmStyles {
         }
         Reading reading = read(level, zone, profile, grade(level, zone), MECHANISMS, plans, neighborhood, traits);
         return FarmCardLines.lines(profile, reading.evaluation(), reading.metrics().self(), reading.grade());
+    }
+
+    /** The panel lines for a farm zone: its unlocked traits and merged effects only, sampled on demand. */
+    List<Line> panelLines(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood) {
+        return panelLines(level, zone, plans, neighborhood, null);
+    }
+
+    List<Line> panelLines(ServerLevel level, ZoneView zone, FarmPlans plans, Neighborhood neighborhood,
+            FarmTraitState traits) {
+        BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
+        if (profile == null) {
+            return List.of(Line.text(Component.translatable("folkways.farm.card.unavailable")));
+        }
+        ZoneStyle state = styles.get(zone.id());
+        if (state != null && state.published != null && state.latestMetrics != null
+                && state.dimension.equals(level.dimension())) {
+            return FarmCardLines.panelLines(profile, state.published);
+        }
+        Reading reading = read(level, zone, profile, grade(level, zone), MECHANISMS, plans, neighborhood, traits);
+        return FarmCardLines.panelLines(profile, reading.evaluation());
     }
 
     /**
@@ -1471,15 +1496,19 @@ final class FarmStyles {
     record TraitRow(String chain, String node, int tier, int total) {
     }
 
-    /** The read-only trait summary of one subarea: its current style, displayed chains and locked chains. */
+    /**
+     * The read-only trait summary of one subarea: its current style, displayed chains, locked chains, the merged
+     * effects its unlocked traits give and the condition lines of its next locked tiers.
+     */
     record SubareaTraits(String subarea, Optional<String> style, List<TraitRow> traits, int locked,
-            Optional<String> next, Optional<SubareaScenery> scenery) {
+            Optional<String> next, Optional<SubareaScenery> scenery, List<TraitEffectText.Effect> effects,
+            List<Line> lockedLines) {
     }
 
     /**
      * The current trait summary of one subarea of a farm, read from its latest published subarea evaluation: each
-     * chain shows only its highest active tier, an unlocked chain shows nothing and counts as locked. Real-time and
-     * never stored.
+     * chain shows only its highest active tier, an unlocked chain shows nothing, counts as locked and tells which
+     * tier comes next with the condition it still fails. Real-time and never stored.
      */
     static Optional<SubareaTraits> subareaTraits(UUID zone, String parcelId) {
         BuildingProfile profile = BuildingProfiles.of(PROFILE).orElse(null);
@@ -1494,8 +1523,11 @@ final class FarmStyles {
         String style = evaluation.style().status() == BuildingEvaluation.AxisStatus.MATCHED
             ? evaluation.style().matched().orElse(null) : null;
         List<TraitRow> rows = new ArrayList<>();
+        List<String> activeNodes = new ArrayList<>();
+        List<Line> lockedLines = new ArrayList<>();
+        BuildingMetrics metrics = SUBAREA_METRICS.getOrDefault(zone, Map.of())
+            .getOrDefault(parcelId, BuildingMetrics.empty());
         int locked = 0;
-        int hidden = 0;
         String next = null;
         if (style != null) {
             for (BuildingProfile.Chain chain : profile.chains()) {
@@ -1504,6 +1536,7 @@ final class FarmStyles {
                 }
                 String bestNode = null;
                 int bestTier = 0;
+                int nextStep = -1;
                 for (int i = 0; i < chain.steps().size(); i++) {
                     String node = chain.steps().get(i);
                     boolean active = evaluation.entry(node)
@@ -1511,31 +1544,32 @@ final class FarmStyles {
                     if (active) {
                         bestNode = node;
                         bestTier = i + 1;
+                        activeNodes.add(node);
+                    } else if (nextStep < 0) {
+                        nextStep = i;
                     }
                 }
                 if (bestNode != null) {
-                    if (rows.size() < Math.max(0, FolkwaysConfig.traitRowsPerPanel())) {
-                        rows.add(new TraitRow(chain.id(), bestNode, bestTier, chain.steps().size()));
-                    } else {
-                        hidden++;
-                    }
+                    rows.add(new TraitRow(chain.id(), bestNode, bestTier, chain.steps().size()));
                 } else {
                     locked++;
                     if (next == null) {
                         next = chain.steps().getFirst();
                     }
                 }
+                if (nextStep >= 0) {
+                    lockedLines.add(Line.text(FarmCardLines.lockedTier(profile, chain.steps().get(nextStep),
+                        nextStep + 1, chain.steps().size(), metrics)));
+                }
             }
         }
-        if (hidden > 0) {
-            LOGGER.warn("Subarea {} trait panel hides {} rows beyond the {} row cap", parcelId, hidden,
-                FolkwaysConfig.traitRowsPerPanel());
-        }
+        List<TraitEffectText.Effect> effects = activeNodes.isEmpty() ? List.of()
+            : TraitEffectText.effects(FacilityEffects.traitLedger(evaluation, activeNodes));
         SubareaScenery scenery = SUBAREA_SCENERY.getOrDefault(zone, Map.of()).get(parcelId);
         if (scenery == null) {
             scenery = new SubareaScenery(FacilityScenerySources.ownScenery(evaluation), 0.0D);
         }
         return Optional.of(new SubareaTraits(parcelId, Optional.ofNullable(style), List.copyOf(rows), locked,
-            Optional.ofNullable(next), Optional.of(scenery)));
+            Optional.ofNullable(next), Optional.of(scenery), effects, List.copyOf(lockedLines)));
     }
 }

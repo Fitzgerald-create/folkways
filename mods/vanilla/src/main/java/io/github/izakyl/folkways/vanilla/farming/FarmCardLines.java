@@ -4,11 +4,13 @@ import io.github.izakyl.folkways.core.building.api.BuildingCondition;
 import io.github.izakyl.folkways.core.building.api.BuildingEvaluation;
 import io.github.izakyl.folkways.core.building.api.BuildingMetrics;
 import io.github.izakyl.folkways.core.building.api.BuildingProfile;
-import io.github.izakyl.folkways.core.FolkwaysConfig;
+import io.github.izakyl.folkways.core.building.effect.api.FacilityEffects;
 import io.github.izakyl.folkways.core.card.api.notice.Line;
+import io.github.izakyl.folkways.core.front.api.TraitEffectText;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardSummary;
 import io.github.izakyl.folkways.vanilla.output.FacilityCardTags;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -16,13 +18,10 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** Renders the five farm card states with the current and required values of every unmet condition. */
 final class FarmCardLines {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("folkways-farming");
     /** The panel whose trait chains the area card shows: the farm area itself, not the subarea panels. */
     private static final String AREA_PANEL = "area";
 
@@ -99,6 +98,8 @@ final class FarmCardLines {
             chained.addAll(chain.steps());
         }
         List<Component> traitRows = new ArrayList<>();
+        List<Component> lockedTierRows = new ArrayList<>();
+        List<String> activeNodes = new ArrayList<>();
         int lockedChains = 0;
         String nextNode = null;
         for (BuildingProfile.Chain chain : profile.chains()) {
@@ -107,12 +108,17 @@ final class FarmCardLines {
             }
             String active = null;
             int tier = 0;
+            int nextStep = -1;
             for (int step = 0; step < chain.steps().size(); step++) {
                 String node = chain.steps().get(step);
-                if (evaluation.entry(node)
-                        .map(entry -> entry.status() == BuildingEvaluation.EntryStatus.ACTIVE).orElse(false)) {
+                boolean unlocked = evaluation.entry(node)
+                    .map(entry -> entry.status() == BuildingEvaluation.EntryStatus.ACTIVE).orElse(false);
+                if (unlocked) {
                     active = node;
                     tier = step + 1;
+                    activeNodes.add(node);
+                } else if (nextStep < 0) {
+                    nextStep = step;
                 }
             }
             if (active != null) {
@@ -124,15 +130,11 @@ final class FarmCardLines {
                     nextNode = chain.steps().getFirst();
                 }
             }
-        }
-        int cap = Math.max(0, FolkwaysConfig.traitRowsPerPanel());
-        List<Component> shown = new ArrayList<>();
-        for (Component row : traitRows) {
-            if (shown.size() < cap) {
-                shown.add(row);
+            if (nextStep >= 0) {
+                lockedTierRows.add(lockedTier(profile, chain.steps().get(nextStep), nextStep + 1,
+                    chain.steps().size(), metrics));
             }
         }
-        int dropped = traitRows.size() - shown.size();
         String matched = style.status() == BuildingEvaluation.AxisStatus.MATCHED
             ? style.matched().orElse(null) : null;
         if (matched != null) {
@@ -142,26 +144,21 @@ final class FarmCardLines {
                     continue;
                 }
                 BuildingEvaluation.EntryResult entry = evaluation.entry(node.id()).orElse(null);
-                if (entry == null) {
-                    continue;
-                }
-                if (shown.size() < cap) {
-                    shown.add(entryLine(profile, entry, metrics, grade));
-                } else {
-                    dropped++;
+                if (entry != null) {
+                    traitRows.add(entryLine(profile, entry, metrics, grade));
                 }
             }
         }
-        if (dropped > 0) {
-            LOGGER.warn("Farm trait panel keeps {} rows and hides {} beyond the {} row cap",
-                shown.size(), dropped, cap);
-        }
-        for (Component row : shown) {
+        for (Component row : traitRows) {
             lines.add(Line.text(row));
         }
-        if (lockedChains > 0 && dropped == 0 && nextNode != null) {
+        if (lockedChains > 0 && nextNode != null) {
             lines.add(Line.text(Component.translatable("folkways.farm.card.traits_locked", lockedChains,
                 name(profile, nextNode))));
+        }
+        lines.addAll(TraitEffectText.lines(traitEffects(evaluation, activeNodes)));
+        for (Component row : lockedTierRows) {
+            lines.add(Line.text(row));
         }
         for (BuildingProfile.Craft craft : profile.craft()) {
             evaluation.entry(craft.id()).ifPresent(entry ->
@@ -174,6 +171,52 @@ final class FarmCardLines {
         FacilityCardSummary.append(lines, profile, evaluation);
         lines.add(0, FacilityCardTags.chips(FacilityCardTags.Family.FARM, KNOWN_METRICS, profile, evaluation,
             metrics, grade));
+        return List.copyOf(lines);
+    }
+
+    /** The merged effects of the unlocked trait nodes, as the panel's effects list shows them. */
+    private static List<TraitEffectText.Effect> traitEffects(BuildingEvaluation evaluation, Collection<String> nodes) {
+        if (nodes.isEmpty()) {
+            return List.of();
+        }
+        return TraitEffectText.effects(FacilityEffects.traitLedger(evaluation, nodes));
+    }
+
+    /** One locked tier line: its node, its tier in its chain and the condition it still fails, with current values. */
+    static Component lockedTier(BuildingProfile profile, String node, int tier, int total, BuildingMetrics metrics) {
+        return Component.translatable("folkways.farm.card.locked_tier", name(profile, node), tier, total,
+            join(failures(condition(profile, node), metrics)));
+    }
+
+    /**
+     * The panel lines of a farm area: every unlocked trait chain's highest active tier (no row cap) followed by
+     * the merged effects list. Locked tiers, progress, coverage, conditions and grading stay in the detail.
+     */
+    static List<Line> panelLines(BuildingProfile profile, BuildingEvaluation evaluation) {
+        List<Line> lines = new ArrayList<>();
+        List<String> activeNodes = new ArrayList<>();
+        for (BuildingProfile.Chain chain : profile.chains()) {
+            if (!AREA_PANEL.equals(chain.panel())) {
+                continue;
+            }
+            String highest = null;
+            int tier = 0;
+            for (int step = 0; step < chain.steps().size(); step++) {
+                String node = chain.steps().get(step);
+                boolean unlocked = evaluation.entry(node)
+                    .map(entry -> entry.status() == BuildingEvaluation.EntryStatus.ACTIVE).orElse(false);
+                if (unlocked) {
+                    highest = node;
+                    tier = step + 1;
+                    activeNodes.add(node);
+                }
+            }
+            if (highest != null) {
+                lines.add(Line.text(Component.translatable("folkways.farm.card.trait_line",
+                    name(profile, highest), tier, chain.steps().size())));
+            }
+        }
+        lines.addAll(TraitEffectText.lines(traitEffects(evaluation, activeNodes)));
         return List.copyOf(lines);
     }
 

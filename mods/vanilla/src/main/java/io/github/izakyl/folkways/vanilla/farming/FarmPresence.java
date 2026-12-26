@@ -150,12 +150,31 @@ public final class FarmPresence implements HoldingKind {
         return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
             .map(zone -> {
                 List<Line> raw = new ArrayList<>(
-                    styles.lines(view.level(), zone, plans, this::linkedMetrics, traits));
+                    styles.panelLines(view.level(), zone, plans, this::linkedMetrics, traits));
                 raw.addAll(eventLines(view.level(), zone));
                 List<Line> lines = new ArrayList<>(FacilityPanel.keep(raw,
                     key -> FacilityPanel.cardKey("folkways.farm", key)));
                 // Exactly one scenery line: this farm's own value; the surrounding and regional readings stay in
                 // its hover and in the detail shell.
+                lines.add(styles.scenery(view.level(), zone, plans, this::linkedMetrics, traits));
+                return List.copyOf(lines);
+            })
+            .orElseGet(List::of);
+    }
+
+    /**
+     * The colony book's detail of a farm: the full trait detail (including locked tiers, conditions and merged
+     * effects), the same event lines and the one compact scenery line its panel shows.
+     */
+    @Override
+    public List<Line> detailLines(Held held, ColonyView view) {
+        return held.zone().filter(zone -> zone.delegation().equals(FarmingContent.PLOT))
+            .map(zone -> {
+                List<Line> raw = new ArrayList<>(
+                    styles.lines(view.level(), zone, plans, this::linkedMetrics, traits));
+                raw.addAll(eventLines(view.level(), zone));
+                List<Line> lines = new ArrayList<>(FacilityPanel.keep(raw,
+                    key -> FacilityPanel.cardKey("folkways.farm", key)));
                 lines.add(styles.scenery(view.level(), zone, plans, this::linkedMetrics, traits));
                 return List.copyOf(lines);
             })
