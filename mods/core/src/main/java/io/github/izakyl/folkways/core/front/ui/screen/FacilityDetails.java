@@ -536,8 +536,9 @@ final class FacilityDetails {
             Optional<SubareaTraits.Summary> summary = SubareaTraits.read(colony, district, part.id());
             if (summary.isPresent()) {
                 for (SubareaTraits.Row row : summary.get().rows()) {
-                    traitLines.add(Line.text(Component.translatable("folkways.farm.card.trait_line",
-                        Component.translatable("folkways.farm.node." + row.node()), row.tier(), row.total())));
+                    Component node = Component.translatable("folkways.farm.node." + row.node());
+                    traitLines.add(Line.text(row.total() == 1 ? node
+                        : Component.translatable("folkways.farm.card.trait_line", node, row.tier(), row.total())));
                 }
                 if (summary.get().locked() > 0 && summary.get().next().isPresent()) {
                     traitLines.add(Line.text(Component.translatable("folkways.farm.card.traits_locked",

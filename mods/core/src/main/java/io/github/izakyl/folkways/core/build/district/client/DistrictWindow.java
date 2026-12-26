@@ -267,8 +267,9 @@ final class DistrictWindow {
         if (!menu.traits().isEmpty() || !menu.effects().isEmpty()) {
             page.addChildren(Rows.heading(Component.translatable(SUBAREA_MENU + "traits")));
             for (DistrictData.Trait trait : menu.traits()) {
-                page.addChildren(Rows.note(Component.translatable("folkways.farm.card.trait_line",
-                    Component.translatable("folkways.farm.node." + trait.node()), trait.tier(), trait.total())));
+                Component node = Component.translatable("folkways.farm.node." + trait.node());
+                page.addChildren(Rows.note(trait.total() == 1 ? node
+                    : Component.translatable("folkways.farm.card.trait_line", node, trait.tier(), trait.total())));
             }
             if (!menu.effects().isEmpty()) {
                 page.addChildren(Rows.heading(Component.translatable(TraitEffectText.HEADING)));

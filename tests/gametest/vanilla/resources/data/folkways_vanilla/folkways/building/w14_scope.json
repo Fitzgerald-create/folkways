@@ -23,7 +23,7 @@
     },
     {
       "id": "east_premium",
-      "name": "folkways.farm.node.seed_keeping",
+      "name": "folkways.farm.node.shed_refined",
       "style": "scope_root",
       "effects": [
         {

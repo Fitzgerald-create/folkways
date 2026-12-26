@@ -531,7 +531,7 @@
   "folkways.refusal.labor.no_one_fit": "沒有居民能做這項工作",
   "folkways.refusal.labor.no_one_makes": "沒有居民能製作 %s",
   "folkways.refusal.labor.no_room_for": "沒有地方放 %s",
-  "folkways.refusal.labor.no_source": "聚落沒有 %s",
+  "folkways.refusal.labor.no_source": "找不到可用的 %s",
   "folkways.refusal.labor.no_way_for": "%s 無法運到這裡",
   "folkways.refusal.labor.no_way_there": "暫時到不了",
   "folkways.refusal.labor.nowhere_to_put_it": "攜帶的物品無處存放",

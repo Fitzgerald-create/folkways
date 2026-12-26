@@ -113,6 +113,8 @@ final class Routing implements Refinement {
     private DirectTransport hauling = new DirectTransport();
     private TransportPublication publication;
     private Session session;
+    // Debug-only: the game second each throttled labor diagnostic was last written in.
+    private final Map<String, Long> debugLogged = new HashMap<>();
 
     void begin(TransportPublication publication) {
         begin(publication, null);
@@ -124,6 +126,7 @@ final class Routing implements Refinement {
         prices.clear();
         requested.clear();
         known.clear();
+        debugLogged.clear();
     }
 
     @Override
@@ -147,6 +150,11 @@ final class Routing implements Refinement {
         }
         // This also covers the fallback that lays a carry without asking for a quote.
         if (!hauling.connected(transport.from(), transport.to())) {
+            if (LOGGER.isDebugEnabled() && LaborDebug.admit(debugLogged,
+                    "lay|" + transport.to() + "|" + transport.goods().describe(), plan.situation().at())) {
+                LOGGER.debug("lay gives NO_WAY: from={} to={} goods={}", transport.from().at(),
+                    transport.to().at(), transport.goods().describe());
+            }
             plan.because(Why.NO_WAY);
             return OptionalLong.of(0);
         }
@@ -312,8 +320,15 @@ final class Routing implements Refinement {
                 });
             explore(plan, routes);
             if (!(result instanceof TransportEstimate.Best best)) {
-                plan.because(result instanceof TransportEstimate.Unreachable && !session.limited
-                    ? Why.NO_WAY : Why.NO_SOURCE);
+                boolean unreachable = result instanceof TransportEstimate.Unreachable && !session.limited;
+                if (LOGGER.isDebugEnabled() && LaborDebug.admit(debugLogged,
+                        "route|" + to + "|" + transfer.goods().describe(), plan.situation().at())) {
+                    LOGGER.debug("route has no candidate: {} (unreachable={} limited={} attempt={}/{} from={}"
+                            + " to={} goods={})", unreachable ? "NO_WAY" : "NO_SOURCE", unreachable,
+                        session.limited, attempt + 1, MOST_ATTEMPTS, from.at(), to.at(),
+                        transfer.goods().describe());
+                }
+                plan.because(unreachable ? Why.NO_WAY : Why.NO_SOURCE);
                 return 0;
             }
             TransportEstimate.Route chosen = best.route();
@@ -334,6 +349,11 @@ final class Routing implements Refinement {
             // The trunk is what made the route; without one, the straight carry itself is refused.
             TransportQuote refused = chosen.trunk().orElse(chosen.legs().getFirst()).quote();
             rejected.add(new TransportEstimate.Connection(refused.mode(), refused.link()));
+        }
+        if (LOGGER.isDebugEnabled() && LaborDebug.admit(debugLogged,
+                "route|" + to + "|" + transfer.goods().describe(), plan.situation().at())) {
+            LOGGER.debug("route exhausted attempts={}: NO_SOURCE (from={} to={} goods={})", MOST_ATTEMPTS,
+                from.at(), to.at(), transfer.goods().describe());
         }
         plan.because(Why.NO_SOURCE);
         return 0;

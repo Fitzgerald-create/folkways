@@ -177,6 +177,8 @@ public final class Weaver {
     }
 
     private final Map<WalkIn, Long> walkIns = new HashMap<>();
+    // Debug-only: the game second each throttled labor diagnostic was last written in.
+    private final Map<String, Long> debugLogged = new HashMap<>();
 
     private final Map<ReservationPool, PoolClaims> pools = new LinkedHashMap<>();
     private final Map<UUID, List<PoolClaims.Loan>> loans = new HashMap<>();
@@ -1434,16 +1436,19 @@ public final class Weaver {
             if (premiumOnly && !premium(lot.concrete())) {
                 continue;
             }
-            if (drawable(lot.where(), lot.concrete()) > 0 && feeds(lot.where(), edge.consumer(), lot.concrete())) {
+            long available = drawable(lot.where(), lot.concrete());
+            if (available > 0 && feeds(lot.where(), edge.consumer(), lot.concrete())) {
                 long cost = !edge.carried() && !reaching(edge.consumer(), lot.where()).isEmpty() ? 0
                     : carriedTo(edge, lot.where().pos(), now.stands().around(lot.where(), Operation.TAKE),
-                    TransportEndpoint.Form.INVENTORY, lot.concrete(),
-                    Math.min(left, drawable(lot.where(), lot.concrete())));
+                    TransportEndpoint.Form.INVENTORY, lot.concrete(), Math.min(left, available));
                 if (cost == Costs.UNREACHABLE) {
+                    debugLot(edge, lot, available, "unreachable");
                     continue;
                 }
                 ranked.add(new Ranked(new Source.Lot(lot), cost, 0,
                     now.stock().available(lot.concrete()), lot.where().toString(), ranked.size(), cost));
+            } else {
+                debugLot(edge, lot, available, available > 0 ? "feeds" : "drawable=0");
             }
         }
         Map<UUID, Integer> groups = new HashMap<>();
@@ -3094,7 +3099,16 @@ public final class Weaver {
         if (!now.stock().takes(where)) {
             return 0;
         }
-        return unclaimed(where, concrete, now.stock().heldAt(where, concrete));
+        long stocked = now.stock().heldAt(where, concrete);
+        long drawn = unclaimed(where, concrete, stocked);
+        if (drawn <= 0 && LOGGER.isDebugEnabled() && LaborDebug.admit(debugLogged,
+                "drawable|" + where + "|" + concrete.describe(), now.at())) {
+            long claimed = claims.taken(new Resource.Lot(where, concrete))
+                + claims.taken(new Resource.Transit(where, concrete));
+            LOGGER.debug("drawable 0: stash={} spec={} raw={} claimed={}", where, concrete.describe(),
+                stocked, claimed);
+        }
+        return drawn;
     }
 
     private long unclaimed(Stash where, ItemSpec concrete, long stocked) {
@@ -3135,11 +3149,30 @@ public final class Weaver {
     // A reserve is never filled from another reserve of the same goods: the two would only empty into each other.
     private boolean feeds(Stash from, UUID consumer, ItemSpec concrete) {
         Node eats = nodes.get(consumer);
-        if (!now.stock().takes(from) || !eats.acceptsInput(from) || !local(from, consumer)) {
+        boolean takes = now.stock().takes(from);
+        boolean accepts = takes && eats.acceptsInput(from);
+        boolean local = accepts && local(from, consumer);
+        if (!takes || !accepts || !local) {
+            if (LOGGER.isDebugEnabled() && LaborDebug.admit(debugLogged,
+                    "feeds|" + consumer + "|" + concrete.describe(), now.at())) {
+                LOGGER.debug("feeds false: consumer={} stash={} spec={} takes={} acceptsInput={} local={}",
+                    consumer, from, concrete.describe(), takes, accepts, local);
+            }
             return false;
         }
         return !now.stock().reserves(from, concrete) || !(eats instanceof TransferNode put)
             || put.delivers().filter(into -> now.stock().reserves(into, concrete)).isEmpty();
+    }
+
+    // Debug-only: names the stock lot a source search skipped, at most once per consumer and spec each second.
+    private void debugLot(Edge edge, Stock.Lot lot, long available, String reason) {
+        if (!LOGGER.isDebugEnabled()) {
+            return;
+        }
+        if (LaborDebug.admit(debugLogged, "lot|" + edge.consumer() + "|" + edge.spec().describe(), now.at())) {
+            LOGGER.debug("sources skipped lot: consumer={} spec={} where={} concrete={} drawable={} reason={}",
+                edge.consumer(), edge.spec().describe(), lot.where(), lot.concrete().describe(), available, reason);
+        }
     }
 
     private boolean local(Stash from, UUID consumer) {

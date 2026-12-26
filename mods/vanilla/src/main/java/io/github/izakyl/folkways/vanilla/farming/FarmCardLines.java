@@ -122,8 +122,9 @@ final class FarmCardLines {
                 }
             }
             if (active != null) {
-                traitRows.add(Component.translatable("folkways.farm.card.trait_line", name(profile, active), tier,
-                    chain.steps().size()));
+                traitRows.add(chain.steps().size() == 1 ? name(profile, active)
+                    : Component.translatable("folkways.farm.card.trait_line", name(profile, active), tier,
+                        chain.steps().size()));
             } else {
                 lockedChains++;
                 if (nextNode == null) {
@@ -184,8 +185,10 @@ final class FarmCardLines {
 
     /** One locked tier line: its node, its tier in its chain and the condition it still fails, with current values. */
     static Component lockedTier(BuildingProfile profile, String node, int tier, int total, BuildingMetrics metrics) {
-        return Component.translatable("folkways.farm.card.locked_tier", name(profile, node), tier, total,
-            join(failures(condition(profile, node), metrics)));
+        Component conditions = join(failures(condition(profile, node), metrics));
+        return total == 1
+            ? Component.translatable("folkways.farm.card.locked_tier_single", name(profile, node), conditions)
+            : Component.translatable("folkways.farm.card.locked_tier", name(profile, node), tier, total, conditions);
     }
 
     /**
@@ -212,8 +215,9 @@ final class FarmCardLines {
                 }
             }
             if (highest != null) {
-                lines.add(Line.text(Component.translatable("folkways.farm.card.trait_line",
-                    name(profile, highest), tier, chain.steps().size())));
+                lines.add(Line.text(chain.steps().size() == 1 ? name(profile, highest)
+                    : Component.translatable("folkways.farm.card.trait_line",
+                        name(profile, highest), tier, chain.steps().size())));
             }
         }
         lines.addAll(TraitEffectText.lines(traitEffects(evaluation, activeNodes)));

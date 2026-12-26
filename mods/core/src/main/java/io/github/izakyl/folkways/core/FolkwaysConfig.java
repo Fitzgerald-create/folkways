@@ -292,7 +292,8 @@ public final class FolkwaysConfig {
                 "points. Default 2.0.")
             .defineInRange("roadSceneryCap", 2.0D, 0.0D, 100.0D);
         TRAIT_ROWS_PER_PANEL = BUILDER
-            .comment("Most trait chain rows an area or subarea trait panel shows. Default 5.")
+            .comment("Deprecated: no longer read. Trait panels no longer cap their rows, so this setting has no",
+                "effect; the default and range stay for compatibility with old configs. Default 5.")
             .defineInRange("traitRowsPerPanel", 5, 1, 16);
         SHED_PREMIUM_SEED_DAILY_CAP = BUILDER
             .comment("Most premium seed portions one experimental shed subarea yields per game day.",
@@ -562,7 +563,7 @@ public final class FolkwaysConfig {
         return read(ROAD_SCENERY_CAP);
     }
 
-    /** Most trait chain rows one area or subarea trait panel shows. */
+    /** Deprecated: no longer read; trait panels no longer cap their rows. Kept for old config compatibility. */
     public static int traitRowsPerPanel() {
         return read(TRAIT_ROWS_PER_PANEL);
     }

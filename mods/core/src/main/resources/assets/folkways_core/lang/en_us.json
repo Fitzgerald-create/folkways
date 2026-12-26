@@ -531,7 +531,7 @@
   "folkways.refusal.labor.no_one_fit": "no resident can do this job",
   "folkways.refusal.labor.no_one_makes": "no resident can make %s",
   "folkways.refusal.labor.no_room_for": "no space for %s",
-  "folkways.refusal.labor.no_source": "no %s in the colony",
+  "folkways.refusal.labor.no_source": "no usable %s found",
   "folkways.refusal.labor.no_way_for": "cannot deliver %s here",
   "folkways.refusal.labor.no_way_there": "temporarily unreachable",
   "folkways.refusal.labor.nowhere_to_put_it": "No place to put carried items",
