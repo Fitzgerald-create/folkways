@@ -50,6 +50,10 @@ record Edge(UUID id, UUID consumer, Need need, Set<ItemSpec> trail) {
         return need.carried();
     }
 
+    public boolean preferPremium() {
+        return need.preferPremium();
+    }
+
     Edge covering(long count) {
         return new Edge(id, consumer, new Need(need.spec(), count, need.carried(), need.preferPremium()), trail);
     }

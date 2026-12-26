@@ -10,6 +10,8 @@ import io.github.izakyl.folkways.core.item.api.Containers;
 import io.github.izakyl.folkways.core.item.api.Goods;
 import io.github.izakyl.folkways.core.item.api.ItemSpec;
 import io.github.izakyl.folkways.core.plan.api.Grown;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.resident.api.Resident;
 import io.github.izakyl.folkways.core.work.api.Amount;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
@@ -28,8 +30,10 @@ import io.github.izakyl.folkways.core.work.internal.TransferNode;
 import io.github.izakyl.folkways.core.work.support.Leaves;
 import io.github.izakyl.folkways.core.effect.Effects;
 import io.github.izakyl.folkways.core.front.engine.colony.ColonyMetrics;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
@@ -354,6 +358,224 @@ public final class ItemIdentityGameTests {
         }
         helper.assertTrue(Goods.matches(locked, subset) && !Goods.matches(new ItemStack(Items.PAPER), subset),
             "failed persistence leaves the original runtime constraint intact");
+        helper.succeed();
+    }
+
+    private static ItemStack premium(ItemStack stack) {
+        QualityApi.declarePremiumOutput(stack);
+        return stack;
+    }
+
+    private static Crew withPackCargo(PlanningFixture f, ItemStack... cargo) {
+        Crew.Hand base = f.crew.hands().getFirst();
+        return new Crew(List.of(new Crew.Hand(base.who(), base.at(), base.packCells(), base.packCapacity(),
+            base.pace(), base.licences(), List.of(), Optional.empty(), List.of(cargo))));
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void premiumFirstReservationTakesPremiumStoreGoodsOverOrdinaryPackGoods(GameTestHelper helper) {
+        var f = new PlanningFixture(helper);
+        var level = helper.getLevel();
+        var source = f.barrels().source();
+        ItemStack ordinary = new ItemStack(Items.POTATO);
+        ItemStack premium = premium(new ItemStack(Items.POTATO));
+        source.setItem(0, premium.copy());
+        f.worker.pack().setItem(0, ordinary.copy());
+        Crew crew = withPackCargo(f, ordinary.copy());
+        NodeSpec spec = NodeSpec.of(UUID.randomUUID(), PlanningFixture.Rounds.OWNER, new WorkSite.AtBlock(f.target),
+                Stances.at(f.target), Workload.Once.of(1))
+            .needs(new Need(ItemSpec.of(Items.POTATO), 1, false, true))
+            .done();
+        List<ItemStack> supplied = new ArrayList<>();
+        Node consume = new Node() {
+            public NodeSpec spec() {
+                return spec;
+            }
+
+            public Outcome commit(ServerLevel at, Worker who) {
+                supplied.clear();
+                supplied.addAll(who.supplied());
+                return Outcome.done();
+            }
+        };
+        var solver = new PlanningFixture.Rounds();
+        try {
+            var stock = new Stock(List.of(new Stock.Holding(new Stash(f.source), premium.copy())),
+                Map.of(new Stash(f.source), 26));
+            var solved = solver.solve(f.situation(stock, List.of()), crew, List.of(Grown.of(consume)), List.of(), 0);
+            var tour = solved.schedule().tours().get(f.worker.resident().id());
+            helper.assertTrue(tour != null && tour.nodes().size() >= 2,
+                "the premium store goods are fetched before the work");
+            boolean checkedDraw = false;
+            for (UUID id : tour.nodes()) {
+                var vertex = solved.weave().vertices().get(id);
+                if (!(vertex.node() instanceof TransferNode)) {
+                    var draws = vertex.plan().draws();
+                    helper.assertTrue(!draws.isEmpty() && Goods.matches(premium, draws.getFirst().spec())
+                            && !Goods.matches(ordinary, draws.getFirst().spec()),
+                        "the premium-first need reserves the premium concrete identity: " + draws);
+                    checkedDraw = true;
+                }
+                helper.assertTrue(Commit.run(level, vertex.node(), new Placed(f.worker, vertex.plan()))
+                    instanceof Outcome.Done, "every planned step commits");
+            }
+            helper.assertTrue(checkedDraw, "the consumer was on the plan");
+            helper.assertTrue(supplied.size() == 1 && supplied.getFirst().is(Items.POTATO)
+                    && QualityApi.is(supplied.getFirst(), QualityDefinitions.PREMIUM_ID),
+                "the work consumes the premium potato: " + supplied);
+            helper.assertTrue(source.isEmpty(), "the premium store lot is taken");
+            helper.assertTrue(f.worker.pack().getItem(0).getCount() == 1
+                    && !QualityApi.is(f.worker.pack().getItem(0), QualityDefinitions.PREMIUM_ID),
+                "the ordinary pack potato stays untouched");
+        } finally {
+            solver.closed();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void premiumFirstReservationPrefersPremiumInPackOverOrdinaryInPack(GameTestHelper helper) {
+        var f = new PlanningFixture(helper);
+        var level = helper.getLevel();
+        f.barrels();
+        ItemStack ordinary = new ItemStack(Items.POTATO);
+        ItemStack premium = premium(new ItemStack(Items.POTATO));
+        f.worker.pack().setItem(0, ordinary.copy());
+        f.worker.pack().setItem(1, premium.copy());
+        Crew crew = withPackCargo(f, ordinary.copy(), premium.copy());
+        NodeSpec spec = NodeSpec.of(UUID.randomUUID(), PlanningFixture.Rounds.OWNER, new WorkSite.AtBlock(f.target),
+                Stances.at(f.target), Workload.Once.of(1))
+            .needs(new Need(ItemSpec.of(Items.POTATO), 1, false, true))
+            .done();
+        List<ItemStack> supplied = new ArrayList<>();
+        Node consume = new Node() {
+            public NodeSpec spec() {
+                return spec;
+            }
+
+            public Outcome commit(ServerLevel at, Worker who) {
+                supplied.clear();
+                supplied.addAll(who.supplied());
+                return Outcome.done();
+            }
+        };
+        var solver = new PlanningFixture.Rounds();
+        try {
+            var solved = solver.solve(f.situation(new Stock(List.of(), Map.of()), List.of()), crew,
+                List.of(Grown.of(consume)), List.of(), 0);
+            var tour = solved.schedule().tours().get(f.worker.resident().id());
+            helper.assertTrue(tour != null && !tour.nodes().isEmpty(), "the pack need is planned");
+            for (UUID id : tour.nodes()) {
+                var vertex = solved.weave().vertices().get(id);
+                var draws = vertex.plan().draws();
+                helper.assertTrue(!draws.isEmpty() && Goods.matches(premium, draws.getFirst().spec())
+                        && !Goods.matches(ordinary, draws.getFirst().spec()),
+                    "the premium-first need reserves the premium pack stack: " + draws);
+                helper.assertTrue(Commit.run(level, vertex.node(), new Placed(f.worker, vertex.plan()))
+                    instanceof Outcome.Done, "the step commits");
+            }
+            helper.assertTrue(supplied.size() == 1 && QualityApi.is(supplied.getFirst(), QualityDefinitions.PREMIUM_ID),
+                "the premium potato is consumed: " + supplied);
+            helper.assertTrue(f.worker.pack().getItem(0).getCount() == 1
+                    && !QualityApi.is(f.worker.pack().getItem(0), QualityDefinitions.PREMIUM_ID)
+                    && f.worker.pack().getItem(1).isEmpty(),
+                "the ordinary pack potato stays and the premium one is spent");
+        } finally {
+            solver.closed();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void premiumFirstReservationFallsBackToOrdinaryWhenNoPremiumIsHeld(GameTestHelper helper) {
+        var f = new PlanningFixture(helper);
+        var level = helper.getLevel();
+        f.barrels();
+        ItemStack ordinary = new ItemStack(Items.CARROT);
+        f.worker.pack().setItem(0, ordinary.copy());
+        Crew crew = withPackCargo(f, ordinary.copy());
+        NodeSpec spec = NodeSpec.of(UUID.randomUUID(), PlanningFixture.Rounds.OWNER, new WorkSite.AtBlock(f.target),
+                Stances.at(f.target), Workload.Once.of(1))
+            .needs(new Need(ItemSpec.of(Items.CARROT), 1, false, true))
+            .done();
+        List<ItemStack> supplied = new ArrayList<>();
+        Node consume = new Node() {
+            public NodeSpec spec() {
+                return spec;
+            }
+
+            public Outcome commit(ServerLevel at, Worker who) {
+                supplied.clear();
+                supplied.addAll(who.supplied());
+                return Outcome.done();
+            }
+        };
+        var solver = new PlanningFixture.Rounds();
+        try {
+            var solved = solver.solve(f.situation(new Stock(List.of(), Map.of()), List.of()), crew,
+                List.of(Grown.of(consume)), List.of(), 0);
+            var tour = solved.schedule().tours().get(f.worker.resident().id());
+            helper.assertTrue(tour != null && !tour.nodes().isEmpty(), "the need is still planned");
+            for (UUID id : tour.nodes()) {
+                var vertex = solved.weave().vertices().get(id);
+                helper.assertTrue(Commit.run(level, vertex.node(), new Placed(f.worker, vertex.plan()))
+                    instanceof Outcome.Done, "the ordinary fallback step commits");
+            }
+            helper.assertTrue(supplied.size() == 1 && !QualityApi.is(supplied.getFirst(), QualityDefinitions.PREMIUM_ID),
+                "the ordinary carrot is consumed when no premium one exists: " + supplied);
+            helper.assertTrue(f.worker.pack().isEmpty(), "the ordinary pack carrot is spent");
+        } finally {
+            solver.closed();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void ordinaryPlanReservationKeepsPremiumGoodsWhenPreferFirstIsOff(GameTestHelper helper) {
+        var f = new PlanningFixture(helper);
+        var level = helper.getLevel();
+        f.barrels();
+        ItemStack ordinary = new ItemStack(Items.POTATO);
+        ItemStack premium = premium(new ItemStack(Items.POTATO));
+        f.worker.pack().setItem(0, ordinary.copy());
+        f.worker.pack().setItem(1, premium.copy());
+        Crew crew = withPackCargo(f, ordinary.copy(), premium.copy());
+        NodeSpec spec = NodeSpec.of(UUID.randomUUID(), PlanningFixture.Rounds.OWNER, new WorkSite.AtBlock(f.target),
+                Stances.at(f.target), Workload.Once.of(1))
+            .needs(new Need(ItemSpec.of(Items.POTATO), 1, false, false))
+            .done();
+        List<ItemStack> supplied = new ArrayList<>();
+        Node consume = new Node() {
+            public NodeSpec spec() {
+                return spec;
+            }
+
+            public Outcome commit(ServerLevel at, Worker who) {
+                supplied.clear();
+                supplied.addAll(who.supplied());
+                return Outcome.done();
+            }
+        };
+        var solver = new PlanningFixture.Rounds();
+        try {
+            var solved = solver.solve(f.situation(new Stock(List.of(), Map.of()), List.of()), crew,
+                List.of(Grown.of(consume)), List.of(), 0);
+            var tour = solved.schedule().tours().get(f.worker.resident().id());
+            helper.assertTrue(tour != null && !tour.nodes().isEmpty(), "the ordinary need is planned");
+            for (UUID id : tour.nodes()) {
+                var vertex = solved.weave().vertices().get(id);
+                helper.assertTrue(Commit.run(level, vertex.node(), new Placed(f.worker, vertex.plan()))
+                    instanceof Outcome.Done, "the ordinary step commits");
+            }
+            helper.assertTrue(supplied.size() == 1 && !QualityApi.is(supplied.getFirst(), QualityDefinitions.PREMIUM_ID),
+                "with premium-first off the ordinary potato is consumed: " + supplied);
+            helper.assertTrue(f.worker.pack().getItem(0).isEmpty()
+                    && f.worker.pack().getItem(1).getCount() == 1
+                    && QualityApi.is(f.worker.pack().getItem(1), QualityDefinitions.PREMIUM_ID),
+                "with premium-first off the premium potato stays in the pack");
+        } finally {
+            solver.closed();
+        }
         helper.succeed();
     }
 

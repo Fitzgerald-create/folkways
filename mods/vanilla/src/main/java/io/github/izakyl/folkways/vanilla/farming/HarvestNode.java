@@ -306,7 +306,7 @@ final class HarvestNode extends FarmNode {
         return column.stream().sorted(Comparator.comparingInt((BlockPos cell) -> cell.getY()).reversed()).toList();
     }
 
-    private Optional<WorkNoise> replant(ServerLevel level, Worker who, BlockPos cell, List<ItemStack> taken) {
+    Optional<WorkNoise> replant(ServerLevel level, Worker who, BlockPos cell, List<ItemStack> taken) {
         if (!crop.cutWhole()) {
             return Optional.empty();
         }

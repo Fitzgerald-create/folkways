@@ -21,6 +21,8 @@ import io.github.izakyl.folkways.core.plan.api.Workshop;
 import io.github.izakyl.folkways.core.plan.internal.Expansion.Touch;
 import io.github.izakyl.folkways.core.plan.internal.Transfer.From;
 import io.github.izakyl.folkways.core.plan.internal.Transfer.To;
+import io.github.izakyl.folkways.core.quality.api.QualityApi;
+import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.resident.api.Gait;
 import io.github.izakyl.folkways.core.resident.api.RefusalKind;
 import io.github.izakyl.folkways.core.transport.api.TransportEndpoint;
@@ -1316,18 +1318,34 @@ public final class Weaver {
             return edge.count();
         }
         long whole = edge.count();
+        long left = whole;
+        if (edge.preferPremium()) {
+            left = feedFrom(edge, left, whole, true);
+        }
+        if (left > 0) {
+            left = feedFrom(edge, left, whole, false);
+        }
+        return left;
+    }
+
+    // Feeds an edge from one kind of source: when `premiumOnly`, only goods that already carry the premium quality
+    // mark, in a pack or lying in a store, are reserved, so a premium-first need draws premium seed wherever it is
+    // kept before the ordinary pass that follows falls back to ordinary goods or a making.
+    private long feedFrom(Edge edge, long left, long whole, boolean premiumOnly) {
         PoolClaims pool = grownBy.get(edge.consumer()).pool;
-        long left = pool == null ? whole : whole - borrow(pool, edge, whole);
-        left -= fromPack(edge, left);
+        if (pool != null) {
+            left -= borrow(pool, edge, left, premiumOnly);
+        }
+        left -= fromPack(edge, left, premiumOnly);
         while (left > 0 && !publication.entries().isEmpty()) {
-            long carried = fromPack(edge, left);
+            long carried = fromPack(edge, left, premiumOnly);
             if (carried <= 0) {
                 break;
             }
             left -= carried;
         }
-        if (left > 0 && !restoring && joinable(edge.spec())) {
-            List<Source> ranked = sources(edge, left, whole);
+        if (left > 0 && !premiumOnly && !restoring && joinable(edge.spec())) {
+            List<Source> ranked = sources(edge, left, whole, false);
             if (!ranked.isEmpty() && ranked.getFirst() instanceof Source.Offered(Costs.Offer cheapest)) {
                 left -= joined(edge, cheapest, left);
             } else {
@@ -1338,7 +1356,7 @@ public final class Weaver {
         boolean grew = left > 0;
         while (left > 0 && grew) {
             grew = false;
-            for (Source source : sources(edge, left, whole)) {
+            for (Source source : sources(edge, left, whole, premiumOnly)) {
                 long got = switch (source) {
                     case Source.Lot(Stock.Lot lot) -> fromStore(edge, lot, left);
                     case Source.Offered(Costs.Offer offer) -> make(edge, left, List.of(), offer);
@@ -1356,6 +1374,16 @@ public final class Weaver {
         }
         lastWhy = why;
         return left;
+    }
+
+    // Whether goods carry the built-in premium quality mark: a stack by its own components, a concrete lot spec
+    // by the stack it stands for.
+    private static boolean premium(ItemStack stack) {
+        return QualityApi.is(stack, QualityDefinitions.PREMIUM_ID);
+    }
+
+    private static boolean premium(ItemSpec concrete) {
+        return premium(Goods.display(concrete));
     }
 
     // Whether some live making makes goods the edge would take.
@@ -1394,14 +1422,18 @@ public final class Weaver {
     // Every way the edge could be fed, cheapest first: lots in stock cost the walk to the consumer, workshop offers
     // their work and inputs besides, the walk bringing those inputs to the workshop, and the walk on to the consumer. Offers are asked for again with what is left each time round.
     // A workshop's alike offers stand together, at the cost of the cheapest of them, and among themselves the one
-    // nearest the crew as it stands comes first: the walk to it from whoever would do it counts as well.
-    private List<Source> sources(Edge edge, long left, long whole) {
+    // nearest the crew as it stands comes first: the walk to it from whoever would do it counts as well. With
+    // `premiumOnly`, only premium-marked stock lots are sources: a making cannot promise the premium quality.
+    private List<Source> sources(Edge edge, long left, long whole, boolean premiumOnly) {
         record Ranked(Source source, long cost, int kind, long plenty, String name, int group, long byHand) {
         }
         Node consumer = nodes.get(edge.consumer());
         WorkSite near = consumer.spec().site();
         List<Ranked> ranked = new ArrayList<>();
         for (Stock.Lot lot : now.stock().lotsOf(edge.spec())) {
+            if (premiumOnly && !premium(lot.concrete())) {
+                continue;
+            }
             if (drawable(lot.where(), lot.concrete()) > 0 && feeds(lot.where(), edge.consumer(), lot.concrete())) {
                 long cost = !edge.carried() && !reaching(edge.consumer(), lot.where()).isEmpty() ? 0
                     : carriedTo(edge, lot.where().pos(), now.stands().around(lot.where(), Operation.TAKE),
@@ -1416,36 +1448,38 @@ public final class Weaver {
         }
         Map<UUID, Integer> groups = new HashMap<>();
         Map<UUID, Long> cheapest = new HashMap<>();
-        List<WorldPos> hands = null;
-        Set<Island> area = scope(edge.consumer());
-        Costs costs = costs(area);
-        if (consumer.permitsProduction(edge.spec()) && costs.reachable(edge.spec(), near, edge.trail())) {
-            for (Costs.Offer offer : costs.offers(Produce.of(OWNER, near, edge.spec(), left,
-                    sizing(area).batching(whole)))) {
-                Grown made = offer.change().replacement();
-                if (yieldOf(made, edge.spec()) <= 0) {
-                    continue;
+        if (!premiumOnly) {
+            List<WorldPos> hands = null;
+            Set<Island> area = scope(edge.consumer());
+            Costs costs = costs(area);
+            if (consumer.permitsProduction(edge.spec()) && costs.reachable(edge.spec(), near, edge.trail())) {
+                for (Costs.Offer offer : costs.offers(Produce.of(OWNER, near, edge.spec(), left,
+                        sizing(area).batching(whole)))) {
+                    Grown made = offer.change().replacement();
+                    if (yieldOf(made, edge.spec()) <= 0) {
+                        continue;
+                    }
+                    long cost = priced(edge, near, offer);
+                    if (cost == Costs.UNREACHABLE) {
+                        continue;
+                    }
+                    int group = ranked.size();
+                    long byHand = cost;
+                    if (offer.from().alike()) {
+                        hands = hands == null ? handsFor(edge.consumer()) : hands;
+                        group = groups.computeIfAbsent(offer.from().key(), key -> ranked.size());
+                        cheapest.merge(offer.from().key(), cost, Math::min);
+                        byHand = Costs.plus(cost, walkTo(hands, made));
+                    }
+                    ranked.add(new Ranked(new Source.Offered(offer), cost, 1, 0, "", group, byHand));
                 }
-                long cost = priced(edge, near, offer);
-                if (cost == Costs.UNREACHABLE) {
-                    continue;
-                }
-                int group = ranked.size();
-                long byHand = cost;
-                if (offer.from().alike()) {
-                    hands = hands == null ? handsFor(edge.consumer()) : hands;
-                    group = groups.computeIfAbsent(offer.from().key(), key -> ranked.size());
-                    cheapest.merge(offer.from().key(), cost, Math::min);
-                    byHand = Costs.plus(cost, walkTo(hands, made));
-                }
-                ranked.add(new Ranked(new Source.Offered(offer), cost, 1, 0, "", group, byHand));
             }
-        }
-        if (!groups.isEmpty()) {
-            ranked.replaceAll(one -> one.source() instanceof Source.Offered(Costs.Offer offer) && offer.from().alike()
-                ? new Ranked(one.source(), cheapest.get(offer.from().key()), one.kind(), one.plenty(), one.name(),
-                    one.group(), one.byHand())
-                : one);
+            if (!groups.isEmpty()) {
+                ranked.replaceAll(one -> one.source() instanceof Source.Offered(Costs.Offer offer) && offer.from().alike()
+                    ? new Ranked(one.source(), cheapest.get(offer.from().key()), one.kind(), one.plenty(), one.name(),
+                        one.group(), one.byHand())
+                    : one);
+            }
         }
         ranked.sort(Comparator.comparingLong(Ranked::cost).thenComparingInt(Ranked::kind)
             .thenComparing(Comparator.comparingLong(Ranked::plenty).reversed()).thenComparing(Ranked::name)
@@ -1570,7 +1604,7 @@ public final class Weaver {
 
     // Without published transport, pack goods stay with the consumer's worker. Routed goods keep their carrier
     // as a source constraint and the consumer's binding as a separate destination constraint.
-    private long fromPack(Edge edge, long count) {
+    private long fromPack(Edge edge, long count, boolean premiumOnly) {
         if (count <= 0) {
             return 0;
         }
@@ -1598,6 +1632,9 @@ public final class Weaver {
             long served = 0;
             for (ItemStack stack : hand.cargo()) {
                 if (!Goods.matches(stack, edge.spec()) || served == count) {
+                    continue;
+                }
+                if (premiumOnly && !premium(stack)) {
                     continue;
                 }
                 ItemSpec concrete = Goods.specOf(stack);
@@ -1667,11 +1704,12 @@ public final class Weaver {
         }
     }
 
-    private long borrow(PoolClaims pool, Edge edge, long count) {
+    private long borrow(PoolClaims pool, Edge edge, long count, boolean premiumOnly) {
         long left = count;
         for (var key : List.copyOf(pool.inputs.keySet())) {
             Resource.Lot lot = key.lot();
             if (!Goods.matches(Goods.display(lot.spec()), edge.spec())
+                    || premiumOnly && !premium(lot.spec())
                     || !feeds(lot.where(), edge.consumer(), lot.spec())) {
                 continue;
             }

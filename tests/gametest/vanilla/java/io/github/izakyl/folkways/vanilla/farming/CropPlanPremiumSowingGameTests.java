@@ -8,12 +8,14 @@ import io.github.izakyl.folkways.core.testing.TestWorker;
 import io.github.izakyl.folkways.core.quality.api.QualityApi;
 import io.github.izakyl.folkways.core.quality.api.QualityDefinitions;
 import io.github.izakyl.folkways.core.work.api.Outcome;
+import io.github.izakyl.folkways.core.work.api.WorkNoise;
 import io.github.izakyl.folkways.core.work.internal.Commit;
 import io.github.izakyl.folkways.core.world.api.Stances;
 import io.github.izakyl.folkways.core.world.api.WorldPos;
 import io.github.izakyl.folkways.vanilla.FolkwaysVanillaMod;
 import io.github.izakyl.folkways.vanilla.person.PersonBody;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -135,6 +137,72 @@ public final class CropPlanPremiumSowingGameTests {
         FieldChores chores = new FieldChores("plant", PlantNode::new, () -> { }, new PastDay());
         chores.settle(crop, List.of(job), Set.of(ground));
         return new PlantNode(new FarmNode.Chore(UUID.randomUUID(), crop, job, chores));
+    }
+
+    private static HarvestNode harvestNode(ServerLevel level, BlockPos ground, Crop crop, boolean preferPremium) {
+        Job job = new Job(WorldPos.of(level, ground), List.of(ground.above()), List.of(), Stances.WHEREVER, ground, ground,
+            "", "", CropPlan.Kind.SINGLE, preferPremium);
+        FieldChores chores = new FieldChores("harvest", HarvestNode::new, () -> { }, new PastDay());
+        return new HarvestNode(new FarmNode.Chore(UUID.randomUUID(), crop, job, chores));
+    }
+
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void replantWritesAndClearsPremiumSownMarksOnItsOwn(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos premiumGround = helper.absolutePos(new BlockPos(2, 1, 2));
+        BlockPos plainGround = helper.absolutePos(new BlockPos(4, 1, 2));
+        BlockPos wheatGround = helper.absolutePos(new BlockPos(6, 1, 2));
+        till(level, premiumGround);
+        till(level, plainGround);
+        till(level, wheatGround);
+        Body body = PersonBody.RESIDENT.get().create(level);
+        try {
+            TestWorker worker = TestWorker.of(body).pack(new SimpleContainer(9)).effects(Effects.NONE);
+            Crop carrots = Crop.of(level, premiumGround, CARROTS).orElseThrow();
+            HarvestNode carrotHarvest = harvestNode(level, premiumGround, carrots, true);
+
+            // Product-is-seed crop: the premium product in the harvest drops is replanted and the cell is marked.
+            BlockPos premiumBase = premiumGround.above();
+            ItemStack ordinaryCarrot = new ItemStack(Items.CARROT);
+            ItemStack premiumCarrot = premium(new ItemStack(Items.CARROT));
+            Optional<WorkNoise> planted = carrotHarvest.replant(level, worker, premiumBase,
+                List.of(ordinaryCarrot, premiumCarrot));
+            helper.assertTrue(planted.isPresent(), "replanting consumes a harvested product");
+            helper.assertTrue(level.getBlockState(premiumBase).is(Blocks.CARROTS),
+                "a carrot stands in the replanted cell");
+            helper.assertTrue(premiumCarrot.isEmpty() && ordinaryCarrot.getCount() == 1,
+                "the premium carrot is taken for the replant and the ordinary one is kept");
+            helper.assertTrue(CropCare.refresh(level).isPremiumSown(premiumBase),
+                "replanting a premium product records the premium-sown mark");
+
+            // An ordinary product replanted over a marked cell clears the mark again.
+            BlockPos plainBase = plainGround.above();
+            CropCare.refresh(level).markPremiumSown(plainBase, true);
+            ItemStack plainCarrot = new ItemStack(Items.CARROT);
+            Optional<WorkNoise> cleared = carrotHarvest.replant(level, worker, plainBase, List.of(plainCarrot));
+            helper.assertTrue(cleared.isPresent() && level.getBlockState(plainBase).is(Blocks.CARROTS),
+                "the ordinary carrot is replanted");
+            helper.assertTrue(plainCarrot.isEmpty(), "the ordinary carrot is spent");
+            helper.assertFalse(CropCare.refresh(level).isPremiumSown(plainBase),
+                "replanting an ordinary product clears the premium-sown mark");
+
+            // A separate-seed crop spends its premium seed but never carries the product-is-seed mark.
+            BlockPos wheatBase = wheatGround.above();
+            Crop wheat = Crop.of(level, wheatGround, WHEAT).orElseThrow();
+            HarvestNode wheatHarvest = harvestNode(level, wheatGround, wheat, true);
+            ItemStack premiumSeeds = premium(new ItemStack(Items.WHEAT_SEEDS));
+            ItemStack grain = new ItemStack(Items.WHEAT);
+            Optional<WorkNoise> sown = wheatHarvest.replant(level, worker, wheatBase, List.of(grain, premiumSeeds));
+            helper.assertTrue(sown.isPresent() && level.getBlockState(wheatBase).is(Blocks.WHEAT),
+                "wheat is replanted from its harvested seed");
+            helper.assertTrue(premiumSeeds.isEmpty() && grain.getCount() == 1,
+                "replanting wheat spends the premium seed first and keeps the grain");
+            helper.assertFalse(CropCare.refresh(level).isPremiumSown(wheatBase),
+                "a separate-seed crop never records the premium-sown mark");
+        } finally {
+            body.mob().discard();
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty", templateNamespace = "folkways_core")
