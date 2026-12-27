@@ -5,7 +5,13 @@ import io.github.izakyl.folkways.core.resident.api.RefusalKind;
 import io.github.izakyl.folkways.core.work.api.Ending;
 import io.github.izakyl.folkways.core.work.api.Node;
 import io.github.izakyl.folkways.core.front.api.PastDay;
+import io.github.izakyl.folkways.core.world.api.Stances;
+import io.github.izakyl.folkways.core.world.api.WorldPos;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,7 +102,11 @@ final class FieldChores {
         return current == null || current.contains(chore.job().cell());
     }
 
-    // Every cell is its own work, done from wherever in reach of it the way there is easiest.
+    // How many cells of one small patch of touching crops, furrows or seedbeds are handed to one resident at once.
+    private static final int PATCH_CELLS = 8;
+
+    // Every cell is its own work, done from wherever in reach of it the way there is easiest. Cells that touch and
+    // belong to the same subarea go to the plan as one patch for one resident, so they are worked in one pass.
     void goals(ServerLevel level, List<Grown> into) {
         busy.values().forEach(held -> {
             if (held.job().ground().in(level)) {
@@ -104,12 +114,95 @@ final class FieldChores {
             }
         });
         Crop growing = crop;
+        List<Job> open = new ArrayList<>();
         for (Job job : standing) {
             if (busy.containsKey(job.key()) || spent.contains(job.key()) || !job.ground().in(level)) {
                 continue;
             }
-            into.add(Grown.of(maker.make(chore(growing, job))));
+            open.add(job);
         }
+        into.addAll(patches(growing, open));
+    }
+
+    private List<Grown> patches(Crop growing, List<Job> open) {
+        List<Grown> patches = new ArrayList<>();
+        Set<Job> taken = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Job seed : open) {
+            if (!taken.add(seed)) {
+                continue;
+            }
+            List<Job> members = new ArrayList<>();
+            members.add(seed);
+            // Standing room every member of the patch can be worked from, so one walk reaches them all.
+            Set<WorldPos> shared = footingsOf(seed);
+            while (members.size() < PATCH_CELLS) {
+                Job next = null;
+                Set<WorldPos> common = null;
+                for (Job candidate : open) {
+                    if (taken.contains(candidate) || !alike(seed, candidate)
+                            || members.stream().noneMatch(member -> touching(member, candidate))) {
+                        continue;
+                    }
+                    if (shared == null) {
+                        next = candidate;
+                        break;
+                    }
+                    Set<WorldPos> meet = meet(shared, candidate);
+                    if (meet != null && !meet.isEmpty()) {
+                        next = candidate;
+                        common = meet;
+                        break;
+                    }
+                }
+                if (next == null) {
+                    break;
+                }
+                taken.add(next);
+                members.add(next);
+                shared = common;
+            }
+            if (members.size() == 1) {
+                patches.add(Grown.of(maker.make(chore(growing, seed))));
+                continue;
+            }
+            Stances footing = shared == null ? null : Stances.of(shared).orElse(null);
+            List<Node> nodes = new ArrayList<>(members.size());
+            for (Job member : members) {
+                nodes.add(maker.make(chore(growing, footing == null ? member : member.withFootings(footing))));
+            }
+            patches.add(new Grown(nodes, List.of()).byOneWorker());
+        }
+        return patches;
+    }
+
+    // Where a body may stand to work a job, or null when its work is not done from a set of cells.
+    private static Set<WorldPos> footingsOf(Job job) {
+        return job.footings() instanceof Stances.Cells cells ? new LinkedHashSet<>(cells.cells()) : null;
+    }
+
+    // The cells both patches can be worked from; null when the candidate has no set of footings to share.
+    private static Set<WorldPos> meet(Set<WorldPos> shared, Job candidate) {
+        Set<WorldPos> theirs = footingsOf(candidate);
+        if (theirs == null) {
+            return null;
+        }
+        Set<WorldPos> both = new LinkedHashSet<>(shared);
+        both.retainAll(theirs);
+        return both;
+    }
+
+    private static boolean alike(Job first, Job second) {
+        return first.parcelRole().equals(second.parcelRole())
+            && first.parcelId().equals(second.parcelId())
+            && first.ground().sameRealm(second.ground());
+    }
+
+    private static boolean touching(Job first, Job second) {
+        BlockPos mine = first.cell();
+        BlockPos theirs = second.cell();
+        int dx = Math.abs(mine.getX() - theirs.getX());
+        int dz = Math.abs(mine.getZ() - theirs.getZ());
+        return mine.getY() == theirs.getY() && dx <= 1 && dz <= 1 && dx + dz > 0;
     }
 
     boolean busyAt(BlockPos ground) {

@@ -41,6 +41,10 @@ record Job(WorldPos ground, List<BlockPos> cells, List<BlockPos> canopy, Stances
         return new Job(ground, cells, canopy, footings, storage, key, role, id, kind, prefer);
     }
 
+    Job withFootings(Stances narrowed) {
+        return new Job(ground, cells, canopy, narrowed, storage, key, parcelRole, parcelId, planKind, preferPremium);
+    }
+
     boolean hasParcel() {
         return !parcelRole.isEmpty() && !parcelId.isEmpty();
     }

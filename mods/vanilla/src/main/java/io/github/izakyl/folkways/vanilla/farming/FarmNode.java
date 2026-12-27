@@ -1,6 +1,7 @@
 package io.github.izakyl.folkways.vanilla.farming;
 
 import io.github.izakyl.folkways.core.output.api.OutputSource;
+import io.github.izakyl.folkways.core.resident.api.Body;
 import io.github.izakyl.folkways.core.work.support.WorkerTopics;
 import io.github.izakyl.folkways.core.work.api.LaborRefusal;
 import io.github.izakyl.folkways.core.facility.api.Facilities;
@@ -11,6 +12,7 @@ import io.github.izakyl.folkways.core.work.api.NodeSpec;
 import io.github.izakyl.folkways.core.work.api.Outcome;
 import io.github.izakyl.folkways.core.work.api.Readiness;
 import io.github.izakyl.folkways.core.resident.api.WorkGesture;
+import io.github.izakyl.folkways.core.work.api.WorkBatch;
 import io.github.izakyl.folkways.core.work.api.WorkSite;
 import io.github.izakyl.folkways.core.work.api.Worker;
 import io.github.izakyl.folkways.core.work.api.Workload;
@@ -22,11 +24,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 
 abstract class FarmNode implements Node {
+
+    // How many neighbouring cells of one farm task a worker may take in a single run before the plan is asked again.
+    private static final int NEARBY_RUN = 16;
 
     // One cell's work, done from anywhere in reach of it; the parcel role and id scope its effects.
     record Chore(UUID id, Crop crop, Job job, FieldChores tending, Optional<UUID> facility, String parcelRole,
@@ -97,6 +103,31 @@ abstract class FarmNode implements Node {
     @Override
     public final Readiness readiness(ServerLevel level) {
         return Readiness.of(level.isLoaded(chore.job().cell()));
+    }
+
+    // A cell beside the one just done is taken next, before any other work in the route: the worker turns to the
+    // neighbouring crop, furrow or seedbed in the same run instead of walking off to another part of the field.
+    @Override
+    public final boolean joins(Node done) {
+        if (done == null || done.getClass() != getClass() || !(done instanceof FarmNode other)) {
+            return false;
+        }
+        if (!chore.crop().id().equals(other.chore.crop().id())
+                || !chore.parcelRole().equals(other.chore.parcelRole())
+                || !chore.parcelId().equals(other.chore.parcelId())
+                || !chore.job().ground().sameRealm(other.chore.job().ground())) {
+            return false;
+        }
+        BlockPos mine = chore.job().cell();
+        BlockPos theirs = other.chore.job().cell();
+        int dx = Math.abs(mine.getX() - theirs.getX());
+        int dz = Math.abs(mine.getZ() - theirs.getZ());
+        return mine.getY() == theirs.getY() && dx <= 1 && dz <= 1 && dx + dz > 0;
+    }
+
+    @Override
+    public final Optional<WorkBatch> batch(Body body) {
+        return Optional.of(new WorkBatch(FarmingContent.ID, NEARBY_RUN));
     }
 
     @Override

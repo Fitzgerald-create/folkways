@@ -240,6 +240,34 @@ public final class FieldChoresGameTests {
         helper.succeed();
     }
 
+    // Ripe crops side by side are handed out as one patch, so one worker turns from one to the next in the same
+    // run instead of being sent to a neighbour as a task of its own.
+    @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
+    public static void ripeCropsBesideEachOtherAreWorkedAsOnePatch(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1));
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        for (int x = 0; x <= 2; x++) {
+            BlockPos ground = origin.offset(x, 0, 0);
+            level.setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            level.setBlockAndUpdate(ground.above(), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+            cells.add(ground.immutable());
+        }
+        BlockPos apart = origin.offset(5, 0, 0);
+        level.setBlockAndUpdate(apart, Blocks.FARMLAND.defaultBlockState());
+        level.setBlockAndUpdate(apart.above(), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+        cells.add(apart.immutable());
+
+        List<Grown> goals = sweep(level, zone(level, cells), cells, "wheat", 1);
+        helper.assertTrue(goals.size() == 2,
+            "a row of three ripe crops and one apart are two patches, got " + goals.size());
+        helper.assertTrue(goals.stream().anyMatch(goal -> goal.nodes().size() == 3),
+            "three ripe crops side by side are one patch, got " + goals.stream().map(goal -> goal.nodes().size()).toList());
+        helper.assertTrue(goals.stream().anyMatch(goal -> goal.nodes().size() == 1),
+            "a ripe crop standing apart is a patch of its own");
+        helper.succeed();
+    }
+
     // A melon grows beside its vine: vines on the edge of the plot set fruit outside it, where nobody harvests. The
     // vines keep a cell in, and the ring round them is left for the fruit.
     @GameTest(template = "empty", templateNamespace = "folkways_core", timeoutTicks = 100)
